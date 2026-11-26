@@ -64,12 +64,16 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     if (v.isShort === null) motivos.push('formato não confirmado')
     if (ch.removalRequestedAt) motivos.push('canal agendado para apagar')
     if (info?.missingSince != null) motivos.push('saiu do YouTube em ' + obs.date.dm(info.missingSince))
-    // m-4 (acessoir-17): canal sem medidas não traz o `missing_since` do vídeo; o do canal (extras, lidos à parte) mantém o aviso
-    else if (semMedidaDoCanal && medidas.extras.lido) {
+    // m-4 (acessoir-17): o `missing_since` do vídeo some com as medidas do canal, e a coleta para quando o canal some do ar;
+    // o do canal (extras, lidos à parte) mantém o aviso com ou sem medidas.
+    // `extras.missingSince` é string ISO e `info.missingSince` está em ms: por isso o Date.parse; não unifique os dois.
+    // Dívida (Phil R5, acessoir-17 B/I-B3): vídeo removido de canal VIVO sem medidas ainda sai como ativo, porque o carregador
+    // não lê os vídeos quando a leitura do canal falha. Conserto futuro: 1 leitura `competitor_videos where missing_since is not null`.
+    else if (medidas.extras.lido) {
       const ms = medidas.extras.dados.get(v.ch)?.missingSince
       const t = ms ? Date.parse(ms) : Number.NaN
       if (!Number.isNaN(t)) motivos.push('canal saiu do YouTube em ' + obs.date.dm(t))
-    }
+    } else if (semMedidaDoCanal) motivos.push('não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)')
     if (ch.sync.state === 'atrasado' || ch.sync.state === 'erro') motivos.push(ch.sync.last != null ? 'última leitura ' + obs.date.dm(ch.sync.last) : 'sem leitura boa do canal')
     if (!faixa) motivos.push('idade fora das faixas (vídeo agendado ou data futura)')
 

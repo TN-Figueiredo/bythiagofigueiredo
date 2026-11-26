@@ -177,7 +177,21 @@ describe('montarConjunto', () => {
     const com = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' }, canalSaiuEm: { 'luke-damant': '2026-10-04T12:00:00Z' } })
     expect(achar(montarConjunto(com.p, com.entrada), 'luke-damant-l1').motivos.some(m => m.startsWith('canal saiu do YouTube em'))).toBe(true)
     const sem = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } })
-    expect(achar(montarConjunto(sem.p, sem.entrada), 'luke-damant-l1').motivos.some(m => m.includes('saiu do YouTube'))).toBe(false)
+    const ms = achar(montarConjunto(sem.p, sem.entrada), 'luke-damant-l1').motivos
+    expect(ms.some(m => m.includes('canal saiu do YouTube'))).toBe(false)
+    expect(ms).toContain('não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)')
+  })
+
+  it('I-B1: canal COM medidas que saiu do YouTube (vídeo sem missing_since) também leva o aviso', () => {
+    const { entrada, p } = mundo(undefined, { canalSaiuEm: { 'luke-damant': '2026-10-04T12:00:00Z' } })
+    const ms = achar(montarConjunto(p, entrada), 'luke-damant-l1').motivos
+    expect(ms.some(m => m.startsWith('canal saiu do YouTube em'))).toBe(true)
+    expect(ms.some(m => m.includes('não se sabe'))).toBe(false)
+  })
+
+  it('I-B2: data de saída inválida nos extras não vira motivo (nem "Invalid Date")', () => {
+    const { entrada, p } = mundo(undefined, { canalSaiuEm: { 'luke-damant': 'lixo' } })
+    expect(achar(montarConjunto(p, entrada), 'luke-damant-l1').motivos.some(m => m.includes('saiu do YouTube'))).toBe(false)
   })
 
   it('MedidasDoSite sem videos (nada trouxe os sinalizadores): curtidas nao_medido, nunca zero inventado', () => {
