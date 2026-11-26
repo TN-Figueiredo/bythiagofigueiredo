@@ -53,9 +53,10 @@ export async function lerPassadas(
   const resultados = new Map<number, ResultadoLeitor[]>()
   const rodadaDe = new Map<number, string>()
   for (const a of alvos) rodadaDe.set(a.id, o.novoUuid())
-  let bloqueios = 0
+  const barrados = new Set<number>()
   let tentativas = 0
-  const parou = (): boolean => bloqueios >= BLOQUEIOS_PARA_PARAR
+  // Alvos distintos: o mesmo alvo barrado nas 3 passadas conta 1.
+  const parou = (): boolean => barrados.size >= BLOQUEIOS_PARA_PARAR
 
   for (let passada = 1; passada <= PASSADAS; passada++) {
     if (parou() || o.agora() >= o.ateMs) break
@@ -74,7 +75,7 @@ export async function lerPassadas(
         const opcoes: OpcoesLeitor = { rodadaId: rodadaDe.get(alvo.id) ?? o.novoUuid(), origemRede: o.origemRede, sondarMiniatura: sondar, timeoutMs }
         const r = await lerSemLancar(ler, alvo.ytId, opcoes, o.agora())
         resultados.set(alvo.id, [...(resultados.get(alvo.id) ?? []), r])
-        if (ehBloqueio(r.leitura.erro)) bloqueios++
+        if (ehBloqueio(r.leitura.erro)) barrados.add(alvo.id)
       }
     }
     await Promise.all(Array.from({ length: Math.min(RODADA.concorrencia, alvos.length) }, trabalhador))
@@ -120,12 +121,20 @@ export function estadoDoDisparo(
   return { estado: 'ok', ...base }
 }
 
-/** Alvo com 3 leituras fecha a rodada; com 1 ou 2 (rodada partida) só as leituras são gravadas e o alvo continua devido. */
+/**
+ * Alvo com 3 leituras fecha a rodada. Com 1 ou 2 (barrado, ou disjuntor cortou) as leituras são gravadas e o alvo só recua
+ * (`proxima_rodada_em` futura, sem `rodadas_mais` nem `ultima_rodada_em`), para não ocupar a frente da fila para sempre.
+ * Alvo sem nenhuma leitura neste disparo não entra: continua devido.
+ */
 export function atualizacoesDosAlvos(alvos: readonly AlvoAtivo[], p: Passadas, agoraMs: number, rng: () => number): AtualizacaoAlvo[] {
   const out: AtualizacaoAlvo[] = []
   for (const a of alvos) {
     const rs = p.resultados.get(a.id) ?? []
-    if (rs.length < PASSADAS) continue
+    if (rs.length === 0) continue
+    if (rs.length < PASSADAS) {
+      out.push({ id: a.id, proxima_rodada_em: new Date(proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)).toISOString() })
+      continue
+    }
     const u: AtualizacaoAlvo = {
       id: a.id,
       proxima_rodada_em: new Date(proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)).toISOString(),

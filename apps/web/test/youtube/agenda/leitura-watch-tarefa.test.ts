@@ -90,7 +90,9 @@ describe('leitura_watch: tarefa', () => {
     expect(r).toMatchObject({ estado: 'erro', motivo: 'bloqueado', feitas: 0 })
     expect(rpcs).toHaveLength(1)
     expect(rpcs[0]!.p.leituras).toHaveLength(3)
-    expect(rpcs[0]!.p.alvos).toEqual([])
+    // Alvos barrados recuam (proxima_rodada_em), sem fechar rodada.
+    expect(rpcs[0]!.p.alvos).toHaveLength(3)
+    for (const u of rpcs[0]!.p.alvos) expect(u).toEqual({ id: u.id, proxima_rodada_em: expect.any(String) })
   })
   it('com agora em 70 s (decorrido > 70 s): nenhum vídeo novo começa', async () => {
     const ler = vi.fn()
