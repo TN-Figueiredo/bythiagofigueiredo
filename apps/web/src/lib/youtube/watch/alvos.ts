@@ -309,7 +309,7 @@ export async function conciliar(sb: SupabaseClient, agoraMs: number, relatar?: R
   return {
     valor: {
       candidatosEsperados: candidatos.length,
-      alvosAtivos: ativos,
+      alvosAtivos: Math.max(0, ativos - saiu),
       inseridos: inteiro(resposta.inseridos) ?? 0,
       removidos: inteiro(resposta.removidos) ?? 0,
       saidasPorShortOuSumido: saiu,
@@ -356,6 +356,19 @@ export function marcarTesteNosso(alvos: readonly AlvoAtivo[], testesVivos: Reado
   return alvos.map(a => ({ ...a, temTesteNosso: testesVivos.has(chaveAlvo(a.siteId, a.ytId)) }))
 }
 
+/** Yannis r2 m1: a chave só sai se TODAS as linhas brutas dela são Short (sem INCLUIR_SHORTS) ou sumidas; uma linha viva e longa a mantém. */
+function saemSemLinhaViva(conc: readonly CandConcorrente[]): Set<string> {
+  const sai = new Set<string>()
+  const viva = new Set<string>()
+  for (const x of conc) {
+    const k = chaveAlvo(x.siteId, x.ytId)
+    if ((!INCLUIR_SHORTS && x.isShort === true) || x.missingSince !== null) sai.add(k)
+    else viva.add(k)
+  }
+  for (const k of viva) sai.delete(k)
+  return sai
+}
+
 /** Os candidatos esperados agora (concorrentes, próprios, testes vivos e antigos) e os testes vivos lidos no mesmo passo. */
 export async function lerCandidatosDaWatch(
   sb: SupabaseClient, agoraMs: number, relatar?: RelatarHoraria,
@@ -373,8 +386,7 @@ export async function lerCandidatosDaWatch(
         candidatos: montados.candidatos,
         idsDescartados: montados.descartados,
         testesVivos: new Set(t.valor.map(x => chaveAlvo(x.siteId, x.ytId))),
-        saemPorShortOuSumido: new Set(c.conc.filter(x => (!INCLUIR_SHORTS && x.isShort === true) || x.missingSince !== null)
-          .map(x => chaveAlvo(x.siteId, x.ytId))),
+        saemPorShortOuSumido: saemSemLinhaViva(c.conc),
       },
     }
   } catch (e) {
