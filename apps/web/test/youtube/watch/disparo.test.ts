@@ -118,7 +118,7 @@ describe('A8 lerPassadas e disjuntor', () => {
     expect(p.resultados.get(1)).toHaveLength(3)
     expect(p.resultados.get(4)).toHaveLength(3)
   })
-  it('2 mortos (verificacao_robo) com saudáveis no mesmo disparo: sem disjuntor todos fecham a rodada (o morto também, com 3 leituras barradas) e ninguém fica preso', async () => {
+  it('2 mortos (verificacao_robo) com saudáveis: sem disjuntor, mortos só recuam (sem rodada) e saudáveis fecham', async () => {
     const fila = alvos(6)
     const mortos = new Set([yt(1), yt(2)])
     const ler = async (id: string): Promise<ResultadoLeitor> => res(id, mortos.has(id) ? 'verificacao_robo' : null)
@@ -128,9 +128,29 @@ describe('A8 lerPassadas e disjuntor', () => {
     expect(us).toHaveLength(6)
     for (const u of us) {
       expect(Date.parse(u.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
-      expect(u.rodadas_mais).toBe(1)
-      expect(u.ultima_rodada_em).toBeDefined()
+      if (u.id <= 2) { expect(u.rodadas_mais).toBeUndefined(); expect(u.ultima_rodada_em).toBeUndefined() }
+      else expect(u.rodadas_mais).toBe(1)
     }
+  })
+  it('Yannis I1: K=2 com 429 em tudo dá disjuntor bloqueado', async () => {
+    const p = await lerPassadas(alvos(2), async id => res(id, 'http_429'), base)
+    expect(p.disjuntor).toBe(true)
+    expect(estadoDoDisparo(p, extra)).toMatchObject({ estado: 'erro', motivo: 'bloqueado' })
+  })
+  it('Yannis I1: 1 morto sozinho dispara o disjuntor; 1 morto entre vários ok não', async () => {
+    const sozinho = await lerPassadas(alvos(1), async id => res(id, 'verificacao_robo'), base)
+    expect(sozinho.disjuntor).toBe(true)
+    const entre = await lerPassadas(alvos(4), async id => res(id, id === yt(1) ? 'verificacao_robo' : null), base)
+    expect(entre.disjuntor).toBe(false)
+  })
+  it('Phil I3: cortado sem bloqueio recua ~30 min; barrado recua pela próxima vaga (3 h ou mais)', () => {
+    const a = alvo(1), b = alvo(2)
+    const p: Passadas = { resultados: new Map([[1, [res(a.ytId, null)]], [2, [res(b.ytId, 'http_429')]]]), disjuntor: true, tentativas: 2 }
+    const [ua, ub] = atualizacoesDosAlvos([a, b], p, AGORA, () => 0.5)
+    expect(Date.parse(ua!.proxima_rodada_em ?? '')).toBe(AGORA + 30 * 60_000)
+    expect(Date.parse(ub!.proxima_rodada_em ?? '')).toBeGreaterThanOrEqual(AGORA + 3 * 3_600_000 - 20 * 60_000)
+    expect(ua!.rodadas_mais).toBeUndefined()
+    expect(ub!.rodadas_mais).toBeUndefined()
   })
   it('fila travada: 3 barrados na frente recuam e o 2º disparo lê alvos novos', async () => {
     const todos = alvos(13)
@@ -153,8 +173,9 @@ describe('A8 lerPassadas e disjuntor', () => {
       } else {
         const ids = fila.map(a => a.id)
         expect(ids.some(i => i <= 3)).toBe(false)
-        expect(ids.some(i => !lidosNo1.includes(i)) || ids.length > 0).toBe(true)
-        expect([...p.resultados.keys()].length).toBeGreaterThan(0)
+        expect(ids.every(i => !lidosNo1.includes(i))).toBe(true)
+        expect(ids).toHaveLength(todos.length - lidosNo1.length)
+        expect([...p.resultados.keys()]).toHaveLength(ids.length)
       }
     }
   })
