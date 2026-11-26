@@ -13,8 +13,8 @@ describe('list_channels respeita limit', () => {
     expect(o.proximo_offset).toBe(1)
     expect(o.canais_omitidos).toBe(9)
   })
-  it('sem limit, cabendo, devolve tudo', () => {
-    const r = cabeCanais(lista(10), 0)
+  it('limit=50 (default de produção), cabendo, devolve tudo', () => {
+    const r = cabeCanais(lista(10), 0, undefined, 50)
     expect(r.cortada).toBe(false)
     expect(JSON.parse(r.texto).channels).toHaveLength(10)
   })
