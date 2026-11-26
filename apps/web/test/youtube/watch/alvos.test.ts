@@ -34,6 +34,7 @@ interface Banco {
   rpcs: Array<{ nome: string; args: Record<string, unknown> }>
   falhaTabela: Set<string>
   respostaRpc: { data: unknown; error: unknown }
+  respostaGravar?: { data: unknown; error: unknown }
 }
 function criarBanco(): Banco {
   const b: Banco = {
@@ -76,7 +77,7 @@ function criarBanco(): Banco {
     },
     rpc: (nome: string, args: Record<string, unknown>) => {
       b.rpcs.push({ nome, args })
-      const r = { abortSignal: () => r, then: (ok: (x: unknown) => unknown, err: (e: unknown) => unknown) => Promise.resolve(b.respostaRpc).then(ok, err) }
+      const r = { abortSignal: () => r, then: (ok: (x: unknown) => unknown, err: (e: unknown) => unknown) => Promise.resolve(nome === 'yt_watch_gravar_disparo' && b.respostaGravar ? b.respostaGravar : b.respostaRpc).then(ok, err) }
       return r
     },
   } as never
@@ -106,10 +107,10 @@ describe('montarCandidatos', () => {
     expect(r.candidatos.map(c => c.ytId)).toEqual([yt(1)])
     expect(r.descartados).toBe(3)
   })
-  it('Short entra por padrão (INCLUIR_SHORTS = true) e com incluirShorts = true', () => {
-    expect(INCLUIR_SHORTS).toBe(true)
+  it('Short fica fora por padrão (INCLUIR_SHORTS = false, dono 26/11) e entra com incluirShorts = true', () => {
+    expect(INCLUIR_SHORTS).toBe(false)
     const r = montarCandidatos([conc(1), conc(2, { isShort: true })], [], [], null, AGORA)
-    expect(r.map(c => c.ytId).sort()).toEqual([yt(1), yt(2)])
+    expect(r.map(c => c.ytId)).toEqual([yt(1)])
     expect(r[0]).toMatchObject({ tipo: 'concorrente', motivoAte: 'janela_concorrente', rodadasPorDia: 4, coletaAte: iso(AGORA - 2 * DIA + 30 * DIA) })
     expect(montarCandidatos([conc(2, { isShort: true })], [], [], null, AGORA, true)).toHaveLength(1)
   })
@@ -250,6 +251,99 @@ describe('conciliar', () => {
     semear(b, 'ab_tests', [testeBanco(9, 'active', AGORA - DIA)])
     const r = await conciliar(b.sb, AGORA)
     expect('valor' in r && r.valor.testesVivos).toEqual(new Set([chaveAlvo(SITE, yt(9))]))
+  })
+})
+
+describe('conciliar: saída de Short e de vídeo sumido já ativos (C1 Phil)', () => {
+  const alvo = (id: number, n: number, extra: Linha = {}): Linha => ({
+    id, site_id: SITE, youtube_video_id: yt(n), tipo: 'concorrente', hora_base_min: 5, saiu_em: null, ...extra,
+  })
+  const gravacoes = (b: Banco) => b.rpcs.filter(r => r.nome === 'yt_watch_gravar_disparo')
+  const saidas = (b: Banco): unknown[] => {
+    const g = gravacoes(b)[0]
+    const p = g?.args.p as { alvos?: unknown[] } | undefined
+    return p?.alvos ?? []
+  }
+  it('Short ativo sai com saiu_por removido', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true }), concBanco(2, AGORA - DIA)])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1), alvo(12, 2)])
+    const r = await conciliar(b.sb, AGORA)
+    expect(saidas(b)).toEqual([{ id: 11, saiu_em: iso(AGORA), saiu_por: 'removido' }])
+    expect('valor' in r && r.valor.saidasPorShortOuSumido).toBe(1)
+  })
+  it('vídeo com missingSince ativo sai', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { missing_since: iso(AGORA - 3_600_000) })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(saidas(b)).toEqual([{ id: 11, saiu_em: iso(AGORA), saiu_por: 'removido' }])
+  })
+  it('longo vivo fica', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: false })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('is_short nulo fica (ausente não é Short)', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: null })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('alvo já fora, ou próprio, não é tocado', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true }), concBanco(2, AGORA - DIA, { is_short: true })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1, { saiu_em: iso(AGORA - DIA) }), alvo(12, 2, { tipo: 'proprio' })])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('m1: mesma chave com linha sumida e outra viva e longa: o alvo fica', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [
+      concBanco(1, AGORA - DIA, { id: 'ua', missing_since: iso(AGORA - 3_600_000) }),
+      concBanco(1, AGORA - DIA, { id: 'ub' }),
+    ])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('m2a: RPC de saída com erro: relata conciliar_falhou, não lança, resumo diz 0 saídas', async () => {
+    const b = criarBanco()
+    b.respostaGravar = { data: null, error: { message: SENTINELA, code: 'XX000' } }
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    const relatos: unknown[][] = []
+    const r = await conciliar(b.sb, AGORA, ((...a: unknown[]) => { relatos.push(a) }) as never)
+    expect(gravacoes(b)).toHaveLength(1)
+    expect(relatos.some(a => (a[1] as { codigo?: string } | undefined)?.codigo === 'conciliar_falhou')).toBe(true)
+    expect('valor' in r && r.valor.saidasPorShortOuSumido).toBe(0)
+  })
+  it('m2b: própria ou com teste vivo, mesmo Short na lista bruta, não sai', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true }), concBanco(2, AGORA - DIA, { is_short: true })])
+    semear(b, 'youtube_videos', [propBanco(1, AGORA - DIA)])
+    semear(b, 'ab_tests', [testeBanco(2, 'active', AGORA - DIA)])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1), alvo(12, 2)])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('m3: alvosAtivos desconta as saídas gravadas com sucesso', async () => {
+    const b = criarBanco()
+    b.respostaRpc = { data: { inseridos: 0, atualizados: 0, removidos: 0, alvos_ativos: 5 }, error: null }
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    const r = await conciliar(b.sb, AGORA)
+    expect('valor' in r && r.valor.alvosAtivos).toBe(4)
+  })
+  it('leitura da lista falhou: nada sai e nenhuma gravação', async () => {
+    const b = criarBanco()
+    b.falhaTabela.add('competitor_videos')
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(b.rpcs).toHaveLength(0)
   })
 })
 

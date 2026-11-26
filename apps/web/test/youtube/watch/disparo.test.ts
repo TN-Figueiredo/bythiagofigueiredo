@@ -97,13 +97,87 @@ describe('A8 lerPassadas e disjuntor', () => {
     const p = await lerPassadas(alvos(1), ler, { ...base, agora: () => agora, ateMs: AGORA + 20_000 })
     expect(p.tentativas).toBe(2)
   })
-  it('disjuntor na 2ª passada: alvos com 1 leitura não levam proxima_rodada_em', async () => {
+  it('disjuntor na 2ª passada: alvos com 1 leitura só recuam (proxima_rodada_em futura, sem rodada feita)', async () => {
     const chamadas: string[] = []
     const ler = async (id: string, o: OpcoesLeitor): Promise<ResultadoLeitor> => { chamadas.push(o.rodadaId); return res(id, chamadas.length <= 3 ? null : 'http_429') }
     const p = await lerPassadas(alvos(3), ler, base)
     expect(p.disjuntor).toBe(true)
     for (const rs of p.resultados.values()) expect(rs.length).toBeLessThan(3)
-    expect(atualizacoesDosAlvos(alvos(3), p, AGORA, () => 0.5)).toEqual([])
+    const us = atualizacoesDosAlvos(alvos(3), p, AGORA, () => 0.5)
+    expect(us).toHaveLength(3)
+    for (const u of us) {
+      expect(Date.parse(u.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
+      expect(u.rodadas_mais).toBeUndefined()
+      expect(u.ultima_rodada_em).toBeUndefined()
+    }
+  })
+  it('disjuntor conta alvos distintos: 1 alvo barrado 3 vezes não para', async () => {
+    const ler = async (id: string): Promise<ResultadoLeitor> => res(id, id === yt(1) ? 'verificacao_robo' : null)
+    const p = await lerPassadas(alvos(4), ler, base)
+    expect(p.disjuntor).toBe(false)
+    expect(p.resultados.get(1)).toHaveLength(3)
+    expect(p.resultados.get(4)).toHaveLength(3)
+  })
+  it('2 mortos (verificacao_robo) com saudáveis: sem disjuntor, mortos só recuam (sem rodada) e saudáveis fecham', async () => {
+    const fila = alvos(6)
+    const mortos = new Set([yt(1), yt(2)])
+    const ler = async (id: string): Promise<ResultadoLeitor> => res(id, mortos.has(id) ? 'verificacao_robo' : null)
+    const p = await lerPassadas(fila, ler, base)
+    expect(p.disjuntor).toBe(false)
+    const us = atualizacoesDosAlvos(fila, p, AGORA, () => 0.5)
+    expect(us).toHaveLength(6)
+    for (const u of us) {
+      expect(Date.parse(u.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
+      if (u.id <= 2) { expect(u.rodadas_mais).toBeUndefined(); expect(u.ultima_rodada_em).toBeUndefined() }
+      else expect(u.rodadas_mais).toBe(1)
+    }
+  })
+  it('Yannis I1: K=2 com 429 em tudo dá disjuntor bloqueado', async () => {
+    const p = await lerPassadas(alvos(2), async id => res(id, 'http_429'), base)
+    expect(p.disjuntor).toBe(true)
+    expect(estadoDoDisparo(p, extra)).toMatchObject({ estado: 'erro', motivo: 'bloqueado' })
+  })
+  it('Yannis I1: 1 morto sozinho dispara o disjuntor; 1 morto entre vários ok não', async () => {
+    const sozinho = await lerPassadas(alvos(1), async id => res(id, 'verificacao_robo'), base)
+    expect(sozinho.disjuntor).toBe(true)
+    const entre = await lerPassadas(alvos(4), async id => res(id, id === yt(1) ? 'verificacao_robo' : null), base)
+    expect(entre.disjuntor).toBe(false)
+  })
+  it('Phil I3: cortado sem bloqueio recua ~30 min; barrado recua pela próxima vaga (3 h ou mais)', () => {
+    const a = alvo(1), b = alvo(2)
+    const p: Passadas = { resultados: new Map([[1, [res(a.ytId, null)]], [2, [res(b.ytId, 'http_429')]]]), disjuntor: true, tentativas: 2 }
+    const [ua, ub] = atualizacoesDosAlvos([a, b], p, AGORA, () => 0.5)
+    expect(Date.parse(ua!.proxima_rodada_em ?? '')).toBe(AGORA + 30 * 60_000)
+    expect(Date.parse(ub!.proxima_rodada_em ?? '')).toBeGreaterThanOrEqual(AGORA + 3 * 3_600_000 - 20 * 60_000)
+    expect(ua!.rodadas_mais).toBeUndefined()
+    expect(ub!.rodadas_mais).toBeUndefined()
+  })
+  it('fila travada: 3 barrados na frente recuam e o 2º disparo lê alvos novos', async () => {
+    const todos = alvos(13)
+    const barrados = new Set([yt(1), yt(2), yt(3)])
+    const ler = async (id: string): Promise<ResultadoLeitor> => res(id, barrados.has(id) ? 'verificacao_robo' : null)
+    const proxima = new Map<number, number>(todos.map(a => [a.id, 0]))
+    const devidos = (): AlvoAtivo[] => todos.filter(a => (proxima.get(a.id) ?? 0) <= AGORA).sort((a, b) => (proxima.get(a.id) ?? 0) - (proxima.get(b.id) ?? 0) || a.id - b.id).slice(0, 16)
+    const lidosNo1: number[] = []
+    for (let disparo = 1; disparo <= 2; disparo++) {
+      const fila = devidos()
+      const p = await lerPassadas(fila, ler, base)
+      const us = atualizacoesDosAlvos(fila, p, AGORA, () => 0.5)
+      for (const u of us) proxima.set(u.id, Date.parse(u.proxima_rodada_em ?? ''))
+      if (disparo === 1) {
+        lidosNo1.push(...p.resultados.keys())
+        for (const id of [1, 2, 3]) {
+          if ((p.resultados.get(id) ?? []).length > 0) expect(proxima.get(id)).toBeGreaterThan(AGORA)
+        }
+        for (const [id, rs] of p.resultados) if (rs.length > 0 && rs.length < 3) expect(proxima.get(id)).toBeGreaterThan(AGORA)
+      } else {
+        const ids = fila.map(a => a.id)
+        expect(ids.some(i => i <= 3)).toBe(false)
+        expect(ids.every(i => !lidosNo1.includes(i))).toBe(true)
+        expect(ids).toHaveLength(todos.length - lidosNo1.length)
+        expect([...p.resultados.keys()]).toHaveLength(ids.length)
+      }
+    }
   })
 })
 
@@ -170,10 +244,17 @@ describe('A8 atualizacoesDosAlvos e indisponivel', () => {
     expect(Date.parse(u!.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
     expect(u!.saiu_em).toBeUndefined()
   })
-  it('1 ou 2 leituras: nada no payload (continua devido)', () => {
+  it('1 ou 2 leituras: só recua (proxima_rodada_em futura, sem rodadas_mais nem ultima_rodada_em)', () => {
     const a = alvo(1)
     const p: Passadas = { resultados: new Map([[1, [res(a.ytId, null), res(a.ytId, null)]]]), disjuntor: false, tentativas: 2 }
-    expect(atualizacoesDosAlvos([a], p, AGORA, () => 0.5)).toEqual([])
+    const [u] = atualizacoesDosAlvos([a], p, AGORA, () => 0.5)
+    expect(u).toEqual({ id: 1, proxima_rodada_em: u!.proxima_rodada_em })
+    expect(Date.parse(u!.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
+  })
+  it('alvo sem leitura neste disparo (ausente ou vazio, nunca zero) não entra no payload', () => {
+    const a = alvo(1)
+    const p: Passadas = { resultados: new Map([[2, []]]), disjuntor: false, tentativas: 0 }
+    expect(atualizacoesDosAlvos([a, alvo(2)], p, AGORA, () => 0.5)).toEqual([])
   })
   it('4 rodadas indisponivel sem teste: sai por indisponivel', () => {
     const a = alvo(1, { indisponivelSeguidas: 3 })

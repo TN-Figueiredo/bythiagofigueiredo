@@ -23,6 +23,8 @@ const MIN_VIDEOS = 3
 const TIMEOUT_PADRAO_MS = 10_000
 const MIN_TIMEOUT_MS = 1_000
 const FOLGA_MS = 8_000
+const RECUO_CURTO_MS = 30 * 60_000
+const JITTER_RECUO_MS = 10 * 60_000
 
 const ehBloqueio = (erro: string | null): boolean => erro !== null && [...CODIGOS_BLOQUEIO].some(c => c === erro)
 const temTitulo = (r: ResultadoLeitor): boolean => r.leitura.erro === null && r.leitura.titulosExibidos.some(t => t.texto !== null)
@@ -53,9 +55,13 @@ export async function lerPassadas(
   const resultados = new Map<number, ResultadoLeitor[]>()
   const rodadaDe = new Map<number, string>()
   for (const a of alvos) rodadaDe.set(a.id, o.novoUuid())
-  let bloqueios = 0
+  const barrados = new Set<number>()
   let tentativas = 0
-  const parou = (): boolean => bloqueios >= BLOQUEIOS_PARA_PARAR
+  let bloqueios = 0
+  let algumaOk = false
+  // Alvos distintos: o mesmo alvo barrado nas 3 passadas conta 1. Com poucos alvos (K <= 2) o corte vem de
+  // 3 bloqueios sem nenhuma leitura ok no disparo: 429 geral para, 1 morto entre vários ok não.
+  const parou = (): boolean => barrados.size >= BLOQUEIOS_PARA_PARAR || (!algumaOk && bloqueios >= BLOQUEIOS_PARA_PARAR)
 
   for (let passada = 1; passada <= PASSADAS; passada++) {
     if (parou() || o.agora() >= o.ateMs) break
@@ -74,7 +80,8 @@ export async function lerPassadas(
         const opcoes: OpcoesLeitor = { rodadaId: rodadaDe.get(alvo.id) ?? o.novoUuid(), origemRede: o.origemRede, sondarMiniatura: sondar, timeoutMs }
         const r = await lerSemLancar(ler, alvo.ytId, opcoes, o.agora())
         resultados.set(alvo.id, [...(resultados.get(alvo.id) ?? []), r])
-        if (ehBloqueio(r.leitura.erro)) bloqueios++
+        if (r.leitura.erro === null) algumaOk = true
+        if (ehBloqueio(r.leitura.erro)) { barrados.add(alvo.id); bloqueios++ }
       }
     }
     await Promise.all(Array.from({ length: Math.min(RODADA.concorrencia, alvos.length) }, trabalhador))
@@ -120,12 +127,27 @@ export function estadoDoDisparo(
   return { estado: 'ok', ...base }
 }
 
-/** Alvo com 3 leituras fecha a rodada; com 1 ou 2 (rodada partida) só as leituras são gravadas e o alvo continua devido. */
+/**
+ * Alvo com 3 leituras fecha a rodada, salvo se todas foram bloqueio. Com 1 ou 2 (barrado, ou prazo/disjuntor cortou) ou todas barradas,
+ * as leituras são gravadas e o alvo só recua (`proxima_rodada_em` futura, sem `rodadas_mais` nem `ultima_rodada_em`): barrado até a
+ * próxima vaga, não barrado em ~30 min.
+ * Alvo sem nenhuma leitura neste disparo não entra: continua devido.
+ */
 export function atualizacoesDosAlvos(alvos: readonly AlvoAtivo[], p: Passadas, agoraMs: number, rng: () => number): AtualizacaoAlvo[] {
   const out: AtualizacaoAlvo[] = []
   for (const a of alvos) {
     const rs = p.resultados.get(a.id) ?? []
-    if (rs.length < PASSADAS) continue
+    if (rs.length === 0) continue
+    const barrado = rs.some(r => ehBloqueio(r.leitura.erro))
+    // Toda leitura do alvo barrada: nada foi colhido, não fecha rodada (falha em verde); só recua.
+    if (rs.length < PASSADAS || rs.every(r => ehBloqueio(r.leitura.erro))) {
+      // Barrado recua para a próxima vaga; cortado por prazo ou disjuntor sem bloqueio volta em ~30 min.
+      const quando = barrado
+        ? proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)
+        : Math.round(agoraMs + RECUO_CURTO_MS + (rng() * 2 - 1) * JITTER_RECUO_MS)
+      out.push({ id: a.id, proxima_rodada_em: new Date(quando).toISOString() })
+      continue
+    }
     const u: AtualizacaoAlvo = {
       id: a.id,
       proxima_rodada_em: new Date(proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)).toISOString(),
