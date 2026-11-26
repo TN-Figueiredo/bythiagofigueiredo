@@ -732,7 +732,7 @@ export const YoutubeObservatoryShape = {
   offset: z.number().int().min(0).optional()
     .describe('list_channels: where the page starts. When proximo_offset is not null the list was cut: call again with offset=proximo_offset until it is null. count and medidas_indisponiveis are for all channels, not the page'),
   limit: z.number().int().min(1).max(100).default(50)
-    .describe('Max results for get_changes and get_outliers'),
+    .describe('Max results for get_changes and get_outliers; for list_channels, max channels per page (the rest comes with proximo_offset; count and medidas_indisponiveis stay for all channels)'),
   fmt: z.enum(['long', 'short']).optional()
     .describe('get_outliers: long videos (default) or Shorts — never mixed in one comparison'),
   campos: z.enum(['todos']).optional()

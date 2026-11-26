@@ -52,10 +52,10 @@ function avisarSeGrande(caracteres: number, canais: number): void {
  * (null no fim) e `canais_omitidos` dizem o que falta. `count` e as medidas agregadas seguem as do total. Cabendo inteira sem offset, a resposta é
  * idêntica à da rota. Uma página leva ao menos 1 canal, senão o cliente nunca avançaria.
  */
-export function cabeCanais(data: CompetitorChannelList, offset = 0, limite: number = LIMITE_DO_TEXTO_DA_FERRAMENTA): { texto: string; cortada: boolean; canais: number } {
+export function cabeCanais(data: CompetitorChannelList, offset = 0, limite: number = LIMITE_DO_TEXTO_DA_FERRAMENTA, maxCanais: number = Infinity): { texto: string; cortada: boolean; canais: number } {
   const todos = data.channels ?? []
   const inteiro = JSON.stringify(data)
-  if (offset === 0 && inteiro.length <= limite) return { texto: inteiro, cortada: false, canais: todos.length }
+  if (offset === 0 && inteiro.length <= limite && todos.length <= maxCanais) return { texto: inteiro, cortada: false, canais: todos.length }
   const montar = (fim: number) => JSON.stringify({
     ...data,
     channels: todos.slice(offset, fim),
@@ -67,7 +67,7 @@ export function cabeCanais(data: CompetitorChannelList, offset = 0, limite: numb
   let usados = montar(fim).length + 8 // folga para os dígitos de proximo_offset
   while (fim < todos.length) {
     const custo = JSON.stringify(todos[fim]).length + 1
-    if (fim > offset && usados + custo > limite) break
+    if (fim > offset && (usados + custo > limite || fim - offset >= maxCanais)) break
     usados += custo
     fim++
   }
@@ -155,7 +155,7 @@ export async function youtubeObservatory(params: Params): Promise<CallToolResult
     switch (action) {
       case 'list_channels': {
         const result = await competitors.listCompetitorChannels(buildCtx())
-        const { texto, cortada, canais } = cabeCanais(result.data, (params.offset as number) || 0)
+        const { texto, cortada, canais } = cabeCanais(result.data, (params.offset as number) || 0, undefined, (params.limit as number) || undefined)
         if (!cortada) avisarSeGrande(texto.length, canais)
         return { content: [{ type: 'text', text: texto }], isError: false }
       }
