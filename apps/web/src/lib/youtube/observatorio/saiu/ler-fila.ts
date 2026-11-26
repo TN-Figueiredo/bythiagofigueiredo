@@ -268,7 +268,7 @@ async function lerMantidosQueVoltaram(sb: SupabaseClient, siteId: string, agoraM
 function semPrevia(tipo: ItemEsperando['tipo'], motivo: string, err?: unknown): { erro: CodigoDeErro } {
   const o = ehObjeto(err) ? err : {}
   const parte = (k: string): string => { const v = o[k]; return typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 200) : '-' }
-  console.warn(`observatorio-saiu: previa indisponivel tipo=${tipo} motivo=${motivo} code=${parte('code')} status=${parte('status')} message=${err instanceof Error ? err.message.slice(0, 200) : parte('message')}`)
+  console.warn(`observatorio-saiu: previa indisponivel tipo=${tipo} motivo=${motivo} code=${parte('code')} status=${parte('status')} message=${err instanceof Error ? err.message.replace(/\s+/g, ' ').slice(0, 200) : parte('message').replace(/\s+/g, ' ')}`)
   return { erro: 'contagem_indisponivel' }
 }
 
@@ -278,7 +278,7 @@ async function pedirPrevia(sb: SupabaseClient, siteId: string, item: ItemEsperan
     if (item.tipo === 'comentarios') {
       const r = await sb.rpc('competitor_comments_preview', { p_site: siteId, p_channel: item.chave, p_comment_ids: (item.idsDoGrupo ?? []).slice(0, 500) })
       const d: unknown = r.data
-      if (r.error) return semPrevia(item.tipo, 'rpc_erro', r.error)
+      if (r.error) return semPrevia(item.tipo, 'rpc_erro', { code: r.error.code, message: r.error.message, status: r.status })
       if (!ehObjeto(d) || d.status !== 'ok' || !ehObjeto(d.rows)) return semPrevia(item.tipo, 'resposta_inesperada', { code: ehObjeto(d) ? d.status : typeof d })
       return { linhas: contagens(d.rows), miniaturas: 0, forjaEmAndamento: false, respostasDoCriador: num(d.respostas) ?? 0, lotesExportados: num(d.lotes_exportados) }
     }
@@ -288,9 +288,9 @@ async function pedirPrevia(sb: SupabaseClient, siteId: string, item: ItemEsperan
       contarVersoes(sb, kind, item.chave),
     ])
     const d: unknown = r.data
-    if (r.error) return semPrevia(item.tipo, 'rpc_erro', r.error)
+    if (r.error) return semPrevia(item.tipo, 'rpc_erro', { code: r.error.code, message: r.error.message, status: r.status })
     if (!ehObjeto(d) || d.status !== 'ok' || !ehObjeto(d.rows)) return semPrevia(item.tipo, 'resposta_inesperada', { code: ehObjeto(d) ? d.status : typeof d })
-    if (versoes === null) return semPrevia(item.tipo, 'versoes_indisponiveis')
+    if ('falha' in versoes) return semPrevia(item.tipo, 'versoes_indisponiveis', versoes.falha)
     return { linhas: contagens(d.rows), miniaturas: num(d.blobs) ?? 0, forjaEmAndamento: d.forja_em_andamento === true, respostasDoCriador: 0, versoes, lotesExportados: num(d.lotes_exportados) }
   } catch (e) {
     return semPrevia(item.tipo, 'excecao', e)
@@ -303,16 +303,20 @@ function contagens(rows: Linha): Record<string, number> {
   return saida
 }
 
-/** Versões do item por campo (a frase "3 títulos, 2 miniaturas, 1 descrição"). `null` = não deu para contar. */
-async function contarVersoes(sb: SupabaseClient, kind: 'video' | 'canal', id: string): Promise<{ title: number; thumb: number; desc: number } | null> {
-  const conta = async (field: 'title' | 'thumb' | 'desc'): Promise<number | null> => {
+type Falha = { code?: string; message?: string; status?: number }
+
+/** Versões do item por campo (a frase "3 títulos, 2 miniaturas, 1 descrição"). `{ falha }` = não deu para contar (causa da primeira contagem que falhou). */
+async function contarVersoes(sb: SupabaseClient, kind: 'video' | 'canal', id: string): Promise<{ title: number; thumb: number; desc: number } | { falha: Falha }> {
+  const conta = async (field: 'title' | 'thumb' | 'desc'): Promise<{ n: number } | { falha: Falha }> => {
     const q = kind === 'video'
       ? sb.from('competitor_video_versions').select('id', { count: 'exact', head: true }).eq('video_id', id).eq('field', field)
       : sb.from('competitor_video_versions').select('id, competitor_videos!inner(competitor_channel_id)', { count: 'exact', head: true })
         .eq('competitor_videos.competitor_channel_id', id).eq('field', field)
     const r = await q
-    return r.error ? null : r.count ?? 0
+    return r.error ? { falha: { code: r.error.code, message: r.error.message, status: r.status } } : { n: r.count ?? 0 }
   }
   const [title, thumb, desc] = await Promise.all([conta('title'), conta('thumb'), conta('desc')])
-  return title === null || thumb === null || desc === null ? null : { title, thumb, desc }
+  for (const c of [title, thumb, desc]) if ('falha' in c) return { falha: c.falha }
+  if ('falha' in title || 'falha' in thumb || 'falha' in desc) return { falha: {} }
+  return { title: title.n, thumb: thumb.n, desc: desc.n }
 }

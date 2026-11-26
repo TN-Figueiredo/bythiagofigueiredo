@@ -456,14 +456,21 @@ describe('A5 E9: consertos do portão de 14/10', () => {
     })
     it('vídeo: contagem de versões falhou', async () => {
       const l = await roda(V, {}, { falhar: c => (c.tabela === 'competitor_video_versions' ? '42501' : false) })
-      expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=versoes_indisponiveis code=- status=- message=-'])
+      expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=versoes_indisponiveis code=42501 status=503 message=falha do falso'])
     })
     it('vídeo: exceção', async () => {
       const l = await roda(V, { competitor_purge_preview: async () => { throw new Error('rede caiu') } })
       expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=excecao code=- status=- message=rede caiu'])
     })
+    it('mensagem longa é cortada em 200 e quebra de linha vira espaço', async () => {
+      const l = await roda(V, { competitor_purge_preview: async () => ({ data: null, error: { code: '57014', message: 'a\nb' + 'x'.repeat(500) } }) })
+      expect(l).toHaveLength(1)
+      expect(l[0]).not.toContain('\n')
+      expect(l[0].split('message=')[1]).toHaveLength(200)
+      expect(l[0].split('message=')[1].startsWith('a bxx')).toBe(true)
+    })
     it('comentários: erro do rpc, resposta inesperada e exceção', async () => {
-      expect(await roda(C, { competitor_comments_preview: async () => ({ data: null, error: { code: 'PGRST301', message: 'jwt', status: 401 } }) }))
+      expect(await roda(C, { competitor_comments_preview: async () => ({ data: null, error: { code: 'PGRST301', message: 'jwt' }, status: 401 }) }))
         .toEqual(['observatorio-saiu: previa indisponivel tipo=comentarios motivo=rpc_erro code=PGRST301 status=401 message=jwt'])
       expect(await roda(C, { competitor_comments_preview: async () => ({ data: null, error: null }) }))
         .toEqual(['observatorio-saiu: previa indisponivel tipo=comentarios motivo=resposta_inesperada code=object status=- message=-'])
