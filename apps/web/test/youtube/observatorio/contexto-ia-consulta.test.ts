@@ -89,11 +89,12 @@ describe('empacotarConsulta', () => {
   })
 
   it('M-B3: o motivo "não se sabe" chega cru à coluna Motivos do CSV, sem aspas', () => {
-    const m = empacotarConsulta(resultado({ limite: 500, formato: 'longos' }, undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }))
+    // 2 motivos no mesmo vídeo: o separador "; " de empacotar-consulta.ts:71 aparece (mutante join(' | ') cai)
+    const m = empacotarConsulta(resultado({ limite: 500, formato: 'todos' }, (ds) => { ds.videos.find((v) => v.id === 'luke-damant-l1')!.isShort = null }, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }))
     const t = m.tabelas.find((x) => x.chaves?.includes('motivos'))!
-    const csv = csvDaTabela(t, novaLegenda())!
-    expect(csv).not.toBeNull()
-    expect(csv.linhas.some((l) => l.endsWith(',não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)') || l.includes('; não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)'))).toBe(true)
+    const csv = csvDaTabela(t, novaLegenda())
+    if (!csv) throw new Error('csv nulo')
+    expect(csv.linhas.some((l) => l.includes('formato não confirmado; não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)'))).toBe(true)
     expect(csv.linhas.join('\n')).not.toContain('"não se sabe')
   })
 
