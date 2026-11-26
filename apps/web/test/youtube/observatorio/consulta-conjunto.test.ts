@@ -173,6 +173,13 @@ describe('montarConjunto', () => {
     expect(l.celulas.views!.estado).toMatch(/medido/)
   })
 
+  it('m-4: canal sem medidas que saiu do YouTube mantém o aviso na linha (e sem ele, nada é inventado)', () => {
+    const com = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' }, canalSaiuEm: { 'luke-damant': '2026-10-04T12:00:00Z' } })
+    expect(achar(montarConjunto(com.p, com.entrada), 'luke-damant-l1').motivos.some(m => m.startsWith('canal saiu do YouTube em'))).toBe(true)
+    const sem = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } })
+    expect(achar(montarConjunto(sem.p, sem.entrada), 'luke-damant-l1').motivos.some(m => m.includes('saiu do YouTube'))).toBe(false)
+  })
+
   it('MedidasDoSite sem videos (nada trouxe os sinalizadores): curtidas nao_medido, nunca zero inventado', () => {
     const { entrada, p } = mundo(ds => { ds.videos.find(v => v.id === 'luke-damant-l1')!.likes = 0 }, { semVideos: true })
     expect(achar(montarConjunto(p, entrada), 'luke-damant-l1').celulas.likes).toMatchObject({ estado: 'nao_medido', x: null })

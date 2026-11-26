@@ -64,6 +64,12 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     if (v.isShort === null) motivos.push('formato não confirmado')
     if (ch.removalRequestedAt) motivos.push('canal agendado para apagar')
     if (info?.missingSince != null) motivos.push('saiu do YouTube em ' + obs.date.dm(info.missingSince))
+    // m-4 (acessoir-17): canal sem medidas não traz o `missing_since` do vídeo; o do canal (extras, lidos à parte) mantém o aviso
+    else if (semMedidaDoCanal && medidas.extras.lido) {
+      const ms = medidas.extras.dados.get(v.ch)?.missingSince
+      const t = ms ? Date.parse(ms) : Number.NaN
+      if (!Number.isNaN(t)) motivos.push('canal saiu do YouTube em ' + obs.date.dm(t))
+    }
     if (ch.sync.state === 'atrasado' || ch.sync.state === 'erro') motivos.push(ch.sync.last != null ? 'última leitura ' + obs.date.dm(ch.sync.last) : 'sem leitura boa do canal')
     if (!faixa) motivos.push('idade fora das faixas (vídeo agendado ou data futura)')
 
