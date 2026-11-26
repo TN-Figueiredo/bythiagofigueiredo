@@ -143,19 +143,14 @@ export function atualizacoesDosAlvos(alvos: readonly AlvoAtivo[], p: Passadas, a
     // Toda leitura do alvo barrada: nada foi colhido, não fecha rodada (falha em verde); só recua.
     if (rs.length < PASSADAS || rs.every(r => ehBloqueio(r.leitura.erro))) {
       // Barrado recua para a próxima vaga; cortado por prazo ou disjuntor sem bloqueio volta em ~30 min.
-      const quando = barrado
+      const todaIndisp = rs.every(x => x.leitura.erro === 'indisponivel')
+      const quando = (barrado || todaIndisp)
         ? proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)
         : Math.round(agoraMs + RECUO_CURTO_MS + (rng() * 2 - 1) * JITTER_RECUO_MS)
       const r: AtualizacaoAlvo = { id: a.id, proxima_rodada_em: new Date(quando).toISOString() }
-      // M1: rodada parcial toda indisponivel soma em indisponivel_seguidas como a completa (não fecha rodada).
-      if (rs.every(x => x.leitura.erro === 'indisponivel')) {
-        const seg = a.indisponivelSeguidas + 1
-        r.indisponivel_seguidas = seg
-        if (seg >= INDISPONIVEIS_PARA_SAIR && !a.temTesteNosso) {
-          r.saiu_em = new Date(agoraMs).toISOString()
-          r.saiu_por = 'indisponivel'
-        }
-      }
+      // M1: parcial toda indisponivel soma (recuo longo), mas a saída só vale em rodada completa; parcial com título zera.
+      if (todaIndisp) r.indisponivel_seguidas = a.indisponivelSeguidas + 1
+      else if (rs.some(temTitulo) && a.indisponivelSeguidas !== 0) r.indisponivel_seguidas = 0
       out.push(r)
       continue
     }

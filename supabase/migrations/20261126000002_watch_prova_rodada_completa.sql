@@ -1,5 +1,7 @@
 -- =============================================================================
 -- MIGRATION: watch_prova_rodada_completa
+-- ATENCAO: o literal 3 de `count(*) = 3` abaixo e RODADA.leiturasPorRodada (apps/web/src/lib/youtube/watch/rodada.ts); mude os dois juntos
+-- (teste em test/youtube/watch/disparo.test.ts, 'M4 acoplamento').
 -- yt_watch_prova (Phil I2): rodadas_24h, menos_de_3_rodadas_24h e rodadas_longas_24h contam só rodada
 -- completa (3 leituras, >= 1 com título). Mesmos nome, assinatura, grants e chaves do jsonb. Idempotente.
 -- =============================================================================
