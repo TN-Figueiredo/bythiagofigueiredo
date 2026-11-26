@@ -118,6 +118,20 @@ describe('A8 lerPassadas e disjuntor', () => {
     expect(p.resultados.get(1)).toHaveLength(3)
     expect(p.resultados.get(4)).toHaveLength(3)
   })
+  it('2 mortos (verificacao_robo) com saudáveis no mesmo disparo: sem disjuntor todos fecham a rodada (o morto também, com 3 leituras barradas) e ninguém fica preso', async () => {
+    const fila = alvos(6)
+    const mortos = new Set([yt(1), yt(2)])
+    const ler = async (id: string): Promise<ResultadoLeitor> => res(id, mortos.has(id) ? 'verificacao_robo' : null)
+    const p = await lerPassadas(fila, ler, base)
+    expect(p.disjuntor).toBe(false)
+    const us = atualizacoesDosAlvos(fila, p, AGORA, () => 0.5)
+    expect(us).toHaveLength(6)
+    for (const u of us) {
+      expect(Date.parse(u.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
+      expect(u.rodadas_mais).toBe(1)
+      expect(u.ultima_rodada_em).toBeDefined()
+    }
+  })
   it('fila travada: 3 barrados na frente recuam e o 2º disparo lê alvos novos', async () => {
     const todos = alvos(13)
     const barrados = new Set([yt(1), yt(2), yt(3)])
