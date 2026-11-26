@@ -123,6 +123,15 @@ afterEach(() => {
 })
 
 describe('/api/mcp — rejection without a key', () => {
+  it('grava a linha mcp-chamada (a rota usa medirChamada)', async () => {
+    vi.mocked(getSupabaseServiceClient).mockReturnValue(makeAuthSupabase() as never)
+    const { pipelineLog } = await import('@/lib/pipeline/logger')
+    vi.mocked(pipelineLog).mockClear()
+    const res = await POST(mcpReq())
+    await res.text()
+    expect(vi.mocked(pipelineLog).mock.calls.some((c) => (c[3] as { evento?: string } | undefined)?.evento === 'mcp-chamada')).toBe(true)
+  })
+
   it('returns 401 JSON-RPC error when no API key header is present', async () => {
     const supabase = makeAuthSupabase()
     vi.mocked(getSupabaseServiceClient).mockReturnValue(supabase as never)
