@@ -253,6 +253,61 @@ describe('conciliar', () => {
   })
 })
 
+describe('conciliar: saída de Short e de vídeo sumido já ativos (C1 Phil)', () => {
+  const alvo = (id: number, n: number, extra: Linha = {}): Linha => ({
+    id, site_id: SITE, youtube_video_id: yt(n), tipo: 'concorrente', hora_base_min: 5, saiu_em: null, ...extra,
+  })
+  const gravacoes = (b: Banco) => b.rpcs.filter(r => r.nome === 'yt_watch_gravar_disparo')
+  const saidas = (b: Banco): unknown[] => {
+    const g = gravacoes(b)[0]
+    const p = g?.args.p as { alvos?: unknown[] } | undefined
+    return p?.alvos ?? []
+  }
+  it('Short ativo sai com saiu_por removido', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true }), concBanco(2, AGORA - DIA)])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1), alvo(12, 2)])
+    const r = await conciliar(b.sb, AGORA)
+    expect(saidas(b)).toEqual([{ id: 11, saiu_em: iso(AGORA), saiu_por: 'removido' }])
+    expect('valor' in r && r.valor.saidasPorShortOuSumido).toBe(1)
+  })
+  it('vídeo com missingSince ativo sai', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { missing_since: iso(AGORA - 3_600_000) })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(saidas(b)).toEqual([{ id: 11, saiu_em: iso(AGORA), saiu_por: 'removido' }])
+  })
+  it('longo vivo fica', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: false })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('is_short nulo fica (ausente não é Short)', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: null })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('alvo já fora, ou próprio, não é tocado', async () => {
+    const b = criarBanco()
+    semear(b, 'competitor_videos', [concBanco(1, AGORA - DIA, { is_short: true }), concBanco(2, AGORA - DIA, { is_short: true })])
+    semear(b, 'yt_watch_alvos', [alvo(11, 1, { saiu_em: iso(AGORA - DIA) }), alvo(12, 2, { tipo: 'proprio' })])
+    await conciliar(b.sb, AGORA)
+    expect(gravacoes(b)).toHaveLength(0)
+  })
+  it('leitura da lista falhou: nada sai e nenhuma gravação', async () => {
+    const b = criarBanco()
+    b.falhaTabela.add('competitor_videos')
+    semear(b, 'yt_watch_alvos', [alvo(11, 1)])
+    await conciliar(b.sb, AGORA)
+    expect(b.rpcs).toHaveLength(0)
+  })
+})
+
 describe('lerDevidos e Phil I7', () => {
   const linhaAlvo = (n: number, motivo: string, extra: Linha = {}): Linha => ({
     id: n, site_id: SITE, youtube_video_id: yt(n), hora_base_min: 10, rodadas_por_dia: 4, proxima_rodada_em: iso(AGORA - 60_000),

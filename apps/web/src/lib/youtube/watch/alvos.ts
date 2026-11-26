@@ -224,13 +224,15 @@ async function lerAntigos(sb: SupabaseClient, agoraMs: number): Promise<CandProp
 }
 
 // ─────────────────────────── conciliação ───────────────────────────
-interface LinhaAlvoLida { id: number; site_id: string; youtube_video_id: string; hora_base_min: number; saiu_em: string | null }
+interface LinhaAlvoLida { id: number; site_id: string; youtube_video_id: string; hora_base_min: number; saiu_em: string | null; tipo?: string }
 const eLinhaAlvoLida = (x: unknown): x is LinhaAlvoLida =>
   isRec(x) && typeof x.id === 'number' && typeof x.site_id === 'string' && typeof x.youtube_video_id === 'string'
-  && typeof x.hora_base_min === 'number' && textoOuNulo(x.saiu_em)
+  && typeof x.hora_base_min === 'number' && textoOuNulo(x.saiu_em) && (x.tipo === undefined || typeof x.tipo === 'string')
 
 export interface ResumoConciliar {
   candidatosEsperados: number; alvosAtivos: number; inseridos: number; removidos: number; sites: string[]
+  /** Alvos de concorrente ativos que a lista bruta identifica POSITIVAMENTE como Short (com `INCLUIR_SHORTS` falso) ou com `missing_since`, e que saíram por 'removido' (Phil C1). */
+  saidasPorShortOuSumido: number
   /** Chave `site|yt` dos testes vivos lidos NESTE disparo (Phil I7): é daqui, não do `motivo_ate`, que sai `temTesteNosso`. */
   testesVivos: Set<string>
   /** Ids que o filtro de 11 caracteres jogou fora neste disparo (nunca em silêncio). */
@@ -243,7 +245,7 @@ export async function conciliar(sb: SupabaseClient, agoraMs: number, relatar?: R
   let existentes: LinhaAlvoLida[]
   try {
     existentes = await paginar<LinhaAlvoLida>(
-      (de, ate) => sb.from('yt_watch_alvos').select('id, site_id, youtube_video_id, hora_base_min, saiu_em')
+      (de, ate) => sb.from('yt_watch_alvos').select('id, site_id, youtube_video_id, hora_base_min, saiu_em, tipo')
         .order('id').range(de, ate).abortSignal(AbortSignal.timeout(BANCO_MS)),
       eLinhaAlvoLida, 'yt_watch_alvos',
     )
@@ -252,7 +254,7 @@ export async function conciliar(sb: SupabaseClient, agoraMs: number, relatar?: R
   }
   const lidos = await lerCandidatosDaWatch(sb, agoraMs, relatar)
   if (!('valor' in lidos)) return lidos
-  const { candidatos, testesVivos, idsDescartados } = lidos.valor
+  const { candidatos, testesVivos, idsDescartados, saemPorShortOuSumido } = lidos.valor
   const horaDe = new Map<string, number>()
   const horasAtivas: number[] = []
   for (const a of existentes) {
@@ -288,12 +290,29 @@ export async function conciliar(sb: SupabaseClient, agoraMs: number, relatar?: R
   }
   const ativos = isRec(resposta) ? inteiro(resposta.alvos_ativos) : null
   if (!isRec(resposta) || ativos === null) return { porque: 'conciliação dos alvos: resposta fora da forma', causa: 'forma_invalida' }
+  // Phil C1: só quem a lista bruta identifica como Short/sumido; ausente da lista nunca entra aqui. Próprio e teste vivo ficam.
+  const protegidos = new Set(candidatos.filter(c => c.tipo === 'proprio').map(c => chaveAlvo(c.siteId, c.ytId)))
+  const saidas = existentes
+    .filter(a => a.saiu_em === null && a.tipo === 'concorrente' && saemPorShortOuSumido.has(chaveAlvo(a.site_id, a.youtube_video_id))
+      && !protegidos.has(chaveAlvo(a.site_id, a.youtube_video_id)))
+    .map(a => ({ id: a.id, saiu_em: new Date(agoraMs).toISOString(), saiu_por: 'removido' as const }))
+  let saiu = 0
+  if (saidas.length > 0) {
+    try {
+      const { error } = await sb.rpc('yt_watch_gravar_disparo', { p: { thumbs: [], leituras: [], alvos: saidas } }).abortSignal(AbortSignal.timeout(BANCO_MS))
+      if (error) relatarSeguro(relatar, 'conciliar_falhou', error)
+      else saiu = saidas.length
+    } catch (e) {
+      relatarSeguro(relatar, 'conciliar_falhou', e)
+    }
+  }
   return {
     valor: {
       candidatosEsperados: candidatos.length,
       alvosAtivos: ativos,
       inseridos: inteiro(resposta.inseridos) ?? 0,
       removidos: inteiro(resposta.removidos) ?? 0,
+      saidasPorShortOuSumido: saiu,
       sites: [...new Set(candidatos.map(c => c.siteId))],
       testesVivos,
       idsDescartados,
@@ -340,7 +359,7 @@ export function marcarTesteNosso(alvos: readonly AlvoAtivo[], testesVivos: Reado
 /** Os candidatos esperados agora (concorrentes, próprios, testes vivos e antigos) e os testes vivos lidos no mesmo passo. */
 export async function lerCandidatosDaWatch(
   sb: SupabaseClient, agoraMs: number, relatar?: RelatarHoraria,
-): Promise<Lido<{ candidatos: Candidato[]; testesVivos: Set<string>; idsDescartados: number }>> {
+): Promise<Lido<{ candidatos: Candidato[]; testesVivos: Set<string>; idsDescartados: number; saemPorShortOuSumido: Set<string> }>> {
   try {
     const [c, t, a] = await Promise.all([
       lerCandidatos(sb, agoraMs, relatar, JANELA_CONCORRENTE_DIAS),
@@ -354,6 +373,8 @@ export async function lerCandidatosDaWatch(
         candidatos: montados.candidatos,
         idsDescartados: montados.descartados,
         testesVivos: new Set(t.valor.map(x => chaveAlvo(x.siteId, x.ytId))),
+        saemPorShortOuSumido: new Set(c.conc.filter(x => (!INCLUIR_SHORTS && x.isShort === true) || x.missingSince !== null)
+          .map(x => chaveAlvo(x.siteId, x.ytId))),
       },
     }
   } catch (e) {
