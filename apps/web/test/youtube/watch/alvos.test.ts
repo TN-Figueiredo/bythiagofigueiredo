@@ -106,10 +106,10 @@ describe('montarCandidatos', () => {
     expect(r.candidatos.map(c => c.ytId)).toEqual([yt(1)])
     expect(r.descartados).toBe(3)
   })
-  it('Short entra por padrão (INCLUIR_SHORTS = true) e com incluirShorts = true', () => {
-    expect(INCLUIR_SHORTS).toBe(true)
+  it('Short fica fora por padrão (INCLUIR_SHORTS = false, dono 26/11) e entra com incluirShorts = true', () => {
+    expect(INCLUIR_SHORTS).toBe(false)
     const r = montarCandidatos([conc(1), conc(2, { isShort: true })], [], [], null, AGORA)
-    expect(r.map(c => c.ytId).sort()).toEqual([yt(1), yt(2)])
+    expect(r.map(c => c.ytId)).toEqual([yt(1)])
     expect(r[0]).toMatchObject({ tipo: 'concorrente', motivoAte: 'janela_concorrente', rodadasPorDia: 4, coletaAte: iso(AGORA - 2 * DIA + 30 * DIA) })
     expect(montarCandidatos([conc(2, { isShort: true })], [], [], null, AGORA, true)).toHaveLength(1)
   })

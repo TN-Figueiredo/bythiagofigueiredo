@@ -12,7 +12,8 @@ import { ErroDeLeitura, lerCandidatos, relatarSeguro, type RelatarHoraria } from
 import type { CandConcorrente, CandProprio } from '@/lib/youtube/horaria/lista'
 import { faixaMenosCheia, hash32 } from './rodada'
 
-export const INCLUIR_SHORTS = true
+/** Dono, 26/11: Shorts fora da watch. Folga 0,68 (demanda 1.704 rodadas/dia contra 1.152); os Shorts pediam 840. Limite em lembretes-a5.md:29. */
+export const INCLUIR_SHORTS = false
 /** D2 = sim (dono, 18/10): os próprios com mais de 14 dias entram a 1 rodada por dia. */
 export const PROPRIOS_ANTIGOS: boolean = true
 
