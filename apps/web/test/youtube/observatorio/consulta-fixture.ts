@@ -19,6 +19,8 @@ export interface Sobras {
   /** canais que não carregaram, com a causa */
   naoCarregou?: Record<string, string>
   semVideos?: boolean
+  /** `missing_since` por canal, nos extras lidos à parte */
+  canalSaiuEm?: Record<string, string>
 }
 
 export function medidasDe(obs: Observatory, o: Sobras = {}): MedidasDoSite {
@@ -33,7 +35,7 @@ export function medidasDe(obs: Observatory, o: Sobras = {}): MedidasDoSite {
     }
     porCanal.set(c.id, { porVideo, porFormato: {}, falhas: [] } as unknown as MedidasDoCanal)
   }
-  return { porCanal, extras: { lido: false, causa: 'tempo_esgotado' }, falhas: [], esgotou: 0, ...(o.semVideos ? {} : { videos }), lidoEmMaisAntigo: null }
+  return { porCanal, extras: o.canalSaiuEm ? { lido: true, dados: new Map(Object.entries(o.canalSaiuEm).map(([id, missingSince]) => [id, { missingSince, subscribersHidden: false, lastOkSyncedAt: null }])) } as never : { lido: false, causa: 'tempo_esgotado' }, falhas: [], esgotou: 0, ...(o.semVideos ? {} : { videos }), lidoEmMaisAntigo: null }
 }
 
 export const pedido = (o: Partial<PedidoDaConsulta> = {}): PedidoDaConsulta => ({

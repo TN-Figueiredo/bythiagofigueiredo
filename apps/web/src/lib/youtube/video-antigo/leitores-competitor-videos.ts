@@ -97,6 +97,7 @@ export const LEITORES_NAS_MIGRATIONS: readonly LeitorNaMigration[] = [
   { arquivo: '20261027000003_manutencao_m5_telas.sql', funcoes: ['competitor_hourly_health', 'obs_archive_channel_archive_impact'], trata: 'indiferente', motivo: 'telas do arquivo (M5): a saúde da horária lê o vídeo só para achar canal e mês; o impacto do arquivo reedita o da M3b e conta o toco (archive_dropped_at) como destino, sem filtrar' },
   { arquivo: '20261028000004_manutencao_m6_saida.sql', funcoes: ['obs_archive_detach_month', 'obs_archive_discard_core', 'obs_archive_drop_month', 'obs_archive_gate', 'obs_archive_invariante_faltam', 'obs_archive_reattach_month', 'obs_archive_tally'], trata: 'indiferente', motivo: 'saída do mês (M6a): as funções tocam o vídeo só para achar canal e site do mês ou travar a ordem contra o apagamento; nenhuma lê o toco como dado' },
   { arquivo: '20261029000002_manutencao_m9_expurgo.sql', funcoes: ['obs_archive_item_capture'], trata: 'inclui_e_rotula', motivo: 'expurgo enxuto (M9): a captura lê archive_frozen_at só para achar o toco do mês e bloquear o alvo até a M10b (D-M9-14); as injeções em competitor_*_purge apagam pela E9, sem leitura nova' },
+  { arquivo: '20261126000001_a5_reter_leituras_shorts_que_sairam.sql', funcoes: [], trata: 'indiferente', motivo: 'retenção dos Shorts (A5, dono 26/11): update único em yt_watch_alvos que lê o vídeo só por is_short; sem função, sem leitura do toco' },
 ]
 
 export const FUNCOES_VIVAS: readonly FuncaoViva[] = [

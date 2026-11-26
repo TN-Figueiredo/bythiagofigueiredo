@@ -270,6 +270,24 @@ describe('list_channels: texto sem indentação e aviso de tamanho', () => {
       expect(vistos).toEqual(d.channels.map((c) => c.id))
     })
 
+    it('limit=1 pelo handler: 1 canal, count do total e proximo_offset (falha se o repasse do limit sumir)', async () => {
+      servico.listCompetitorChannels.mockResolvedValueOnce({ data: dado(10) } as never)
+      const r = await youtubeObservatory({ action: 'list_channels', limit: 1 })
+      const c = r.content[0]
+      const j = JSON.parse(c && c.type === 'text' ? c.text : '')
+      expect(j.channels).toHaveLength(1)
+      expect(j.count).toBe(10)
+      expect(j.proximo_offset).toBe(1)
+    })
+
+    it('limit=50 (default do SDK) com lista pequena: texto idêntico ao da rota', async () => {
+      const d = dado(10)
+      servico.listCompetitorChannels.mockResolvedValueOnce({ data: d } as never)
+      const r = await youtubeObservatory({ action: 'list_channels', limit: 50 })
+      const c = r.content[0]
+      expect(c && c.type === 'text' ? c.text : '').toBe(JSON.stringify(d))
+    })
+
     it('sem offset, a primeira página diz quantos ficaram de fora', async () => {
       const j = JSON.parse((await pagina(dado(34))).t)
       expect(j.channels[0].id).toBe('c0')
