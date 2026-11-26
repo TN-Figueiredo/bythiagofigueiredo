@@ -68,7 +68,7 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     // o do canal (extras, lidos à parte) mantém o aviso com ou sem medidas.
     // `extras.missingSince` é string ISO e `info.missingSince` está em ms: por isso o Date.parse; não unifique os dois.
     // Dívida (Phil R5, acessoir-17 B/I-B3): vídeo removido de canal VIVO sem medidas ainda sai como ativo, porque o carregador
-    // não lê os vídeos quando a leitura do canal falha. Conserto futuro: 1 leitura `competitor_videos where missing_since is not null`.
+    // não lê os vídeos quando a leitura do canal falha. Conserto futuro: 1 leitura dos vídeos com missing_since preenchido (Phil aprova; acessoir-35).
     else if (medidas.extras.lido) {
       const ms = medidas.extras.dados.get(v.ch)?.missingSince
       const t = ms ? Date.parse(ms) : Number.NaN
