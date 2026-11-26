@@ -5,6 +5,7 @@ import { pipelineLog } from '@/lib/pipeline/logger'
 import { registerTools } from '@/lib/pipeline/mcp/tools'
 import { registerResources } from '@/lib/pipeline/mcp/resources'
 import { registerPrompts } from '@/lib/pipeline/mcp/prompts'
+import { medirChamada } from '@/lib/pipeline/mcp/medicao-chamada'
 import { runWithMcpContext } from '@/lib/pipeline/mcp/context'
 import * as Sentry from '@sentry/nextjs'
 import { ehDoPerfil, type ChaveLida } from '@/lib/pipeline/chave'
@@ -194,4 +195,6 @@ async function authenticatedHandler(req: Request): Promise<Response> {
   }
 }
 
-export { authenticatedHandler as GET, authenticatedHandler as POST }
+const medido = (req: Request): Promise<Response> => medirChamada(req, () => authenticatedHandler(req))
+
+export { medido as GET, medido as POST }
