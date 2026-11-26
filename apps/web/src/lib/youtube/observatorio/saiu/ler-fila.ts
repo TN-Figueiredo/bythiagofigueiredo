@@ -264,13 +264,22 @@ async function lerMantidosQueVoltaram(sb: SupabaseClient, siteId: string, agoraM
   }))
 }
 
+/** Registra por que a prévia ficou indisponível (só tipo do item, motivo, código/mensagem do banco, status HTTP): sem id, título nem argumentos do usuário. */
+function semPrevia(tipo: ItemEsperando['tipo'], motivo: string, err?: unknown): { erro: CodigoDeErro } {
+  const o = ehObjeto(err) ? err : {}
+  const parte = (k: string): string => { const v = o[k]; return typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 200) : '-' }
+  console.warn(`observatorio-saiu: previa indisponivel tipo=${tipo} motivo=${motivo} code=${parte('code')} status=${parte('status')} message=${err instanceof Error ? err.message.slice(0, 200) : parte('message')}`)
+  return { erro: 'contagem_indisponivel' }
+}
+
 /** A prévia de um item. Qualquer falha vira `{ erro }` do item: o item perde "Guardado" e o botão de apagar, mas "Manter" continua. */
 async function pedirPrevia(sb: SupabaseClient, siteId: string, item: ItemEsperando): Promise<Previa | { erro: CodigoDeErro }> {
   try {
     if (item.tipo === 'comentarios') {
       const r = await sb.rpc('competitor_comments_preview', { p_site: siteId, p_channel: item.chave, p_comment_ids: (item.idsDoGrupo ?? []).slice(0, 500) })
       const d: unknown = r.data
-      if (r.error || !ehObjeto(d) || d.status !== 'ok' || !ehObjeto(d.rows)) return { erro: 'contagem_indisponivel' }
+      if (r.error) return semPrevia(item.tipo, 'rpc_erro', r.error)
+      if (!ehObjeto(d) || d.status !== 'ok' || !ehObjeto(d.rows)) return semPrevia(item.tipo, 'resposta_inesperada', { code: ehObjeto(d) ? d.status : typeof d })
       return { linhas: contagens(d.rows), miniaturas: 0, forjaEmAndamento: false, respostasDoCriador: num(d.respostas) ?? 0, lotesExportados: num(d.lotes_exportados) }
     }
     const kind = item.tipo === 'canal' ? 'canal' : 'video'
@@ -279,10 +288,12 @@ async function pedirPrevia(sb: SupabaseClient, siteId: string, item: ItemEsperan
       contarVersoes(sb, kind, item.chave),
     ])
     const d: unknown = r.data
-    if (r.error || !ehObjeto(d) || d.status !== 'ok' || !ehObjeto(d.rows) || versoes === null) return { erro: 'contagem_indisponivel' }
+    if (r.error) return semPrevia(item.tipo, 'rpc_erro', r.error)
+    if (!ehObjeto(d) || d.status !== 'ok' || !ehObjeto(d.rows)) return semPrevia(item.tipo, 'resposta_inesperada', { code: ehObjeto(d) ? d.status : typeof d })
+    if (versoes === null) return semPrevia(item.tipo, 'versoes_indisponiveis')
     return { linhas: contagens(d.rows), miniaturas: num(d.blobs) ?? 0, forjaEmAndamento: d.forja_em_andamento === true, respostasDoCriador: 0, versoes, lotesExportados: num(d.lotes_exportados) }
-  } catch {
-    return { erro: 'contagem_indisponivel' }
+  } catch (e) {
+    return semPrevia(item.tipo, 'excecao', e)
   }
 }
 

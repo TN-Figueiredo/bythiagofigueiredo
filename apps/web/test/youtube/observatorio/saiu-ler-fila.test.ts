@@ -432,4 +432,43 @@ describe('A5 E9: consertos do portão de 14/10', () => {
     const p = (await fila(sem)).esperando[0]!.previa
     expect('lotesExportados' in p ? p.lotesExportados : 'x').toBeNull()
   })
+
+  describe('prévia indisponível deixa uma linha de log (sem id nem título)', () => {
+    const logs = (w: ReturnType<typeof vi.spyOn>): string[] => w.mock.calls.map(c => String(c[0])).filter(l => l.startsWith('observatorio-saiu: previa indisponivel'))
+    const roda = async (tabelas: Record<string, Linha[]>, rpc: NonNullable<OpcoesDoFalso['rpc']>, extra: Partial<OpcoesDoFalso> = {}) => {
+      const w = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const p = (await fila(monta(tabelas, { rpc, ...extra }))).esperando[0].previa
+        expect(p).toEqual({ erro: 'contagem_indisponivel' })
+        return logs(w)
+      } finally { w.mockRestore() }
+    }
+    const V = { competitor_videos: [vidRow('v1')] }
+    const C = { competitor_video_comments: [comRow(1, 'c1', 'v1')] }
+
+    it('vídeo: erro do rpc', async () => {
+      const l = await roda(V, { competitor_purge_preview: async () => ({ data: null, error: { code: '57014', message: 'timeout' } }) })
+      expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=rpc_erro code=57014 status=- message=timeout'])
+    })
+    it('vídeo: resposta inesperada', async () => {
+      const l = await roda(V, { competitor_purge_preview: async () => ({ data: { status: 'sem_acesso' }, error: null }) })
+      expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=resposta_inesperada code=sem_acesso status=- message=-'])
+    })
+    it('vídeo: contagem de versões falhou', async () => {
+      const l = await roda(V, {}, { falhar: c => (c.tabela === 'competitor_video_versions' ? '42501' : false) })
+      expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=versoes_indisponiveis code=- status=- message=-'])
+    })
+    it('vídeo: exceção', async () => {
+      const l = await roda(V, { competitor_purge_preview: async () => { throw new Error('rede caiu') } })
+      expect(l).toEqual(['observatorio-saiu: previa indisponivel tipo=video motivo=excecao code=- status=- message=rede caiu'])
+    })
+    it('comentários: erro do rpc, resposta inesperada e exceção', async () => {
+      expect(await roda(C, { competitor_comments_preview: async () => ({ data: null, error: { code: 'PGRST301', message: 'jwt', status: 401 } }) }))
+        .toEqual(['observatorio-saiu: previa indisponivel tipo=comentarios motivo=rpc_erro code=PGRST301 status=401 message=jwt'])
+      expect(await roda(C, { competitor_comments_preview: async () => ({ data: null, error: null }) }))
+        .toEqual(['observatorio-saiu: previa indisponivel tipo=comentarios motivo=resposta_inesperada code=object status=- message=-'])
+      expect(await roda(C, { competitor_comments_preview: async () => { throw new Error('x') } }))
+        .toEqual(['observatorio-saiu: previa indisponivel tipo=comentarios motivo=excecao code=- status=- message=x'])
+    })
+  })
 })
