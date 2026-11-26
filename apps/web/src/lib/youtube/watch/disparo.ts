@@ -93,7 +93,7 @@ export function estadoDoDisparo(
   p: Passadas,
   extra: {
     sobraram: number; extensaoFalhou: number; gravou: boolean; candidatosEsperados: number; alvosAtivos: number
-    foraDoFormato?: number; devidos?: number; inicioMs?: number; idsDescartados?: number
+    foraDoFormato?: number; devidos?: number; inicioMs?: number; idsDescartados?: number; saidasPorShortOuSumido?: number
   },
 ): ResultadoTarefa {
   const todas = [...p.resultados.values()].flat()
@@ -108,6 +108,7 @@ export function estadoDoDisparo(
     candidatos_esperados: extra.candidatosEsperados, inicio_ms: extra.inicioMs ?? 0,
   }
   if (extra.idsDescartados !== undefined) detalhe.ids_descartados = extra.idsDescartados
+  if (extra.saidasPorShortOuSumido !== undefined) detalhe.saidas_por_short_ou_sumido = extra.saidasPorShortOuSumido
   // `sobraram` é 0 ou 1 (o pedido é K + 1): só se sabe que sobrou, não quantos. Contagem falsa nunca vai ao dono.
   const base = { feitas, deixadas: extra.sobraram > 0 ? null : 0, detalhe }
 
@@ -145,7 +146,17 @@ export function atualizacoesDosAlvos(alvos: readonly AlvoAtivo[], p: Passadas, a
       const quando = barrado
         ? proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)
         : Math.round(agoraMs + RECUO_CURTO_MS + (rng() * 2 - 1) * JITTER_RECUO_MS)
-      out.push({ id: a.id, proxima_rodada_em: new Date(quando).toISOString() })
+      const r: AtualizacaoAlvo = { id: a.id, proxima_rodada_em: new Date(quando).toISOString() }
+      // M1: rodada parcial toda indisponivel soma em indisponivel_seguidas como a completa (não fecha rodada).
+      if (rs.every(x => x.leitura.erro === 'indisponivel')) {
+        const seg = a.indisponivelSeguidas + 1
+        r.indisponivel_seguidas = seg
+        if (seg >= INDISPONIVEIS_PARA_SAIR && !a.temTesteNosso) {
+          r.saiu_em = new Date(agoraMs).toISOString()
+          r.saiu_por = 'indisponivel'
+        }
+      }
+      out.push(r)
       continue
     }
     const u: AtualizacaoAlvo = {

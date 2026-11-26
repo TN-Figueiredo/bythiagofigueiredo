@@ -140,6 +140,11 @@ describe('leitura_watch: tarefa', () => {
     const r = await rodarLeituraWatch(contexto().c, deps(async id => res(id, null, T0)))
     expect(r.detalhe).toMatchObject({ ids_descartados: 3 })
   })
+  it('r2-M1: saidasPorShortOuSumido da conciliação vai ao detalhe', async () => {
+    mocks.conciliar.mockResolvedValue(conc({ saidasPorShortOuSumido: 4 }))
+    const r = await rodarLeituraWatch(contexto().c, deps(async id => res(id, null, T0)))
+    expect(r.detalhe).toMatchObject({ saidas_por_short_ou_sumido: 4 })
+  })
   it('gravação que falha por timeout: erro gravacao_falhou', async () => {
     const { c } = contexto()
     ;(c as { sb: unknown }).sb = { rpc: () => ({ abortSignal: () => Promise.reject(new Error('t')) }) }

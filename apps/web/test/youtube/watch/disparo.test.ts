@@ -228,6 +228,9 @@ describe('A8 estadoDoDisparo', () => {
     expect(estadoDoDisparo(boa, { ...extra, sobraram: 2 })).toMatchObject({ estado: 'parcial', motivo: 'sobrou', deixadas: null })
     expect(estadoDoDisparo(boa, extra)).toMatchObject({ estado: 'ok', feitas: 6 })
   })
+  it('r2-M1: saidasPorShortOuSumido entra no detalhe', () => {
+    expect(estadoDoDisparo(passadas(2, 3, null), { ...extra, saidasPorShortOuSumido: 5 }).detalhe).toMatchObject({ saidas_por_short_ou_sumido: 5 })
+  })
   it('detalhe leva só números', () => {
     const d = estadoDoDisparo(passadas(2, 3, null), { ...extra, devidos: 2, inicioMs: 4000 }).detalhe
     expect(Object.keys(d ?? {}).sort()).toEqual(['alvos_ativos', 'candidatos_esperados', 'com_erro', 'devidos', 'fora_do_formato', 'inicio_ms', 'jogador_bloqueado', 'lidas', 'sem_titulo', 'sobrou_algum'])
@@ -250,6 +253,17 @@ describe('A8 atualizacoesDosAlvos e indisponivel', () => {
     const [u] = atualizacoesDosAlvos([a], p, AGORA, () => 0.5)
     expect(u).toEqual({ id: 1, proxima_rodada_em: u!.proxima_rodada_em })
     expect(Date.parse(u!.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
+  })
+  it('M1: rodada parcial toda indisponivel soma em indisponivel_seguidas (e sai na 4ª), sem fechar rodada', () => {
+    const a = alvo(1, { indisponivelSeguidas: 1 })
+    const p: Passadas = { resultados: new Map([[1, [res(a.ytId, 'indisponivel'), res(a.ytId, 'indisponivel')]]]), disjuntor: false, tentativas: 2 }
+    const [u] = atualizacoesDosAlvos([a], p, AGORA, () => 0.5)
+    expect(u).toMatchObject({ id: 1, indisponivel_seguidas: 2 })
+    expect(u!.rodadas_mais).toBeUndefined()
+    expect(u!.saiu_em).toBeUndefined()
+    const b = alvo(2, { indisponivelSeguidas: 3 })
+    const q: Passadas = { resultados: new Map([[2, [res(b.ytId, 'indisponivel')]]]), disjuntor: false, tentativas: 1 }
+    expect(atualizacoesDosAlvos([b], q, AGORA, () => 0.5)[0]).toMatchObject({ indisponivel_seguidas: 4, saiu_por: 'indisponivel' })
   })
   it('alvo sem leitura neste disparo (ausente ou vazio, nunca zero) não entra no payload', () => {
     const a = alvo(1)
