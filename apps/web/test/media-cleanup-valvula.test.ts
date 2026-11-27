@@ -12,8 +12,10 @@ vi.mock('../lib/logger', () => ({
   },
 }))
 vi.mock('@vercel/blob', () => ({ del }))
+vi.mock('@/lib/cron-health', () => ({ recordCronSuccess: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 
+import { recordCronSuccess } from '@/lib/cron-health'
 import { POST } from '../src/app/api/cron/media-cleanup/route'
 
 const req = () =>
@@ -34,6 +36,7 @@ describe('media-cleanup: válvula MEDIA_CLEANUP_ENABLED', () => {
     const res = await POST(req())
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ skipped: 'disabled' })
+    expect(recordCronSuccess).toHaveBeenCalledWith('media-cleanup')
     expect(rpc).not.toHaveBeenCalled()
     expect(from).not.toHaveBeenCalled()
     expect(del).not.toHaveBeenCalled()

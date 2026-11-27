@@ -5,7 +5,7 @@ Movido do `CLAUDE.md` em 2026-10-09. Fonte de verdade para o detalhe de cada var
 ## Remaining operational flags (boolean feature flags removed 2026-05-07)
 
 LGPD: `LGPD_CRON_SWEEP_ENABLED` (safety valve — irreversible data deletion cron)
-Media: `MEDIA_CLEANUP_ENABLED` (safety valve — cron `media-cleanup` soft/hard-deleta `media_assets` sem uso; só roda com `true`, default desligado desde 26/11/2026 porque apagou capas sem registro de uso)
+Media: `MEDIA_CLEANUP_ENABLED` (safety valve — cron `media-cleanup` soft/hard-deleta `media_assets` sem uso; só roda com `true`, default desligado desde 26/11/2026 porque apagou capas sem registro de uso). Só ligar depois de: (a) o RPC `find_orphan_media_assets` considerar referência por URL nas tabelas de conteúdo; (b) o registro de uso existir em todos os caminhos (galeria, pipeline, `uploadQrImage`); (c) o backfill rodar)
 SEO: `SEO_AI_CRAWLERS_BLOCKED` (controls robots.txt AI crawler rules)
 Links: `LINKS_SHORT_DOMAIN` (string)
 Tracking: `GEO_PROVIDER` (string — default `auto`, set `stub` for dev/test)
