@@ -16,6 +16,12 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 
+  // Válvula (26/11/2026): o cron apagava capas de blog/links que nunca foram
+  // registradas em media_asset_usage. Só roda com a flag explícita.
+  if (process.env.MEDIA_CLEANUP_ENABLED !== 'true') {
+    return Response.json({ skipped: 'disabled' }, { status: 200 })
+  }
+
   const supabase = getSupabaseServiceClient()
   const runId = newRunId()
 
