@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { coverGradient } from '@/lib/home/cover-image'
 import { localePath } from '@/lib/i18n/locale-path'
@@ -54,9 +55,8 @@ export function WritingCard({ post, index, dark = true, locale = 'en', searchQue
   const paperShadow = 'var(--pb-shadow-card)'
   const hoverShadow = 'var(--pb-shadow-hover)'
 
-  const coverBg = post.coverUrl
-    ? undefined
-    : coverGradient(post.category, dark, post.categoryColorDark)
+  const [coverFailed, setCoverFailed] = useState(false)
+  const coverBg = coverGradient(post.category, dark, post.categoryColorDark)
 
   return (
     <div style={{ position: 'relative', paddingTop: 16 }}>
@@ -107,10 +107,11 @@ export function WritingCard({ post, index, dark = true, locale = 'en', searchQue
           >
             {/* Cover image area */}
             <div style={{ position: 'relative', aspectRatio: '16/10', overflow: 'hidden' }}>
-              {post.coverUrl ? (
+              {post.coverUrl && !coverFailed ? (
                 <img
                   src={post.coverUrl}
                   alt=""
+                  onError={() => setCoverFailed(true)}
                   loading={index > 5 ? 'lazy' : 'eager'}
                   style={{
                     width: '100%',
