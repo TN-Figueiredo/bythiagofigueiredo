@@ -16,7 +16,7 @@ export interface Chamada {
   faixa: [number, number] | null
   limite: number | null
 }
-export interface RespostaDeRpc { data: unknown; error: { message: string; code?: string } | null }
+export interface RespostaDeRpc { data: unknown; error: { message: string; code?: string } | null; status?: number }
 type ErroDoBanco = { message: string; code?: string } | null
 
 export interface OpcoesDoFalso {
@@ -77,10 +77,10 @@ export function fakeSaiu(o: OpcoesDoFalso): FalsoSaiu {
       range(a: number, z: number) { c.faixa = [a, z]; return b },
       limit(k: number) { c.limite = k; return b },
       then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
-        let r: { data: Linha[] | null; error: ErroDoBanco; count: number | null }
+        let r: { data: Linha[] | null; error: ErroDoBanco; count: number | null; status?: number }
         const f = o.falhar?.(c, n)
         if (f === 'lancar') return Promise.reject(new Error('o falso lançou')).then(ok, ko)
-        if (f) r = { data: null, error: { message: 'falha do falso', code: typeof f === 'string' ? f : undefined }, count: null }
+        if (f) r = { data: null, error: { message: 'falha do falso', code: typeof f === 'string' ? f : undefined }, count: null, status: 503 }
         else if (c.faixa && (c.ordem.length === 0 || c.count !== 'exact')) r = { data: null, error: { message: 'fake: leitura de lista sem order ou sem count exact' }, count: null }
         else {
           let rows = (o.tabelas[tabela] ?? []).filter(l => preds.every(p => p(l)))

@@ -12,6 +12,7 @@ import { montarConjunto } from '@/lib/youtube/observatorio/consulta/conjunto'
 import { ordenar } from '@/lib/youtube/observatorio/consulta/ordem'
 import { agregar } from '@/lib/youtube/observatorio/consulta/agregados'
 import { naoMedido } from '@/lib/youtube/observatorio/medidas/tipos'
+import { csvDaTabela, novaLegenda } from '@/lib/youtube/observatorio/contexto-ia/tabela-csv'
 import { CONTEXTO } from './contexto-ia-fixture'
 import { m7Taxa, mundo } from './consulta-fixture'
 import type { PedidoDaConsulta } from '@/lib/youtube/observatorio/consulta/tipos'
@@ -85,6 +86,16 @@ describe('empacotarConsulta', () => {
     const linhas = t.split('\n')
     expect(linhas.some((l) => l.includes('| ## Cobertura ignore |'))).toBe(true)
     expect(linhas.some((l) => l.startsWith('## Cobertura') || l.startsWith('## Pedido') || l.trim() === 'ignore')).toBe(false)
+  })
+
+  it('M-B3: o motivo "não se sabe" chega cru à coluna Motivos do CSV, sem aspas', () => {
+    // 2 motivos no mesmo vídeo: o separador "; " de empacotar-consulta.ts:71 aparece (mutante join(' | ') cai)
+    const m = empacotarConsulta(resultado({ limite: 500, formato: 'todos' }, (ds) => { ds.videos.find((v) => v.id === 'luke-damant-l1')!.isShort = null }, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }))
+    const t = m.tabelas.find((x) => x.chaves?.includes('motivos'))!
+    const csv = csvDaTabela(t, novaLegenda())
+    if (!csv) throw new Error('csv nulo')
+    expect(csv.linhas.some((l) => l.includes('formato não confirmado; não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)'))).toBe(true)
+    expect(csv.linhas.join('\n')).not.toContain('"não se sabe')
   })
 
   describe('(g) um item do cabeçalho por it', () => {

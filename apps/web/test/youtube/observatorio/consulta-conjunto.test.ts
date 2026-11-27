@@ -189,6 +189,14 @@ describe('montarConjunto', () => {
     expect(ms.some(m => m.includes('não se sabe'))).toBe(false)
   })
 
+  it('M-B2: canal COM medidas e extras não lidos não diz "não se sabe" (o motivo é só de canal sem medidas)', () => {
+    const { entrada, p } = mundo()
+    expect(entrada.medidas.extras.lido).toBe(false)
+    const ls = [...montarConjunto(p, entrada).longos, ...montarConjunto(p, entrada).shorts]
+    expect(ls.length).toBeGreaterThan(0)
+    for (const l of ls) expect(l.motivos.some(m => m.includes('não se sabe'))).toBe(false)
+  })
+
   it('I-B2: data de saída inválida nos extras não vira motivo (nem "Invalid Date")', () => {
     const { entrada, p } = mundo(undefined, { canalSaiuEm: { 'luke-damant': 'lixo' } })
     expect(achar(montarConjunto(p, entrada), 'luke-damant-l1').motivos.some(m => m.includes('saiu do YouTube'))).toBe(false)
