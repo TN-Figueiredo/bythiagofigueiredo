@@ -329,3 +329,74 @@ describe('getTagGroups', () => {
     expect(await getTagGroups('site-1', 'pt-BR', 4, 2)).toEqual([])
   })
 })
+
+// unstable_cache real guarda só resolução (rejeição não vira entrada). O stub do
+// vitest não guarda nada, então aqui o mock imita a regra para provar que o
+// erro de consulta não é cacheado: 2ª chamada consulta de novo.
+function mockMemoizingCache() {
+  vi.doMock('next/cache', () => ({
+    unstable_cache: <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => {
+      const memo = new Map<string, R>()
+      return async (...args: A): Promise<R> => {
+        const k = JSON.stringify(args)
+        if (memo.has(k)) return memo.get(k) as R
+        const v = await fn(...args)
+        memo.set(k, v)
+        return v
+      }
+    },
+    revalidateTag: vi.fn(),
+  }))
+}
+
+describe('erro de consulta não é cacheado (H5)', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('getSubscriberCount: erro devolve 0, vai ao Sentry e a 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const capture = vi.fn()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: capture }))
+    let calls = 0
+    let result: { count: number | null; error: unknown } = { count: null, error: { message: 'boom' } }
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          calls++
+          const b: Record<string, unknown> = {}
+          b.select = () => b
+          b.eq = () => b
+          b.then = (r: (v: unknown) => unknown) => r(result)
+          return b
+        },
+      }),
+    }))
+    const { getSubscriberCount } = await import('../../../lib/home/queries')
+    expect(await getSubscriberCount('site-1')).toBe(0)
+    expect(capture).toHaveBeenCalledTimes(1)
+    result = { count: 7, error: null }
+    expect(await getSubscriberCount('site-1')).toBe(7)
+    expect(calls).toBe(2)
+    expect(await getSubscriberCount('site-1')).toBe(7)
+    expect(calls).toBe(2)
+  })
+
+  it('getTagGroups: erro em blog_tags devolve [] e a 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const capture = vi.fn()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: capture }))
+    let calls = 0
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          calls++
+          return makeListBuilder({ data: null, error: { message: 'boom' } })
+        },
+      }),
+    }))
+    const { getTagGroups } = await import('../../../lib/home/queries')
+    expect(await getTagGroups('site-1', 'pt-BR')).toEqual([])
+    expect(await getTagGroups('site-1', 'pt-BR')).toEqual([])
+    expect(calls).toBe(2)
+    expect(capture).toHaveBeenCalledTimes(2)
+  })
+})

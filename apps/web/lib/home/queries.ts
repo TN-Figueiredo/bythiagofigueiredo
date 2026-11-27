@@ -1,4 +1,4 @@
-import type { HomeChannel, HomeInstagramPost, HomeNewsletter, HomePost, HomeTag, HomeVideo } from './types'
+import type { HomeChannel, HomeNewsletter, HomePost, HomeTag, HomeVideo } from './types'
 import { getSupabaseServiceClient } from '../supabase/service'
 import { getSiteContext } from '../cms/site-context'
 import { COLD_START_THRESHOLD } from '../tracking/config'
@@ -6,6 +6,7 @@ import { resolveScheduleLabel } from '@/lib/youtube/schedule-label'
 import type { SyncScheduleEntry } from '@/lib/youtube/types'
 import { showcaseChannels, showcaseChannelId, type ChannelOrderRow } from '@/lib/youtube/showcase'
 import { unstable_cache } from 'next/cache'
+import * as Sentry from '@sentry/nextjs'
 
 function mapRowToHomePost(row: Record<string, unknown>): HomePost {
   const post = row['blog_posts'] as Record<string, unknown>
@@ -144,83 +145,68 @@ export const getNewslettersForLocale = unstable_cache(
 )
 
 async function fetchTopTags(siteId: string, _locale: string, limit = 4): Promise<HomeTag[]> {
-  {
-    const db = getSupabaseServiceClient()
+  const db = getSupabaseServiceClient()
 
-    const { data, error } = await db
-      .from('blog_tags')
-      .select('id, name, slug, color, color_dark, sort_order')
-      .eq('site_id', siteId)
-      .order('sort_order')
-      .limit(limit)
+  const { data, error } = await db
+    .from('blog_tags')
+    .select('id, name, slug, color, color_dark, sort_order')
+    .eq('site_id', siteId)
+    .order('sort_order')
+    .limit(limit)
 
-    if (error || !data) return []
+  if (error) throw new Error(`blog_tags: ${error.message}`)
+  if (!data) return []
 
-    const tagIds = data.map(t => t.id)
-    const now = new Date().toISOString()
+  const tagIds = data.map(t => t.id)
+  const now = new Date().toISOString()
 
-    const { data: counts } = await db
-      .from('blog_posts')
-      .select('tag_id')
-      .in('tag_id', tagIds)
-      .eq('status', 'published')
-      .lte('published_at', now)
+  const { data: counts } = await db
+    .from('blog_posts')
+    .select('tag_id')
+    .in('tag_id', tagIds)
+    .eq('status', 'published')
+    .lte('published_at', now)
 
-    const countMap = new Map<string, number>()
-    for (const row of counts ?? []) {
-      const tid = (row as Record<string, unknown>)['tag_id'] as string
-      countMap.set(tid, (countMap.get(tid) ?? 0) + 1)
-    }
-
-    return data
-      .map(t => ({
-        id: t.id as string,
-        name: t.name as string,
-        slug: t.slug as string,
-        color: t.color as string,
-        colorDark: t.color_dark as string | null,
-        postCount: countMap.get(t.id as string) ?? 0,
-      }))
-      .filter(t => t.postCount > 0)
+  const countMap = new Map<string, number>()
+  for (const row of counts ?? []) {
+    const tid = (row as Record<string, unknown>)['tag_id'] as string
+    countMap.set(tid, (countMap.get(tid) ?? 0) + 1)
   }
-}
 
-export const getTopTags = unstable_cache(
-  fetchTopTags,
-  ['home-top-tags'],
-  { revalidate: HOME_TTL, tags: HOME_TAG_TAGS },
-)
+  return data
+    .map(t => ({
+      id: t.id as string,
+      name: t.name as string,
+      slug: t.slug as string,
+      color: t.color as string,
+      colorDark: t.color_dark as string | null,
+      postCount: countMap.get(t.id as string) ?? 0,
+    }))
+    .filter(t => t.postCount > 0)
+}
 
 async function fetchPostsByTag(locale: string, tagId: string, limit = 2): Promise<HomePost[]> {
-  {
-    const db = getSupabaseServiceClient()
-    const now = new Date().toISOString()
+  const db = getSupabaseServiceClient()
+  const now = new Date().toISOString()
 
-    const { data, error } = await db
-      .from('blog_translations')
-      .select(`
-        slug, locale, title, excerpt, reading_time_min, cover_image_url,
-        blog_posts!inner(id, published_at, category, is_featured, status, tag_id, cover_image_url,
-          blog_tags(name, badge, color, color_dark)
-        )
-      `)
-      .eq('locale', locale)
-      .eq('blog_posts.status', 'published')
-      .eq('blog_posts.tag_id', tagId)
-      .lte('blog_posts.published_at', now)
-      .order('published_at', { referencedTable: 'blog_posts', ascending: false })
-      .limit(limit)
+  const { data, error } = await db
+    .from('blog_translations')
+    .select(`
+      slug, locale, title, excerpt, reading_time_min, cover_image_url,
+      blog_posts!inner(id, published_at, category, is_featured, status, tag_id, cover_image_url,
+        blog_tags(name, badge, color, color_dark)
+      )
+    `)
+    .eq('locale', locale)
+    .eq('blog_posts.status', 'published')
+    .eq('blog_posts.tag_id', tagId)
+    .lte('blog_posts.published_at', now)
+    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .limit(limit)
 
-    if (error) return []
-    return (data ?? []).map(mapRowToHomePost)
-  }
+  if (error) throw new Error(`blog_translations: ${error.message}`)
+  return (data ?? []).map(mapRowToHomePost)
 }
-
-export const getPostsByTag = unstable_cache(
-  fetchPostsByTag,
-  ['home-posts-by-tag'],
-  { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
-)
 
 /**
  * Tags do topo + posts de cada uma numa só entrada de cache (H5). Antes a home
@@ -229,7 +215,7 @@ export const getPostsByTag = unstable_cache(
  * versões sem cache para não aninhar dois `unstable_cache`; devolve só grupos
  * com post.
  */
-export const getTagGroups = unstable_cache(
+const getTagGroupsCore = unstable_cache(
   async (
     siteId: string,
     locale: string,
@@ -245,6 +231,21 @@ export const getTagGroups = unstable_cache(
   ['home-tag-groups'],
   { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, ...HOME_TAG_TAGS] },
 )
+
+/** Erro de consulta lança dentro do cache (não é guardado); aqui vira Sentry + vazio só nesta chamada. */
+export async function getTagGroups(
+  siteId: string,
+  locale: string,
+  tagLimit = 4,
+  perTag = 2,
+): Promise<Array<{ tag: HomeTag; posts: HomePost[] }>> {
+  try {
+    return await getTagGroupsCore(siteId, locale, tagLimit, perTag)
+  } catch (err) {
+    Sentry.captureException(err, { tags: { component: 'home-tag-groups' } })
+    return []
+  }
+}
 
 export const getMostReadPosts = unstable_cache(
   async (locale: string, limit = 5): Promise<HomePost[]> => {
@@ -328,7 +329,7 @@ export const getPostCount = unstable_cache(
  * única consulta Postgres por visita. `siteId` é argumento (e entra na chave)
  * porque `getSiteContext()` lê headers e não pode rodar dentro do cache.
  */
-export const getSubscriberCount = unstable_cache(
+const getSubscriberCountCore = unstable_cache(
   async (siteId: string): Promise<number> => {
     const db = getSupabaseServiceClient()
 
@@ -338,12 +339,22 @@ export const getSubscriberCount = unstable_cache(
       .eq('site_id', siteId)
       .eq('status', 'confirmed')
 
-    if (error) return 0
+    if (error) throw new Error(`newsletter_subscriptions: ${error.message}`)
     return count ?? 0
   },
   ['home-subscriber-count'],
   { revalidate: HOME_TTL, tags: ['subscriber-count'] },
 )
+
+/** Erro lança dentro do cache (não guarda 0); aqui vira Sentry + 0 só nesta chamada. */
+export async function getSubscriberCount(siteId: string): Promise<number> {
+  try {
+    return await getSubscriberCountCore(siteId)
+  } catch (err) {
+    Sentry.captureException(err, { tags: { component: 'home-subscriber-count' } })
+    return 0
+  }
+}
 
 // ── YouTube home queries ──
 
@@ -533,22 +544,4 @@ export const getVideoCount = unstable_cache(
   },
   ['video-count'],
   { revalidate: 3600, tags: ['youtube'] },
-)
-
-export const getInstagramPosts = unstable_cache(
-  async (siteId: string, locale: string, limit = 6): Promise<HomeInstagramPost[]> => {
-    const { getInstagramFeedData } = await import('@/lib/instagram/queries')
-    const { slots } = await getInstagramFeedData(siteId, locale, limit)
-    return slots.map((s) => ({
-      id: s.post.id,
-      cachedImageUrl: s.post.cachedImageUrl,
-      caption: s.post.caption,
-      permalink: s.post.permalink,
-      likeCount: s.post.likeCount,
-      igTimestamp: s.post.igTimestamp,
-      pinned: s.pinned,
-    }))
-  },
-  ['home-instagram-posts'],
-  { revalidate: 3600, tags: ['instagram-feed'] },
 )
