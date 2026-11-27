@@ -10,6 +10,8 @@
  */
 import { z } from 'zod'
 import { revalidatePath, revalidateTag } from 'next/cache'
+import { after } from 'next/server'
+import * as Sentry from '@sentry/nextjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
@@ -254,21 +256,41 @@ export async function setYouTubeShowcase(input: { locale: 'pt' | 'en'; channelId
   const parsed = showcaseSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Validation failed' }
   const d = parsed.data
-  const { error } = await getSupabaseServiceClient().rpc('youtube_showcase_set', {
+  const sb = getSupabaseServiceClient()
+  if (d.channelId !== null) {
+    // Canal com sync desligado nunca teria a privacidade relida: recusa na escolha (canal ausente cai no mismatch da RPC).
+    const { data: ch } = await sb.from('youtube_channels').select('sync_enabled').eq('id', d.channelId).eq('site_id', siteId).maybeSingle()
+    if (ch && (ch as { sync_enabled: boolean }).sync_enabled === false) {
+      return { ok: false, error: 'Ligue a sincronização do canal antes de torná-lo vitrine.' }
+    }
+  }
+  const { error } = await sb.rpc('youtube_showcase_set', {
     p_site_id: siteId, p_locale: d.locale, p_channel_id: d.channelId, p_actor: res.user.id,
   })
   if (error) {
     if (error.code === UNIQUE_VIOLATION) return { ok: false, error: 'Outra troca aconteceu agora; recarregue a página.' }
-    if (error.code === 'P0001') return { ok: false, error: 'Esse canal não é deste site ou deste idioma.' }
+    if (error.code === 'P0001' && error.message.includes('showcase_channel_mismatch')) return { ok: false, error: 'Esse canal não é deste site ou deste idioma.' }
     return { ok: false, error: error.message }
   }
   revalidateChannels()
   if (d.channelId !== null) {
+    const channelId = d.channelId
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
     const cronSecret = process.env.CRON_SECRET
-    if (cronSecret) {
-      fetch(`${baseUrl}/api/cron/sync-youtube?mode=metrics&channelId=${d.channelId}`, { method: 'GET', headers: { Authorization: `Bearer ${cronSecret}` } })
-        .catch((err) => { console.warn('[youtube] showcase metrics trigger failed:', err instanceof Error ? err.message : err) })
+    const tags = { component: 'youtube', step: 'showcase-metrics' }
+    if (!cronSecret) {
+      Sentry.captureMessage('showcase: CRON_SECRET ausente, metrics do canal novo não disparou', { tags, extra: { channelId, siteId } })
+    } else {
+      after(async () => {
+        try {
+          const r = await fetch(`${baseUrl}/api/cron/sync-youtube?mode=metrics&channelId=${channelId}`, {
+            method: 'GET', headers: { Authorization: `Bearer ${cronSecret}` }, signal: AbortSignal.timeout(10_000),
+          })
+          if (!r.ok) Sentry.captureMessage('showcase: metrics do canal novo não rodou', { tags, extra: { channelId, siteId, http: r.status } })
+        } catch (err) {
+          Sentry.captureException(err, { tags, extra: { channelId, siteId } })
+        }
+      })
     }
   }
   return { ok: true }

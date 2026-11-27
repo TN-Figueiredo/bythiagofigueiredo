@@ -10,6 +10,9 @@ const rpc = vi.fn()
 const revalidateTag = vi.fn()
 const revalidatePath = vi.fn()
 const fetchMock = vi.fn()
+const captureMessage = vi.fn()
+const captureException = vi.fn()
+const readChannel = vi.fn()
 
 vi.mock('@/lib/cms/auth-guards', () => ({
   requireSiteAdminScope: (...a: unknown[]) => auth(...a),
@@ -17,7 +20,12 @@ vi.mock('@/lib/cms/auth-guards', () => ({
   siteAdminOnlyMessage: (acao: string) => `Só quem administra o site pode ${acao}.`,
 }))
 vi.mock('@/lib/cms/site-context', () => ({ getSiteContext: async () => ({ siteId: 'site-ctx' }) }))
-vi.mock('@/lib/supabase/service', () => ({ getSupabaseServiceClient: () => ({ rpc: (...a: unknown[]) => rpc(...a) }) }))
+vi.mock('@/lib/supabase/service', () => ({ getSupabaseServiceClient: () => ({
+  rpc: (...a: unknown[]) => rpc(...a),
+  from: () => { const q: Record<string, unknown> = {}; q.select = () => q; q.eq = () => q; q.maybeSingle = () => readChannel(); return q },
+}) }))
+vi.mock('next/server', () => ({ after: (fn: () => unknown) => fn() }))
+vi.mock('@sentry/nextjs', () => ({ captureMessage: (...a: unknown[]) => captureMessage(...a), captureException: (...a: unknown[]) => captureException(...a) }))
 vi.mock('next/cache', () => ({ revalidateTag: (...a: unknown[]) => revalidateTag(...a), revalidatePath: (...a: unknown[]) => revalidatePath(...a) }))
 vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({ requireSiteScope: async () => ({ ok: true, user: { id: 'u' } }) }))
 
@@ -30,6 +38,8 @@ beforeEach(() => {
   auth.mockReset().mockResolvedValue({ ok: true, user: { id: 'user-1' } })
   rpc.mockReset().mockResolvedValue({ data: null, error: null })
   revalidateTag.mockReset(); revalidatePath.mockReset()
+  captureMessage.mockReset(); captureException.mockReset()
+  readChannel.mockReset().mockResolvedValue({ data: { sync_enabled: true }, error: null })
   fetchMock.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('fetch', fetchMock)
   process.env.CRON_SECRET = 'sec'
@@ -70,6 +80,7 @@ describe('setYouTubeShowcase', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0]![0]).toBe(`https://x.test/api/cron/sync-youtube?mode=metrics&channelId=${CH}`)
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ headers: { Authorization: 'Bearer sec' } })
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
   })
   it('channelId null: limpa a vitrine, revalida e não dispara', async () => {
     const r = await (await load())({ locale: 'pt', channelId: null })
@@ -96,9 +107,48 @@ describe('setYouTubeShowcase', () => {
     expect(r).toEqual({ ok: false, error: 'timeout' })
     expect(revalidateTag).not.toHaveBeenCalled()
   })
-  it('sem CRON_SECRET: não dispara, mas troca com sucesso', async () => {
+  it('sem CRON_SECRET: não dispara, avisa o Sentry, mas troca com sucesso', async () => {
     delete process.env.CRON_SECRET
     const r = await (await load())({ locale: 'pt', channelId: CH })
     expect(r).toEqual({ ok: true }); expect(fetchMock).not.toHaveBeenCalled()
+    expect(captureMessage).toHaveBeenCalledTimes(1)
+  })
+  it('canal com sync_enabled=false: recusa antes da RPC', async () => {
+    readChannel.mockResolvedValue({ data: { sync_enabled: false }, error: null })
+    const r = await (await load())({ locale: 'pt', channelId: CH })
+    expect(r).toEqual({ ok: false, error: 'Ligue a sincronização do canal antes de torná-lo vitrine.' })
+    expect(rpc).not.toHaveBeenCalled(); expect(fetchMock).not.toHaveBeenCalled(); expect(revalidateTag).not.toHaveBeenCalled()
+  })
+  it('canal com sync_enabled=true: segue para a RPC', async () => {
+    const r = await (await load())({ locale: 'pt', channelId: CH })
+    expect(r).toEqual({ ok: true }); expect(rpc).toHaveBeenCalledTimes(1)
+  })
+  it('channelId null não lê o canal', async () => {
+    await (await load())({ locale: 'pt', channelId: null })
+    expect(readChannel).not.toHaveBeenCalled()
+  })
+  it('fetch rejeitado: troca ok e falha vai ao Sentry com tag', async () => {
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'))
+    const r = await (await load())({ locale: 'pt', channelId: CH })
+    await new Promise((res) => setTimeout(res, 0))
+    expect(r).toEqual({ ok: true })
+    expect(captureException).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ tags: expect.objectContaining({ step: 'showcase-metrics' }) }))
+  })
+  it('fetch com resposta não ok (500): Sentry, troca ok', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500 })
+    const r = await (await load())({ locale: 'pt', channelId: CH })
+    await new Promise((res) => setTimeout(res, 0))
+    expect(r).toEqual({ ok: true }); expect(captureMessage).toHaveBeenCalledTimes(1)
+  })
+  it('entrada inválida sem permissão: erro de permissão (autorização antes do Zod)', async () => {
+    auth.mockResolvedValue({ ok: false, reason: 'insufficient_access' })
+    const r = await (await load())({ locale: 'fr', channelId: 'abc' } as never)
+    expect(r).toEqual({ ok: false, error: 'Só quem administra o site pode trocar o canal do site público.' })
+    expect(auth).toHaveBeenCalledTimes(1)
+  })
+  it('P0001 com outra mensagem: não vira a frase de mismatch', async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: 'P0001', message: 'outra_coisa' } })
+    const r = await (await load())({ locale: 'pt', channelId: CH })
+    expect(r).toEqual({ ok: false, error: 'outra_coisa' })
   })
 })
