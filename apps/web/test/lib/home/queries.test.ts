@@ -183,7 +183,7 @@ describe('getNewslettersForLocale', () => {
         locale: 'pt-BR',
         name: 'Tech Semanal',
         tagline: 'As melhores novidades',
-        cadence: 'weekly',
+        cadence_label: 'weekly',
         color: '#4F46E5',
       },
       {
@@ -191,7 +191,7 @@ describe('getNewslettersForLocale', () => {
         locale: 'pt-BR',
         name: 'Vida & Código',
         tagline: null,
-        cadence: 'monthly',
+        cadence_label: 'monthly',
         color: '#10B981',
       },
     ]
@@ -351,6 +351,51 @@ function mockMemoizingCache() {
 
 describe('erro de consulta não é cacheado (H5)', () => {
   beforeEach(() => vi.resetModules())
+
+  it('getNewslettersForLocale: pede cadence_label (coluna real), nunca cadence', async () => {
+    let selected = ''
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          const b: Record<string, unknown> = {}
+          b.select = (cols: string) => { selected = cols; return b }
+          b.eq = () => b
+          b.order = () => b
+          b.then = (r: (v: unknown) => unknown) =>
+            r(/\bcadence\b/.test(selected)
+              ? { data: null, error: { code: '42703', message: 'column cadence does not exist' } }
+              : { data: [{ id: 'n1', cadence_label: 'semanal', name: 'N', tagline: null, color: '#fff', slug: 's', locale: 'pt-BR' }], error: null })
+          return b
+        },
+      }),
+    }))
+    const { getNewslettersForLocale } = await import('../../../lib/home/queries')
+    const r = await getNewslettersForLocale('pt-BR')
+    expect(selected.split(',').map((c) => c.trim())).toContain('cadence_label')
+    expect(r[0].cadence).toBe('semanal')
+  })
+
+  it('getNewslettersForLocale: erro vai ao Sentry, devolve [] e a 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const capture = vi.fn()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: capture }))
+    let calls = 0
+    let result: { data: unknown; error: unknown } = { data: null, error: { message: 'boom' } }
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          calls++
+          return makeListBuilder(result)
+        },
+      }),
+    }))
+    const { getNewslettersForLocale } = await import('../../../lib/home/queries')
+    expect(await getNewslettersForLocale('pt-BR')).toEqual([])
+    expect(capture).toHaveBeenCalledTimes(1)
+    result = { data: [{ id: 'n1', cadence_label: 'x', name: 'N', tagline: null, color: '#fff', slug: 's', locale: 'pt-BR' }], error: null }
+    expect(await getNewslettersForLocale('pt-BR')).toHaveLength(1)
+    expect(calls).toBe(2)
+  })
 
   it('getSubscriberCount: erro devolve 0, vai ao Sentry e a 2ª chamada consulta de novo', async () => {
     mockMemoizingCache()

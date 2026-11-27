@@ -128,22 +128,35 @@ export const getLatestPosts = unstable_cache(
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
 
-export const getNewslettersForLocale = unstable_cache(
+const getNewslettersForLocaleCore = unstable_cache(
   async (locale: string): Promise<HomeNewsletter[]> => {
     const db = getSupabaseServiceClient()
     const { data, error } = await db
       .from('newsletter_types')
-      .select('id, slug, locale, name, tagline, cadence, color')
+      .select('id, slug, locale, name, tagline, cadence_label, color')
       .eq('locale', locale)
       .eq('active', true)
       .order('sort_order')
 
-    if (error) return []
-    return (data ?? []) as HomeNewsletter[]
+    if (error) throw new Error(`newsletter_types: ${error.message}`)
+    return (data ?? []).map((row) => {
+      const { cadence_label, ...rest } = row as typeof row & { cadence_label: string | null }
+      return { ...rest, cadence: cadence_label ?? null } as HomeNewsletter
+    })
   },
   ['home-newsletter-types'],
   { revalidate: HOME_TTL, tags: ['newsletter-hub'] },
 )
+
+/** Erro lança dentro do cache (não guarda []); aqui vira Sentry + vazio só nesta chamada. */
+export async function getNewslettersForLocale(locale: string): Promise<HomeNewsletter[]> {
+  try {
+    return await getNewslettersForLocaleCore(locale)
+  } catch (err) {
+    Sentry.captureException(err, { tags: { component: 'home-newsletter-types' } })
+    return []
+  }
+}
 
 async function fetchTopTags(siteId: string, _locale: string, limit = 4): Promise<HomeTag[]> {
   const db = getSupabaseServiceClient()
