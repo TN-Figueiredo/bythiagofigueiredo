@@ -286,3 +286,46 @@ describe('getSubscriberCount (cacheado, recebe siteId)', () => {
     expect(await getSubscriberCount('site-9')).toBe(0)
   })
 })
+
+describe('getTagGroups', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('junta tags do topo e posts de cada tag, descartando tags sem post', async () => {
+    const tagRows = [
+      { id: 't1', name: 'A', slug: 'a', color: '#111', color_dark: null, sort_order: 1 },
+      { id: 't2', name: 'B', slug: 'b', color: '#222', color_dark: null, sort_order: 2 },
+    ]
+    const postRow = makeTranslationRow({
+      slug: 'p', locale: 'pt-BR', title: 'P', excerpt: 'e', reading_time_min: 1, cover_image_url: null,
+      blog_posts: { id: 'post-1', published_at: '2026-01-01T00:00:00Z', category: 'c', is_featured: false, status: 'published' },
+    })
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: (table: string) => {
+          if (table === 'blog_tags') return makeListBuilder({ data: tagRows, error: null })
+          if (table === 'blog_posts') return makeListBuilder({ data: [{ tag_id: 't1' }, { tag_id: 't2' }], error: null })
+          return makeListBuilder({ data: [postRow], error: null })
+        },
+      }),
+    }))
+    const { getTagGroups } = await import('../../../lib/home/queries')
+    const groups = await getTagGroups('site-1', 'pt-BR', 4, 2)
+    expect(groups.map((g) => g.tag.id)).toEqual(['t1', 't2'])
+    expect(groups.every((g) => g.posts.length === 1)).toBe(true)
+  })
+
+  it('descarta grupos sem post', async () => {
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: (table: string) =>
+          table === 'blog_tags'
+            ? makeListBuilder({ data: [{ id: 't1', name: 'A', slug: 'a', color: '#111', color_dark: null, sort_order: 1 }], error: null })
+            : table === 'blog_posts'
+              ? makeListBuilder({ data: [{ tag_id: 't1' }], error: null })
+              : makeListBuilder({ data: [], error: null }),
+      }),
+    }))
+    const { getTagGroups } = await import('../../../lib/home/queries')
+    expect(await getTagGroups('site-1', 'pt-BR', 4, 2)).toEqual([])
+  })
+})

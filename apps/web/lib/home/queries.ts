@@ -143,8 +143,8 @@ export const getNewslettersForLocale = unstable_cache(
   { revalidate: HOME_TTL, tags: ['newsletter-hub'] },
 )
 
-export const getTopTags = unstable_cache(
-  async (siteId: string, _locale: string, limit = 4): Promise<HomeTag[]> => {
+async function fetchTopTags(siteId: string, _locale: string, limit = 4): Promise<HomeTag[]> {
+  {
     const db = getSupabaseServiceClient()
 
     const { data, error } = await db
@@ -182,13 +182,17 @@ export const getTopTags = unstable_cache(
         postCount: countMap.get(t.id as string) ?? 0,
       }))
       .filter(t => t.postCount > 0)
-  },
+  }
+}
+
+export const getTopTags = unstable_cache(
+  fetchTopTags,
   ['home-top-tags'],
   { revalidate: HOME_TTL, tags: HOME_TAG_TAGS },
 )
 
-export const getPostsByTag = unstable_cache(
-  async (locale: string, tagId: string, limit = 2): Promise<HomePost[]> => {
+async function fetchPostsByTag(locale: string, tagId: string, limit = 2): Promise<HomePost[]> {
+  {
     const db = getSupabaseServiceClient()
     const now = new Date().toISOString()
 
@@ -209,9 +213,37 @@ export const getPostsByTag = unstable_cache(
 
     if (error) return []
     return (data ?? []).map(mapRowToHomePost)
-  },
+  }
+}
+
+export const getPostsByTag = unstable_cache(
+  fetchPostsByTag,
   ['home-posts-by-tag'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
+)
+
+/**
+ * Tags do topo + posts de cada uma numa só entrada de cache (H5). Antes a home
+ * chamava `getPostsByTag` depois do `Promise.all` (cascata). Aqui os posts das
+ * tags vão em paralelo e, com o cache quente, é uma leitura só. Chama as
+ * versões sem cache para não aninhar dois `unstable_cache`; devolve só grupos
+ * com post.
+ */
+export const getTagGroups = unstable_cache(
+  async (
+    siteId: string,
+    locale: string,
+    tagLimit = 4,
+    perTag = 2,
+  ): Promise<Array<{ tag: HomeTag; posts: HomePost[] }>> => {
+    const tags = await fetchTopTags(siteId, locale, tagLimit)
+    const groups = await Promise.all(
+      tags.map(async (tag) => ({ tag, posts: await fetchPostsByTag(locale, tag.id, perTag) })),
+    )
+    return groups.filter((g) => g.posts.length > 0)
+  },
+  ['home-tag-groups'],
+  { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, ...HOME_TAG_TAGS] },
 )
 
 export const getMostReadPosts = unstable_cache(
