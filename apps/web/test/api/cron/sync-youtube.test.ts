@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { NextRequest } from 'next/server'
 
 const CRON_SECRET = 'test-cron-secret'
@@ -303,6 +303,12 @@ describe('GET /api/cron/sync-youtube', () => {
   })
   // T7: canal vitrine sincroniza em todo schedule, fora da janela de postagem
   describe('janela de postagem x vitrine (mode schedule)', () => {
+    // clearAllMocks mantém a implementação no Vitest 3: devolve o default do vi.mock
+    afterEach(async () => {
+      const { isInPostingWindow } = await import('@/lib/youtube/schedule-window')
+      vi.mocked(isInPostingWindow).mockReturnValue(true)
+    })
+
     async function rodar(canal: Record<string, unknown>, mode: string, dentroDaJanela: boolean) {
       const { isInPostingWindow } = await import('@/lib/youtube/schedule-window')
       vi.mocked(isInPostingWindow).mockReturnValue(dentroDaJanela)
@@ -356,9 +362,32 @@ describe('GET /api/cron/sync-youtube', () => {
       expect(mockSyncChannel).toHaveBeenCalledTimes(1)
     })
 
-    it('a janela só vale em schedule: não vitrine fora da janela sincroniza em catchall', async () => {
-      await rodar({ showcase: false }, 'catchall', false)
+    it.each(['catchall', 'metrics', 'manual'])('a janela só vale em schedule: não vitrine fora da janela sincroniza em %s', async (mode) => {
+      await rodar({ showcase: false }, mode, false)
       expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+      expect(mockSyncChannel.mock.calls[0]![3]).toBe(mode)
+    })
+
+    it('dois canais, o não vitrine primeiro: pula o primeiro e ainda sincroniza a vitrine', async () => {
+      const { isInPostingWindow } = await import('@/lib/youtube/schedule-window')
+      vi.mocked(isInPostingWindow).mockReturnValue(false)
+      mockSyncChannel.mockResolvedValue({ videosFound: 1, videosInserted: 0, videosUpdated: 0, quotaUsed: 1 })
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'youtube_channels') return channelsQuery([
+          { id: 'ch-0', name: 'Outro', site_id: 'site-1', sync_enabled: true, sync_schedules: [], showcase: false },
+          { id: 'ch-1', name: 'Canal', site_id: 'site-1', sync_enabled: true, sync_schedules: [], showcase: true },
+        ])
+        if (table === 'youtube_sync_log') return syncLogMock()
+        if (table === 'yt_own_channel_snapshots') return snapshotsQuery({ data: [{ youtube_channel_id: 'ch-0' }, { youtube_channel_id: 'ch-1' }], error: null })
+        return {}
+      })
+      const body = await (await GET(makeRequest({ mode: 'schedule' }))).json()
+      expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+      expect(mockSyncChannel.mock.calls[0]![1]).toMatchObject({ id: 'ch-1' })
+      expect(body.channels).toEqual([
+        { id: 'ch-0', name: 'Outro', status: 'skipped', detail: 'outside posting window' },
+        expect.objectContaining({ id: 'ch-1', status: 'completed' }),
+      ])
     })
   })
 
