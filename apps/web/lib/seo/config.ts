@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import { guardReader, ReaderError } from '@/lib/home/reader-guard'
 import { getIdentityProfile, type PersonProfile, type OrgProfile } from './identity-profiles'
 
 /**
@@ -22,7 +23,7 @@ export interface SiteSeoConfig {
   orgIdentity: OrgProfile | null
 }
 
-async function assembleConfig(siteId: string, host: string): Promise<SiteSeoConfig> {
+async function assembleBaseConfig(siteId: string, host: string): Promise<SiteSeoConfig> {
   const supabase = getSupabaseServiceClient()
   const { data, error } = await supabase
     .from('sites')
@@ -64,8 +65,48 @@ async function assembleConfig(siteId: string, host: string): Promise<SiteSeoConf
   }
 }
 
-export const getSiteSeoConfig = unstable_cache(
-  assembleConfig,
+const getBaseSeoConfig = unstable_cache(
+  assembleBaseConfig,
   ['seo-config-v1'],
   { revalidate: 3600, tags: ['seo-config'] },
 )
+
+// Handles dos canais vitrine. Lança em erro (o unstable_cache não guarda o vazio);
+// a tag `youtube` faz trocar a vitrine no CMS trocar o JSON-LD na hora.
+const getShowcaseHandlesCore = unstable_cache(
+  async (siteId: string): Promise<string[]> => {
+    const supabase = getSupabaseServiceClient()
+    const { data, error } = await supabase
+      .from('youtube_channels')
+      .select('handle')
+      .eq('site_id', siteId)
+      .eq('showcase', true)
+      .order('created_at')
+      .order('id')
+    if (error) throw new ReaderError(error.message, error.code)
+    return ((data ?? []) as Array<{ handle: string | null }>)
+      .map((r) => (r.handle ?? '').replace(/^@/, ''))
+      .filter((h) => h !== '')
+  },
+  ['seo-youtube-handles'],
+  { revalidate: 3600, tags: ['seo-config', 'youtube'] },
+)
+
+function withYouTube<P extends PersonProfile | OrgProfile>(p: P | null, handles: string[]): P | null {
+  if (!p || handles.length === 0) return p
+  const urls = handles.map((h) => `https://www.youtube.com/@${h}`)
+  return { ...p, sameAs: [...new Set([...p.sameAs, ...urls])] }
+}
+
+/** Config de SEO do site; o `sameAs` inclui os canais YouTube vitrine. Erro nos handles: sem YouTube, Sentry, nunca derruba a página. */
+export async function getSiteSeoConfig(siteId: string, host: string): Promise<SiteSeoConfig> {
+  const [base, handles] = await Promise.all([
+    getBaseSeoConfig(siteId, host),
+    guardReader('seo: handles do YouTube', () => getShowcaseHandlesCore(siteId), [] as string[]),
+  ])
+  return {
+    ...base,
+    personIdentity: withYouTube(base.personIdentity, handles),
+    orgIdentity: withYouTube(base.orgIdentity, handles),
+  }
+}
