@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fetchVideoDetails, fetchVideoBatch } from '@/lib/youtube/api-client'
 
 function item(id: string, extra: Record<string, unknown> = {}, snippetExtra: Record<string, unknown> = {}) {
@@ -19,6 +19,7 @@ function mockFetch(items: unknown[]) {
 
 describe('fetchVideoDetails status', () => {
   beforeEach(() => { vi.restoreAllMocks() })
+  afterEach(() => { vi.unstubAllGlobals() })
 
   it('pede part com status', async () => {
     const fn = mockFetch([])
@@ -52,5 +53,32 @@ describe('fetchVideoDetails status', () => {
     mockFetch([])
     const ids = Array.from({ length: 51 }, (_, i) => `v${i}`)
     await expect(fetchVideoBatch(ids, 'k')).rejects.toThrow()
+  })
+
+  it('fetchVideoBatch com exatamente 50 ids → 1 chamada, não lança', async () => {
+    const fn = mockFetch([])
+    const ids = Array.from({ length: 50 }, (_, i) => `v${i}`)
+    await expect(fetchVideoBatch(ids, 'k')).resolves.toEqual([])
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('fetchVideoBatch([]) → [] sem chamar fetch', async () => {
+    const fn = mockFetch([])
+    await expect(fetchVideoBatch([], 'k')).resolves.toEqual([])
+    expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('fetchVideoDetails com 120 ids → 3 chamadas de 50, 50 e 20, resultado na ordem', async () => {
+    const fn = vi.fn().mockImplementation(async (url: string) => {
+      const idList = (new URL(String(url)).searchParams.get('id') ?? '').split(',')
+      return { ok: true, status: 200, json: async () => ({ items: idList.map((id) => item(id)) }) }
+    })
+    vi.stubGlobal('fetch', fn)
+    const ids = Array.from({ length: 120 }, (_, i) => `v${i}`)
+    const out = await fetchVideoDetails(ids, 'k')
+    expect(fn).toHaveBeenCalledTimes(3)
+    const sizes = fn.mock.calls.map((c) => (new URL(String(c[0])).searchParams.get('id') ?? '').split(',').length)
+    expect(sizes).toEqual([50, 50, 20])
+    expect(out.map((v) => v.youtubeVideoId)).toEqual(ids)
   })
 })

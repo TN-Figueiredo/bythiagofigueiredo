@@ -60,8 +60,11 @@ export function planPrivacyWrite(input: PrivacyPlanInput): PrivacyPlan {
   let n = 0
 
   for (const batch of input.batches) {
-    if (batch.ids.length >= EMPTY_BATCH_MIN_IDS && batch.items.length === 0) {
-      emptyBatchIds.push(...batch.ids)
+    // Phil I-1: a guarda de lote vazio conta só ids ainda não confirmados nulos; confirmados nulos voltam vazios por direito.
+    const pendentes = batch.ids.filter((id) => !confirmedNull(id))
+    if (pendentes.length >= EMPTY_BATCH_MIN_IDS && batch.items.length === 0) {
+      emptyBatchIds.push(...pendentes)
+      for (const id of batch.ids) if (confirmedNull(id)) ausentesConfirmados.push(id)
       continue
     }
     const seen = new Set<string>()
@@ -77,6 +80,8 @@ export function planPrivacyWrite(input: PrivacyPlanInput): PrivacyPlan {
     }
   }
 
+  // Limite declarado (Phil M-4): a confirmação é por canal, não por id; dois blips seguidos com ids diferentes
+  // confirmam ids vistos ausentes uma só vez (falha fechada: o vídeo some da home por 1 rodada).
   const emptyBatchAnomaly = emptyBatchIds.length > 0
   const pctAnomaly = n >= PCT_MIN_N && novosAusentes.length / n > PCT_LIMIT
   const anomaly = emptyBatchAnomaly || pctAnomaly
@@ -86,20 +91,20 @@ export function planPrivacyWrite(input: PrivacyPlanInput): PrivacyPlan {
   let anomalySince: PrivacyPlan['anomalySince']
 
   if (!anomaly) {
-    for (const id of ausentesConfirmados) rows.set(id, nullRow(id))
-    for (const id of novosAusentes) rows.set(id, nullRow(id))
+    for (const id of ausentesConfirmados) if (!present.has(id)) rows.set(id, nullRow(id))
+    for (const id of novosAusentes) if (!present.has(id)) rows.set(id, nullRow(id))
     anomalySince = input.anomalySince !== null ? 'clear' : 'keep'
   } else if (input.anomalySince === null) {
     // 1ª rodada anômala: retém os novos ausentes e o lote vazio; grava presentes e ausentes já confirmados.
-    for (const id of ausentesConfirmados) rows.set(id, nullRow(id))
+    for (const id of ausentesConfirmados) if (!present.has(id)) rows.set(id, nullRow(id))
     if (emptyBatchAnomaly) anomalias.push(`lote vazio (${emptyBatchIds.length} ids)`)
     if (pctAnomaly) anomalias.push(`${novosAusentes.length} de ${n} vídeos sumiram da API; espero 1 rodada para confirmar`)
     anomalySince = 'set'
   } else {
     // 2ª rodada anômala: confirma e grava todos os nulos.
-    for (const id of ausentesConfirmados) rows.set(id, nullRow(id))
-    for (const id of novosAusentes) rows.set(id, nullRow(id))
-    for (const id of emptyBatchIds) rows.set(id, nullRow(id))
+    for (const id of ausentesConfirmados) if (!present.has(id)) rows.set(id, nullRow(id))
+    for (const id of novosAusentes) if (!present.has(id)) rows.set(id, nullRow(id))
+    for (const id of emptyBatchIds) if (!present.has(id)) rows.set(id, nullRow(id))
     const total = novosAusentes.length + emptyBatchIds.length
     anomalias.push(`confirmado: ${total} vídeos saíram do ar`)
     anomalySince = 'clear'

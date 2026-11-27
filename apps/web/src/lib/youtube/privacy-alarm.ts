@@ -29,12 +29,18 @@ export function privacyAlarmReasons(channels: AlarmChannel[], videos: AlarmVideo
     // (i) há vídeo visível e nenhum com privacidade conhecida (public/unlisted); oculto não conta.
     let hasVisible = false
     let hasKnown = false
+    let allChecked = true
     for (const v of vs) {
       if (v.is_hidden) continue
       hasVisible = true
+      if (v.privacy_checked_at === null) allChecked = false
       if (v.privacy_status === 'public' || v.privacy_status === 'unlisted') { hasKnown = true; break }
     }
-    if (hasVisible && !hasKnown) reasons.push(`${ch.handle}: privacidade de todos os vídeos visíveis é desconhecida`)
+    if (hasVisible && !hasKnown) {
+      reasons.push(allChecked
+        ? `${ch.handle}: nenhum vídeo público ou não listado; a home deste idioma fica sem vídeo`
+        : `${ch.handle}: privacidade de todos os vídeos visíveis é desconhecida`)
+    }
 
     // (ii) nunca verificado e criado há mais de 24 h (todos os vídeos, ocultos inclusive).
     // (iii) min(privacy_checked_at) > 36 h.

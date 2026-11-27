@@ -109,4 +109,65 @@ describe('planPrivacyWrite', () => {
     expect(p.rows[0].privacy_status).toBeNull()
     expect(p.rows[0].upload_status).toBe('processed')
   })
+
+  describe('Lote A: Phil I-1, Yannis I-2, M-1', () => {
+    const rowOf = (p: ReturnType<typeof planPrivacyWrite>, id: string) => p.rows.find((r) => r.youtube_video_id === id)
+
+    it('7 ids todos confirmados nulos e resposta vazia → sem anomalia, 7 null reescritos, keep', () => {
+      const all = ids('c', 7)
+      const p = planPrivacyWrite({ known: known(all, all), batches: [{ ids: all, items: [] }], anomalySince: null })
+      expect(p.anomalias).toEqual([])
+      expect(p.anomalySince).toBe('keep')
+      expect(nulls(p.rows)).toHaveLength(7)
+    })
+    it('mesma entrada em 2 rodadas seguidas → nunca set', () => {
+      const all = ids('c', 7)
+      let since: string | null = null
+      for (let i = 0; i < 3; i++) {
+        const p = planPrivacyWrite({ known: known(all, all), batches: [{ ids: all, items: [] }], anomalySince: since })
+        expect(p.anomalySince).not.toBe('set')
+        since = p.anomalySince === 'set' ? 'x' : null
+      }
+    })
+    it('lote de 8 com 3 confirmados nulos e 5 pendentes, vazio → retém os 5, regrava os 3, set, "lote vazio (5 ids)"', () => {
+      const conf = ids('c', 3)
+      const pend = ids('p', 5)
+      const all = [...conf, ...pend]
+      const p = planPrivacyWrite({ known: known(all, conf), batches: [{ ids: all, items: [] }], anomalySince: null })
+      expect(p.anomalySince).toBe('set')
+      expect(p.anomalias).toEqual(['lote vazio (5 ids)'])
+      expect(nulls(p.rows).map((r) => r.youtube_video_id).sort()).toEqual(conf)
+    })
+    it('14 ids, 4 confirmados nulos ausentes, 6 novos ausentes → set, rows = 4 presentes + 4 nulos confirmados', () => {
+      const all = ids('v', 14)
+      const conf = all.slice(0, 4)
+      const presentes = all.slice(10)
+      const p = planPrivacyWrite({ known: known(all, conf), batches: [{ ids: all, items: presentes.map((i) => pv(i)) }], anomalySince: null })
+      expect(p.anomalySince).toBe('set')
+      expect(p.rows).toHaveLength(8)
+      expect(nulls(p.rows).map((r) => r.youtube_video_id).sort()).toEqual(conf)
+    })
+    it('10 ids, 5 novos ausentes → sem anomalia (0,5 não é > 0,5), 5 null, keep', () => {
+      const all = ids('v', 10)
+      const p = planPrivacyWrite({ known: known(all), batches: [{ ids: all, items: all.slice(5).map((i) => pv(i)) }], anomalySince: null })
+      expect(p.anomalias).toEqual([])
+      expect(p.anomalySince).toBe('keep')
+      expect(nulls(p.rows)).toHaveLength(5)
+    })
+    it('9 ids, 6 ausentes → sem anomalia de percentual (n < 10), 6 null', () => {
+      const all = ids('v', 9)
+      const p = planPrivacyWrite({ known: known(all), batches: [{ ids: all, items: all.slice(6).map((i) => pv(i)) }], anomalySince: null })
+      expect(p.anomalias).toEqual([])
+      expect(nulls(p.rows)).toHaveLength(6)
+    })
+    it('id presente no lote 2 e ausente no lote 1 → linha com o valor presente', () => {
+      const p = planPrivacyWrite({
+        known: known(['a', 'b']),
+        batches: [{ ids: ['a'], items: [] }, { ids: ['a', 'b'], items: [pv('a'), pv('b')] }],
+        anomalySince: null,
+      })
+      expect(rowOf(p, 'a')?.privacy_status).toBe('public')
+      expect(p.rows.filter((r) => r.youtube_video_id === 'a')).toHaveLength(1)
+    })
+  })
 })
