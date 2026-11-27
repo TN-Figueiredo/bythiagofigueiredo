@@ -10,6 +10,7 @@ function makeDb(opts: {
   videosByChannel?: Record<string, Record<string, unknown> | null>
   channelsError?: { message: string; code?: string } | null
   videosError?: { message: string; code?: string } | null
+  videosErrorFor?: string
 }) {
   const calls: Call[] = []
   const db = {
@@ -30,7 +31,7 @@ function makeDb(opts: {
           const chId = call.eq.find(([c]) => c === 'channel_id')?.[1] as string
           const pub = call.eq.some(([c, v]) => c === 'privacy_status' && v === 'public')
           const row = pub ? opts.videosByChannel?.[chId] ?? null : { title: 'PRIVADO', youtube_video_id: 'x', published_at: 'z' }
-          result = opts.videosError ? { data: null, error: opts.videosError } : { data: row, error: null }
+          result = opts.videosError || opts.videosErrorFor === chId ? { data: null, error: opts.videosError ?? { message: 'x', code: 'XX' } } : { data: row, error: null }
         } else {
           result = { data: [], error: null }
         }
@@ -104,6 +105,31 @@ describe('linktree queries (canal vitrine)', () => {
     expect(calls.filter((c) => c.table === 'youtube_channels')).toHaveLength(2)
     expect(capture).toHaveBeenCalledTimes(2)
     expect(capture.mock.calls[0][1]).toMatchObject({ level: 'error', extra: { code: '42P01' } })
+  })
+
+  it('erro só no vídeo de um idioma não zera o outro (1 Sentry)', async () => {
+    const { db } = makeDb({ channels: CHS, videosByChannel: { 'ch-pt': vid('p1'), 'ch-en': vid('e1') }, videosErrorFor: 'ch-en' })
+    const { getLatestVideos } = await load(db)
+    const r = await getLatestVideos('s1')
+    expect(r.pt?.youtubeVideoId).toBe('p1')
+    expect(r.en).toBeNull()
+    expect(capture).toHaveBeenCalledTimes(1)
+  })
+
+  it('handle nulo no canal → channelHandle vazio, nunca "null"', async () => {
+    const { db } = makeDb({ channels: [{ ...CHS[0], handle: null }], videosByChannel: { 'ch-pt': vid('p1') } })
+    const { getLatestVideos } = await load(db)
+    expect((await getLatestVideos('s1')).pt?.channelHandle).toBe('')
+  })
+
+  it('pickLatestVideo escolhe pelo publishedAt, não pelo idioma', async () => {
+    const { db } = makeDb({})
+    const { pickLatestVideo } = await load(db)
+    const v = (id: string, publishedAt: string) => ({ title: id, duration: '1:00', publishedAt, viewCount: 1, channelHandle: 'h', youtubeVideoId: id })
+    expect(pickLatestVideo({ pt: v('p', '2026-11-01T00:00:00Z'), en: v('e', '2026-11-20T00:00:00Z') })?.youtubeVideoId).toBe('e')
+    expect(pickLatestVideo({ pt: v('p', '2026-11-20T00:00:00Z'), en: v('e', '2026-11-01T00:00:00Z') })?.youtubeVideoId).toBe('p')
+    expect(pickLatestVideo({ pt: null, en: v('e', '2026-11-01T00:00:00Z') })?.youtubeVideoId).toBe('e')
+    expect(pickLatestVideo({ pt: null, en: null })).toBeNull()
   })
 
   it('erro na consulta de vídeo também vai ao Sentry e devolve vazio', async () => {

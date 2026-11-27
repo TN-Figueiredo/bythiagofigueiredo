@@ -6,7 +6,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import type { LinkDisplay, LinktreeDisplay, AnalyticsDisplay, SourceId } from '@tn-figueiredo/links-admin'
 import { SOURCE_LABELS } from '@tn-figueiredo/links-admin'
 import { z } from 'zod'
-import { getLatestPost, getLatestVideos } from '@/app/go/linktree/_lib/queries'
+import { getLatestPost, getLatestVideos, pickLatestVideo } from '@/app/go/linktree/_lib/queries'
 import { computeDashboardInsights } from '@/lib/links/compute-dashboard-insights'
 import { formatInsight } from '@/lib/links/insights-formatter'
 import { LinksHub } from './_hub'
@@ -426,8 +426,8 @@ const fetchLinksDashboardCached = unstable_cache(
       meta: `${new Date(latestPost.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestPost.readingTimeMin} min${latestPost.tagName ? ` · ${latestPost.tagName}` : ''}`,
     } : null
 
-    // Painel do CMS: o vídeo mais recente entre os canais vitrine (pt primeiro).
-    const latestVideo = latestVideos.pt ?? latestVideos.en
+    // Painel do CMS: o vídeo mais recente (por publishedAt) entre os canais vitrine.
+    const latestVideo = pickLatestVideo(latestVideos)
     const latestContentVideo = latestVideo ? {
       title: latestVideo.title,
       meta: `${new Date(latestVideo.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestVideo.duration} · ${latestVideo.viewCount.toLocaleString('pt-BR')} views`,

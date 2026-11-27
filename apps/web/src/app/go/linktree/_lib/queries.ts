@@ -94,7 +94,7 @@ export type LatestVideos = Record<'pt' | 'en', LatestVideo | null>
 
 const normalizeHandle = (h: string): string => h.replace(/^@/, '')
 
-async function getLatestVideosCore(siteId: string): Promise<LatestVideos> {
+async function getLatestVideosCore(siteId: string, result: LatestVideos): Promise<LatestVideos> {
   const db = getSupabaseServiceClient()
   const { data: chs, error } = await db
     .from('youtube_channels')
@@ -102,10 +102,9 @@ async function getLatestVideosCore(siteId: string): Promise<LatestVideos> {
     .eq('site_id', siteId)
     .eq('showcase', true)
   if (error) throw new ReaderError(error.message, error.code)
-  const vitrine = showcaseChannels((chs ?? []) as Array<ChannelOrderRow & { handle: string }>)
+  const vitrine = showcaseChannels((chs ?? []) as Array<ChannelOrderRow & { handle: string | null }>)
     .filter((c) => c.locale === 'pt' || c.locale === 'en')
-  const result: LatestVideos = { pt: null, en: null }
-  await Promise.all(vitrine.map(async (ch) => {
+  const settled = await Promise.allSettled(vitrine.map(async (ch) => {
     const { data, error: vErr } = await db
       .from('youtube_videos')
       .select('title, duration, published_at, view_count, youtube_video_id')
@@ -123,16 +122,31 @@ async function getLatestVideosCore(siteId: string): Promise<LatestVideos> {
       duration: data.duration ?? '0:00',
       publishedAt: data.published_at,
       viewCount: data.view_count ?? 0,
-      channelHandle: ch.handle,
+      channelHandle: ch.handle ?? '',
       youtubeVideoId: data.youtube_video_id,
     }
   }))
+  // `result` já tem os idiomas que deram certo; relança o 1º erro para o guardReader (1 Sentry).
+  const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (failed) throw failed.reason
   return result
 }
 
-/** Último vídeo público do canal vitrine de cada idioma; idioma sem vitrine ou sem vídeo público fica null. Erro: Sentry e tudo null, sem cache. */
-export const getLatestVideos = (siteId: string): Promise<LatestVideos> =>
-  guardReader('linktree: getLatestVideos', () => getLatestVideosCore(siteId), { pt: null, en: null })
+/**
+ * Último vídeo público do canal vitrine de cada idioma; idioma sem vitrine ou sem vídeo público fica null.
+ * Erro na consulta dos canais: tudo null. Erro na consulta de um idioma: os outros idiomas são mantidos.
+ * Sempre 1 Sentry; sem cache próprio: quem chama de dentro de um cache (painel do CMS) guarda o vazio.
+ */
+export const getLatestVideos = (siteId: string): Promise<LatestVideos> => {
+  const parcial: LatestVideos = { pt: null, en: null }
+  return guardReader('linktree: getLatestVideos', () => getLatestVideosCore(siteId, parcial), parcial)
+}
+
+/** O vídeo mais recente por `publishedAt` entre os idiomas; empate fica com o pt. */
+export function pickLatestVideo(v: LatestVideos): LatestVideo | null {
+  const list = [v.pt, v.en].filter((x): x is LatestVideo => x !== null)
+  return list.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0] ?? null
+}
 
 export async function getSocialProfiles(siteId: string): Promise<SocialProfile[]> {
   const db = getSupabaseServiceClient()

@@ -125,4 +125,12 @@ describe('getSiteSeoConfig + canais vitrine do YouTube', () => {
     expect(c.personIdentity).toBeNull()
     expect(c.orgIdentity!.sameAs).toEqual(['https://github.com/o', 'https://www.youtube.com/@org'])
   })
+
+  it('getSiteSeoConfig continua devolvendo a config (cache() do React não muda o resultado)', async () => {
+    vi.doUnmock('@/lib/seo/identity-profiles')
+    setup({ handles: [{ handle: 'pt' }] })
+    const a = await sameAs()
+    const b = await sameAs()
+    expect(b).toEqual(a)
+  })
 })

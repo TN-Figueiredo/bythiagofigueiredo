@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { guardReader, ReaderError } from '@/lib/home/reader-guard'
@@ -98,8 +99,8 @@ function withYouTube<P extends PersonProfile | OrgProfile>(p: P | null, handles:
   return { ...p, sameAs: [...new Set([...p.sameAs, ...urls])] }
 }
 
-/** Config de SEO do site; o `sameAs` inclui os canais YouTube vitrine. Erro nos handles: sem YouTube, Sentry, nunca derruba a página. */
-export async function getSiteSeoConfig(siteId: string, host: string): Promise<SiteSeoConfig> {
+/** Config de SEO do site; o `sameAs` inclui os canais YouTube vitrine. Erro nos handles: sem YouTube, Sentry, nunca derruba a página. Deduplicada por request (cache do React): layout e página não repetem consulta nem Sentry. */
+export const getSiteSeoConfig = cache(async (siteId: string, host: string): Promise<SiteSeoConfig> => {
   const [base, handles] = await Promise.all([
     getBaseSeoConfig(siteId, host),
     guardReader('seo: handles do YouTube', () => getShowcaseHandlesCore(siteId), [] as string[]),
@@ -109,4 +110,4 @@ export async function getSiteSeoConfig(siteId: string, host: string): Promise<Si
     personIdentity: withYouTube(base.personIdentity, handles),
     orgIdentity: withYouTube(base.orgIdentity, handles),
   }
-}
+})
