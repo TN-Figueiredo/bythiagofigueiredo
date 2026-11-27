@@ -66,13 +66,18 @@ function req(secret = CRON_SECRET) {
   })
 }
 
+const ORIGINAL_FLAG = process.env.MEDIA_CLEANUP_ENABLED
+
 beforeEach(() => {
   process.env.CRON_SECRET = CRON_SECRET
+  process.env.MEDIA_CLEANUP_ENABLED = 'true'
   vi.clearAllMocks()
   setLogger({ warn: () => {}, error: () => {} })
 })
 
 afterEach(() => {
+  if (ORIGINAL_FLAG === undefined) delete process.env.MEDIA_CLEANUP_ENABLED
+  else process.env.MEDIA_CLEANUP_ENABLED = ORIGINAL_FLAG
   vi.restoreAllMocks()
   resetLogger()
 })
