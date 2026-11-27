@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('@/lib/instagram/queries', () => ({ getInstagramFeedData: vi.fn() }))
+vi.mock('@/lib/instagram/queries', () => ({ getInstagramFeedDataCached: vi.fn() }))
 vi.mock('@/lib/cms/site-context', () => ({
   getSiteContext: vi.fn().mockResolvedValue({ siteId: 'site-1', defaultLocale: 'pt-BR' }),
 }))
 
-import { getInstagramFeedData } from '@/lib/instagram/queries'
-const mockGetData = vi.mocked(getInstagramFeedData)
+import { getInstagramFeedDataCached } from '@/lib/instagram/queries'
+const mockGetData = vi.mocked(getInstagramFeedDataCached)
 
 describe('InstagramFeed', () => {
   it('returns null when no account configured', async () => {

@@ -255,3 +255,148 @@ function makeListBuilder(result: { data: unknown; error: unknown }) {
   ) => Promise.resolve(result).then(resolve, reject)
   return builder
 }
+
+describe('getSubscriberCount (cacheado, recebe siteId)', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('filtra pelo siteId recebido e devolve a contagem', async () => {
+    const eq = vi.fn()
+    const builder: Record<string, unknown> = {}
+    builder.select = vi.fn(() => builder)
+    builder.eq = eq.mockImplementation(() => builder)
+    Object.assign(builder, { then: (r: (v: unknown) => unknown) => r({ count: 42, error: null }) })
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({ from: () => builder }),
+    }))
+    const { getSubscriberCount } = await import('../../../lib/home/queries')
+    expect(await getSubscriberCount('site-9')).toBe(42)
+    expect(eq).toHaveBeenCalledWith('site_id', 'site-9')
+    expect(eq).toHaveBeenCalledWith('status', 'confirmed')
+  })
+
+  it('devolve 0 em erro', async () => {
+    const builder: Record<string, unknown> = {}
+    builder.select = vi.fn(() => builder)
+    builder.eq = vi.fn(() => builder)
+    Object.assign(builder, { then: (r: (v: unknown) => unknown) => r({ count: null, error: { message: 'x' } }) })
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({ from: () => builder }),
+    }))
+    const { getSubscriberCount } = await import('../../../lib/home/queries')
+    expect(await getSubscriberCount('site-9')).toBe(0)
+  })
+})
+
+describe('getTagGroups', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('junta tags do topo e posts de cada tag, descartando tags sem post', async () => {
+    const tagRows = [
+      { id: 't1', name: 'A', slug: 'a', color: '#111', color_dark: null, sort_order: 1 },
+      { id: 't2', name: 'B', slug: 'b', color: '#222', color_dark: null, sort_order: 2 },
+    ]
+    const postRow = makeTranslationRow({
+      slug: 'p', locale: 'pt-BR', title: 'P', excerpt: 'e', reading_time_min: 1, cover_image_url: null,
+      blog_posts: { id: 'post-1', published_at: '2026-01-01T00:00:00Z', category: 'c', is_featured: false, status: 'published' },
+    })
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: (table: string) => {
+          if (table === 'blog_tags') return makeListBuilder({ data: tagRows, error: null })
+          if (table === 'blog_posts') return makeListBuilder({ data: [{ tag_id: 't1' }, { tag_id: 't2' }], error: null })
+          return makeListBuilder({ data: [postRow], error: null })
+        },
+      }),
+    }))
+    const { getTagGroups } = await import('../../../lib/home/queries')
+    const groups = await getTagGroups('site-1', 'pt-BR', 4, 2)
+    expect(groups.map((g) => g.tag.id)).toEqual(['t1', 't2'])
+    expect(groups.every((g) => g.posts.length === 1)).toBe(true)
+  })
+
+  it('descarta grupos sem post', async () => {
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: (table: string) =>
+          table === 'blog_tags'
+            ? makeListBuilder({ data: [{ id: 't1', name: 'A', slug: 'a', color: '#111', color_dark: null, sort_order: 1 }], error: null })
+            : table === 'blog_posts'
+              ? makeListBuilder({ data: [{ tag_id: 't1' }], error: null })
+              : makeListBuilder({ data: [], error: null }),
+      }),
+    }))
+    const { getTagGroups } = await import('../../../lib/home/queries')
+    expect(await getTagGroups('site-1', 'pt-BR', 4, 2)).toEqual([])
+  })
+})
+
+// unstable_cache real guarda só resolução (rejeição não vira entrada). O stub do
+// vitest não guarda nada, então aqui o mock imita a regra para provar que o
+// erro de consulta não é cacheado: 2ª chamada consulta de novo.
+function mockMemoizingCache() {
+  vi.doMock('next/cache', () => ({
+    unstable_cache: <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => {
+      const memo = new Map<string, R>()
+      return async (...args: A): Promise<R> => {
+        const k = JSON.stringify(args)
+        if (memo.has(k)) return memo.get(k) as R
+        const v = await fn(...args)
+        memo.set(k, v)
+        return v
+      }
+    },
+    revalidateTag: vi.fn(),
+  }))
+}
+
+describe('erro de consulta não é cacheado (H5)', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('getSubscriberCount: erro devolve 0, vai ao Sentry e a 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const capture = vi.fn()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: capture }))
+    let calls = 0
+    let result: { count: number | null; error: unknown } = { count: null, error: { message: 'boom' } }
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          calls++
+          const b: Record<string, unknown> = {}
+          b.select = () => b
+          b.eq = () => b
+          b.then = (r: (v: unknown) => unknown) => r(result)
+          return b
+        },
+      }),
+    }))
+    const { getSubscriberCount } = await import('../../../lib/home/queries')
+    expect(await getSubscriberCount('site-1')).toBe(0)
+    expect(capture).toHaveBeenCalledTimes(1)
+    result = { count: 7, error: null }
+    expect(await getSubscriberCount('site-1')).toBe(7)
+    expect(calls).toBe(2)
+    expect(await getSubscriberCount('site-1')).toBe(7)
+    expect(calls).toBe(2)
+  })
+
+  it('getTagGroups: erro em blog_tags devolve [] e a 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const capture = vi.fn()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: capture }))
+    let calls = 0
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          calls++
+          return makeListBuilder({ data: null, error: { message: 'boom' } })
+        },
+      }),
+    }))
+    const { getTagGroups } = await import('../../../lib/home/queries')
+    expect(await getTagGroups('site-1', 'pt-BR')).toEqual([])
+    expect(await getTagGroups('site-1', 'pt-BR')).toEqual([])
+    expect(calls).toBe(2)
+    expect(capture).toHaveBeenCalledTimes(2)
+  })
+})

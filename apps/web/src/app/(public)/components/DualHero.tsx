@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { coverGradient } from '../../../../lib/home/cover-image'
+import { CoverImage } from './CoverImage'
 import { VideoLightbox } from './VideoLightbox'
 import type { HomePost, HomeVideo, HomeChannel } from '../../../../lib/home/types'
 
@@ -78,10 +79,8 @@ export function DualHero({ post, video, channels, hasVideos, locale, t }: Props)
 
               <Link href={`${blogBase}/${post.slug}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
                 {/* Cover */}
-                <div style={{ position: 'relative', overflow: 'hidden', background: post.coverImageUrl ? undefined : coverGradient(post.tagName ?? post.category, false, post.tagColor), aspectRatio: '16 / 9' }}>
-                  {post.coverImageUrl && (
-                    <Image src={post.coverImageUrl} alt={post.title} fill sizes="(max-width: 768px) 100vw, min(50vw, 640px)" style={{ objectFit: 'cover' }} priority />
-                  )}
+                <div style={{ position: 'relative', overflow: 'hidden', background: coverGradient(post.tagName ?? post.category, false, post.tagColor), aspectRatio: '16 / 9' }}>
+                  <CoverImage src={post.coverImageUrl} sizes="(max-width: 768px) 100vw, min(50vw, 640px)" priority />
                   <div style={{ position: 'absolute', top: 8, left: 8 }}>
                     <span className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', background: 'var(--pb-ink)', color: 'var(--pb-paper)', fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', fontWeight: 600 }}>
                       ▤ {post.tagBadge ?? (isPt ? 'texto' : 'post')}

@@ -62,4 +62,27 @@ describe('GET /api/health/media', () => {
     const res = await GET(req)
     expect(res.status).toBe(503)
   })
+
+  it('cleanup_enabled é false quando a env não existe', async () => {
+    delete process.env.MEDIA_CLEANUP_ENABLED
+    const chain: Record<string, any> = {}
+    chain.select = vi.fn(() => chain)
+    chain.eq = vi.fn(() => chain)
+    chain.is = vi.fn(() => Promise.resolve({ count: 0, error: null }))
+    chain.not = vi.fn(() => Promise.resolve({ count: 0, error: null }))
+    vi.mocked(getSupabaseServiceClient).mockReturnValue({
+      from: vi.fn().mockReturnValue(chain),
+      rpc: vi.fn().mockResolvedValue({ data: 0, error: null }),
+    } as any)
+    const res = await GET(
+      new Request('http://localhost/api/health/media', { headers: { Authorization: 'Bearer test-secret' } }),
+    )
+    expect((await res.json()).cleanup_enabled).toBe(false)
+    process.env.MEDIA_CLEANUP_ENABLED = 'true'
+    const res2 = await GET(
+      new Request('http://localhost/api/health/media', { headers: { Authorization: 'Bearer test-secret' } }),
+    )
+    expect((await res2.json()).cleanup_enabled).toBe(true)
+    delete process.env.MEDIA_CLEANUP_ENABLED
+  })
 })

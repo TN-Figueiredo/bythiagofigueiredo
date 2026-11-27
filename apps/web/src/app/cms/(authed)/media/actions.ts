@@ -380,6 +380,10 @@ export async function trackMediaUsageAction(
     if (!rtParsed.success)
       return { ok: false, error: 'invalid_resource_type' }
 
+    // 'pipeline_item' ainda não existe no enum media_usage_resource do banco (vem com a migration do enum).
+    if (rtParsed.data === 'pipeline_item')
+      return { ok: false, error: 'invalid_resource_type' }
+
     await trackMediaUsage(assetId, rtParsed.data, resourceId, fieldName)
     return { ok: true }
   } catch (err) {
