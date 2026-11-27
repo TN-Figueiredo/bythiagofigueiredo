@@ -1,6 +1,7 @@
 import { PaperCard } from './PaperCard'
 import { Tape } from './Tape'
-import { NewsletterSignup } from '../../../components/newsletter-signup'
+import { HomeSubscribeForm } from './home-subscribe-form'
+import { subscribeNewsletterInline } from '../actions/newsletter-inline'
 import type { HomeNewsletter, HomeChannel } from '../../../../lib/home/types'
 
 type Props = {
@@ -44,11 +45,21 @@ export function SubscribePair({ newsletter, channels, locale, t }: Props) {
                 {t['home.subscribe.nlSubtitle']}
               </p>
 
-              <NewsletterSignup
-                locale={locale}
-                newsletterId={newsletter?.id}
-                className="flex flex-col gap-2"
-              />
+              {newsletter ? (
+                <HomeSubscribeForm
+                  newsletterId={newsletter.id}
+                  locale={locale}
+                  placeholder={t['newsletter.emailPlaceholder'] ?? ''}
+                  submitLabel={t['newsletter.submit'] ?? ''}
+                  successText={t['newsletter.success'] ?? (locale === 'pt-BR' ? 'Inscrição recebida! Verifique seu email para confirmar.' : 'Subscription received! Check your email to confirm.')}
+                  turnstileText={locale === 'pt-BR' ? 'Verificação de segurança ainda carregando. Aguarde e tente novamente.' : 'Security check still loading. Please wait and try again.'}
+                  action={subscribeNewsletterInline}
+                />
+              ) : (
+                <a href="/newsletters" className="font-mono" style={{ display: 'inline-block', marginTop: 18, padding: '12px 20px', background: 'var(--pb-ink)', color: 'var(--pb-bg)', fontSize: 13, fontWeight: 600, textDecoration: 'none', letterSpacing: '0.04em' }}>
+                  {t['newsletter.submit']}
+                </a>
+              )}
 
               <p className="font-caveat" style={{ fontSize: 16, color: 'var(--pb-accent)', marginTop: 12, transform: 'rotate(-1deg)', display: 'block' }}>
                 {t['newsletter.consent']}

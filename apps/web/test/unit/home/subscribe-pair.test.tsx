@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, fireEvent, waitFor } from '@testing-library/react'
 import { SubscribePair } from '../../../src/app/(public)/components/SubscribePair'
 import type { HomeChannel } from '../../../lib/home/types'
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
-vi.mock('../../../src/app/newsletter/subscribe/actions', () => ({ subscribeToNewsletter: vi.fn() }))
+const { subscribeMock } = vi.hoisted(() => ({ subscribeMock: vi.fn() }))
+vi.mock('../../../src/app/(public)/actions/newsletter-inline', () => ({ subscribeNewsletterInline: subscribeMock }))
 
 const mockT: Record<string, string> = {
   'home.subscribe.headline': 'two ways to follow',
@@ -62,11 +63,44 @@ describe('SubscribePair: e-mail fora da URL', () => {
   it('não tem form GET com campo de e-mail', () => {
     const { container } = render(<SubscribePair newsletter={newsletter} channels={mockChannels} locale="en" t={mockT} />)
     for (const form of Array.from(container.querySelectorAll('form'))) {
-      // form com server action (função) não leva URL em action; GET real = method=get ou action com caminho
+      // React 19 serializa action-função como `javascript:` (não começa com '/'); GET real = method=get ou action com caminho
       const action = form.getAttribute('action') ?? ''
       const method = form.getAttribute('method')?.toLowerCase() === 'get' || action.startsWith('/') ? 'get' : 'post'
       const hasEmail = form.querySelector('input[type="email"], input[name="email"]') !== null
       expect(method === 'get' && hasEmail).toBe(false)
     }
+  })
+})
+
+describe('SubscribePair: POST, Turnstile no foco, sem newsletter', () => {
+  it('envia por action (POST) com newsletter_id e e-mail no FormData, sem navegar', async () => {
+    subscribeMock.mockResolvedValue({ success: true })
+    const { container } = render(<SubscribePair newsletter={newsletter} channels={[]} locale="en" t={mockT} />)
+    const form = container.querySelector('form')!
+    expect(form.getAttribute('method')?.toLowerCase()).not.toBe('get')
+    expect((form.getAttribute('action') ?? '')).not.toMatch(/^\//)
+    expect((form.querySelector('input[name="newsletter_id"]') as HTMLInputElement).value).toBe('nl-1')
+    const email = form.querySelector('input[name="email"]') as HTMLInputElement
+    fireEvent.change(email, { target: { value: 'a@b.com' } })
+    fireEvent.submit(form)
+    await waitFor(() => expect(subscribeMock).toHaveBeenCalled())
+    const fd = subscribeMock.mock.calls[0]![1] as FormData
+    expect(fd.get('email')).toBe('a@b.com')
+    expect(fd.get('newsletter_id')).toBe('nl-1')
+  })
+
+  it('Turnstile só carrega no foco do campo', () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'k')
+    const { container } = render(<SubscribePair newsletter={newsletter} channels={[]} locale="en" t={mockT} />)
+    expect(document.head.querySelector('script[src*="turnstile"]')).toBeNull()
+    fireEvent.focus(container.querySelector('input[name="email"]')!)
+    expect(document.head.querySelector('script[src*="turnstile"]')).not.toBeNull()
+    vi.unstubAllEnvs()
+  })
+
+  it('sem newsletter: sem form, link para /newsletters', () => {
+    const { container } = render(<SubscribePair newsletter={null} channels={[]} locale="en" t={mockT} />)
+    expect(container.querySelector('form')).toBeNull()
+    expect(container.querySelector('a[href$="/newsletters"]')).not.toBeNull()
   })
 })
