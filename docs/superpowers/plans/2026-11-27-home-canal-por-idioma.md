@@ -404,6 +404,7 @@ Serve também à T16 (`bash scripts/home-publica/db-push-h3.sh home_rls_anon_vid
 8. (do plano, mudou na r2) Erro não-cota no `refreshPrivacy` vira aviso, Sentry **e anomalia** (`privacyAnomalias`), então o alarme `youtube-privacy` falha na hora; a condição (iii) continua cobrindo a parada longa. **Padrão: assim.**
 9. (do plano) M-4 opcional (histórico de `privacy_status` no trigger editorial): **padrão: fora desta frente**; a coleta diária já guarda o histórico em `yt_own_video_meta_daily`.
 10. (do plano) No `catchall` a releitura de não públicos (T6) não roda, porque o `refreshPrivacy` da mesma rodada já cobre. **Padrão: assim.**
+11. (Phil lote A, M-3) Gravar os campos gratuitos do `part=status` (`madeForKids`, `publicStatsViewable`, `license`) que já vêm na mesma chamada? Precisa de coluna nova. **Padrão: depois, fora desta frente** (o dado não expira).
 
 ## Rodada 2: achado → onde
 
