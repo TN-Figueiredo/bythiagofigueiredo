@@ -1,29 +1,44 @@
 import { unstable_cache } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { byRegistration, showcaseChannels } from './showcase'
+import { guardReader, ReaderError } from '../../../lib/home/reader-guard'
 import type {
   YouTubeVideoRow, YouTubeChannelRow, YouTubeCategoryRow,
   YouTubeCuratedCommentRow, YouTubePageData, YouTubeVideoView,
   YouTubeChannelView, YouTubeCategoryView, YouTubeCuratedCommentView,
 } from './types'
 
-export const getYouTubePageData = unstable_cache(
+const EMPTY_PAGE: YouTubePageData = {
+  videos: [], channels: [], categories: [], comments: [], totalVideoCount: 0, totalDurationSeconds: 0,
+}
+
+const getYouTubePageDataCore = unstable_cache(
   async (siteId: string): Promise<YouTubePageData> => {
     const supabase = getSupabaseServiceClient()
 
-    const [videosRes, channelsRes, categoriesRes, commentsRes] = await Promise.all([
+    // Canais primeiro: a vitrine (showcase) define quais vídeos e comentários se consulta.
+    const channelsRes = await supabase
+      .from('youtube_channels')
+      .select('*')
+      .eq('site_id', siteId)
+      .order('created_at')
+      .order('id')
+    if (channelsRes.error) throw new ReaderError(channelsRes.error.message, channelsRes.error.code)
+
+    // Em ordem de cadastro (a que a ordem física entregava), não de locale: os cards não trocam de lado.
+    const channels = byRegistration(showcaseChannels((channelsRes.data ?? []) as (YouTubeChannelRow & { showcase: boolean })[]))
+    const shownIds = channels.map((c) => c.id)
+    if (shownIds.length === 0) return EMPTY_PAGE
+
+    const [videosRes, categoriesRes, commentsRes] = await Promise.all([
       supabase
         .from('youtube_videos')
         .select('*, youtube_channels!inner(locale, handle)')
         .eq('site_id', siteId)
+        .in('channel_id', shownIds)
+        .eq('privacy_status', 'public')
         .eq('is_hidden', false)
         .order('published_at', { ascending: false }),
-      supabase
-        .from('youtube_channels')
-        .select('*')
-        .eq('site_id', siteId)
-        .order('created_at')
-        .order('id'),
       supabase
         .from('youtube_categories')
         .select('*')
@@ -31,21 +46,21 @@ export const getYouTubePageData = unstable_cache(
         .order('sort_order'),
       supabase
         .from('youtube_curated_comments')
-        .select('*, youtube_videos!inner(title, youtube_video_id, channel_id, youtube_channels!inner(locale))')
+        .select('*, youtube_videos!inner(title, youtube_video_id, channel_id, privacy_status, youtube_channels!inner(locale))')
         .eq('site_id', siteId)
+        .eq('youtube_videos.privacy_status', 'public')
+        .in('youtube_videos.channel_id', shownIds)
         .order('display_order')
         .order('like_count', { ascending: false }),
     ])
+    for (const r of [videosRes, categoriesRes, commentsRes]) {
+      if (r.error) throw new ReaderError(r.error.message, r.error.code)
+    }
 
-    // Vitrine: o canal marcado no CMS por idioma; o resto não aparece.
-    // Em ordem de cadastro (a que a ordem física entregava), não de locale: os cards não trocam de lado.
-    const channels = byRegistration(showcaseChannels((channelsRes.data ?? []) as (YouTubeChannelRow & { showcase: boolean })[]))
-    const shownIds = new Set(channels.map((c) => c.id))
     const categories = (categoriesRes.data ?? []) as YouTubeCategoryRow[]
-    const channelMap = new Map(channels.map((c) => [c.id, c]))
-    const categoryMap = new Map(categories.map((c) => [c.id, c]))
+        const categoryMap = new Map(categories.map((c) => [c.id, c]))
 
-    const videos: YouTubeVideoView[] = (videosRes.data ?? []).filter((row: { channel_id: string }) => shownIds.has(row.channel_id)).map((row: YouTubeVideoRow & { youtube_channels: { locale: string; handle: string } }) => {
+    const videos: YouTubeVideoView[] = (videosRes.data ?? []).map((row: YouTubeVideoRow & { youtube_channels: { locale: string; handle: string } }) => {
       const cat = row.category_id ? categoryMap.get(row.category_id) : null
       const locale = row.youtube_channels.locale as 'pt' | 'en'
       return {
@@ -101,7 +116,7 @@ export const getYouTubePageData = unstable_cache(
       url: `https://www.youtube.com/${c.handle}`,
     }))
 
-    const comments: YouTubeCuratedCommentView[] = (commentsRes.data ?? []).filter((row: { youtube_videos: { channel_id: string } }) => shownIds.has(row.youtube_videos.channel_id)).map((row: YouTubeCuratedCommentRow & { youtube_videos: { title: string; youtube_video_id: string; channel_id: string; youtube_channels: { locale: string } } }) => ({
+    const comments: YouTubeCuratedCommentView[] = (commentsRes.data ?? []).map((row: YouTubeCuratedCommentRow & { youtube_videos: { title: string; youtube_video_id: string; channel_id: string; youtube_channels: { locale: string } } }) => ({
       id: row.id,
       videoId: row.video_id,
       videoTitle: row.youtube_videos.title,
@@ -129,3 +144,6 @@ export const getYouTubePageData = unstable_cache(
   ['youtube-page-data'],
   { revalidate: 3600, tags: ['youtube'] },
 )
+
+export const getYouTubePageData = (siteId: string): Promise<YouTubePageData> =>
+  guardReader('youtube-page', () => getYouTubePageDataCore(siteId), EMPTY_PAGE)
