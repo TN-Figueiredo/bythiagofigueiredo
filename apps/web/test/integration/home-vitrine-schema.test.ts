@@ -142,6 +142,32 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T1: schema da vitrine e da p
     expect(await showcaseDe(a)).toBe(false)
   })
 
+  it('controle positivo: editor insere canal com showcase=false', async () => {
+    const s = await novoSite()
+    const x = randomUUID().replace(/-/g, '')
+    const ins = await comoEditor(s, async () => {
+      await pg.query(
+        `insert into public.youtube_channels (site_id, channel_id, locale, handle, name, uploads_playlist_id, slug, showcase)
+         values ($1, $2, 'en', $3, 'T', $4, $5, false)`,
+        [s, 'UC' + x.slice(0, 22), '@t' + x.slice(0, 8), 'UU' + x.slice(2, 24), 'c-' + x.slice(0, 10)],
+      )
+    })
+    expect(ins.erro).toBeNull()
+  })
+
+  it('editor muda locale E showcase no mesmo SET: recusado (a_ zera antes, b_ vê showcase mudar)', async () => {
+    // Quem evita o erro no UPDATE de locale puro é o `of showcase` do b_ (não dispara); o prefixo a_/b_ só fixa a ordem.
+    // Com os dois no mesmo SET, a_ roda primeiro e o b_ recusa: comportamento mais seguro, que deve ficar.
+    const s = await novoSite()
+    const a = await canal(s, 'pt', '2026-01-01T00:00:00Z')
+    await pg.query('update public.youtube_channels set showcase = true where id = $1', [a])
+    const r = await comoEditor(s, async () => {
+      await pg.query(`update public.youtube_channels set locale = 'en', showcase = true where id = $1`, [a])
+    })
+    expect(r.erro).toMatch(/showcase/)
+    expect(await showcaseDe(a)).toBe(true)
+  })
+
   it('backfill escolhe o mais antigo por site e idioma, inclusive dois canais no mesmo milissegundo (desempate por id)', async () => {
     const s = await novoSite()
     const antigo = await canal(s, 'pt', '2026-01-01T00:00:00Z')

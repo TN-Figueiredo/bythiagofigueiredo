@@ -14,6 +14,8 @@
 -- ela nao reaplica.
 -- =============================================================================
 
+set local lock_timeout = '5s';
+
 -- 1. Colunas de youtube_channels ---------------------------------------------
 alter table public.youtube_channels
   add column if not exists showcase boolean not null default false;
@@ -50,6 +52,7 @@ create unique index if not exists youtube_channels_showcase_per_locale
 create or replace function public.youtube_channels_locale_zera_showcase()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if new.locale is distinct from old.locale then
@@ -67,6 +70,7 @@ create trigger a_youtube_channels_locale_zera_showcase
 create or replace function public.youtube_channels_showcase_guard()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if current_user not in ('postgres', 'service_role') then
