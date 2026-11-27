@@ -2,6 +2,7 @@ import { getSupabaseServiceClient } from '../../../../../lib/supabase/service'
 import { withCronLock, newRunId } from '../../../../../lib/logger'
 import { del } from '@vercel/blob'
 import * as Sentry from '@sentry/nextjs'
+import { recordCronSuccess } from '@/lib/cron-health'
 
 const JOB = 'media-cleanup'
 const LOCK_KEY = 'cron:media-cleanup'
@@ -19,6 +20,8 @@ export async function POST(req: Request): Promise<Response> {
   // Válvula (26/11/2026): o cron apagava capas de blog/links que nunca foram
   // registradas em media_asset_usage. Só roda com a flag explícita.
   if (process.env.MEDIA_CLEANUP_ENABLED !== 'true') {
+    // Batimento mesmo desligado: sem ele o vigia de cron_health acusa o job como parado.
+    await recordCronSuccess(JOB).catch((e) => console.error('[cron-health] write failed:', e))
     return Response.json({ skipped: 'disabled' }, { status: 200 })
   }
 

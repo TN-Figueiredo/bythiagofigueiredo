@@ -7,6 +7,11 @@ vi.mock('../../../lib/supabase/service', () => ({
   getSupabaseServiceClient: vi.fn(),
 }))
 
+vi.mock('@/lib/cron-health', () => ({
+  recordCronSuccess: vi.fn().mockResolvedValue(undefined),
+  recordCronFailure: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@sentry/nextjs', () => ({
   captureException: vi.fn(),
 }))
@@ -18,6 +23,7 @@ vi.mock('@vercel/blob', () => ({
 import { POST } from '../../../src/app/api/cron/media-cleanup/route'
 import { getSupabaseServiceClient } from '../../../lib/supabase/service'
 import { del } from '@vercel/blob'
+import { recordCronSuccess } from '@/lib/cron-health'
 import { setLogger, resetLogger } from '../../../lib/logger'
 
 function makeSupabase(opts: {
@@ -83,6 +89,20 @@ afterEach(() => {
 })
 
 describe('POST /api/cron/media-cleanup', () => {
+  it('desligado: não varre, mas grava batimento em cron_health', async () => {
+    process.env.MEDIA_CLEANUP_ENABLED = 'false'
+    const sb = makeSupabase()
+    vi.mocked(getSupabaseServiceClient).mockReturnValue(sb as never)
+    const res = await POST(new Request('http://localhost/api/cron/media-cleanup', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${CRON_SECRET}` },
+    }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ skipped: 'disabled' })
+    expect(recordCronSuccess).toHaveBeenCalledWith('media-cleanup')
+    expect(sb._rpcMock).not.toHaveBeenCalled()
+  })
+
   it('401 without bearer', async () => {
     const res = await POST(new Request('http://localhost/api/cron/media-cleanup', { method: 'POST' }))
     expect(res.status).toBe(401)
