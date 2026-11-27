@@ -27,6 +27,7 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T16: RLS anon só público',
   let unlistedId: string
   let publicId: string
   let nullId: string
+  let hiddenId: string
   let userId: string
 
   beforeAll(async () => {
@@ -45,16 +46,17 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T16: RLS anon só público',
        values ($1, $2, 'pt', $3, 'T', $4, $5) returning id`,
       [siteId, 'UC' + x.slice(0, 22), '@t' + x.slice(0, 8), 'UU' + x.slice(2, 24), 'c-' + x.slice(0, 10)],
     )
-    const mk = async (yt: string, privacy: string | null): Promise<string> =>
+    const mk = async (yt: string, privacy: string | null, hidden = false): Promise<string> =>
       (await pg.query(
-        `insert into public.youtube_videos (site_id, channel_id, youtube_video_id, title, published_at, privacy_status)
-         values ($1, $2, $3, 'V', now() - interval '10 days', $4) returning id`,
-        [siteId, ch.rows[0].id, yt, privacy],
+        `insert into public.youtube_videos (site_id, channel_id, youtube_video_id, title, published_at, privacy_status, is_hidden)
+         values ($1, $2, $3, 'V', now() - interval '10 days', $4, $5) returning id`,
+        [siteId, ch.rows[0].id, yt, privacy, hidden],
       )).rows[0].id
     unlistedId = await mk(x.slice(0, 11), 'unlisted')
     publicId = await mk(x.slice(11, 22), 'public')
     nullId = await mk(x.slice(21, 32), null)
-    for (const v of [unlistedId, publicId, nullId]) {
+    hiddenId = await mk(x.slice(5, 16), 'public', true)
+    for (const v of [unlistedId, publicId, nullId, hiddenId]) {
       await pg.query(
         `insert into public.youtube_curated_comments (site_id, video_id, author_handle, text_pt, text_en) values ($1, $2, '@a', 'x', 'x')`,
         [siteId, v],
@@ -69,6 +71,7 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T16: RLS anon só público',
         await pg.query('delete from public.youtube_channels where site_id = $1', [siteId])
         await pg.query('delete from public.organization_members where user_id = $1', [userId])
         await apagarSites(pg, 'id = any($1::uuid[])', [[siteId]])
+        if (userId) await pg.query('delete from auth.users where id = $1', [userId])
       }
     } finally {
       await pg.end()
@@ -79,6 +82,20 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T16: RLS anon só público',
     const r = await anon.from('youtube_videos').select('id').eq('id', unlistedId)
     expect(r.error).toBeNull()
     expect(r.data).toHaveLength(0)
+  })
+
+  it('anon: vídeo com privacy_status null → 0 linhas', async () => {
+    const r = await anon.from('youtube_videos').select('id').eq('id', nullId)
+    expect(r.error).toBeNull()
+    expect(r.data).toHaveLength(0)
+  })
+
+  it('anon: vídeo public com is_hidden=true → 0 linhas (vídeo e comentário)', async () => {
+    const v = await anon.from('youtube_videos').select('id').eq('id', hiddenId)
+    expect(v.error).toBeNull()
+    expect(v.data).toHaveLength(0)
+    const c = await anon.from('youtube_curated_comments').select('id').eq('video_id', hiddenId)
+    expect(c.data).toHaveLength(0)
   })
 
   it('anon: vídeo public visível', async () => {

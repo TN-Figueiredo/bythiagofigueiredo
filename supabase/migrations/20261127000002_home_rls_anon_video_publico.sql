@@ -22,6 +22,7 @@ create policy "youtube_curated_comments_public_read" on public.youtube_curated_c
     and exists (
       select 1 from public.youtube_videos v
       where v.id = video_id
+        and v.site_id = youtube_curated_comments.site_id
         and v.privacy_status = 'public'
         and not v.is_hidden
     )
