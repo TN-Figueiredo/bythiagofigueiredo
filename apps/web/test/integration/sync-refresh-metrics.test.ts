@@ -9,12 +9,13 @@ import type { YouTubeChannelRow } from '@/lib/youtube/types'
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }))
 
 describe.skipIf(skipIfNoLocalDb())('refreshMetrics numa linha existente', () => {
-  const supabase = getSupabaseServiceClient()
+  let supabase: ReturnType<typeof getSupabaseServiceClient>
   let siteId = ''
   let chId = ''
   const realFetch = globalThis.fetch
 
   beforeAll(async () => {
+    supabase = getSupabaseServiceClient()
     const site = await seedSite(supabase as never)
     siteId = site.siteId
     const { data: ch, error } = await supabase.from('youtube_channels').insert({

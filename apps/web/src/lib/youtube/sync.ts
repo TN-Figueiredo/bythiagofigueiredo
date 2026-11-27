@@ -294,30 +294,43 @@ async function refreshMetrics(
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
   const { data: recent, error: recentErr } = await supabase
     .from('youtube_videos')
-    .select('youtube_video_id')
+    .select('id, youtube_video_id')
     .eq('channel_id', channel.id)
     .gte('published_at', thirtyDaysAgo)
 
   if (recentErr) throw new Error(`Failed to query recent videos: ${recentErr.message}`)
   if (!recent || recent.length === 0) return result
 
-  const ids = recent.map((r: { youtube_video_id: string }) => r.youtube_video_id)
+  const rows = recent as Array<{ id: string; youtube_video_id: string }>
+  const idByYt = new Map(rows.map((r) => [r.youtube_video_id, r.id]))
+  const ids = rows.map((r) => r.youtube_video_id)
+  let perdidos = 0
+  let ausentesNaApi = 0
   const batchSize = 50
   for (let i = 0; i < ids.length; i += batchSize) {
     const batch = ids.slice(i, i + batchSize)
     const details = await fetchVideoDetails(batch, apiKey)
     result.quotaUsed += 1
+    result.videosFound += batch.length
+    ausentesNaApi += Math.max(0, batch.length - details.length)
 
     for (const video of details) {
-      const { error: updateErr } = await supabase
+      const { error: updateErr, count } = await supabase
         .from('youtube_videos')
-        .update({ view_count: video.viewCount, like_count: video.likeCount, comment_count: video.commentCount })
-        .eq('site_id', channel.site_id)
-        .eq('youtube_video_id', video.youtubeVideoId)
+        .update(
+          { view_count: video.viewCount, like_count: video.likeCount, comment_count: video.commentCount },
+          { count: 'exact' },
+        )
+        .eq('id', idByYt.get(video.youtubeVideoId) ?? '')
       if (updateErr) throw new Error(`Failed to update video metrics: ${updateErr.message}`)
-      result.videosUpdated += 1
+      if ((count ?? 0) === 0) perdidos += 1
+      result.videosUpdated += count ?? 0
     }
   }
+
+  const avisos = (result.avisos ??= [])
+  if (perdidos > 0) avisos.push(`métricas não gravadas: ${perdidos} vídeo(s) sumiram da tabela`)
+  if (ausentesNaApi > 0) avisos.push(`métricas congeladas: ${ausentesNaApi} vídeo(s) não voltaram da API do YouTube`)
 
   return result
 }
