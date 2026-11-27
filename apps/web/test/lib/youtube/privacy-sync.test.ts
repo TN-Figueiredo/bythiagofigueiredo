@@ -21,19 +21,30 @@ function ids(n: number, from = 0) {
   return Array.from({ length: n }, (_, i) => `v${String(from + i).padStart(5, '0')}`)
 }
 
-function fake(videos: Array<{ youtube_video_id: string; privacy_status: string | null; privacy_checked_at: string | null }>, rpcImpl?: (rows: unknown[]) => number) {
+interface FakeOpts {
+  rpcImpl?: (rows: unknown[]) => unknown
+  readError?: string
+  rpcError?: string
+  updateError?: string
+}
+
+function fake(videos: Array<{ youtube_video_id: string; privacy_status: string | null; privacy_checked_at: string | null }>, opts: FakeOpts = {}) {
   const calls: string[] = []
-  const rpc = vi.fn(async (_n: string, args: { p_rows: unknown[] }) => ({
-    data: rpcImpl ? rpcImpl(args.p_rows) : args.p_rows.length,
-    error: null,
-  }))
+  const eqs: Array<[string, unknown]> = []
+  const updateEq: Array<[string, unknown]> = []
+  const rpc = vi.fn(async (_n: string, args: { p_rows: unknown[] }) =>
+    opts.rpcError
+      ? { data: null, error: { message: opts.rpcError } }
+      : { data: opts.rpcImpl ? opts.rpcImpl(args.p_rows) : args.p_rows.length, error: null })
   const updates: Array<Record<string, unknown>> = []
+  const tables: string[] = []
   const from = vi.fn((table: string) => {
+    tables.push(table)
     if (table === 'youtube_videos') {
       let order = false
       const q: Record<string, unknown> = {}
       q.select = () => q
-      q.eq = () => q
+      q.eq = (c: string, v: unknown) => { eqs.push([c, v]); return q }
       q.order = (col: string, o: { ascending: boolean }) => {
         expect(col).toBe('youtube_video_id')
         expect(o.ascending).toBe(true)
@@ -42,18 +53,25 @@ function fake(videos: Array<{ youtube_video_id: string; privacy_status: string |
       }
       q.range = (a: number, b: number) => {
         calls.push(`range:${a}-${b}:order=${order}`)
-        return Promise.resolve({ data: videos.slice(a, b + 1), error: null })
+        return Promise.resolve(opts.readError
+          ? { data: null, error: { message: opts.readError } }
+          : { data: videos.slice(a, b + 1), error: null })
       }
       return q
     }
     return {
       update: (v: Record<string, unknown>) => {
         updates.push(v)
-        return { eq: () => Promise.resolve({ error: null }) }
+        return {
+          eq: (c: string, val: unknown) => {
+            updateEq.push([c, val])
+            return Promise.resolve({ error: opts.updateError ? { message: opts.updateError } : null })
+          },
+        }
       },
     }
   })
-  return { supabase: { from, rpc } as never, rpc, updates, calls }
+  return { supabase: { from, rpc } as never, rpc, updates, calls, eqs, updateEq, tables }
 }
 
 const known = (list: string[], st: string | null = 'public', at: string | null = '2026-01-01T00:00:00Z') =>
@@ -76,6 +94,8 @@ describe('refreshPrivacy', () => {
     mockBatch.mockResolvedValue(list.map((i) => item(i)))
     await refreshPrivacy(f.supabase, canal(), 'k')
     expect(f.calls).toEqual(['range:0-999:order=true'])
+    expect(f.eqs).toContainEqual(['channel_id', 'ch-1'])
+    expect(f.rpc).toHaveBeenCalledWith('youtube_videos_privacy_apply', expect.objectContaining({ p_site_id: 'site-1' }))
   })
 
   it('1001 vídeos: 2 páginas lidas e 21 lotes', async () => {
@@ -99,11 +119,14 @@ describe('refreshPrivacy', () => {
   })
 
   it('anomalySince set: grava privacy_anomaly_since', async () => {
-    const list = ids(5)
+    // 60 ids com resposta vazia: bem acima de qualquer limiar de lote vazio do plano puro
+    const list = ids(60)
     const f = fake(known(list))
     mockBatch.mockResolvedValue([])
     const r = await refreshPrivacy(f.supabase, canal(), 'k')
     expect(f.updates).toHaveLength(1)
+    expect(f.updateEq).toEqual([['id', 'ch-1']])
+    expect(f.tables).toContain('youtube_channels')
     expect(typeof f.updates[0].privacy_anomaly_since).toBe('string')
     expect(r.anomalias.length).toBeGreaterThan(0)
   })
@@ -113,11 +136,12 @@ describe('refreshPrivacy', () => {
     mockBatch.mockResolvedValue([item('a')])
     await refreshPrivacy(f.supabase, canal({ privacy_anomaly_since: '2026-11-01T00:00:00Z' }), 'k')
     expect(f.updates).toEqual([{ privacy_anomaly_since: null }])
+    expect(f.updateEq).toEqual([['id', 'ch-1']])
   })
 
   it('R-1: RPC devolve menos que o lote enviado vira anomalia explícita', async () => {
     const list = ids(3)
-    const f = fake(known(list), () => 0)
+    const f = fake(known(list), { rpcImpl: () => 0 })
     mockBatch.mockResolvedValue(list.map((i) => item(i)))
     const r = await refreshPrivacy(f.supabase, canal(), 'k')
     expect(r.written).toBe(0)
@@ -129,5 +153,43 @@ describe('refreshPrivacy', () => {
     mockBatch.mockResolvedValue([item('a')])
     const r = await refreshPrivacy(f.supabase, canal(), 'k')
     expect(r.anomalias).toEqual([])
+  })
+
+  it('erro na leitura: rejeita e não chama API nem RPC', async () => {
+    const f = fake(known(['a']), { readError: 'db fora' })
+    await expect(refreshPrivacy(f.supabase, canal(), 'k')).rejects.toThrow(/falha ao ler vídeos do canal: db fora/)
+    expect(mockBatch).not.toHaveBeenCalled()
+    expect(f.rpc).not.toHaveBeenCalled()
+  })
+
+  it('erro da RPC: rejeita, carrega a cota já gasta e não atualiza o canal', async () => {
+    const f = fake(known(['a']), { rpcError: 'rpc caiu' })
+    mockBatch.mockResolvedValue([item('a', 'unlisted')])
+    const err = await refreshPrivacy(f.supabase, canal(), 'k').catch((e) => e)
+    expect(err.message).toMatch(/youtube_videos_privacy_apply falhou: rpc caiu/)
+    expect(err.quotaUsed).toBe(1)
+    expect(f.updates).toEqual([])
+  })
+
+  it('RPC devolve data nulo: conta como 0 gravadas e vira anomalia', async () => {
+    const f = fake(known(['a']), { rpcImpl: () => null })
+    mockBatch.mockResolvedValue([item('a')])
+    const r = await refreshPrivacy(f.supabase, canal(), 'k')
+    expect(r.written).toBe(0)
+    expect(r.anomalias.join(' ')).toMatch(/RPC gravou 0 de 1/)
+  })
+
+  it('erro no UPDATE de privacy_anomaly_since: rejeita', async () => {
+    const f = fake(known(['a']), { updateError: 'sem permissão' })
+    mockBatch.mockResolvedValue([item('a')])
+    await expect(refreshPrivacy(f.supabase, canal({ privacy_anomaly_since: '2026-11-01T00:00:00Z' }), 'k'))
+      .rejects.toThrow(/falha ao gravar privacy_anomaly_since: sem permissão/)
+  })
+
+  it('rodada limpa sem anomalia anterior: não escreve no canal', async () => {
+    const f = fake(known(['a']))
+    mockBatch.mockResolvedValue([item('a')])
+    await refreshPrivacy(f.supabase, canal(), 'k')
+    expect(f.updates).toEqual([])
   })
 })

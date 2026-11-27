@@ -59,7 +59,7 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T5: refreshPrivacy', () => {
        values ($1, $2, 'vid00000001', 'Titulo', now() - interval '3 days')`,
       [siteId, id],
     )
-    const antes = (await pg.query('select title, version, privacy_checked_at from public.youtube_videos where youtube_video_id = $1 and site_id = $2', ['vid00000001', siteId])).rows[0]
+    const antes = (await pg.query('select title, version, updated_at, privacy_checked_at from public.youtube_videos where youtube_video_id = $1 and site_id = $2', ['vid00000001', siteId])).rows[0]
     expect(antes.privacy_checked_at).toBeNull()
 
     const channel = { id, site_id: siteId, handle: '@t', showcase: false, privacy_anomaly_since: null } as YouTubeChannelRow
@@ -67,9 +67,10 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T5: refreshPrivacy', () => {
     expect(r.written).toBe(1)
     expect(r.anomalias).toEqual([])
 
-    const depois = (await pg.query('select title, version, privacy_status, privacy_checked_at from public.youtube_videos where youtube_video_id = $1 and site_id = $2', ['vid00000001', siteId])).rows[0]
+    const depois = (await pg.query('select title, version, updated_at, privacy_status, privacy_checked_at from public.youtube_videos where youtube_video_id = $1 and site_id = $2', ['vid00000001', siteId])).rows[0]
     expect(depois.title).toBe(antes.title)
     expect(depois.version).toBe(antes.version)
+    expect(depois.updated_at).toEqual(antes.updated_at)
     expect(depois.privacy_status).toBe('unlisted')
     expect(depois.privacy_checked_at).not.toBeNull()
   })

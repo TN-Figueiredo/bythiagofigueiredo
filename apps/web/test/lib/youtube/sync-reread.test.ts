@@ -133,4 +133,16 @@ describe('syncChannel: privacidade de vídeo novo e releitura de não públicos'
     expect(upserts).toHaveLength(0)
     expect(r.videosInserted).toBe(0)
   })
+
+  it('anomalia da releitura (RPC gravou menos) vai ao sink mesmo se uma etapa posterior lança', async () => {
+    recent.mockResolvedValue(['a', 'n'])
+    existing = [{ youtube_video_id: 'a', privacy_status: 'unlisted', privacy_checked_at: '2026-11-01T00:00:00Z' }]
+    batch.mockResolvedValue([parsed('a', 'public')])
+    rpc.mockResolvedValue({ data: 0, error: null })
+    details.mockRejectedValue(new Error('detalhes caiu'))
+    const sink: string[] = []
+    await expect(syncChannel(sb, ch, 'k', 'schedule', sink)).rejects.toThrow('detalhes caiu')
+    expect(sink).toHaveLength(1)
+    expect(sink[0]).toMatch(/RPC gravou 0 de 1 linhas da releitura em @c/)
+  })
 })

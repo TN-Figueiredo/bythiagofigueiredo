@@ -25,6 +25,8 @@ export async function syncChannel(
   channel: YouTubeChannelRow,
   apiKey: string,
   mode: SyncMode,
+  /** Recebe cada anomalia de privacidade na hora, mesmo que uma etapa posterior lance (T9 passa `anomalias`). */
+  privacySink?: string[],
 ): Promise<SyncResult> {
   const result: SyncResult = { videosFound: 0, videosInserted: 0, videosUpdated: 0, quotaUsed: 0 }
 
@@ -33,11 +35,18 @@ export async function syncChannel(
       const p = await refreshPrivacy(supabase, channel, apiKey)
       result.quotaUsed += p.quotaUsed
       result.privacyAnomalias = p.anomalias
+      privacySink?.push(...p.anomalias)
+      if (p.anomalias.length > 0) {
+        ;(result.avisos ??= []).push(...p.anomalias.map((a) => `privacidade em ${channel.handle}: ${a}`))
+      }
     } catch (e) {
+      const gasto = (e as { quotaUsed?: unknown } | null)?.quotaUsed
+      if (typeof gasto === 'number') result.quotaUsed += gasto
       if (e instanceof YouTubeQuotaError) throw e
       const msg = `privacidade não verificada em ${channel.handle}: ${e instanceof Error ? e.message : String(e)}`
       ;(result.avisos ??= []).push(msg)
       result.privacyAnomalias = [msg]
+      privacySink?.push(msg)
       Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy' } })
     }
   }
@@ -101,7 +110,7 @@ export async function syncChannel(
 
   // T6: no catchall o refreshPrivacy da mesma rodada já cobre (pergunta 10); fora dele, relê os não públicos.
   if (mode !== 'catchall') {
-    await rereadNonPublic(supabase, channel, apiKey, existingRows.filter((r) => r.privacy_status !== 'public'), result)
+    await rereadNonPublic(supabase, channel, apiKey, existingRows.filter((r) => r.privacy_status !== 'public'), result, privacySink)
   }
   const newIds = videoIds.filter((id) => !existingIds.has(id))
 
@@ -175,6 +184,7 @@ async function rereadNonPublic(
   apiKey: string,
   known: KnownVideo[],
   result: SyncResult,
+  privacySink?: string[],
 ): Promise<void> {
   if (known.length === 0) return
   const batches: Array<{ ids: string[]; items: Awaited<ReturnType<typeof fetchVideoBatch>> }> = []
@@ -194,6 +204,7 @@ async function rereadNonPublic(
       const msg = `privacidade: RPC gravou ${n} de ${block.length} linhas da releitura em ${channel.handle}`
       ;(result.avisos ??= []).push(msg)
       ;(result.privacyAnomalias ??= []).push(msg)
+      privacySink?.push(msg)
     }
   }
 }

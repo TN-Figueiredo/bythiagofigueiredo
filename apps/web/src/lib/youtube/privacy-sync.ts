@@ -3,6 +3,14 @@ import { fetchVideoBatch, type ParsedVideo } from './api-client'
 import { planPrivacyWrite, type KnownVideo } from './privacy-plan'
 import type { YouTubeChannelRow } from './types'
 
+/** Erro depois de gastar cota: carrega o gasto para o log não subestimar. */
+export class PrivacySyncError extends Error {
+  constructor(message: string, readonly quotaUsed: number) {
+    super(message)
+    this.name = 'PrivacySyncError'
+  }
+}
+
 const PAGE = 1000
 const BATCH = 50
 
@@ -48,7 +56,7 @@ export async function refreshPrivacy(
       p_site_id: channel.site_id,
       p_rows: block,
     })
-    if (error) throw new Error(`youtube_videos_privacy_apply falhou: ${error.message}`)
+    if (error) throw new PrivacySyncError(`youtube_videos_privacy_apply falhou: ${error.message}`, quotaUsed)
     // R-1 (Phil): a RPC devolve quantas linhas atualizou; menos que o lote enviado não dá erro no banco.
     const n = typeof data === 'number' ? data : 0
     written += n
@@ -62,7 +70,7 @@ export async function refreshPrivacy(
       .from('youtube_channels')
       .update({ privacy_anomaly_since: plan.anomalySince === 'set' ? new Date().toISOString() : null })
       .eq('id', channel.id)
-    if (error) throw new Error(`falha ao gravar privacy_anomaly_since: ${error.message}`)
+    if (error) throw new PrivacySyncError(`falha ao gravar privacy_anomaly_since: ${error.message}`, quotaUsed)
   }
 
   return { quotaUsed, written, anomalias }
