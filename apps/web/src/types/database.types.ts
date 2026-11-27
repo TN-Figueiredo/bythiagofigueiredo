@@ -13050,6 +13050,8 @@ export type Database = {
           updated_at: string
           uploads_playlist_id: string
           video_count: number
+          showcase: boolean
+          privacy_anomaly_since: string | null
         }
         Insert: {
           authorization_verified_at?: string | null
@@ -13075,6 +13077,8 @@ export type Database = {
           updated_at?: string
           uploads_playlist_id: string
           video_count?: number
+          showcase?: boolean
+          privacy_anomaly_since?: string | null
         }
         Update: {
           authorization_verified_at?: string | null
@@ -13100,6 +13104,8 @@ export type Database = {
           updated_at?: string
           uploads_playlist_id?: string
           video_count?: number
+          showcase?: boolean
+          privacy_anomaly_since?: string | null
         }
         Relationships: [
           {
@@ -13730,6 +13736,11 @@ export type Database = {
           view_count_delta_today: number | null
           view_count_yesterday: number | null
           youtube_video_id: string
+          embeddable: boolean | null
+          live_broadcast_content: string | null
+          privacy_checked_at: string | null
+          privacy_status: string | null
+          upload_status: string | null
         }
         Insert: {
           auto_suggested_category_id?: string | null
@@ -13767,6 +13778,11 @@ export type Database = {
           view_count_delta_today?: number | null
           view_count_yesterday?: number | null
           youtube_video_id: string
+          embeddable?: boolean | null
+          live_broadcast_content?: string | null
+          privacy_checked_at?: string | null
+          privacy_status?: string | null
+          upload_status?: string | null
         }
         Update: {
           auto_suggested_category_id?: string | null
@@ -13804,6 +13820,11 @@ export type Database = {
           view_count_delta_today?: number | null
           view_count_yesterday?: number | null
           youtube_video_id?: string
+          embeddable?: boolean | null
+          live_broadcast_content?: string | null
+          privacy_checked_at?: string | null
+          privacy_status?: string | null
+          upload_status?: string | null
         }
         Relationships: [
           {
@@ -17720,6 +17741,19 @@ export type Database = {
       youtube_channel_removal_impact: {
         Args: { p_channel_id: string; p_site_id: string }
         Returns: Json
+      }
+      youtube_showcase_set: {
+        Args: {
+          p_actor: string
+          p_channel_id: string
+          p_locale: string
+          p_site_id: string
+        }
+        Returns: undefined
+      }
+      youtube_videos_privacy_apply: {
+        Args: { p_rows: Json; p_site_id: string }
+        Returns: number
       }
       youtube_channel_remove: {
         Args: {

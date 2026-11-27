@@ -118,3 +118,81 @@ update public.youtube_videos v
 create index if not exists youtube_videos_public_by_channel
   on public.youtube_videos (channel_id, published_at desc)
   where privacy_status = 'public' and not is_hidden;
+
+-- 8. RPCs (so service_role) -----------------------------------------------------
+create or replace function public.youtube_showcase_set(
+  p_site_id uuid, p_locale text, p_channel_id uuid, p_actor uuid
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old uuid;
+  v_new uuid;
+begin
+  if p_locale is null or p_locale not in ('pt', 'en') then
+    raise exception using errcode = 'P0001', message = 'showcase_locale_invalid';
+  end if;
+
+  -- serializa trocas simultaneas e troca de idioma concorrente
+  perform 1 from public.youtube_channels
+   where site_id = p_site_id and locale = p_locale for update;
+
+  select id into v_old from public.youtube_channels
+   where site_id = p_site_id and locale = p_locale and showcase;
+
+  update public.youtube_channels set showcase = false
+   where site_id = p_site_id and locale = p_locale and showcase;
+
+  if p_channel_id is not null then
+    update public.youtube_channels set showcase = true
+     where id = p_channel_id and site_id = p_site_id and locale = p_locale
+    returning id into v_new;
+    if v_new is null then
+      raise exception using errcode = 'P0001', message = 'showcase_channel_mismatch';
+    end if;
+  end if;
+
+  insert into public.audit_log (actor_user_id, action, resource_type, resource_id, site_id, before_data, after_data)
+  values (p_actor, 'youtube_showcase_set', 'youtube_channel', coalesce(p_channel_id, v_old), p_site_id,
+          jsonb_build_object('channel_id', v_old),
+          jsonb_build_object('channel_id', p_channel_id));
+end;
+$$;
+
+revoke all on function public.youtube_showcase_set(uuid, text, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.youtube_showcase_set(uuid, text, uuid, uuid) to service_role;
+
+create or replace function public.youtube_videos_privacy_apply(p_site_id uuid, p_rows jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_n integer;
+begin
+  with t as (
+    select distinct on (youtube_video_id) *
+      from jsonb_to_recordset(p_rows) as r(
+        youtube_video_id text, privacy_status text, embeddable boolean,
+        upload_status text, live_broadcast_content text)
+     order by youtube_video_id
+  )
+  update public.youtube_videos v
+     set privacy_status = t.privacy_status,
+         privacy_checked_at = now(),
+         embeddable = t.embeddable,
+         upload_status = t.upload_status,
+         live_broadcast_content = t.live_broadcast_content
+    from t
+   where v.site_id = p_site_id
+     and v.youtube_video_id = t.youtube_video_id;
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+
+revoke all on function public.youtube_videos_privacy_apply(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.youtube_videos_privacy_apply(uuid, jsonb) to service_role;
