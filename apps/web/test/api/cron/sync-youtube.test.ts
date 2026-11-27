@@ -52,6 +52,11 @@ vi.mock('@/lib/youtube/schedule-window', () => ({
   isInPostingWindow: vi.fn(() => true),
 }))
 
+vi.mock('@/lib/youtube/privacy-alarm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/youtube/privacy-alarm')>()
+  return { ...actual, evaluatePrivacyAlarm: vi.fn(actual.evaluatePrivacyAlarm) }
+})
+
 vi.mock('@/lib/cron-health', () => ({
   recordCronSuccess: vi.fn(),
   recordCronFailure: vi.fn(),
@@ -60,6 +65,10 @@ vi.mock('@/lib/cron-health', () => ({
 // ── Import after mocks ──────────────────────────────────────────────────────
 import { GET } from '../../../src/app/api/cron/sync-youtube/route'
 import { revalidateTag } from 'next/cache'
+import * as Sentry from '@sentry/nextjs'
+import { evaluatePrivacyAlarm } from '@/lib/youtube/privacy-alarm'
+import { recordCronFailure, recordCronSuccess } from '@/lib/cron-health'
+import { YouTubeQuotaError } from '@/lib/youtube/sync'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function makeRequest(opts: { auth?: string; mode?: string; channelId?: string } = {}): NextRequest {
@@ -276,7 +285,7 @@ describe('GET /api/cron/sync-youtube', () => {
     const { recordCronFailure, recordCronSuccess } = await import('@/lib/cron-health')
     await run()
     expect(recordCronSuccess).toHaveBeenCalledWith('sync-youtube', 'critical')
-    expect(recordCronFailure).not.toHaveBeenCalled()
+    expect(recordCronFailure).not.toHaveBeenCalledWith('sync-youtube', expect.anything(), expect.anything())
   })
 
   it('catchall: a leitura dos retratos falha = desconhecido, vermelho (não ok calado)', async () => {
@@ -350,6 +359,181 @@ describe('GET /api/cron/sync-youtube', () => {
     it('a janela só vale em schedule: não vitrine fora da janela sincroniza em catchall', async () => {
       await rodar({ showcase: false }, 'catchall', false)
       expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // T9: alarme de privacidade no finally (metrics e catchall)
+  describe('alarme de privacidade (T9)', () => {
+    const HORAS = 3_600_000
+    const ch = (o: Record<string, unknown> = {}) => ({ id: 'ch-1', handle: '@a', name: 'Canal', site_id: 'site-1', sync_enabled: true, sync_schedules: [], showcase: true, privacy_anomaly_since: null, ...o })
+    const OK = { videosFound: 1, videosInserted: 0, videosUpdated: 0, quotaUsed: 1 }
+    function montar(opts: { canais?: unknown[]; vitrines?: unknown[]; videos?: unknown[]; channelsError?: object } = {}) {
+      const canais = opts.canais ?? [ch()]
+      const vitrines = opts.vitrines ?? canais
+      let n = 0
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'youtube_channels') {
+          n++
+          if (n === 1) return opts.channelsError ? channelsQuery(null, opts.channelsError) : channelsQuery(canais)
+          return channelsQuery(vitrines)
+        }
+        if (table === 'youtube_videos') return channelsQuery(opts.videos ?? [{ channel_id: 'ch-1', is_hidden: false, privacy_status: 'public', privacy_checked_at: new Date().toISOString(), created_at: new Date(Date.now() - 100 * HORAS).toISOString() }])
+        if (table === 'youtube_sync_log') return syncLogMock()
+        if (table === 'yt_own_channel_snapshots') return snapshotsQuery({ data: [{ youtube_channel_id: 'ch-1' }], error: null })
+        return {}
+      })
+    }
+    const velho = [{ channel_id: 'ch-1', is_hidden: false, privacy_status: 'public', privacy_checked_at: new Date(Date.now() - 40 * HORAS).toISOString(), created_at: new Date(Date.now() - 100 * HORAS).toISOString() }]
+    beforeEach(() => {
+      mockSyncChannel.mockReset()
+      mockSyncChannel.mockResolvedValue(OK)
+      mockRpc.mockReset()
+    })
+
+    it.each(['metrics', 'catchall'])('%s: avalia o alarme uma vez com o supabase e o sink que o syncChannel recebeu', async (mode) => {
+      montar()
+      let sink: unknown
+      mockSyncChannel.mockImplementation(async (...a: unknown[]) => { sink = a[4]; (a[4] as string[]).push('anomalia-x'); return OK })
+      await GET(makeRequest({ mode }))
+      expect(Array.isArray(sink)).toBe(true)
+      expect(evaluatePrivacyAlarm).toHaveBeenCalledTimes(1)
+      const args = vi.mocked(evaluatePrivacyAlarm).mock.calls[0]!
+      expect(args[0]).toMatchObject({ from: mockFrom, rpc: mockRpc })
+      expect(args[1]).toBe(sink)
+      expect(args[1]).toEqual(['anomalia-x'])
+      expect(mockSyncChannel.mock.calls[0]![3]).toBe(mode)
+    })
+
+    it('consome só o sink: privacyAnomalias e avisos do resultado não entram (senão contaria em dobro)', async () => {
+      montar()
+      mockSyncChannel.mockImplementation(async (...a: unknown[]) => { (a[4] as string[]).push('so-no-sink'); return { ...OK, privacyAnomalias: ['so-no-sink'], avisos: ['aviso'] } })
+      await GET(makeRequest({ mode: 'metrics' }))
+      expect(vi.mocked(evaluatePrivacyAlarm).mock.calls[0]![1]).toEqual(['so-no-sink'])
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', 'so-no-sink', 'critical')
+    })
+
+    it('o sink é um só para todos os canais da rodada (acumula)', async () => {
+      montar({ canais: [ch({ id: 'ch-1' }), ch({ id: 'ch-2', handle: '@b' })], videos: [] })
+      mockSyncChannel.mockImplementation(async (_s: unknown, c: { id: string }, _k: unknown, _m: unknown, sink: string[]) => { sink.push(`a-${c.id}`); return OK })
+      await GET(makeRequest({ mode: 'catchall' }))
+      expect(vi.mocked(evaluatePrivacyAlarm).mock.calls[0]![1]).toEqual(['a-ch-1', 'a-ch-2'])
+    })
+
+    it.each(['schedule', 'manual', 'ab-poll'])('%s não avalia o alarme', async (mode) => {
+      montar()
+      if (mode === 'ab-poll') mockFrom.mockImplementation(() => channelsQuery([]))
+      await GET(makeRequest({ mode }))
+      expect(evaluatePrivacyAlarm).not.toHaveBeenCalled()
+      expect(recordCronSuccess).not.toHaveBeenCalledWith('youtube-privacy', expect.anything())
+      expect(recordCronFailure).not.toHaveBeenCalledWith('youtube-privacy', expect.anything(), expect.anything())
+    })
+
+    it('com channelId não avalia nem grava sucesso de youtube-privacy', async () => {
+      montar()
+      await GET(makeRequest({ mode: 'metrics', channelId: '11111111-1111-4111-8111-111111111111' }))
+      expect(evaluatePrivacyAlarm).not.toHaveBeenCalled()
+      expect(recordCronSuccess).not.toHaveBeenCalledWith('youtube-privacy', expect.anything())
+    })
+
+    it('tudo em ordem: grava sucesso de youtube-privacy', async () => {
+      montar()
+      await GET(makeRequest({ mode: 'metrics' }))
+      expect(recordCronSuccess).toHaveBeenCalledWith('youtube-privacy', 'critical')
+      expect(recordCronFailure).not.toHaveBeenCalledWith('youtube-privacy', expect.anything(), expect.anything())
+    })
+
+    it('YouTubeQuotaError com verificação parada há mais de 36 h: youtube-privacy falha e a resposta é de cota', async () => {
+      montar({ videos: velho })
+      mockSyncChannel.mockRejectedValue(new YouTubeQuotaError('q'))
+      const body = await (await GET(makeRequest({ mode: 'metrics' }))).json()
+      expect(body.error).toBe('quotaExceeded')
+      expect(recordCronFailure).toHaveBeenCalledWith('sync-youtube', 'quotaExceeded', 'critical')
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', expect.stringContaining('parada há mais de 36 h'), 'critical')
+    })
+
+    it('alarme lança + YouTubeQuotaError: a resposta continua quotaExceeded, Sentry recebe a exceção e youtube-privacy não fecha verde', async () => {
+      montar()
+      mockSyncChannel.mockRejectedValue(new YouTubeQuotaError('q'))
+      const erro = new Error('alarme quebrou')
+      vi.mocked(evaluatePrivacyAlarm).mockRejectedValueOnce(erro)
+      const body = await (await GET(makeRequest({ mode: 'catchall' }))).json()
+      expect(body.error).toBe('quotaExceeded')
+      expect(Sentry.captureException).toHaveBeenCalledWith(erro, { tags: { component: 'sync-youtube', stage: 'privacy-alarm' } })
+      expect(recordCronSuccess).not.toHaveBeenCalledWith('youtube-privacy', expect.anything())
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', expect.stringContaining('alarme quebrou'), 'critical')
+    })
+
+    it('alarme lança numa rodada normal: o resultado do cron não muda e youtube-privacy falha', async () => {
+      montar()
+      vi.mocked(evaluatePrivacyAlarm).mockRejectedValueOnce(new Error('rpc caiu'))
+      const body = await (await GET(makeRequest({ mode: 'metrics' }))).json()
+      expect(body.status).toBe('ok')
+      expect(recordCronSuccess).toHaveBeenCalledWith('sync-youtube', 'critical')
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', expect.stringContaining('rpc caiu'), 'critical')
+    })
+
+    it('se nem gravar a falha do alarme funciona, nada vaza e o erro original continua', async () => {
+      montar()
+      mockSyncChannel.mockRejectedValue(new YouTubeQuotaError('q'))
+      vi.mocked(evaluatePrivacyAlarm).mockRejectedValueOnce(new Error('a'))
+      vi.mocked(recordCronFailure).mockImplementation(async (name: string) => { if (name === 'youtube-privacy') throw new Error('gravar falhou') })
+      const body = await (await GET(makeRequest({ mode: 'metrics' }))).json()
+      vi.mocked(recordCronFailure).mockReset()
+      expect(body.error).toBe('quotaExceeded')
+    })
+
+    it('exceção inesperada no fecho: o alarme roda e a exceção original é a que sobe, mesmo com o alarme quebrado', async () => {
+      montar()
+      const original = new Error('revalidate quebrou')
+      vi.mocked(revalidateTag).mockImplementationOnce(() => { throw original })
+      vi.mocked(evaluatePrivacyAlarm).mockRejectedValueOnce(new Error('alarme também'))
+      await expect(GET(makeRequest({ mode: 'catchall' }))).rejects.toBe(original)
+      expect(evaluatePrivacyAlarm).toHaveBeenCalledTimes(1)
+    })
+
+    it('canal que falha (erro não-cota): o alarme roda e leva o que o canal já empurrou no sink', async () => {
+      montar()
+      mockSyncChannel.mockImplementation(async (...a: unknown[]) => { (a[4] as string[]).push('antes-de-falhar'); throw new Error('boom') })
+      await GET(makeRequest({ mode: 'metrics' }))
+      expect(vi.mocked(evaluatePrivacyAlarm).mock.calls[0]![1]).toEqual(['antes-de-falhar'])
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', 'antes-de-falhar', 'critical')
+    })
+
+    it('refreshPrivacy com erro não-cota (anomalia no sink): youtube-privacy falha e o syncChannel foi chamado no modo metrics', async () => {
+      montar()
+      mockSyncChannel.mockImplementation(async (...a: unknown[]) => { (a[4] as string[]).push('privacidade não verificada em @a: x'); return { ...OK, avisos: ['privacidade não verificada em @a: x'] } })
+      await GET(makeRequest({ mode: 'metrics' }))
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', 'privacidade não verificada em @a: x', 'critical')
+    })
+
+    it('metrics sem canal sync_enabled e vitrine desligada: youtube-privacy falha (retorno antecipado)', async () => {
+      montar({ canais: [], vitrines: [ch({ sync_enabled: false })] })
+      const body = await (await GET(makeRequest({ mode: 'metrics' }))).json()
+      expect(body.message).toBe('no channels configured')
+      expect(mockSyncChannel).not.toHaveBeenCalled()
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', expect.stringContaining('sincronização desligada'), 'critical')
+    })
+
+    it('erro na consulta de canais (retorno antecipado): o alarme ainda é avaliado', async () => {
+      montar({ channelsError: { message: 'db fora' }, vitrines: [ch({ sync_enabled: false })] })
+      const body = await (await GET(makeRequest({ mode: 'catchall' }))).json()
+      expect(body.error).toBe('db fora')
+      expect(evaluatePrivacyAlarm).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(evaluatePrivacyAlarm).mock.calls[0]![1]).toEqual([])
+    })
+
+    it('catchall com anomalias=[] e privacy_anomaly_since não nulo: a falha permanece', async () => {
+      montar({ vitrines: [ch({ privacy_anomaly_since: new Date().toISOString() })] })
+      await GET(makeRequest({ mode: 'catchall' }))
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', expect.stringContaining('aguardando confirmação'), 'critical')
+      expect(recordCronSuccess).not.toHaveBeenCalledWith('youtube-privacy', expect.anything())
+    })
+
+    it('lote vazio (nenhum canal para sincronizar) em catchall: a falha permanece depois do passo final', async () => {
+      montar({ canais: [], vitrines: [ch({ privacy_anomaly_since: new Date().toISOString() })] })
+      await GET(makeRequest({ mode: 'catchall' }))
+      expect(mockSyncChannel).not.toHaveBeenCalled()
+      expect(recordCronFailure).toHaveBeenCalledWith('youtube-privacy', expect.stringContaining('aguardando confirmação'), 'critical')
     })
   })
 })
