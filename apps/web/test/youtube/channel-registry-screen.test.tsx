@@ -35,14 +35,14 @@ function deferred<T>() {
 const settle = async (fn: () => void) => { await act(async () => { fn(); await Promise.resolve(); await Promise.resolve() }) }
 
 const channel = (over: Partial<ChannelDashboard>): ChannelDashboard => ({
-  id: 'c1', locale: 'pt', handle: '@tnfigueiredo', name: 'tnFigueiredo', slug: 'tnfigueiredo', niche: 'viagem', createdAt: '2026-01-01T12:00:00.000Z',
+  id: 'c1', locale: 'pt', handle: '@tnfigueiredo', name: 'tnFigueiredo', slug: 'tnfigueiredo', niche: 'viagem', createdAt: '2026-01-01T12:00:00.000Z', showcase: true,
   subscriberCount: 3200, videoCount: 58, thumbnailUrl: null, lastSyncedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), lastSyncStatus: 'completed',
   pinnedVideo: null, totalViews: 412600, totalLikes: 18300, featuredCount: 0, hiddenCount: 0, latestVideoAt: null, lastSync: null,
   scheduleLabel: null, syncEnabled: true, syncSchedules: [], rawScheduleLabel: null, ...over,
 })
 const TNF = channel({})
 const EN = channel({ createdAt: '2026-01-02T12:00:00.000Z', id: 'c2', locale: 'en', handle: '@thiago-figueiredo', name: 'Thiago Figueiredo', slug: 'thiago-figueiredo' })
-const CORTES = channel({ createdAt: '2026-01-03T12:00:00.000Z', id: 'c3', handle: '@cortes-tnfigueiredo', name: 'Cortes do tnFigueiredo', slug: 'cortes-tnfigueiredo', lastSyncedAt: null, videoCount: 0 })
+const CORTES = channel({ showcase: false, createdAt: '2026-01-03T12:00:00.000Z', id: 'c3', handle: '@cortes-tnfigueiredo', name: 'Cortes do tnFigueiredo', slug: 'cortes-tnfigueiredo', lastSyncedAt: null, videoCount: 0 })
 const JOGA = channel({ id: 'c4', handle: '@tnfigueiredo-joga', name: 'tnFigueiredo Joga', slug: 'tnfigueiredo-joga', niche: null })
 
 const VIAGEM: NicheView = { slug: 'viagem', label: 'Viagem', dark: '#5BBF8A', light: '#11692F', builtin: true, channels: 3, competitors: 12 }
@@ -374,19 +374,18 @@ describe('idioma e nicho no cartão (Configurar)', () => {
     expect(h.onUpdateIdentity).not.toHaveBeenCalled()
     const p = langPanel()!
     expect(within(p).getByRole('heading', { name: 'Change language to EN?' })).toBeInTheDocument()
-    expect(p.textContent).toContain('The public site shows one channel per language: the oldest.')
+    expect(p.textContent).toContain('The public site shows the channel chosen for each language.')
     expect(p.textContent).toContain('PT-BR will show no channel.')
-    expect(p.textContent).toContain('EN will show “tnFigueiredo”.')
     // o seletor mostra o que foi pedido, mas o cartão ainda não mudou
     expect(sel).toHaveValue('en')
     expect(card('c1').querySelector('[data-lang-chip]')).toHaveTextContent('PT-BR')
   })
 
-  it('com outro canal no mesmo idioma atrás, a confirmação diz quem assume; quando nada muda no site, diz isso', async () => {
+  it('com outro canal no mesmo idioma, o idioma fica sem canal (não assume o seguinte); quando nada muda no site, diz isso', async () => {
     harness({ channels: [TNF, EN, CORTES] })
     const user = await config('c1')
     await user.selectOptions(within(card('c1')).getByLabelText('Language'), 'en')
-    expect(langPanel()!.textContent).toContain('PT-BR will show “Cortes do tnFigueiredo”.')
+    expect(langPanel()!.textContent).toContain('PT-BR will show no channel.')
     await user.click(within(langPanel()!).getByRole('button', { name: 'Cancel' }))
     await user.click(within(card('c3')).getByRole('button', { name: 'Configurar' }))
     await user.selectOptions(within(card('c3')).getByLabelText('Language'), 'en')

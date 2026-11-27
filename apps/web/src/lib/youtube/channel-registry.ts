@@ -281,15 +281,16 @@ export function nicheUsage(channels: number, competitors: number | null): string
 /* ------------------------------------------------------------------ troca de idioma: efeito no site público */
 
 /** Um canal como a regra da vitrine o lê (showcase.ts), mais o nome para a frase. */
-export interface LanguageChannel { id: string; name: string; locale: string; created_at?: string | null }
+export interface LanguageChannel { id: string; name: string; locale: string; created_at?: string | null; showcase: boolean }
 
 /**
- * O site público mostra um canal por idioma: o mais antigo. A regra NÃO é reescrita aqui: é showcaseChannels, de
- * showcase.ts (created_at, depois id). Diz em que idiomas a vitrine muda se `channelId` passar a `next`: o chip do
+ * O site público mostra um canal por idioma: o marcado no CMS. A regra NÃO é reescrita aqui: é showcaseChannels, de
+ * showcase.ts. O canal movido de idioma perde a marca (vira showcase: false). Diz em que idiomas a vitrine muda se `channelId` passar a `next`: o chip do
  * idioma e o nome do canal que passa a aparecer (null = o idioma fica sem canal). Lista vazia = o site não muda.
  */
 export function languageChangeEffect(channels: readonly LanguageChannel[], channelId: string, next: string): Array<{ chip: string; name: string | null }> {
-  const after = channels.map(c => (c.id === channelId ? { ...c, locale: next } : c))
+  if (channels.find(c => c.id === channelId)?.locale === next) return []
+  const after = channels.map(c => (c.id === channelId ? { ...c, locale: next, showcase: false } : c))
   const was = new Map(showcaseChannels(channels).map(c => [c.locale, c]))
   const now = new Map(showcaseChannels(after).map(c => [c.locale, c]))
   const locales = [...new Set([...CHANNEL_LOCALES.map(l => l.id as string), ...was.keys(), ...now.keys()])]
@@ -300,7 +301,7 @@ export function languageChangeEffect(channels: readonly LanguageChannel[], chann
   }
   return out
 }
-export const LANGUAGE_CHANGE_LEAD = 'The public site shows one channel per language: the oldest.'
+export const LANGUAGE_CHANGE_LEAD = 'The public site shows the channel chosen for each language.'
 export const languageChangeTitle = (next: string) => `Change language to ${channelLocaleDef(next).chip}?`
 export function languageChangeLines(channels: readonly LanguageChannel[], channelId: string, next: string): string[] {
   const effect = languageChangeEffect(channels, channelId, next)

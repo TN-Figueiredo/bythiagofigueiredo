@@ -48,6 +48,8 @@ export interface ChannelDashboard {
   name: string
   /** quando o canal foi cadastrado (ISO): a ordem da vitrine do site público */
   createdAt: string | null
+  /** canal escolhido no CMS para o site público neste idioma */
+  showcase: boolean
   /** null = este banco ainda não tem a coluna slug */
   slug: string | null
   /** slug do nicho; null = sem nicho */
@@ -796,10 +798,10 @@ export function DashboardConnected({
     setIdentityErrors(cur => ({ ...cur, [ch.id]: failure }))
   }
 
-  // The public site shows the oldest channel of each language (showcase.ts). The effect of a language change is computed
+  // The public site shows the channel chosen for each language (showcase.ts). The effect of a language change is computed
   // here with that same rule, from what the screen already shows (picks not yet confirmed included).
   const describeLanguageChange = (channelId: string, next: ChannelLocale) =>
-    languageChangeLines(channels.map(c => ({ id: c.id, name: c.name, locale: identity[c.id]?.locale ?? c.locale, created_at: c.createdAt })), channelId, next)
+    languageChangeLines(channels.map(c => ({ id: c.id, name: c.name, locale: identity[c.id]?.locale ?? c.locale, created_at: c.createdAt, showcase: c.showcase })), channelId, next)
 
   const addButton = (
     <button type="button" className="btn primary sm" onClick={() => { setAddFailure(null); setAdding(true) }} disabled={adding}>

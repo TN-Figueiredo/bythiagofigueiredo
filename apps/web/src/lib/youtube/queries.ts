@@ -37,9 +37,9 @@ export const getYouTubePageData = unstable_cache(
         .order('like_count', { ascending: false }),
     ])
 
-    // Regra de transição: um canal por idioma (o mais antigo); o resto não aparece.
+    // Vitrine: o canal marcado no CMS por idioma; o resto não aparece.
     // Em ordem de cadastro (a que a ordem física entregava), não de locale: os cards não trocam de lado.
-    const channels = byRegistration(showcaseChannels((channelsRes.data ?? []) as YouTubeChannelRow[]))
+    const channels = byRegistration(showcaseChannels((channelsRes.data ?? []) as (YouTubeChannelRow & { showcase: boolean })[]))
     const shownIds = new Set(channels.map((c) => c.id))
     const categories = (categoriesRes.data ?? []) as YouTubeCategoryRow[]
     const channelMap = new Map(channels.map((c) => [c.id, c]))

@@ -362,15 +362,15 @@ const DB_LOCALE_MAP: Record<string, 'pt' | 'en'> = { 'pt-BR': 'pt', en: 'en' }
 const HOME_LOCALE_MAP: Record<string, 'en' | 'pt-BR'> = { pt: 'pt-BR', en: 'en' }
 const LOCALE_FLAG: Record<string, string> = { pt: '🇧🇷', en: '🌎' }
 
-// Regra de transição (ver src/lib/youtube/showcase.ts): a home mostra um canal
-// por idioma, o mais antigo. Os leitores de vídeo filtram por channel_id, nunca
+// Vitrine (ver src/lib/youtube/showcase.ts): a home mostra um canal por idioma,
+// o marcado no CMS. Os leitores de vídeo filtram por channel_id, nunca
 // só por idioma, para não misturar canais.
 const getChannelOrderRows = unstable_cache(
   async (siteId: string): Promise<ChannelOrderRow[]> => {
     const db = getSupabaseServiceClient()
     const { data, error } = await db
       .from('youtube_channels')
-      .select('id, locale, created_at')
+      .select('id, locale, created_at, showcase')
       .eq('site_id', siteId)
     if (error || !data) return []
     return data as ChannelOrderRow[]
@@ -384,7 +384,7 @@ export const getHomeChannels = unstable_cache(
     const db = getSupabaseServiceClient()
     const { data, error } = await db
       .from('youtube_channels')
-      .select('id, locale, created_at, handle, name, subscriber_count, thumbnail_url, schedule_label, sync_schedules')
+      .select('id, locale, created_at, showcase, handle, name, subscriber_count, thumbnail_url, schedule_label, sync_schedules')
       .eq('site_id', siteId)
 
     if (error || !data) return []
