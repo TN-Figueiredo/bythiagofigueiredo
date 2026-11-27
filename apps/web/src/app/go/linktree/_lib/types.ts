@@ -112,7 +112,7 @@ export interface LinktreePageData {
   site: SiteInfo
   author: AuthorInfo
   latestPost: LatestPost | null
-  latestVideo: LatestVideo | null
+  latestVideos: Record<'pt' | 'en', LatestVideo | null>
   socials: SocialProfile[]
   sections: LangSection[]
   sharedLinks: SharedLink[]

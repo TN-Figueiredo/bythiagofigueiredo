@@ -35,7 +35,7 @@ export function LinktreeClient({
   site,
   author,
   latestPost,
-  latestVideo,
+  latestVideos,
   socials,
   sections,
   sharedLinks,
@@ -106,7 +106,7 @@ export function LinktreeClient({
 
         <HighlightCard highlight={config.highlight} locale={locale} onTrackClick={trackClick} />
 
-        <LatestSection post={latestPost} video={latestVideo} locale={locale} siteUrl={siteUrl} onTrackClick={trackClick} />
+        <LatestSection post={latestPost} videos={latestVideos} locale={locale} siteUrl={siteUrl} onTrackClick={trackClick} />
 
         {sortedSections.map((section) => (
           <LangSection key={section.locale} section={section} siteUrl={site.primaryDomain} locale={locale} onTrackClick={trackClick} />

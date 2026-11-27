@@ -10,7 +10,7 @@ import {
   getSiteInfo,
   getDefaultAuthor,
   getLatestPost,
-  getLatestVideo,
+  getLatestVideos,
   getSocialProfiles,
   getNewsletterTypes,
   getYouTubeChannels,
@@ -45,9 +45,9 @@ export default async function LinktreeEditorPage() {
   ])
 
   const defaultLocale = site.defaultLocale
-  const [latestPost, latestVideo, socials, newsletters, channels] = await Promise.all([
+  const [latestPost, latestVideos, socials, newsletters, channels] = await Promise.all([
     getLatestPost(siteId, defaultLocale).catch(() => null),
-    getLatestVideo(siteId).catch(() => null),
+    getLatestVideos(siteId),
     getSocialProfiles(siteId).catch(() => []),
     getNewsletterTypes(siteId).catch(() => []),
     getYouTubeChannels(siteId).catch(() => []),
@@ -66,7 +66,7 @@ export default async function LinktreeEditorPage() {
     site,
     author,
     latestPost,
-    latestVideo,
+    latestVideos,
     socials,
     sections,
     sharedLinks: config.shared_links,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react'
 import { describe, it, expect, vi, beforeAll } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, fireEvent } from '@testing-library/react'
 
 beforeAll(() => {
   // sendBeacon is not available in happy-dom; stub it to prevent network errors
@@ -65,13 +65,16 @@ const mockData: LinktreePageData = {
     tagColor: '#D65B1F',
     locale: 'pt-BR',
   },
-  latestVideo: {
-    title: 'Como eu publico com um clique',
-    duration: '12:34',
-    publishedAt: '2026-05-08T12:00:00Z',
-    viewCount: 1200,
-    channelHandle: 'bythiagofigueiredo',
-    youtubeVideoId: 'abc123',
+  latestVideos: {
+    pt: {
+      title: 'Como eu publico com um clique',
+      duration: '12:34',
+      publishedAt: '2026-05-08T12:00:00Z',
+      viewCount: 1200,
+      channelHandle: 'bythiagofigueiredo',
+      youtubeVideoId: 'abc123',
+    },
+    en: null,
   },
   socials: [
     { platform: 'youtube', url: 'https://youtube.com/@bythiagofigueiredo', handle: 'bythiagofigueiredo' },
@@ -147,5 +150,22 @@ describe('LinktreeClient', () => {
       <LinktreeClient initialLocale="en" initialTheme="dark" {...mockData} />,
     )
     expect(getAllByText('indie dev · blog · YouTube').length).toBeGreaterThan(0)
+  })
+
+  it('alternar o idioma troca o vídeo', () => {
+    const data: LinktreePageData = {
+      ...mockData,
+      latestPost: null,
+      latestVideos: {
+        pt: { ...mockData.latestVideos.pt!, title: 'Vídeo PT', youtubeVideoId: 'pt1' },
+        en: { ...mockData.latestVideos.pt!, title: 'Video EN', youtubeVideoId: 'en1' },
+      },
+    }
+    const { queryByText, getByRole } = render(<LinktreeClient initialLocale="pt-BR" initialTheme="dark" {...data} />)
+    expect(queryByText('Vídeo PT')).toBeTruthy()
+    expect(queryByText('Video EN')).toBeNull()
+    fireEvent.click(getByRole('button', { name: 'EN' }))
+    expect(queryByText('Video EN')).toBeTruthy()
+    expect(queryByText('Vídeo PT')).toBeNull()
   })
 })
