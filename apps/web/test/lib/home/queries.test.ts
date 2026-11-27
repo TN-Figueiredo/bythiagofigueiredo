@@ -410,6 +410,7 @@ function makeYoutubeDb(opts: {
   videos?: unknown[]
   count?: number
   error?: { message: string; code?: string } | null
+  videosError?: { message: string; code?: string } | null
 }) {
   const calls: Call[] = []
   const db = {
@@ -423,8 +424,8 @@ function makeYoutubeDb(opts: {
       for (const m of ['order', 'limit', 'in']) b[m] = () => b
       b.then = (r: (v: unknown) => unknown, j: (e: unknown) => unknown) => {
         const isCount = table === 'youtube_videos' && opts.count !== undefined
-        const result = opts.error
-          ? { data: null, count: null, error: opts.error }
+        const result = opts.error || (opts.videosError && table === 'youtube_videos')
+          ? { data: null, count: null, error: opts.error ?? opts.videosError }
           : table === 'youtube_channels'
             ? { data: opts.channels ?? [], error: null }
             : { data: opts.videos ?? [], count: isCount ? opts.count : null, error: null }
@@ -513,6 +514,16 @@ describe('leitores YouTube da home: vitrine e só vídeo público (H3 + H1)', ()
     const { db } = makeYoutubeDb({ error: { message: 'boom', code: 'PGRST301' } })
     const { mod, capture } = await load(db)
     await mod.getVideoCount('s1', 'pt-BR')
-    expect(capture).toHaveBeenCalledWith('home: getVideoCount falhou', { extra: { code: 'PGRST301' } })
+    expect(capture).toHaveBeenCalledWith('home: getVideoCount falhou', expect.objectContaining({
+      level: 'error', tags: { component: 'reader-guard', leitor: 'home: getVideoCount' }, extra: { code: 'PGRST301' },
+    }))
+  })
+
+  it('getWeeklyPick: erro no ramo pinned → null, captureMessage e sem consulta de fallback', async () => {
+    const { db, calls } = makeYoutubeDb({ channels: SHOWN, videosError: { message: 'boom', code: 'PGRST301' } })
+    const { mod, capture } = await load(db)
+    expect(await mod.getWeeklyPick('s1', 'pt-BR')).toBeNull()
+    expect(calls.filter(c => c.table === 'youtube_videos')).toHaveLength(1)
+    expect(capture).toHaveBeenCalledWith('home: getWeeklyPick falhou', expect.objectContaining({ level: 'error', extra: { code: 'PGRST301' } }))
   })
 })

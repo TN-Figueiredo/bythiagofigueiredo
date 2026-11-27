@@ -120,6 +120,7 @@ describe('getYouTubePageData com a vitrine do CMS', () => {
     expect(v.ops).toContainEqual(['in', ['channel_id', ['pt-1', 'en-1']]])
     expect(v.ops).toContainEqual(['eq', ['privacy_status', 'public']])
     const cm = state.calls.find((c) => c.table === 'youtube_curated_comments')!
+    expect(cm.ops.find(([m]) => m === 'select')![1][0]).toContain('youtube_videos!inner(')
     expect(cm.ops).toContainEqual(['eq', ['youtube_videos.privacy_status', 'public']])
     expect(cm.ops).toContainEqual(['in', ['youtube_videos.channel_id', ['pt-1', 'en-1']]])
   })
@@ -150,6 +151,16 @@ describe('getYouTubePageData com a vitrine do CMS', () => {
     expect(state.calls.some((c) => c.table === 'youtube_videos' || c.table === 'youtube_curated_comments')).toBe(false)
   })
 
+  it.each(['youtube_categories', 'youtube_curated_comments'])('erro em %s → captureMessage e vazio', async (table) => {
+    const capture = vi.fn()
+    state.capture = capture
+    seed(two)
+    state.tables[table] = { data: null, error: { message: 'boom', code: 'PGRST301' } }
+    const d = await getYouTubePageData('s1')
+    expect(d.videos).toEqual([])
+    expect(capture).toHaveBeenCalledWith('youtube: page falhou', expect.objectContaining({ level: 'error' }))
+  })
+
   it('erro → captureMessage e vazio', async () => {
     const capture = vi.fn()
     state.capture = capture
@@ -157,6 +168,6 @@ describe('getYouTubePageData com a vitrine do CMS', () => {
     state.tables.youtube_videos = { data: null, error: { message: 'boom', code: 'PGRST301' } }
     const d = await getYouTubePageData('s1')
     expect(d).toEqual({ videos: [], channels: [], categories: [], comments: [], totalVideoCount: 0, totalDurationSeconds: 0 })
-    expect(capture).toHaveBeenCalledWith('home: youtube-page falhou', { extra: { code: 'PGRST301' } })
+    expect(capture).toHaveBeenCalledWith('youtube: page falhou', expect.objectContaining({ level: 'error', extra: { code: 'PGRST301' } }))
   })
 })

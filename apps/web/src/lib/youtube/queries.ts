@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { byRegistration, showcaseChannels } from './showcase'
-import { guardReader, ReaderError } from '../../../lib/home/reader-guard'
+import { guardReader, ReaderError } from '@/lib/home/reader-guard'
 import type {
   YouTubeVideoRow, YouTubeChannelRow, YouTubeCategoryRow,
   YouTubeCuratedCommentRow, YouTubePageData, YouTubeVideoView,
@@ -58,7 +58,7 @@ const getYouTubePageDataCore = unstable_cache(
     }
 
     const categories = (categoriesRes.data ?? []) as YouTubeCategoryRow[]
-        const categoryMap = new Map(categories.map((c) => [c.id, c]))
+    const categoryMap = new Map(categories.map((c) => [c.id, c]))
 
     const videos: YouTubeVideoView[] = (videosRes.data ?? []).map((row: YouTubeVideoRow & { youtube_channels: { locale: string; handle: string } }) => {
       const cat = row.category_id ? categoryMap.get(row.category_id) : null
@@ -146,4 +146,4 @@ const getYouTubePageDataCore = unstable_cache(
 )
 
 export const getYouTubePageData = (siteId: string): Promise<YouTubePageData> =>
-  guardReader('youtube-page', () => getYouTubePageDataCore(siteId), EMPTY_PAGE)
+  guardReader('youtube: page', () => getYouTubePageDataCore(siteId), EMPTY_PAGE)

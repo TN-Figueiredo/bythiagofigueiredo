@@ -17,7 +17,11 @@ export async function guardReader<T>(leitor: string, run: () => Promise<T>, empt
     return await run()
   } catch (e) {
     const code = e instanceof ReaderError ? e.code : undefined
-    Sentry.captureMessage(`home: ${leitor} falhou`, { extra: { code } })
+    Sentry.captureMessage(`${leitor} falhou`, {
+      level: 'error',
+      tags: { component: 'reader-guard', leitor },
+      extra: { code },
+    })
     return empty
   }
 }

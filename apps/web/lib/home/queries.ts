@@ -413,7 +413,7 @@ const getHomeChannelsCore = unstable_cache(
 )
 
 export const getHomeChannels = (siteId: string): Promise<HomeChannel[]> =>
-  guardReader('getHomeChannels', () => getHomeChannelsCore(siteId), [])
+  guardReader('home: getHomeChannels', () => getHomeChannelsCore(siteId), [])
 
 const getHomeVideosCore = unstable_cache(
   async (siteId: string, locale: string, limit = 3): Promise<HomeVideo[]> => {
@@ -466,7 +466,7 @@ const getHomeVideosCore = unstable_cache(
 )
 
 export const getHomeVideos = (siteId: string, locale: string, limit = 3): Promise<HomeVideo[]> =>
-  guardReader('getHomeVideos', () => getHomeVideosCore(siteId, locale, limit), [])
+  guardReader('home: getHomeVideos', () => getHomeVideosCore(siteId, locale, limit), [])
 
 const getWeeklyPickCore = unstable_cache(
   async (siteId: string, locale: string): Promise<HomeVideo | null> => {
@@ -540,7 +540,7 @@ const getWeeklyPickCore = unstable_cache(
 )
 
 export const getWeeklyPick = (siteId: string, locale: string): Promise<HomeVideo | null> =>
-  guardReader('getWeeklyPick', () => getWeeklyPickCore(siteId, locale), null)
+  guardReader('home: getWeeklyPick', () => getWeeklyPickCore(siteId, locale), null)
 
 const getVideoCountCore = unstable_cache(
   async (siteId: string, locale: string): Promise<number> => {
@@ -564,4 +564,4 @@ const getVideoCountCore = unstable_cache(
 )
 
 export const getVideoCount = (siteId: string, locale: string): Promise<number> =>
-  guardReader('getVideoCount', () => getVideoCountCore(siteId, locale), 0)
+  guardReader('home: getVideoCount', () => getVideoCountCore(siteId, locale), 0)
