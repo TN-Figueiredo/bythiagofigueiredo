@@ -134,10 +134,13 @@ as $$
 declare
   v_old uuid;
   v_new uuid;
+  v_org uuid;
 begin
   if p_locale is null or p_locale not in ('pt', 'en') then
     raise exception using errcode = 'P0001', message = 'showcase_locale_invalid';
   end if;
+
+  select org_id into v_org from public.sites where id = p_site_id;
 
   -- serializa trocas simultaneas e troca de idioma concorrente
   perform 1 from public.youtube_channels
@@ -158,8 +161,8 @@ begin
     end if;
   end if;
 
-  insert into public.audit_log (actor_user_id, action, resource_type, resource_id, site_id, before_data, after_data)
-  values (p_actor, 'youtube_showcase_set', 'youtube_channel', coalesce(p_channel_id, v_old), p_site_id,
+  insert into public.audit_log (actor_user_id, action, resource_type, resource_id, org_id, site_id, before_data, after_data)
+  values (p_actor, 'youtube_showcase_set', 'youtube_channel', coalesce(p_channel_id, v_old), v_org, p_site_id,
           jsonb_build_object('channel_id', v_old),
           jsonb_build_object('channel_id', p_channel_id));
 end;
@@ -178,11 +181,13 @@ declare
   v_n integer;
 begin
   with t as (
-    select distinct on (youtube_video_id) *
-      from jsonb_to_recordset(p_rows) as r(
-        youtube_video_id text, privacy_status text, embeddable boolean,
-        upload_status text, live_broadcast_content text)
-     order by youtube_video_id
+    select distinct on (youtube_video_id)
+           youtube_video_id, privacy_status, embeddable, upload_status, live_broadcast_content
+      from rows from (jsonb_to_recordset(p_rows) as (
+             youtube_video_id text, privacy_status text, embeddable boolean,
+             upload_status text, live_broadcast_content text)) with ordinality
+           as r(youtube_video_id, privacy_status, embeddable, upload_status, live_broadcast_content, ord)
+     order by youtube_video_id, ord desc
   )
   update public.youtube_videos v
      set privacy_status = t.privacy_status,

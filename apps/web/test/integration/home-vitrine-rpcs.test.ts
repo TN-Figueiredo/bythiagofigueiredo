@@ -7,7 +7,9 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import jwt from 'jsonwebtoken'
+import { createClient } from '@supabase/supabase-js'
+import { skipIfNoLocalDb, getLocalJwtSecret } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarSites } from '../helpers/limpa-cena'
@@ -67,8 +69,7 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T2: RPCs da vitrine e da pri
   const setar = (s: string, l: string, c: string | null, actor: string | null = null) =>
     svc().rpc('youtube_showcase_set', { p_site_id: s, p_locale: l, p_channel_id: c, p_actor: actor } as never)
 
-  // Chamar a função como anon/authenticated derruba (SIGSEGV) o Postgres local do Supabase CLI (imagem com pgaudit/auto_explain);
-  // por isso o 42501 é provado pelo privilégio de EXECUTE, que é a mesma regra que o Postgres aplica na chamada.
+  // O psql com `set role anon` derruba o Postgres local; pelo PostgREST não. Dois testes: ACL (regra do Postgres) e a chamada real.
   it('anon e authenticated sem EXECUTE (42501) nas duas RPCs; service_role com', async () => {
     for (const fn of ['public.youtube_showcase_set(uuid,text,uuid,uuid)', 'public.youtube_videos_privacy_apply(uuid,jsonb)']) {
       const r = await pg.query(
@@ -79,6 +80,37 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T2: RPCs da vitrine e da pri
       )
       expect(r.rows[0]).toEqual({ anon: false, auth: false, svc: true })
     }
+  })
+
+  it('42501 pelo PostgREST com JWT anon e authenticated nas duas RPCs', async () => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL as string
+    for (const role of ['anon', 'authenticated']) {
+      const tok = jwt.sign({ role, ...(role === 'authenticated' ? { sub: randomUUID() } : {}) }, getLocalJwtSecret(), { expiresIn: '5m' })
+      const c = createClient(url, tok, { auth: { persistSession: false, autoRefreshToken: false } })
+      const a = await c.rpc('youtube_showcase_set', { p_site_id: randomUUID(), p_locale: 'pt', p_channel_id: null, p_actor: null } as never)
+      expect(a.error?.code, role).toBe('42501')
+      const b = await c.rpc('youtube_videos_privacy_apply', { p_site_id: randomUUID(), p_rows: [] } as never)
+      expect(b.error?.code, role).toBe('42501')
+    }
+  })
+
+  it('idioma fora de pt/en: showcase_locale_invalid', async () => {
+    const s = await novoSite()
+    for (const l of ['fr', null]) {
+      const r = await setar(s, l as string, null)
+      expect(r.error?.code).toBe('P0001')
+      expect(r.error?.message).toContain('showcase_locale_invalid')
+    }
+  })
+
+  it('audit_log grava org_id lido de sites', async () => {
+    const s = await novoSite()
+    const a = await canal(s, 'pt')
+    await setar(s, 'pt', a)
+    const r = await pg.query(`select au.org_id, si.org_id as site_org from public.audit_log au join public.sites si on si.id = au.site_id where au.site_id=$1 and au.action='youtube_showcase_set'`, [s])
+    expect(r.rowCount).toBe(1)
+    expect(r.rows[0].org_id).not.toBeNull()
+    expect(r.rows[0].org_id).toBe(r.rows[0].site_org)
   })
 
   it('troca sem violar o índice, a última vence, e audit_log ganha 1 linha por troca', async () => {
@@ -183,6 +215,17 @@ describe.skipIf(skipIfNoLocalDb())('Home por idioma T2: RPCs da vitrine e da pri
     } as never)
     expect(dup.error).toBeNull()
     expect(dup.data).toBe(1)
+    // duplicata com valores diferentes: a última ocorrência vence, nos dois sentidos
+    for (const [ord, esperado] of [[['unlisted', 'private'], 'private'], [['private', 'unlisted'], 'unlisted']] as const) {
+      const d = await svc().rpc('youtube_videos_privacy_apply', {
+        p_site_id: s,
+        p_rows: [{ youtube_video_id: 'a2', privacy_status: ord[0] }, { youtube_video_id: 'a1', privacy_status: 'public' }, { youtube_video_id: 'a2', privacy_status: ord[1] }],
+      } as never)
+      expect(d.error).toBeNull()
+      expect(d.data).toBe(2)
+      const r = await pg.query(`select privacy_status from public.youtube_videos where site_id=$1 and youtube_video_id='a2'`, [s])
+      expect(r.rows[0].privacy_status).toBe(esperado)
+    }
     // site errado → 0 linhas
     const alheio = await svc().rpc('youtube_videos_privacy_apply', { p_site_id: outro, p_rows: [{ youtube_video_id: 'a1', privacy_status: 'private' }] } as never)
     expect(alheio.error).toBeNull()
