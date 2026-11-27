@@ -4,6 +4,7 @@ import { spDateOf } from '@/lib/youtube/observatorio/time'
 import { fetchRecentVideoIds, fetchVideoDetails, fetchChannelStats, lookupChannelByHandle, YouTubeQuotaError } from './api-client'
 import { registrarTentativa } from './coleta/attempts'
 import type { Outcome } from './coleta/types'
+import { refreshPrivacy } from './privacy-sync'
 import { autoCategorize } from './auto-categorize'
 import type { YouTubeChannelRow, YouTubeCategoryRow, SyncMode } from './types'
 
@@ -14,6 +15,8 @@ interface SyncResult {
   quotaUsed: number
   /** G-1/X2: o que não foi gravado e por quê; a rota anota no resumo da execução. */
   avisos?: string[]
+  /** T5: anomalias de privacidade (lote vazio, queda em massa, RPC quebrada); a T9 usa no alarme. */
+  privacyAnomalias?: string[]
 }
 
 export async function syncChannel(
@@ -23,6 +26,20 @@ export async function syncChannel(
   mode: SyncMode,
 ): Promise<SyncResult> {
   const result: SyncResult = { videosFound: 0, videosInserted: 0, videosUpdated: 0, quotaUsed: 0 }
+
+  if (mode === 'metrics' || mode === 'catchall') {
+    try {
+      const p = await refreshPrivacy(supabase, channel, apiKey)
+      result.quotaUsed += p.quotaUsed
+      result.privacyAnomalias = p.anomalias
+    } catch (e) {
+      if (e instanceof YouTubeQuotaError) throw e
+      const msg = `privacidade não verificada em ${channel.handle}: ${e instanceof Error ? e.message : String(e)}`
+      ;(result.avisos ??= []).push(msg)
+      result.privacyAnomalias = [msg]
+      Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy' } })
+    }
+  }
 
   if (mode === 'metrics') {
     return refreshMetrics(supabase, channel, apiKey, result)
