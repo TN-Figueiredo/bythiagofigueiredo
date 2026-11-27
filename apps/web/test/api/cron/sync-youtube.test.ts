@@ -292,4 +292,64 @@ describe('GET /api/cron/sync-youtube', () => {
     await run()
     expect(recordCronSuccess).toHaveBeenCalled()
   })
+  // T7: canal vitrine sincroniza em todo schedule, fora da janela de postagem
+  describe('janela de postagem x vitrine (mode schedule)', () => {
+    async function rodar(canal: Record<string, unknown>, mode: string, dentroDaJanela: boolean) {
+      const { isInPostingWindow } = await import('@/lib/youtube/schedule-window')
+      vi.mocked(isInPostingWindow).mockReturnValue(dentroDaJanela)
+      mockSyncChannel.mockResolvedValue({ videosFound: 1, videosInserted: 0, videosUpdated: 0, quotaUsed: 1 })
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'youtube_channels') return channelsQuery([{ id: 'ch-1', name: 'Canal', site_id: 'site-1', sync_enabled: true, sync_schedules: [], ...canal }])
+        if (table === 'youtube_sync_log') return syncLogMock()
+        if (table === 'yt_own_channel_snapshots') return snapshotsQuery({ data: [{ youtube_channel_id: 'ch-1' }], error: null })
+        return {}
+      })
+      const body = await (await GET(makeRequest({ mode }))).json()
+      return { body, isInPostingWindow }
+    }
+
+    it('showcase=true, sync_schedules=[], fora da janela: chama syncChannel', async () => {
+      await rodar({ showcase: true }, 'schedule', false)
+      expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+      expect(mockSyncChannel.mock.calls[0]![1]).toMatchObject({ id: 'ch-1', showcase: true })
+    })
+
+    it('não vitrine, sync_schedules=[], fora da janela: skipped e não sincroniza', async () => {
+      const { body, isInPostingWindow } = await rodar({ showcase: false }, 'schedule', false)
+      expect(mockSyncChannel).not.toHaveBeenCalled()
+      expect(isInPostingWindow).toHaveBeenCalledWith([])
+      expect(body.channels).toEqual([{ id: 'ch-1', name: 'Canal', status: 'skipped', detail: 'outside posting window' }])
+    })
+
+    it('a janela é lida do sync_schedules do próprio canal', async () => {
+      const agenda = [{ day: 'friday', hour: 18, tz: 'America/Sao_Paulo', label: 'sex' }]
+      const { isInPostingWindow } = await rodar({ showcase: false, sync_schedules: agenda }, 'schedule', true)
+      expect(isInPostingWindow).toHaveBeenCalledWith(agenda)
+    })
+
+    it('vitrine fora da janela fica completed no resultado do canal', async () => {
+      const { body } = await rodar({ showcase: true }, 'schedule', false)
+      expect(body.channels).toEqual([expect.objectContaining({ id: 'ch-1', status: 'completed' })])
+    })
+
+    it('showcase ausente no dado (undefined) conta como não vitrine: skipped', async () => {
+      await rodar({ showcase: undefined }, 'schedule', false)
+      expect(mockSyncChannel).not.toHaveBeenCalled()
+    })
+
+    it('não vitrine dentro da janela: sincroniza', async () => {
+      await rodar({ showcase: false }, 'schedule', true)
+      expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+    })
+
+    it('vitrine dentro da janela: sincroniza', async () => {
+      await rodar({ showcase: true }, 'schedule', true)
+      expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+    })
+
+    it('a janela só vale em schedule: não vitrine fora da janela sincroniza em catchall', async () => {
+      await rodar({ showcase: false }, 'catchall', false)
+      expect(mockSyncChannel).toHaveBeenCalledTimes(1)
+    })
+  })
 })

@@ -303,7 +303,8 @@ export async function GET(req: NextRequest) {
     const channelResults: Array<{ id: string; name: string; status: string; detail?: string }> = []
 
     for (const channel of channels as YouTubeChannelRow[]) {
-      if (mode === 'schedule' && !isInPostingWindow(channel.sync_schedules)) {
+      // Canal vitrine (o que o site público mostra) sincroniza em todo schedule: a janela de postagem só poupa cota dos demais.
+      if (mode === 'schedule' && !channel.showcase && !isInPostingWindow(channel.sync_schedules)) {
         channelResults.push({ id: channel.id, name: channel.name, status: 'skipped', detail: 'outside posting window' })
         continue
       }
