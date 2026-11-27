@@ -1,6 +1,6 @@
-import Image from 'next/image'
 import { Tape } from '@/app/(public)/components/Tape'
 import { HeroIllustration } from './hero-illustration'
+import { CoverPhoto } from './cover-photo'
 
 type Props = {
   src: string | null
@@ -42,15 +42,7 @@ export function CoverImage({ src, alt, heroIllustration, dark, accent }: Props) 
         <Tape variant="tape" className="top-[-8px] left-[35%]" rotate={-2} />
         <Tape variant="tape2" className="top-[-8px] right-[10%]" rotate={3} />
         <Tape variant="tape" className="bottom-[-6px] right-[5%]" rotate={-1} />
-        <Image
-          src={src!}
-          alt={alt}
-          width={760}
-          height={507}
-          className="w-full rounded-sm object-cover"
-          style={{ filter: 'brightness(0.92)' }}
-          priority
-        />
+        <CoverPhoto src={src!} alt={alt} />
       </div>
       <div className="text-right text-[11px] text-pb-faint italic mt-1.5">bythiagofigueiredo</div>
     </div>
