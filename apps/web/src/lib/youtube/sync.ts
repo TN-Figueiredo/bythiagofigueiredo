@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import * as Sentry from '@sentry/nextjs'
 import { spDateOf } from '@/lib/youtube/observatorio/time'
+import type { ParsedVideo } from './api-client'
 import { fetchRecentVideoIds, fetchVideoDetails, fetchVideoBatch, fetchChannelStats, lookupChannelByHandle, YouTubeQuotaError } from './api-client'
 import { registrarTentativa } from './coleta/attempts'
 import type { Outcome } from './coleta/types'
@@ -110,7 +111,17 @@ export async function syncChannel(
 
   // T6: no catchall o refreshPrivacy da mesma rodada já cobre (pergunta 10); fora dele, relê os não públicos.
   if (mode !== 'catchall') {
-    await rereadNonPublic(supabase, channel, apiKey, existingRows.filter((r) => r.privacy_status !== 'public'), result, privacySink)
+    try {
+      await rereadNonPublic(supabase, channel, apiKey, existingRows.filter((r) => r.privacy_status !== 'public'), result, privacySink)
+    } catch (e) {
+      if (e instanceof YouTubeQuotaError) throw e
+      // I-1: a releitura é acessório; o vídeo novo entra mesmo assim (coerente com a T5)
+      const msg = `privacidade (releitura) não verificada em ${channel.handle}: ${e instanceof Error ? e.message : String(e)}`
+      ;(result.avisos ??= []).push(msg)
+      ;(result.privacyAnomalias ??= []).push(msg)
+      privacySink?.push(msg)
+      Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy-reread' } })
+    }
   }
   const newIds = videoIds.filter((id) => !existingIds.has(id))
 
@@ -187,7 +198,7 @@ async function rereadNonPublic(
   privacySink?: string[],
 ): Promise<void> {
   if (known.length === 0) return
-  const batches: Array<{ ids: string[]; items: Awaited<ReturnType<typeof fetchVideoBatch>> }> = []
+  const batches: Array<{ ids: string[]; items: ParsedVideo[] }> = []
   for (let i = 0; i < known.length; i += 50) {
     const ids = known.slice(i, i + 50).map((k) => k.youtube_video_id)
     const items = await fetchVideoBatch(ids, apiKey)
@@ -195,6 +206,7 @@ async function rereadNonPublic(
     batches.push({ ids, items })
   }
   const plan = planPrivacyWrite({ known, batches, anomalySince: null })
+  for (const a of plan.anomalias) (result.avisos ??= []).push(`releitura em ${channel.handle}: ${a}`)
   for (let i = 0; i < plan.rows.length; i += 50) {
     const block = plan.rows.slice(i, i + 50)
     const { data, error } = await supabase.rpc('youtube_videos_privacy_apply', { p_site_id: channel.site_id, p_rows: block })

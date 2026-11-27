@@ -16,6 +16,7 @@ vi.mock('@/lib/youtube/auto-categorize', () => ({ autoCategorize: vi.fn(() => nu
 
 import { syncChannel } from '@/lib/youtube/sync'
 import { fetchRecentVideoIds, fetchVideoDetails, fetchVideoBatch } from '@/lib/youtube/api-client'
+import * as Sentry from '@sentry/nextjs'
 import { refreshPrivacy } from '@/lib/youtube/privacy-sync'
 
 const recent = vi.mocked(fetchRecentVideoIds)
@@ -95,14 +96,77 @@ describe('syncChannel: privacidade de vídeo novo e releitura de não públicos'
     expect(privacyCalls()).toHaveLength(0)
   })
 
-  it('a consulta de existentes lê privacy_status e privacy_checked_at; releitura passa privacy_checked_at ao plano', async () => {
+  it('a consulta de existentes lê privacy_status e privacy_checked_at', async () => {
     recent.mockResolvedValue(['a'])
-    // nulo confirmado: ausente da resposta (lote de 1, abaixo da guarda) volta vazio por direito e grava null
-    existing = [{ youtube_video_id: 'a', privacy_status: null, privacy_checked_at: '2026-11-01T00:00:00Z' }]
-    batch.mockResolvedValue([])
+    existing = [{ youtube_video_id: 'a', privacy_status: 'public', privacy_checked_at: '2026-11-01T00:00:00Z' }]
     await syncChannel(sb, ch, 'k', 'schedule')
     expect(selects[0]).toBe('youtube_video_id, privacy_status, privacy_checked_at')
-    expect((privacyCalls()[0][1] as { p_rows: unknown[] }).p_rows).toEqual([expect.objectContaining({ youtube_video_id: 'a', privacy_status: null })])
+  })
+
+  it('6 nulos confirmados (privacy_checked_at preenchido) e lote vazio: RPC grava os 6 null', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+    recent.mockResolvedValue(ids)
+    existing = ids.map((id) => ({ youtube_video_id: id, privacy_status: null, privacy_checked_at: '2026-11-01T00:00:00Z' }))
+    batch.mockResolvedValue([])
+    rpc.mockResolvedValue({ data: 6, error: null })
+    await syncChannel(sb, ch, 'k', 'schedule')
+    expect(privacyCalls()).toHaveLength(1)
+    const rows = (privacyCalls()[0][1] as { p_rows: Array<{ youtube_video_id: string; privacy_status: unknown }> }).p_rows
+    expect(rows.map((r) => r.youtube_video_id)).toEqual(ids)
+    expect(rows.every((r) => r.privacy_status === null)).toBe(true)
+  })
+
+  it('6 nulos NÃO confirmados e lote vazio: retém, RPC não é chamada, aviso rastreável', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+    recent.mockResolvedValue(ids)
+    existing = ids.map((id) => ({ youtube_video_id: id, privacy_status: null, privacy_checked_at: null }))
+    batch.mockResolvedValue([])
+    const r = await syncChannel(sb, ch, 'k', 'schedule')
+    expect(privacyCalls()).toHaveLength(0)
+    expect(r.avisos?.some((a) => a.startsWith('releitura em @c: '))).toBe(true)
+  })
+
+  it('RPC com erro na releitura: vídeo novo é inserido, aviso, anomalia, sink e Sentry', async () => {
+    recent.mockResolvedValue(['a', 'n'])
+    existing = [{ youtube_video_id: 'a', privacy_status: 'unlisted', privacy_checked_at: '2026-11-01T00:00:00Z' }]
+    batch.mockResolvedValue([parsed('a', 'public')])
+    rpc.mockResolvedValue({ data: null, error: { message: 'function does not exist' } })
+    details.mockResolvedValue([parsed('n', 'public')])
+    const sink: string[] = []
+    const r = await syncChannel(sb, ch, 'k', 'schedule', sink)
+    expect(upserts).toHaveLength(1)
+    expect(r.avisos?.join('|')).toMatch(/releitura\) não verificada em @c: .*function does not exist/)
+    expect(r.privacyAnomalias).toHaveLength(1)
+    expect(sink).toHaveLength(1)
+    expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error), { tags: { component: 'sync-youtube', stage: 'privacy-reread' } })
+  })
+
+  it('fetchVideoBatch da releitura com erro comum: vídeo novo é inserido, aviso', async () => {
+    recent.mockResolvedValue(['a', 'n'])
+    existing = [{ youtube_video_id: 'a', privacy_status: 'unlisted', privacy_checked_at: '2026-11-01T00:00:00Z' }]
+    batch.mockRejectedValue(new Error('503'))
+    details.mockResolvedValue([parsed('n', 'public')])
+    const r = await syncChannel(sb, ch, 'k', 'schedule')
+    expect(upserts).toHaveLength(1)
+    expect(r.avisos?.join('|')).toContain('503')
+  })
+
+  it('fetchVideoBatch da releitura com YouTubeQuotaError: propaga', async () => {
+    recent.mockResolvedValue(['a', 'n'])
+    existing = [{ youtube_video_id: 'a', privacy_status: 'unlisted', privacy_checked_at: '2026-11-01T00:00:00Z' }]
+    batch.mockRejectedValue(new Quota('cota'))
+    await expect(syncChannel(sb, ch, 'k', 'schedule')).rejects.toBeInstanceOf(Quota)
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('RPC devolve 0 para bloco de 1: avisos e anomalias dizem "gravou 0 de 1"', async () => {
+    recent.mockResolvedValue(['a'])
+    existing = [{ youtube_video_id: 'a', privacy_status: 'unlisted', privacy_checked_at: '2026-11-01T00:00:00Z' }]
+    batch.mockResolvedValue([parsed('a', 'public')])
+    rpc.mockResolvedValue({ data: 0, error: null })
+    const r = await syncChannel(sb, ch, 'k', 'schedule')
+    expect(r.avisos?.join('|')).toContain('gravou 0 de 1')
+    expect(r.privacyAnomalias?.join('|')).toContain('gravou 0 de 1')
   })
 
   it('releitura com lote vazio retém e não grava null', async () => {
@@ -118,9 +182,11 @@ describe('syncChannel: privacidade de vídeo novo e releitura de não públicos'
     const ids = Array.from({ length: 120 }, (_, i) => `v${i}`)
     recent.mockResolvedValue(ids)
     existing = ids.map((id) => ({ youtube_video_id: id, privacy_status: 'unlisted', privacy_checked_at: '2026-11-01T00:00:00Z' }))
-    batch.mockImplementation(async (b: string[]) => b.map((id) => parsed(id, 'unlisted')))
+    batch.mockImplementation(async (b: string[]) => b.map((id) => parsed(id, 'public')))
+    rpc.mockImplementation(async (_n: string, a: { p_rows: unknown[] }) => ({ data: a.p_rows.length, error: null }))
     const r = await syncChannel(sb, ch, 'k', 'schedule')
     expect(batch).toHaveBeenCalledTimes(3)
+    expect(privacyCalls().map((c) => (c[1] as { p_rows: unknown[] }).p_rows.length)).toEqual([50, 50, 20])
     expect(batch.mock.calls.map((c) => c[0].length)).toEqual([50, 50, 20])
     // 3 da playlist (ceil(120/50)) + 3 da releitura + 1 do canal
     expect(r.quotaUsed).toBe(3 + 3 + 1)
