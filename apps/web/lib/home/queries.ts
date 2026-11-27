@@ -6,6 +6,7 @@ import { resolveScheduleLabel } from '@/lib/youtube/schedule-label'
 import type { SyncScheduleEntry } from '@/lib/youtube/types'
 import { showcaseChannels, showcaseChannelId, type ChannelOrderRow } from '@/lib/youtube/showcase'
 import { unstable_cache } from 'next/cache'
+import { guardReader, ReaderError } from './reader-guard'
 import * as Sentry from '@sentry/nextjs'
 
 function mapRowToHomePost(row: Record<string, unknown>): HomePost {
@@ -372,14 +373,14 @@ const getChannelOrderRows = unstable_cache(
       .from('youtube_channels')
       .select('id, locale, created_at, showcase')
       .eq('site_id', siteId)
-    if (error || !data) return []
-    return data as ChannelOrderRow[]
+    if (error) throw new ReaderError(error.message, error.code)
+    return (data ?? []) as ChannelOrderRow[]
   },
   ['channel-order'],
   { revalidate: 3600, tags: ['youtube'] },
 )
 
-export const getHomeChannels = unstable_cache(
+const getHomeChannelsCore = unstable_cache(
   async (siteId: string): Promise<HomeChannel[]> => {
     const db = getSupabaseServiceClient()
     const { data, error } = await db
@@ -387,8 +388,8 @@ export const getHomeChannels = unstable_cache(
       .select('id, locale, created_at, showcase, handle, name, subscriber_count, thumbnail_url, schedule_label, sync_schedules')
       .eq('site_id', siteId)
 
-    if (error || !data) return []
-    return showcaseChannels(data).map((c) => {
+    if (error) throw new ReaderError(error.message, error.code)
+    return showcaseChannels(data ?? []).map((c) => {
       const homeLocale = HOME_LOCALE_MAP[c.locale as string] ?? 'en'
       return {
         id: c.id as string,
@@ -411,7 +412,10 @@ export const getHomeChannels = unstable_cache(
   { revalidate: 3600, tags: ['youtube'] },
 )
 
-export const getHomeVideos = unstable_cache(
+export const getHomeChannels = (siteId: string): Promise<HomeChannel[]> =>
+  guardReader('getHomeChannels', () => getHomeChannelsCore(siteId), [])
+
+const getHomeVideosCore = unstable_cache(
   async (siteId: string, locale: string, limit = 3): Promise<HomeVideo[]> => {
     const dbLocale = DB_LOCALE_MAP[locale] ?? locale
     const channelId = showcaseChannelId(await getChannelOrderRows(siteId), dbLocale)
@@ -428,10 +432,12 @@ export const getHomeVideos = unstable_cache(
       .eq('site_id', siteId)
       .eq('channel_id', channelId)
       .eq('is_hidden', false)
+      .eq('privacy_status', 'public')
       .order('published_at', { ascending: false })
       .limit(limit)
 
-    if (error || !data) return []
+    if (error) throw new ReaderError(error.message, error.code)
+    if (!data) return []
     return (data as Record<string, unknown>[]).map((row) => {
       const ch = row['youtube_channels'] as { locale: string; handle: string }
       const cat = row['youtube_categories'] as { slug: string; name_pt: string; name_en: string; color: string } | null
@@ -459,7 +465,10 @@ export const getHomeVideos = unstable_cache(
   { revalidate: 3600, tags: ['youtube'] },
 )
 
-export const getWeeklyPick = unstable_cache(
+export const getHomeVideos = (siteId: string, locale: string, limit = 3): Promise<HomeVideo[]> =>
+  guardReader('getHomeVideos', () => getHomeVideosCore(siteId, locale, limit), [])
+
+const getWeeklyPickCore = unstable_cache(
   async (siteId: string, locale: string): Promise<HomeVideo | null> => {
     const dbLocale = DB_LOCALE_MAP[locale] ?? locale
     const channelId = showcaseChannelId(await getChannelOrderRows(siteId), dbLocale)
@@ -478,21 +487,25 @@ export const getWeeklyPick = unstable_cache(
       .eq('site_id', siteId)
       .eq('channel_id', channelId)
       .eq('is_hidden', false)
+      .eq('privacy_status', 'public')
       .gt('pinned_until', new Date().toISOString())
       .order('pinned_until', { ascending: false })
       .limit(1)
 
+    if (pinnedErr) throw new ReaderError(pinnedErr.message, pinnedErr.code)
     const row = (pinned as Record<string, unknown>[] | null)?.[0]
 
     const source = row ?? await (async () => {
-      const { data } = await db
+      const { data, error } = await db
         .from('youtube_videos')
         .select(selectCols)
         .eq('site_id', siteId)
         .eq('channel_id', channelId)
         .eq('is_hidden', false)
+        .eq('privacy_status', 'public')
         .order('published_at', { ascending: false })
         .limit(1)
+      if (error) throw new ReaderError(error.message, error.code)
       return (data as Record<string, unknown>[] | null)?.[0] ?? null
     })()
 
@@ -526,7 +539,10 @@ export const getWeeklyPick = unstable_cache(
   { revalidate: 3600, tags: ['youtube'] },
 )
 
-export const getVideoCount = unstable_cache(
+export const getWeeklyPick = (siteId: string, locale: string): Promise<HomeVideo | null> =>
+  guardReader('getWeeklyPick', () => getWeeklyPickCore(siteId, locale), null)
+
+const getVideoCountCore = unstable_cache(
   async (siteId: string, locale: string): Promise<number> => {
     const dbLocale = DB_LOCALE_MAP[locale] ?? locale
     const channelId = showcaseChannelId(await getChannelOrderRows(siteId), dbLocale)
@@ -538,10 +554,14 @@ export const getVideoCount = unstable_cache(
       .eq('site_id', siteId)
       .eq('channel_id', channelId)
       .eq('is_hidden', false)
+      .eq('privacy_status', 'public')
 
-    if (error) return 0
+    if (error) throw new ReaderError(error.message, error.code)
     return count ?? 0
   },
   ['video-count'],
   { revalidate: 3600, tags: ['youtube'] },
 )
+
+export const getVideoCount = (siteId: string, locale: string): Promise<number> =>
+  guardReader('getVideoCount', () => getVideoCountCore(siteId, locale), 0)
