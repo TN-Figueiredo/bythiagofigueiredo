@@ -289,25 +289,29 @@ export const getPostCount = unstable_cache(
 )
 
 /**
- * NÃO cacheado de propósito. O total de inscritos confirmados muda em fluxos
- * públicos espalhados (double opt-in, unsubscribe RFC 8058, webhook SES de
- * bounce/complaint, cron de welcome, CMS de subscribers) — nenhum deles hoje
- * dispara tag. Cachear sem cobrir os seis pontos serviria número velho, o que
- * o WP-2 existe para evitar. Fica como a única query Postgres por visita.
+ * Cacheado com TTL curto (H5, 26/11/2026). Os fluxos que mudam o total
+ * (double opt-in, unsubscribe, webhook SES, cron de welcome, CMS de subscribers)
+ * ainda não disparam a tag `subscriber-count`; até isso existir, o número pode
+ * ficar até HOME_TTL (5 min) atrasado: atraso declarado, em troca de tirar a
+ * única consulta Postgres por visita. `siteId` é argumento (e entra na chave)
+ * porque `getSiteContext()` lê headers e não pode rodar dentro do cache.
  */
-export async function getSubscriberCount(): Promise<number> {
-  const db = getSupabaseServiceClient()
-  const { siteId } = await getSiteContext()
+export const getSubscriberCount = unstable_cache(
+  async (siteId: string): Promise<number> => {
+    const db = getSupabaseServiceClient()
 
-  const { count, error } = await db
-    .from('newsletter_subscriptions')
-    .select('id', { count: 'exact', head: true })
-    .eq('site_id', siteId)
-    .eq('status', 'confirmed')
+    const { count, error } = await db
+      .from('newsletter_subscriptions')
+      .select('id', { count: 'exact', head: true })
+      .eq('site_id', siteId)
+      .eq('status', 'confirmed')
 
-  if (error) return 0
-  return count ?? 0
-}
+    if (error) return 0
+    return count ?? 0
+  },
+  ['home-subscriber-count'],
+  { revalidate: HOME_TTL, tags: ['subscriber-count'] },
+)
 
 // ── YouTube home queries ──
 

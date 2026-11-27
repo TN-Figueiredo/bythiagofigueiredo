@@ -46,7 +46,7 @@ export async function PinboardHome({ locale }: Props) {
       getTopTags(siteId, locale, 4),
       getMostReadPosts(locale, 5),
       getPostCount(locale),
-      getSubscriberCount(),
+      getSubscriberCount(siteId),
       getHomeChannels(siteId),
       getWeeklyPick(siteId, locale),
       getHomeVideos(siteId, locale, 3),

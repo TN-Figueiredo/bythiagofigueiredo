@@ -255,3 +255,34 @@ function makeListBuilder(result: { data: unknown; error: unknown }) {
   ) => Promise.resolve(result).then(resolve, reject)
   return builder
 }
+
+describe('getSubscriberCount (cacheado, recebe siteId)', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('filtra pelo siteId recebido e devolve a contagem', async () => {
+    const eq = vi.fn()
+    const builder: Record<string, unknown> = {}
+    builder.select = vi.fn(() => builder)
+    builder.eq = eq.mockImplementation(() => builder)
+    Object.assign(builder, { then: (r: (v: unknown) => unknown) => r({ count: 42, error: null }) })
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({ from: () => builder }),
+    }))
+    const { getSubscriberCount } = await import('../../../lib/home/queries')
+    expect(await getSubscriberCount('site-9')).toBe(42)
+    expect(eq).toHaveBeenCalledWith('site_id', 'site-9')
+    expect(eq).toHaveBeenCalledWith('status', 'confirmed')
+  })
+
+  it('devolve 0 em erro', async () => {
+    const builder: Record<string, unknown> = {}
+    builder.select = vi.fn(() => builder)
+    builder.eq = vi.fn(() => builder)
+    Object.assign(builder, { then: (r: (v: unknown) => unknown) => r({ count: null, error: { message: 'x' } }) })
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({ from: () => builder }),
+    }))
+    const { getSubscriberCount } = await import('../../../lib/home/queries')
+    expect(await getSubscriberCount('site-9')).toBe(0)
+  })
+})
