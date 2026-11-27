@@ -1,8 +1,11 @@
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import type { Database } from '@/types/database.types'
+
+export type MediaUsageResource = Database['public']['Enums']['media_usage_resource']
 
 export async function trackMediaUsage(
   assetId: string,
-  resourceType: string,
+  resourceType: MediaUsageResource,
   resourceId: string,
   fieldName: string,
 ): Promise<void> {

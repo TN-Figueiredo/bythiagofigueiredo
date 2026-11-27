@@ -16,8 +16,7 @@ import {
   getFeaturedPost,
   getLatestPosts,
   getNewslettersForLocale,
-  getTopTags,
-  getPostsByTag,
+  getTagGroups,
   getMostReadPosts,
   getPostCount,
   getSubscriberCount,
@@ -38,15 +37,15 @@ export async function PinboardHome({ locale }: Props) {
 
   const { siteId } = await getSiteContext()
 
-  const [featuredPost, latestPosts, newsletters, topTags, mostReadPosts, postCount, subscriberCount, channels, weeklyPick, localeVideos, videoCount] =
+  const [featuredPost, latestPosts, newsletters, nonEmptyTagGroups, mostReadPosts, postCount, subscriberCount, channels, weeklyPick, localeVideos, videoCount] =
     await Promise.all([
       getFeaturedPost(locale),
       getLatestPosts(locale, 9),
       getNewslettersForLocale(locale),
-      getTopTags(siteId, locale, 4),
+      getTagGroups(siteId, locale, 4, 2),
       getMostReadPosts(locale, 5),
       getPostCount(locale),
-      getSubscriberCount(),
+      getSubscriberCount(siteId),
       getHomeChannels(siteId),
       getWeeklyPick(siteId, locale),
       getHomeVideos(siteId, locale, 3),
@@ -57,14 +56,6 @@ export async function PinboardHome({ locale }: Props) {
   const hasVideos = videoCount > 0
   const primaryNewsletter = newsletters[0] ?? null
   const blogPosts = latestPosts.slice(0, 6)
-
-  const tagGroups = await Promise.all(
-    topTags.map(async (tag) => ({
-      tag,
-      posts: await getPostsByTag(locale, tag.id, 2),
-    }))
-  )
-  const nonEmptyTagGroups = tagGroups.filter(g => g.posts.length > 0)
 
   const showMostReadSection = mostReadPosts.length > 0 || nonEmptyTagGroups.length > 0
 

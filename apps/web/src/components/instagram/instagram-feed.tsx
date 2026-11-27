@@ -1,5 +1,5 @@
 import { getSiteContext } from '@/lib/cms/site-context'
-import { getInstagramFeedData } from '@/lib/instagram/queries'
+import { getInstagramFeedDataCached } from '@/lib/instagram/queries'
 import { PolaroidCard } from './polaroid-card'
 
 function extractUsername(handle: string): string {
@@ -62,7 +62,7 @@ export async function InstagramFeed({
     const { siteId, defaultLocale } = await getSiteContext()
     const effectiveLocale = locale ?? defaultLocale ?? 'pt-BR'
 
-    const { account, slots } = await getInstagramFeedData(siteId, effectiveLocale, count)
+    const { account, slots } = await getInstagramFeedDataCached(siteId, effectiveLocale, count)
 
     if (!account || slots.length === 0) return null
 

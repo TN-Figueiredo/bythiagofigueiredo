@@ -43,6 +43,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       totalAssets,
       orphanCount,
       softDeletedCount,
+      cleanup_enabled: process.env.MEDIA_CLEANUP_ENABLED === 'true',
     })
   } catch {
     return Response.json({ ok: false, error: 'Site resolution failed' }, { status: 503 })
