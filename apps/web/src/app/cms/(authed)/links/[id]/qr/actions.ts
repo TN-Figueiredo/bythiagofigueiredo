@@ -6,6 +6,7 @@ import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { CardCompositionSchema } from '@tn-figueiredo/links/qr'
 import type { CardComposition } from '@tn-figueiredo/links/qr'
+import { trackMediaUsage } from '@/lib/media/track-usage'
 import { sanitizeBlobUrls } from './shared'
 
 type ActionResult<T = object> =
@@ -120,6 +121,7 @@ export async function saveQrTemplate(
 
     const thumbnailFile = thumbnailFormData.get('thumbnail') as File | null
     let thumbnailUrl: string | null = null
+    let thumbnailAssetId: string | null = null
 
     if (thumbnailFile && thumbnailFile.size > 0) {
       const { uploadMediaAsset } = await import('@/lib/media/upload')
@@ -131,7 +133,10 @@ export async function saveQrTemplate(
         uploadedBy: auth.userId,
         tags: ['qr-template'],
       })
-      if (result.ok) thumbnailUrl = result.asset.blobUrl
+      if (result.ok) {
+        thumbnailUrl = result.asset.blobUrl
+        thumbnailAssetId = result.asset.id
+      }
     }
 
     const supabase = getSupabaseServiceClient()
@@ -151,6 +156,9 @@ export async function saveQrTemplate(
 
     if (error) return { ok: false, error: error.message }
 
+    if (thumbnailAssetId) {
+      await trackMediaUsage(thumbnailAssetId, 'link_qr_template', data.id as string, 'thumbnail')
+    }
     revalidateTag('links-settings', { expire: 0 })
     return { ok: true, id: data.id as string }
   } catch (err) {
@@ -245,6 +253,7 @@ export async function exportQrCard(
     })
 
     if (!result.ok) return { ok: false, error: result.error }
+    await trackMediaUsage(result.asset.id, 'tracked_link', linkId, 'qr_card')
     return { ok: true, url: result.asset.blobUrl }
   } catch (err) {
     console.error('[exportQrCard]', err)

@@ -397,7 +397,11 @@ export async function saveCoverImage(
   return { ok: true }
 }
 
-export async function uploadAsset(file: File, postId: string): Promise<{ url: string }> {
+export async function uploadAsset(
+  file: File,
+  postId: string,
+  field: 'cover_image' | 'inline_image' = 'inline_image',
+): Promise<{ url: string }> {
   await requireSiteAdminForRow('blog_posts', postId)
   const ctx = await getSiteContext()
 
@@ -412,7 +416,7 @@ export async function uploadAsset(file: File, postId: string): Promise<{ url: st
   })
   if (!result.ok) throw new Error(result.error)
 
-  await trackMediaUsage(result.asset.id, 'blog_post', postId, 'inline_image')
+  await trackMediaUsage(result.asset.id, 'blog_post', postId, field)
   return { url: result.asset.blobUrl }
 }
 

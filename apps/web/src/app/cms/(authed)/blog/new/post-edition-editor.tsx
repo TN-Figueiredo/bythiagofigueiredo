@@ -784,7 +784,7 @@ export function PostEditionEditor({
 
     const toastId = toast.loading('Uploading cover image...')
     try {
-      const result = await uploadAsset(file, currentPostId)
+      const result = await uploadAsset(file, currentPostId, 'cover_image')
       setCoverImageUrl(result.url)
       fieldsRef.current.coverImageUrl = result.url
       await saveCoverImage(currentPostId, result.url)
