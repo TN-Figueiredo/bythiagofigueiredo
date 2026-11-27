@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 (`unstable_cache`), Supabase/Postgres 17 (migrations, RPC SECURITY DEFINER, triggers), Vitest, Sentry.
 
-**Plano r2** (revisões Phil r1 e Yannis r1 aplicadas; mapa achado → onde no fim do arquivo).
+**Plano r2.1** (revisões Phil r1/r2 e Yannis r1/r2 aplicadas; mapa achado → onde no fim do arquivo).
 
 **Spec:** `docs/superpowers/specs/2026-11-26-home-canal-por-idioma-design.md` (r4.1, aprovada). Revisões: `/Users/figueiredo/Workspace/bythiagofigueiredo/.superpowers/sdd/home-publica/revisao-spec/`. Os números de linha da spec estão um pouco velhos (ex.: `refreshMetrics` está hoje em `apps/web/src/lib/youtube/sync.ts:288-327`); este plano usa os de hoje.
 
@@ -173,8 +173,8 @@ Conteúdo: exatamente a spec seção 2 (triggers, corpos e `current_user not in 
 - Test: `apps/web/test/lib/youtube/sync-reread.test.ts`
 
 **Interfaces:**
-- Consumes: `fetchVideoBatch`, `planPrivacyWrite` (com `anomalySince: null` e sem percentual relevante: ≤ 50 ids), RPC de T2.
-- Produces: o insert de vídeo novo grava `privacy_status`, `privacy_checked_at: now`, `embeddable`, `upload_status`, `live_broadcast_content`. A query de `existing` (`sync.ts:73-77`) lê `.select('youtube_video_id, privacy_status, privacy_checked_at')` (o plano puro precisa de `privacy_checked_at`; Phil M-2, Yannis I-3); em `mode !== 'catchall'` (no catchall o `refreshPrivacy` da T5 já cobriu), os ids existentes com `privacy_status !== 'public'` são relidos com 1 `fetchVideoBatch` e gravados pela RPC (só campos de privacidade). Com `anomalySince: null` fixo, um lote vazio aqui **só retém, não confirma** (a confirmação é do `refreshPrivacy`, que lê o estado do canal). Id novo ausente da resposta não vira linha (já é assim).
+- Consumes: `fetchVideoBatch`, `planPrivacyWrite` (com `anomalySince: null` e sem percentual relevante; a releitura custa `ceil(n/50)` chamadas, não 1: os não públicos incluem os confirmados nulos, e vitrine com mais de 50 vira vários lotes por rodada, 1 un cada, dentro da cota; Phil r2 N-4), RPC de T2.
+- Produces: o insert de vídeo novo grava `privacy_status`, `privacy_checked_at: now`, `embeddable`, `upload_status`, `live_broadcast_content`. A query de `existing` (`sync.ts:73-77`) lê `.select('youtube_video_id, privacy_status, privacy_checked_at')` (o plano puro precisa de `privacy_checked_at`; Phil M-2, Yannis I-3); em `mode !== 'catchall'` (no catchall o `refreshPrivacy` da T5 já cobriu), os ids existentes com `privacy_status !== 'public'` são relidos em `ceil(n/50)` chamadas de `fetchVideoBatch` (lotes de 50) e gravados pela RPC (só campos de privacidade). Com `anomalySince: null` fixo, um lote vazio aqui **só retém, não confirma** (a confirmação é do `refreshPrivacy`, que lê o estado do canal). Id novo ausente da resposta não vira linha (já é assim).
 
 - [ ] **Step 1:** testes: `linha unlisted + API public → RPC com public`; `linha public não entra no lote`; `vídeo novo grava os 5 campos no insert`; `catchall não faz a releitura`; `releitura passa privacy_checked_at ao plano`; `releitura com lote vazio retém e não grava null`; `id novo ausente da resposta não vira linha`.
 - [ ] **Step 2:** `cd apps/web && npx vitest run test/lib/youtube/sync-reread.test.ts` → FAIL.
@@ -227,7 +227,7 @@ Conteúdo: exatamente a spec seção 2 (triggers, corpos e `current_user not in 
 
 **Interfaces:**
 - Consumes: `evaluatePrivacyAlarm` (T8), `SyncResult.privacyAnomalias` (T5).
-- Produces: `const anomalias: string[] = []` antes do laço; cada `result.privacyAnomalias` entra nela; **a rodada `metrics` que confirma a anomalia também entra** (vem da T4). O `try` começa **antes** da consulta de canais (`route.ts:275`, `let query = supabase.from('youtube_channels')`), para cobrir também os retornos antecipados `channelsError` e "no channels configured" (`route.ts:290-297`): sem isso, a vitrine com `sync_enabled=false` e sem outro canal ativo não avalia a condição (iv). O laço e o fecho atual ficam nesse `try { … } finally { if ((mode === 'metrics' || mode === 'catchall') && !channelId) { try { await evaluatePrivacyAlarm(supabase, anomalias) } catch (e) { Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy-alarm' } }) } } }`, sem `return` nem `throw` no `finally`.
+- Produces: `const anomalias: string[] = []` declarada **antes do `try`** (senão o `finally` não a enxerga, escopo de bloco; Yannis r2 N-2); cada `result.privacyAnomalias` entra nela; **a rodada `metrics` que confirma a anomalia também entra** (vem da T4). O `try` começa **antes** da consulta de canais (`route.ts:275`, `let query = supabase.from('youtube_channels')`), para cobrir também os retornos antecipados `channelsError` e "no channels configured" (`route.ts:290-297`): sem isso, a vitrine com `sync_enabled=false` e sem outro canal ativo não avalia a condição (iv). O laço e o fecho atual ficam nesse `try { … } finally { if ((mode === 'metrics' || mode === 'catchall') && !channelId) { try { await evaluatePrivacyAlarm(supabase, anomalias) } catch (e) { Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy-alarm' } }) } } }`, sem `return` nem `throw` no `finally`.
 
 - [ ] **Step 1:** testes: `YouTubeQuotaError com min(privacy_checked_at) > 36 h → recordCronFailure('youtube-privacy') e resposta de cota`; `evaluatePrivacyAlarm lança + YouTubeQuotaError → resposta continua quotaExceeded e Sentry recebe a exceção`; `com channelId não chama recordCronSuccess('youtube-privacy')`; `catchall com anomalias=[] e privacy_anomaly_since não nulo → falha permanece`; `lote vazio → falha permanece depois do passo final`; `schedule não avalia o alarme`; `metrics sem canal sync_enabled e vitrine desligada → recordCronFailure('youtube-privacy')`; `refreshPrivacy lança erro não-cota → recordCronFailure('youtube-privacy') e refreshMetrics ainda roda`.
 - [ ] **Step 2:** `cd apps/web && npx vitest run test/api/cron/sync-youtube.test.ts` → FAIL.
@@ -243,18 +243,18 @@ Conteúdo: exatamente a spec seção 2 (triggers, corpos e `current_user not in 
 
 **Interfaces (`db-push-h3.sh`):**
 1. `cd /Users/figueiredo/Workspace/bythiago-wt-h3`; recusa rodar se o diretório não for a worktree (`git rev-parse --show-toplevel`).
-2. `git fetch origin staging`; lista as migrations do `origin/staging` (`git ls-tree --name-only origin/staging supabase/migrations/`) e as locais; **falha** se `origin/staging` tem migration de timestamp **maior** que a nossa (nesse caso: regerar a nossa com `npm run db:new`, copiando o corpo, para não cair em "out of order"/`--include-all`).
-3. `npx supabase migration list --linked | tail -5`; **falha** se existir pendente que não contenha `$1` no nome (outro terminal tem migration não aplicada: parar e perguntar).
+2. `git fetch origin staging`; lista as migrations do `origin/staging` (`git ls-tree --name-only origin/staging supabase/migrations/`) e as locais; **falha** se `origin/staging` tem migration de timestamp **maior** que a nossa (nesse caso: regerar a nossa com `npm run db:new`, copiando o corpo, para não cair em "out of order"/`--include-all`); **falha também** se `origin/staging` tem migration que a worktree não tem (worktree atrasada aplicaria fora de ordem; Phil r2 N-2).
+3. Antes, `npm run db:link:prod` (idempotente, só vincula: a worktree nova não tem `supabase/.temp`; Yannis/Phil r2 N-1). Depois `npx supabase migration list --linked` **inteiro, sem `tail`** (Yannis r2 N-3, Phil r2 N-2), filtrando as linhas sem coluna Remote; **falha** se existir pendente que não contenha `$1` no nome (outro terminal tem migration não aplicada: parar e perguntar).
 4. Imprime "vai aplicar: <arquivo>" e chama `npm run db:push:prod` (o `db:push:prod` pede o `YES`).
 5. Depois do push, imprime as duas conferências de dono de Phil I-4b para o dono colar no SQL Editor (só leitura): `select p.proname, pg_get_userbyid(p.proowner) dono, p.prosecdef from pg_proc p where p.proname in ('youtube_showcase_set','youtube_videos_privacy_apply');` (esperado `postgres | t` nas duas) e `select site_id, locale, count(*) from youtube_channels where showcase group by 1,2;` (esperado 1 por (site, idioma) que tem canal).
 Serve também à T16 (`bash scripts/home-publica/db-push-h3.sh home_rls_anon_video_publico`; as conferências de dono só no argumento da migration 1).
 
 - [ ] **Step 1:** escrever os dois `.sh`.
-- [ ] **Step 2:** `bash -n` nos dois → sem erro; teste manual do `db-push-h3.sh` só até o passo 3 (sem o push: flag `--so-conferir`, que sai antes de `db:push:prod`).
+- [ ] **Step 2:** `bash -n` nos dois → sem erro; teste manual do `db-push-h3.sh` só até o passo 3 (sem o push: flag `--so-conferir`, que sai antes de `db:push:prod`), **rodado numa worktree sem `supabase/.temp`** para provar o `db:link:prod` do passo 3.
 - [ ] **Step 3:** commit `chore: scripts da conferência C-2 e do push da migration na worktree (home vitrine e privacidade)`.
 - [ ] **Step 4 (dono):** terminal: qualquer um (o script entra na worktree sozinho). Linha: `bash /Users/figueiredo/Workspace/bythiago-wt-h3/scripts/home-publica/db-push-h3.sh home_vitrine_por_idioma_e_privacidade` (digita YES quando pedir). Esperado na saída: "vai aplicar: `<ts>_home_vitrine_por_idioma_e_privacidade.sql`", em "Applying migration" **só** essa, e no fim as duas consultas de conferência; ao colá-las no SQL Editor: `postgres | t` nas duas funções e 1 vitrine por (site, idioma). Se o script parar por "staging tem migration mais nova" ou "pendente de outro terminal": não digitar YES, avisar o agente.
 - [ ] **Step 5 (agente):** depois da confirmação do dono, merge de T1, T2 e do Commit A (T3–T9) em `staging` (T0 já está em `staging` desde antes), push, CI verde, promoção para `main`.
-- [ ] **Step 6 (dono):** terminal: qualquer um. Linha: `bash /Users/figueiredo/Workspace/bythiagofigueiredo/scripts/home-publica/c2-conferencia.sh` (depois do deploy; o script vem com o merge) e, até 30 min depois, a consulta C-2 que ele imprime. Esperado: HTTP 200 sem `skipped`/`locked`; `nunca_vistos = 0`, `antigos_1h = 0`, `mais_velho ≥` hora impressa; PT `total = 36`, `publicos = 35`; EN `total = 0` está certo; `KPn2fK55x-8 = unlisted` com data de hoje. O Commit B só começa a ir para staging depois disto.
+- [ ] **Step 6 (dono):** terminal: qualquer um. Linha: `bash /Users/figueiredo/Workspace/bythiago-wt-h3/scripts/home-publica/c2-conferencia.sh` (caminho da worktree, onde o script existe; depois do deploy; Phil r2 N-3) e, até 30 min depois, a consulta C-2 que ele imprime. Esperado: HTTP 200 sem `skipped`/`locked`; `nunca_vistos = 0`, `antigos_1h = 0`, `mais_velho ≥` hora impressa; PT `total = 36`, `publicos = 35`; EN `total = 0` está certo; `KPn2fK55x-8 = unlisted` com data de hoje. O Commit B só começa a ir para staging depois disto.
 
 ### Task 11: `showcase.ts` lê a flag e frase do CMS — **Lote B1**
 
@@ -433,5 +433,15 @@ Serve também à T16 (`bash scripts/home-publica/db-push-h3.sh home_rls_anon_vid
 | Yannis M-8 contagem do T0 | T0 Step 3 |
 | Yannis §6 T1/T2 no mesmo merge da T10 | Ordem de entrega, T10 Step 5 |
 | Policies atuais (Yannis não verificou) | T16: conferidas em `schema.sql:6683` e `:6696`, sem `to` |
+
+## Rodada 2.1 (Yannis r2, Phil r2)
+
+| Achado | Onde no plano |
+|---|---|
+| Yannis r2 N-1 / Phil r2 N-1 `migration list` antes do link | T10 (`db-push-h3.sh` passo 3 com `db:link:prod`; Step 2 testa sem `.temp`) |
+| Yannis r2 N-2 `anomalias` antes do `try` | T9 (Produces) |
+| Yannis r2 N-3 / Phil r2 N-2 sem `tail -5`; worktree atrás de `origin/staging` | T10 (passos 2 e 3) |
+| Phil r2 N-3 `c2-conferencia.sh` pelo caminho da worktree | T10 Step 6 |
+| Phil r2 N-4 releitura `ceil(n/50)` | T6 (Interfaces) |
 
 **T0 em execução, conferir depois:** `sync.ts`, `sync.test.ts` e os dois testes de `sync-refresh-metrics` já estão modificados/não rastreados na worktree por outra sessão; este plano não mexe neles.
