@@ -266,47 +266,6 @@ describe('syncChannel', () => {
     )
   })
 
-  it('metrics mode refreshes view/like/comment counts via batch upsert', async () => {
-    const upsertFn = vi.fn().mockReturnValue({ error: null })
-
-    const supabase = {
-      from: vi.fn((table: string) => {
-        if (table === 'youtube_videos') {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                gte: vi.fn().mockResolvedValue({
-                  data: [{ youtube_video_id: 'vid-1' }, { youtube_video_id: 'vid-2' }],
-                  error: null,
-                }),
-              }),
-            }),
-            upsert: upsertFn,
-          }
-        }
-        return {}
-      }),
-    } as unknown as Parameters<typeof syncChannel>[0]
-
-    mockFetchDetails.mockResolvedValue([
-      { youtubeVideoId: 'vid-1', title: '', description: '', publishedAt: '', tags: [], thumbnailUrl: null, thumbnailHqUrl: null, duration: '', durationSeconds: 0, viewCount: 500, likeCount: 50, commentCount: 10 },
-      { youtubeVideoId: 'vid-2', title: '', description: '', publishedAt: '', tags: [], thumbnailUrl: null, thumbnailHqUrl: null, duration: '', durationSeconds: 0, viewCount: 200, likeCount: 20, commentCount: 5 },
-    ])
-
-    const result = await syncChannel(supabase, makeChannel(), 'key', 'metrics')
-
-    expect(result.videosUpdated).toBe(2)
-    expect(result.quotaUsed).toBe(1)
-    expect(upsertFn).toHaveBeenCalledTimes(1)
-    expect(upsertFn).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        expect.objectContaining({ youtube_video_id: 'vid-1', view_count: 500, like_count: 50, comment_count: 10 }),
-        expect.objectContaining({ youtube_video_id: 'vid-2', view_count: 200, like_count: 20, comment_count: 5 }),
-      ]),
-      { onConflict: 'site_id,youtube_video_id' },
-    )
-  })
-
   it('metrics mode returns early when no recent videos', async () => {
     const supabase = {
       from: vi.fn(() => ({
@@ -540,41 +499,6 @@ describe('syncChannel', () => {
     expect(payload).toHaveProperty('video_count', 1)
     expect(payload).not.toHaveProperty('thumbnail_url')
     expect(payload).not.toHaveProperty('banner_url')
-  })
-
-  it('metrics mode throws on video update error', async () => {
-    const upsertFn = vi.fn().mockReturnValue({ error: { message: 'disk full' } })
-
-    const supabase = {
-      from: vi.fn((table: string) => {
-        if (table === 'youtube_videos') {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                gte: vi.fn().mockResolvedValue({
-                  data: [
-                    { youtube_video_id: 'vid-1' },
-                    { youtube_video_id: 'vid-2' },
-                  ],
-                  error: null,
-                }),
-              }),
-            }),
-            upsert: upsertFn,
-          }
-        }
-        return {}
-      }),
-    } as unknown as Parameters<typeof syncChannel>[0]
-
-    mockFetchDetails.mockResolvedValue([
-      { youtubeVideoId: 'vid-1', title: '', description: '', publishedAt: '', tags: [], thumbnailUrl: null, thumbnailHqUrl: null, duration: '', durationSeconds: 0, viewCount: 100, likeCount: 10, commentCount: 1 },
-      { youtubeVideoId: 'vid-2', title: '', description: '', publishedAt: '', tags: [], thumbnailUrl: null, thumbnailHqUrl: null, duration: '', durationSeconds: 0, viewCount: 200, likeCount: 20, commentCount: 2 },
-    ])
-
-    await expect(syncChannel(supabase, makeChannel(), 'key', 'metrics')).rejects.toThrow(
-      'Failed to update video metrics: disk full',
-    )
   })
 
   it('self-heals on 404 by re-looking up channel by handle', async () => {

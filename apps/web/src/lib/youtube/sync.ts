@@ -308,19 +308,15 @@ async function refreshMetrics(
     const details = await fetchVideoDetails(batch, apiKey)
     result.quotaUsed += 1
 
-    const updateRows = details.map((video) => ({
-      site_id: channel.site_id,
-      channel_id: channel.id,
-      youtube_video_id: video.youtubeVideoId,
-      view_count: video.viewCount,
-      like_count: video.likeCount,
-      comment_count: video.commentCount,
-    }))
-    const { error: updateErr } = await supabase.from('youtube_videos').upsert(updateRows, {
-      onConflict: 'site_id,youtube_video_id',
-    })
-    if (updateErr) throw new Error(`Failed to update video metrics: ${updateErr.message}`)
-    result.videosUpdated += details.length
+    for (const video of details) {
+      const { error: updateErr } = await supabase
+        .from('youtube_videos')
+        .update({ view_count: video.viewCount, like_count: video.likeCount, comment_count: video.commentCount })
+        .eq('site_id', channel.site_id)
+        .eq('youtube_video_id', video.youtubeVideoId)
+      if (updateErr) throw new Error(`Failed to update video metrics: ${updateErr.message}`)
+      result.videosUpdated += 1
+    }
   }
 
   return result
