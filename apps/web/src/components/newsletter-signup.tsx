@@ -74,11 +74,13 @@ declare global {
 export interface NewsletterSignupProps {
   locale?: string
   className?: string
+  /** Id da newsletter alvo; sem ele a action usa o padrão. */
+  newsletterId?: string
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function NewsletterSignup({ locale = 'pt-BR', className }: NewsletterSignupProps) {
+export function NewsletterSignup({ locale = 'pt-BR', className, newsletterId }: NewsletterSignupProps) {
   const strings = t(locale)
   const [status, setStatus] = useState<'idle' | 'success'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -170,6 +172,7 @@ export function NewsletterSignup({ locale = 'pt-BR', className }: NewsletterSign
     <form action={handleAction} className={className} noValidate>
       {/* M3: propagate locale to server action so confirm/welcome emails match. */}
       <input type="hidden" name="locale" value={locale} />
+      {newsletterId && <input type="hidden" name="newsletter_id" value={newsletterId} />}
       {/* Attribution: forward UTM params from the landing URL. */}
       <UtmHiddenFields />
       <label>

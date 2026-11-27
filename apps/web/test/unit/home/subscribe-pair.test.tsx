@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest'
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { SubscribePair } from '../../../src/app/(public)/components/SubscribePair'
 import type { HomeChannel } from '../../../lib/home/types'
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
+vi.mock('../../../src/app/newsletter/subscribe/actions', () => ({ subscribeToNewsletter: vi.fn() }))
 
 const mockT: Record<string, string> = {
   'home.subscribe.headline': 'two ways to follow',
@@ -51,5 +55,18 @@ describe('SubscribePair', () => {
     const { getByText } = render(<SubscribePair newsletter={newsletter} channels={mockChannels} locale="en" t={mockT} />)
     expect(getByText('two ways to follow')).toBeDefined()
     expect(getByText('Pick your channel')).toBeDefined()
+  })
+})
+
+describe('SubscribePair: e-mail fora da URL', () => {
+  it('não tem form GET com campo de e-mail', () => {
+    const { container } = render(<SubscribePair newsletter={newsletter} channels={mockChannels} locale="en" t={mockT} />)
+    for (const form of Array.from(container.querySelectorAll('form'))) {
+      // form com server action (função) não leva URL em action; GET real = method=get ou action com caminho
+      const action = form.getAttribute('action') ?? ''
+      const method = form.getAttribute('method')?.toLowerCase() === 'get' || action.startsWith('/') ? 'get' : 'post'
+      const hasEmail = form.querySelector('input[type="email"], input[name="email"]') !== null
+      expect(method === 'get' && hasEmail).toBe(false)
+    }
   })
 })
