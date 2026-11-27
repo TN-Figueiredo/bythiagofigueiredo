@@ -3,7 +3,6 @@
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { z } from 'zod'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
-import { trackMediaUsage } from '@/lib/media/track-usage'
 import { generateQrSvg } from '@tn-figueiredo/links/qr'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
@@ -782,7 +781,6 @@ export async function generateQr(
     tags: ['qr', `link:${id}`],
   })
   if (!result.ok) return { ok: false, error: result.error }
-  await trackMediaUsage(result.asset.id, 'tracked_link', id, 'qr_image')
   await supabase
     .from('tracked_links')
     .update({ qr_storage_path: result.asset.blobPathname, has_qr: true, updated_at: new Date().toISOString() })
