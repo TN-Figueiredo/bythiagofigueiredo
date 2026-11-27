@@ -67,6 +67,13 @@ export function groupCronSchedules(entries: VercelCronEntry[]): Map<string, stri
     const schedules = groups.get(name) ?? []
     schedules.push(entry.schedule)
     groups.set(name, schedules)
+    // T9b: o alarme de privacidade da home grava a chave `youtube-privacy` dentro de sync-youtube (modos catchall e metrics),
+    // que não tem entrada própria no vercel.json. Sem este grupo o vigia ignora a linha e o alarme falha em verde.
+    if (name === 'sync-youtube' && /[?&]mode=(catchall|metrics)(&|$)/.test(entry.path)) {
+      const priv = groups.get('youtube-privacy') ?? []
+      priv.push(entry.schedule)
+      groups.set('youtube-privacy', priv)
+    }
   }
   return groups
 }

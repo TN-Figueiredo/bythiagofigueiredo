@@ -235,6 +235,15 @@ Conteúdo: exatamente a spec seção 2 (triggers, corpos e `current_user not in 
 - [ ] **Step 4:** PASS; suíte inteira (`npx vitest run > <scratchpad>/suite.txt 2>&1; grep -E 'FAIL|failed' <scratchpad>/suite.txt`) sem falha nova; `npx tsc --noEmit`.
 - [ ] **Step 5:** commit `feat: sync-youtube avalia o alarme de privacidade fora do caminho que falha`.
 
+- **Desvio aceito (Yannis T9 I-1):** o `catch` do alarme faz Sentry **e** `recordCronFailure('youtube-privacy', 'alarme de privacidade não avaliado: …', 'critical')`, ambos em melhor esforço. `evaluatePrivacyAlarm` só lança antes de gravar, então não há falha duplicada nem apagamento da falha de outro job; sem esta linha o banco fora deixaria a linha com o estado de ontem (talvez verde).
+
+
+### Task 9b: o vigia avalia `youtube-privacy` (C-1 da revisão da T9)
+
+- Problema: `buildCronHealthReport` só avalia os nomes de `groupCronSchedules(vercel.json)`; `youtube-privacy` não tem entrada no `vercel.json`, então o alarme gravava e ninguém era avisado.
+- Conserto: em `groupCronSchedules` (`cron-health-report.ts`), `sync-youtube?mode=catchall|metrics` também alimenta o grupo `youtube-privacy` (herda `0 7 * * *` e `0 12,20 * * *`; ganha linha velha e `consecutive_failures`). O grupo `sync-youtube` segue com as 3 agendas.
+- Testes (`test/lib/ops/cron-health-report.test.ts`): linha com 5 falhas em `crons` e `lateNames`; sucesso velho → late; recente → ok; sem linha → unknown; `sync-youtube` com as mesmas 3 agendas. Entra antes ou junto do Commit A.
+
 ### Task 10: passos do dono para a migration 1 e o Commit A, e os `.sh`
 
 **Files:**
