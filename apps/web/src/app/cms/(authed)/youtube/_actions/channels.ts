@@ -14,7 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
-import { denyUnlessSiteAdmin } from '@/lib/cms/auth-guards'
+import { denyUnlessSiteAdmin, requireSiteAdminScope, siteAdminOnlyMessage } from '@/lib/cms/auth-guards'
 import { paraRestoreStatus, restoreStatusIlegivel, camposDoTeste, type CampoNome } from '@/lib/youtube/ab-restore'
 import { lookupChannelByHandle } from '@/lib/youtube/api-client'
 import { isChannelLocale } from '@/lib/youtube/channel-locales'
@@ -236,6 +236,41 @@ export async function updateYouTubeChannelIdentity(input: ChannelIdentityInput):
   if (error) return { ok: false, error: error.code === FK_VIOLATION ? CHANNEL_TEXT.nicheNotFound : error.message }
   if (!data || data.length === 0) return { ok: false, error: CHANNEL_TEXT.channelNotFound }
   revalidateChannels()
+  return { ok: true }
+}
+
+/* ------------------------------------------------------------------ canal vitrine */
+
+const showcaseSchema = z.object({ locale, channelId: z.string().uuid().nullable() })
+
+/**
+ * Escolhe (ou limpa, com `null`) o canal que o site público mostra num idioma. A RPC `youtube_showcase_set` troca de
+ * forma atômica e grava o audit_log. Degrau "administrar o site", no topo, antes de qualquer service client.
+ */
+export async function setYouTubeShowcase(input: { locale: 'pt' | 'en'; channelId: string | null }): Promise<SimpleResult> {
+  const { siteId } = await getSiteContext()
+  const res = await requireSiteAdminScope(siteId)
+  if (!res.ok) return { ok: false, error: siteAdminOnlyMessage('trocar o canal do site público') }
+  const parsed = showcaseSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Validation failed' }
+  const d = parsed.data
+  const { error } = await getSupabaseServiceClient().rpc('youtube_showcase_set', {
+    p_site_id: siteId, p_locale: d.locale, p_channel_id: d.channelId, p_actor: res.user.id,
+  })
+  if (error) {
+    if (error.code === UNIQUE_VIOLATION) return { ok: false, error: 'Outra troca aconteceu agora; recarregue a página.' }
+    if (error.code === 'P0001') return { ok: false, error: 'Esse canal não é deste site ou deste idioma.' }
+    return { ok: false, error: error.message }
+  }
+  revalidateChannels()
+  if (d.channelId !== null) {
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+    const cronSecret = process.env.CRON_SECRET
+    if (cronSecret) {
+      fetch(`${baseUrl}/api/cron/sync-youtube?mode=metrics&channelId=${d.channelId}`, { method: 'GET', headers: { Authorization: `Bearer ${cronSecret}` } })
+        .catch((err) => { console.warn('[youtube] showcase metrics trigger failed:', err instanceof Error ? err.message : err) })
+    }
+  }
   return { ok: true }
 }
 
