@@ -98,7 +98,8 @@ fi
 PENDENTES=$(echo "$LISTA" | filtra_pendentes)
 if [ -z "$PENDENTES" ]; then
   if [ -n "$(echo "$LISTA" | filtra_aplicada "$TS_NOSSA")" ]; then
-    echo "Já aplicada em prod: $NOSSA. Nada a fazer; só as conferências abaixo."
+    echo "Prod já tem a versão $TS_NOSSA. ATENÇÃO: a frente telegram (feat/telegram-ops) usa as mesmas versões 20261127000001/2/3."
+    echo "Se a conferência abaixo NÃO mostrar o esperado, a versão em prod é a do telegram e a nossa foi PULADA: pare e avise o agente (regerar com npm run db:new)."
     conferencias
     exit 0
   fi
