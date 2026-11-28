@@ -71,8 +71,6 @@ export interface ChannelDashboard {
   syncEnabled: boolean
   syncSchedules: SyncScheduleEntry[]
   rawScheduleLabel: string | null
-  /** canal vitrine do idioma no site público */
-  showcase: boolean
   /** vídeos com privacy_status = 'public' */
   publicVideoCount: number
   oauthConnected: boolean
