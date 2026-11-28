@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+const Sentry = vi.hoisted(() => ({ captureMessage: vi.fn(), captureException: vi.fn() }))
+vi.mock('@sentry/nextjs', () => Sentry)
+
+beforeEach(() => Sentry.captureMessage.mockClear())
+
 describe('getFeaturedPost', () => {
   beforeEach(() => vi.resetModules())
 
@@ -23,6 +28,7 @@ describe('getFeaturedPost', () => {
 
     const { getFeaturedPost } = await import('../../../lib/home/queries')
     expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
   })
 
   it('maps a full row correctly to HomePost shape', async () => {
@@ -129,7 +135,7 @@ describe('getLatestPosts', () => {
     expect(await getLatestPosts('pt-BR')).toEqual([])
   })
 
-  it('throws when supabase returns an error', async () => {
+  it('returns [] and reports to Sentry when supabase returns an error', async () => {
     vi.doMock('../../../lib/supabase/service', () => ({
       getSupabaseServiceClient: () => ({
         from: () =>
@@ -141,9 +147,8 @@ describe('getLatestPosts', () => {
     }))
 
     const { getLatestPosts } = await import('../../../lib/home/queries')
-    await expect(getLatestPosts('en')).rejects.toMatchObject({
-      message: 'connection refused',
-    })
+    expect(await getLatestPosts('en')).toEqual([])
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -245,7 +250,7 @@ function makeListBuilder(result: { data: unknown; error: unknown }) {
   const builder: Record<string, unknown> = {}
   const passthrough = () => builder
   for (const m of [
-    'select', 'eq', 'in', 'lte', 'gte', 'not', 'is', 'order', 'limit', 'range', 'single',
+    'select', 'eq', 'in', 'lte', 'gte', 'not', 'is', 'order', 'limit', 'range', 'single', 'maybeSingle',
   ]) {
     builder[m] = passthrough
   }
@@ -570,5 +575,84 @@ describe('leitores YouTube da home: vitrine e só vídeo público (H3 + H1)', ()
     expect(await mod.getWeeklyPick('s1', 'pt-BR')).toBeNull()
     expect(calls.filter(c => c.table === 'youtube_videos')).toHaveLength(1)
     expect(capture).toHaveBeenCalledWith('home: getWeeklyPick falhou', expect.objectContaining({ level: 'error', extra: { code: 'PGRST301' } }))
+  })
+})
+
+// ── H4 T2: contrato de erro do destaque e dos últimos posts ──
+
+describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.doMock('@sentry/nextjs', () => Sentry)
+  })
+
+  const row = {
+    slug: 's', locale: 'pt-BR', title: 'T', excerpt: null, reading_time_min: 3, cover_image_url: null,
+    blog_posts: { id: 'p1', published_at: '2026-01-01T00:00:00Z', category: null, is_featured: false, status: 'published', cover_image_url: null, blog_tags: null },
+  }
+
+  /** Builder: `maybeSingle` (destaque) e `await` (lista) leem filas separadas. */
+  function dbWith(single: { data: unknown; error: unknown }, list: { data: unknown; error: unknown }, counter: { n: number }) {
+    return {
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          counter.n++
+          const b: Record<string, unknown> = {}
+          for (const m of ['select', 'eq', 'lte', 'order', 'limit']) b[m] = () => b
+          b.maybeSingle = () => Promise.resolve(single)
+          b.then = (r: (v: unknown) => unknown, j: (e: unknown) => unknown) => Promise.resolve(list).then(r, j)
+          return b
+        },
+      }),
+    }
+  }
+
+  it('(a) zero destaque + 1 publicado → devolve o publicado, sem Sentry', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: [row], error: null }, c))
+    const { getFeaturedPost } = await import('../../../lib/home/queries')
+    expect((await getFeaturedPost('pt-BR'))?.slug).toBe('s')
+    expect(Sentry.captureMessage).not.toHaveBeenCalled()
+  })
+
+  it('(b) erro na 1ª consulta do destaque → null e Sentry 1 vez', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: { message: 'boom', code: 'PGRST301' } }, { data: [row], error: null }, c))
+    const { getFeaturedPost } = await import('../../../lib/home/queries')
+    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('(b2) 0 linhas + fallback com erro → null, Sentry 1 vez, 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: null, error: { message: 'boom', code: '08000' } }, c))
+    const { getFeaturedPost } = await import('../../../lib/home/queries')
+    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
+    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(c.n).toBe(4)
+  })
+
+  it('(c) getLatestPosts com erro → [] e Sentry', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: null, error: { message: 'boom', code: '08000' } }, c))
+    const { getLatestPosts } = await import('../../../lib/home/queries')
+    expect(await getLatestPosts('pt-BR')).toEqual([])
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('(d) cache que grava só no resolve: 2 chamadas com erro → 2 consultas', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: null, error: { message: 'boom', code: '08000' } }, c))
+    const { getLatestPosts } = await import('../../../lib/home/queries')
+    await getLatestPosts('pt-BR')
+    await getLatestPosts('pt-BR')
+    expect(c.n).toBe(2)
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(2)
   })
 })

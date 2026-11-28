@@ -53,7 +53,7 @@ const HOME_TTL = 300
 const HOME_POST_TAGS = ['home-posts', 'blog-hub']
 const HOME_TAG_TAGS = ['home-tags', 'blog-hub']
 
-export const getFeaturedPost = unstable_cache(
+const getFeaturedPostCore = unstable_cache(
   async (locale: string): Promise<HomePost | null> => {
     const db = getSupabaseServiceClient()
     const now = new Date().toISOString()
@@ -65,7 +65,7 @@ export const getFeaturedPost = unstable_cache(
       )
     `
 
-    const { data: featured } = await db
+    const { data: featured, error: featuredError } = await db
       .from('blog_translations')
       .select(selectCols)
       .eq('locale', locale)
@@ -74,10 +74,11 @@ export const getFeaturedPost = unstable_cache(
       .lte('blog_posts.published_at', now)
       .order('published_at', { referencedTable: 'blog_posts', ascending: false })
       .limit(1)
-      .single()
+      .maybeSingle()
+    if (featuredError) throw new ReaderError(featuredError.message, featuredError.code)
 
     const row = featured ?? await (async () => {
-      const { data } = await db
+      const { data, error } = await db
         .from('blog_translations')
         .select(selectCols)
         .eq('locale', locale)
@@ -85,6 +86,7 @@ export const getFeaturedPost = unstable_cache(
         .lte('blog_posts.published_at', now)
         .order('published_at', { referencedTable: 'blog_posts', ascending: false })
         .limit(1)
+      if (error) throw new ReaderError(error.message, error.code)
       return data?.[0] ?? null
     })()
 
@@ -94,6 +96,9 @@ export const getFeaturedPost = unstable_cache(
   ['home-featured-post'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
+
+export const getFeaturedPost = (locale: string): Promise<HomePost | null> =>
+  guardReader('home: getFeaturedPost', () => getFeaturedPostCore(locale), null)
 
 /**
  * Corpo cru de `getLatestPosts`. Existe separado porque `getMostReadPosts` o
@@ -118,15 +123,18 @@ async function fetchLatestPosts(locale: string, limit: number): Promise<HomePost
     .order('published_at', { referencedTable: 'blog_posts', ascending: false })
     .limit(limit)
 
-  if (error) throw error
+  if (error) throw new ReaderError(error.message, error.code)
   return (data ?? []).map(mapRowToHomePost)
 }
 
-export const getLatestPosts = unstable_cache(
+const getLatestPostsCore = unstable_cache(
   (locale: string, limit = 8): Promise<HomePost[]> => fetchLatestPosts(locale, limit),
   ['home-latest-posts'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
+
+export const getLatestPosts = (locale: string, limit = 8): Promise<HomePost[]> =>
+  guardReader('home: getLatestPosts', () => getLatestPostsCore(locale, limit), [])
 
 const getNewslettersForLocaleCore = unstable_cache(
   async (locale: string): Promise<HomeNewsletter[]> => {
