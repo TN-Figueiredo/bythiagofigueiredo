@@ -3,17 +3,46 @@
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import * as Sentry from '@sentry/nextjs'
 import type { InlineState } from '@/app/(public)/actions/newsletter-inline'
 import { UtmHiddenFields } from '@/components/newsletter/utm-hidden-fields'
 
-declare global {
-  interface Window {
-    turnstile?: {
-      render(el: HTMLElement, opts: { sitekey: string; callback: (tok: string) => void }): string
-      reset(id?: string): void
-    }
-  }
+// Outros formulários já declaram `window.turnstile` (global); aqui um tipo local, só do que este usa.
+type TurnstileApi = {
+  render(
+    el: HTMLElement,
+    opts: {
+      sitekey: string
+      callback: (tok: string) => void
+      'expired-callback'?: () => void
+      'error-callback'?: () => void
+    },
+  ): string
+  reset(id?: string): void
+  remove(id: string): void
 }
+const ts = (): TurnstileApi | undefined => (window as unknown as { turnstile?: TurnstileApi }).turnstile
+
+export type FormKey =
+  | 'label'
+  | 'placeholder'
+  | 'submit'
+  | 'submitNext'
+  | 'sending'
+  | 'retry'
+  | 'loading'
+  | 'noscript'
+  | 'success'
+  | 'resend'
+  | 'resendIn'
+  | 'resent'
+  | 'resendFailed'
+  | 'invalidEmail'
+  | 'networkError'
+  | 'verification'
+  | 'rateLimited'
+  | 'paused'
+  | 'loadFailed'
 
 type Props = {
   variant: 'hero' | 'close'
@@ -22,7 +51,8 @@ type Props = {
   status: 'ready' | 'paused' | 'load_failed'
   hasSentLetter: boolean
   action: (prev: InlineState | undefined, fd: FormData) => Promise<InlineState>
-  t: Record<string, string>
+  /** Textos de `home.v2.form.*` com o prefixo cortado. */
+  t: Record<FormKey, string>
 }
 
 type Phase =
@@ -88,7 +118,7 @@ export function HomeSubscribeForm({
   action,
   t,
 }: Props) {
-  const tx = (k: string): string => t[k] ?? t[`home.v2.form.${k}`] ?? ''
+  const tx = (k: FormKey): string => t[k]
   const uid = useId()
   const router = useRouter()
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
@@ -116,6 +146,8 @@ export function HomeSubscribeForm({
   const waiters = useRef<Array<(tok: string | null) => void>>([])
   const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const interval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const boundScript = useRef<HTMLScriptElement | null>(null)
+  const [resendBusy, setResendBusy] = useState(false)
 
   useEffect(() => {
     setHydrated(true)
@@ -128,6 +160,8 @@ export function HomeSubscribeForm({
       if (interval.current) clearInterval(interval.current)
       waiters.current.forEach((w) => w(null))
       waiters.current = []
+      if (widgetId.current) ts()?.remove(widgetId.current)
+      widgetId.current = null
     }
   }, [])
 
@@ -141,22 +175,34 @@ export function HomeSubscribeForm({
   }, [])
 
   // ─── Turnstile: só no foco do campo ────────────────────────────────────────
+  const flushWaiters = useCallback((v: string | null) => {
+    const ws = waiters.current
+    waiters.current = []
+    ws.forEach((w) => w(v))
+  }, [])
+
   const renderWidget = useCallback(() => {
-    if (!siteKey || !window.turnstile || !widgetEl.current || widgetId.current) return
-    widgetId.current = window.turnstile.render(widgetEl.current, {
+    const api = ts()
+    if (!siteKey || !api || !widgetEl.current || widgetId.current) return
+    widgetId.current = api.render(widgetEl.current, {
       sitekey: siteKey,
       callback: (tok) => {
         token.current = tok
-        const ws = waiters.current
-        waiters.current = []
-        ws.forEach((w) => w(tok))
+        flushWaiters(tok)
+      },
+      'expired-callback': () => {
+        token.current = null
+      },
+      'error-callback': () => {
+        token.current = null
+        flushWaiters(null)
       },
     })
-  }, [siteKey])
+  }, [siteKey, flushWaiters])
 
   const ensureTurnstile = useCallback(() => {
     if (!siteKey) return
-    if (window.turnstile) {
+    if (ts()) {
       renderWidget()
       return
     }
@@ -168,8 +214,27 @@ export function HomeSubscribeForm({
       script.defer = true
       document.head.appendChild(script)
     }
-    script.addEventListener('load', renderWidget)
-  }, [siteKey, renderWidget])
+    if (boundScript.current === script) return
+    boundScript.current = script
+    const el = script
+    el.addEventListener('load', renderWidget, { once: true })
+    el.addEventListener(
+      'error',
+      () => {
+        // script que falhou fica no head e travaria todas as tentativas: sai de lá e a próxima o injeta de novo
+        if (el.isConnected) {
+          el.remove()
+          Sentry.captureMessage('turnstile script failed to load', {
+            level: 'warning',
+            tags: { component: 'home-subscribe-form' },
+          })
+        }
+        if (boundScript.current === el) boundScript.current = null
+        flushWaiters(null)
+      },
+      { once: true },
+    )
+  }, [siteKey, renderWidget, flushWaiters])
 
   const waitToken = useCallback((): Promise<string | null> => {
     if (token.current) return Promise.resolve(token.current)
@@ -188,13 +253,17 @@ export function HomeSubscribeForm({
 
   const resetWidget = useCallback(() => {
     token.current = null
-    if (window.turnstile && widgetId.current) window.turnstile.reset(widgetId.current)
+    if (widgetId.current) ts()?.reset(widgetId.current)
   }, [])
 
   // ─── Envio ────────────────────────────────────────────────────────────────
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (status !== 'ready' || inFlight.current) return
+    if (inputRef.current && !inputRef.current.validity.valid) {
+      setPhase({ k: 'error', code: 'invalid_email' })
+      return
+    }
     inFlight.current = true
     setPhase({ k: 'sending' })
     const form = e.currentTarget
@@ -249,22 +318,30 @@ export function HomeSubscribeForm({
     setCooldown(COOLDOWN_S)
     if (interval.current) clearInterval(interval.current)
     interval.current = setInterval(() => {
-      setCooldown((c) => {
-        if (c <= 1) {
-          if (interval.current) clearInterval(interval.current)
-          interval.current = null
-          setResent(false)
-          setResendError(false)
-          return 0
-        }
-        return c - 1
-      })
+      setCooldown((c) => (c <= 1 ? 0 : c - 1))
     }, 1000)
+  }
+
+  useEffect(() => {
+    if (cooldown === 0 && interval.current) {
+      clearInterval(interval.current)
+      interval.current = null
+      setResent(false)
+      setResendError(false)
+    }
+  }, [cooldown])
+
+  // Resposta que chega depois de a contagem acabar: mostra o resultado e reinicia a contagem
+  function settleResend(ok: boolean) {
+    if (ok) setResent(true)
+    else setResendError(true)
+    if (!interval.current) startCooldown()
   }
 
   async function onResend() {
     if (resendLock.current || cooldown > 0 || !baseFd.current) return
     resendLock.current = true
+    setResendBusy(true)
     setResendError(false)
     startCooldown()
     try {
@@ -274,7 +351,7 @@ export function HomeSubscribeForm({
         resetWidget()
         const got = await waitToken()
         if (!got) {
-          if (mounted.current) setResendError(true)
+          if (mounted.current) settleResend(false)
           return
         }
         tok = got
@@ -290,10 +367,10 @@ export function HomeSubscribeForm({
       }
       resetWidget()
       if (!mounted.current) return
-      if (res?.success) setResent(true)
-      else setResendError(true)
+      settleResend(!!res?.success)
     } finally {
       resendLock.current = false
+      if (mounted.current) setResendBusy(false)
     }
   }
 
@@ -361,7 +438,7 @@ export function HomeSubscribeForm({
           <button
             type="button"
             className="hm-ghost"
-            aria-disabled={cooldown > 0 ? 'true' : undefined}
+            aria-disabled={cooldown > 0 || resendBusy ? 'true' : undefined}
             onClick={onResend}
           >
             {cooldown > 0 ? tx('resendIn').replace('{s}', String(cooldown)) : tx('resend')}

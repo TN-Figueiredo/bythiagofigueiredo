@@ -2,11 +2,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
-import { HomeSubscribeForm } from '../../../src/app/(public)/components/home/home-subscribe-form'
+import { HomeSubscribeForm, type FormKey } from '../../../src/app/(public)/components/home/home-subscribe-form'
 import type { InlineState } from '../../../src/app/(public)/actions/newsletter-inline'
 import ptBr from '../../../src/locales/pt-BR.json'
 
 const refresh = vi.fn()
+const captureMessage = vi.fn()
+vi.mock('@sentry/nextjs', () => ({ captureMessage: (...a: unknown[]) => captureMessage(...a) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ refresh }),
@@ -16,7 +18,7 @@ const t = Object.fromEntries(
   Object.entries(ptBr as Record<string, string>)
     .filter(([k]) => k.startsWith('home.v2.form.'))
     .map(([k, v]) => [k.replace('home.v2.form.', ''), v]),
-) as Record<string, string>
+) as Record<FormKey, string>
 
 type Action = (prev: InlineState | undefined, fd: FormData) => Promise<InlineState>
 const mk = (fn: Action = async () => ({ success: true })) => vi.fn<Action>(fn)
@@ -37,6 +39,7 @@ function ui(action: Action, over: Over = {}) {
   )
 }
 const field = () => screen.getByLabelText('E-mail') as HTMLInputElement
+const setTs = (api: unknown) => { (window as unknown as { turnstile?: unknown }).turnstile = api }
 const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
 async function typeAndSubmit(email = 'ana@exemplo.com') {
@@ -50,6 +53,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.unstubAllEnvs()
   refresh.mockReset()
+  captureMessage.mockReset()
   document.head.querySelectorAll('script').forEach((s) => s.remove())
   delete (window as { turnstile?: unknown }).turnstile
 })
@@ -211,6 +215,23 @@ describe('HomeSubscribeForm: Reenviar', () => {
     expect(btn.textContent).toBe(t.resendIn.replace('{s}', '18'))
   })
 
+  it('Reenviar lento (>30 s): botão segue aria-disabled; ao chegar, mostra resent e a contagem recomeça', async () => {
+    const action = mk()
+    await toSuccess(action)
+    let release!: (s: InlineState) => void
+    action.mockImplementationOnce(() => new Promise<InlineState>((r) => { release = r }))
+    const btn = screen.getByRole('button', { name: t.resend })
+    await act(async () => { fireEvent.click(btn) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000) })
+    expect(btn.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => release({ success: true }))
+    expect(screen.getByRole('status').textContent).toContain(t.resent)
+    expect(btn.textContent).toBe(t.resendIn.replace('{s}', '30'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(screen.getByRole('status').textContent).toContain(t.success)
+    expect(btn.textContent).toBe(t.resend)
+  })
+
   it('unmount limpa o setInterval do contador', async () => {
     const clear = vi.spyOn(globalThis, 'clearInterval')
     await toSuccess(mk())
@@ -232,8 +253,9 @@ describe('HomeSubscribeForm: Turnstile', () => {
       return 'w1'
     })
     const reset = vi.fn(() => { queueMicrotask(() => cb(`tok-${++n}`)) })
-    window.turnstile = { render, reset }
-    return { render, reset }
+    const remove = vi.fn()
+    setTs({ render, reset, remove })
+    return { render, reset, remove }
   }
 
   it('script só no foco, uma vez só', () => {
@@ -243,6 +265,132 @@ describe('HomeSubscribeForm: Turnstile', () => {
     fireEvent.focus(field())
     fireEvent.focus(field())
     expect(document.head.querySelectorAll('script[src*="turnstile"]').length).toBe(1)
+  })
+
+  async function readyWith(action: Action, over: Over = {}) {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
+    const w = installWidget()
+    render(ui(action, over))
+    await flush()
+    fireEvent.focus(field())
+    await flush()
+    return w
+  }
+  const submitAgain = async () => {
+    await act(async () => { fireEvent.submit(field().closest('form')!) })
+    await flush()
+  }
+
+  it('verification → o retry manda token novo (reset depois da resposta)', async () => {
+    const action = mk(async () => ({ error: 'x', code: 'verification' }))
+    await readyWith(action)
+    await typeAndSubmit()
+    await flush()
+    await submitAgain()
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(action.mock.calls[1][1].get('turnstile_token')).not.toBe(action.mock.calls[0][1].get('turnstile_token'))
+  })
+
+  it('rede → o retry manda token novo (reset no catch)', async () => {
+    const action = mk(async () => { throw new Error('boom') })
+    await readyWith(action)
+    await typeAndSubmit()
+    await flush()
+    await submitAgain()
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(action.mock.calls[1][1].get('turnstile_token')).not.toBe(action.mock.calls[0][1].get('turnstile_token'))
+  })
+
+  it('widget mudo: em 10 s vira verification, sem chamar a action, com reset; depois o envio segue', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
+    let cb: (tok: string) => void = () => {}
+    const reset = vi.fn()
+    setTs({ render: vi.fn((_e: HTMLElement, o: { callback: (t: string) => void }) => { cb = o.callback; return 'w1' }), reset, remove: vi.fn() })
+    const action = mk()
+    render(ui(action))
+    await flush()
+    fireEvent.focus(field())
+    await flush()
+    await typeAndSubmit()
+    expect(action).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(action).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toContain(t.verification)
+    expect(reset).toHaveBeenCalled()
+    act(() => cb('tok-novo'))
+    await submitAgain()
+    expect(action).toHaveBeenCalledTimes(1)
+    expect(action.mock.calls[0][1].get('turnstile_token')).toBe('tok-novo')
+  })
+
+  it('load do script renderiza o widget 1 vez', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
+    render(ui(mk()))
+    await flush()
+    fireEvent.focus(field())
+    fireEvent.focus(field())
+    const script = document.head.querySelector('script[src*="turnstile"]')!
+    const w = installWidget()
+    script.dispatchEvent(new Event('load'))
+    await flush()
+    expect(w.render).toHaveBeenCalledTimes(1)
+  })
+
+  it('erro do script: verification na hora, script removido, aviso no Sentry, próximo foco injeta de novo', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
+    const action = mk()
+    render(ui(action))
+    await flush()
+    fireEvent.focus(field())
+    await typeAndSubmit()
+    document.head.querySelector('script[src*="turnstile"]')!.dispatchEvent(new Event('error'))
+    await flush()
+    expect(screen.getByRole('alert').textContent).toContain(t.verification)
+    expect(action).not.toHaveBeenCalled()
+    expect(document.head.querySelectorAll('script[src*="turnstile"]').length).toBe(0)
+    expect(captureMessage).toHaveBeenCalledTimes(1)
+    fireEvent.focus(field())
+    expect(document.head.querySelectorAll('script[src*="turnstile"]').length).toBe(1)
+  })
+
+  it('dois formulários focados antes do load: 1 script, 1 render por formulário', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
+    render(<>{ui(mk())}{ui(mk(), { variant: 'close' })}</>)
+    await flush()
+    screen.getAllByLabelText('E-mail').forEach((f) => fireEvent.focus(f))
+    expect(document.head.querySelectorAll('script[src*="turnstile"]').length).toBe(1)
+    const w = installWidget()
+    document.head.querySelector('script[src*="turnstile"]')!.dispatchEvent(new Event('load'))
+    await flush()
+    expect(w.render).toHaveBeenCalledTimes(2)
+  })
+
+  it('token vencido (expired-callback) não é reenviado: espera o novo', async () => {
+    const action = mk()
+    const w = await readyWith(action)
+    const opts = w.render.mock.calls[0][1] as { 'expired-callback': () => void }
+    act(() => opts['expired-callback']())
+    await typeAndSubmit()
+    expect(action).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(screen.getByRole('alert').textContent).toContain(t.verification)
+  })
+
+  it('error-callback do widget resolve a espera na hora', async () => {
+    const action = mk()
+    const w = await readyWith(action)
+    const opts = w.render.mock.calls[0][1] as { 'expired-callback': () => void; 'error-callback': () => void }
+    act(() => opts['expired-callback']())
+    await typeAndSubmit()
+    act(() => opts['error-callback']())
+    await flush()
+    expect(screen.getByRole('alert').textContent).toContain(t.verification)
+  })
+
+  it('unmount remove o widget', async () => {
+    const w = await readyWith(mk())
+    cleanup()
+    expect(w.remove).toHaveBeenCalledWith('w1')
   })
 
   it('Reenviar usa token novo (reset) e só chama a action depois dele', async () => {
@@ -273,10 +421,11 @@ describe('HomeSubscribeForm: Turnstile', () => {
   it('sem token em 10 s o Reenviar falha com resendFailed e não chama a action', async () => {
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
     let cb: (tok: string) => void = () => {}
-    window.turnstile = {
-      render: vi.fn((_e, o) => { cb = o.callback; queueMicrotask(() => cb('tok-1')); return 'w' }),
+    setTs({
+      render: vi.fn((_e: HTMLElement, o: { callback: (t: string) => void }) => { cb = o.callback; queueMicrotask(() => cb('tok-1')); return 'w' }),
       reset: vi.fn(),
-    }
+      remove: vi.fn(),
+    })
     const action = mk()
     render(ui(action))
     await flush()
@@ -288,6 +437,34 @@ describe('HomeSubscribeForm: Turnstile', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
     expect(action).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('alert').textContent).toContain(t.resendFailed)
+  })
+})
+
+describe('HomeSubscribeForm: guardas', () => {
+  it('status paused: submit não chama a action', async () => {
+    const action = mk()
+    render(ui(action, { status: 'paused' }))
+    await flush()
+    await act(async () => { fireEvent.submit(field().closest('form')!) })
+    expect(action).not.toHaveBeenCalled()
+  })
+
+  it('e-mail inválido no navegador: invalidEmail na hora, sem token nem action', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
+    setTs({ render: vi.fn(() => 'w'), reset: vi.fn(), remove: vi.fn() })
+    const action = mk()
+    render(ui(action))
+    await flush()
+    await typeAndSubmit('ana')
+    expect(screen.getByRole('alert').textContent).toContain(t.invalidEmail)
+    expect(action).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('prop t só aceita a chave curta (tipo)', () => {
+    // @ts-expect-error falta chave: erro de tipo, não botão vazio
+    const bad = <HomeSubscribeForm variant="hero" locale="pt-BR" newsletterId="n" status="ready" hasSentLetter={false} action={mk()} t={{ label: 'x' }} />
+    expect(bad).toBeTruthy()
   })
 })
 
