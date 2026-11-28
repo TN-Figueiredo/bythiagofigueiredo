@@ -413,7 +413,10 @@ describe.skipIf(skipIfNoLocalDb())('M3b parte 4: conferência do B2 pela forja',
     expect(r1.itens[0]).toMatchObject({ resposta: 'aceito' })
     expect((await mes(site)).b2_withdrawn_at).toBeNull(); expect((await mes(site)).b2_last_attempt_result).toBe('aguardando_b2')
     expect((await mes(site)).b2_attested_at).toBeNull()
-    await agora(T('12:30'))
+    // 49 h depois do recebimento, relativo ao relógio do banco (a data fixa deixou de ser "depois" quando o calendário a alcançou)
+    const tarde = (await c.query(`select (now() + interval '50 hours')::text as t, (now() + interval '50 hours')::date::text as d`)).rows[0] as { t: string; d: string }
+    await agora(tarde.t)
+    await canarios(site, tarde.t, tarde.d)
     const p3 = await plano(site); await controle(site, p3.execucao_id)
     await informar(site, p3.execucao_id, [{ arquivo_id: u.arquivo_id, resultado: 'ausente' }])
     const m = await mes(site)
