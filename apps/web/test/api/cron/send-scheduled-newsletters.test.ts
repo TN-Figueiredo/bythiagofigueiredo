@@ -973,7 +973,11 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
           }),
           // Unsent resume query → empty: this test audits only the fan-out
           // (rows created for everyone), not the dispatch loop.
-          select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ is: vi.fn().mockReturnValue({ or: vi.fn().mockReturnValue({ range: vi.fn().mockResolvedValue({ data: [], error: null }) }) }) }) }),
+          select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({
+            is: vi.fn().mockReturnValue({ or: vi.fn().mockReturnValue({ range: vi.fn().mockResolvedValue({ data: [], error: null }) }) }),
+            // contagem real de envios (provider_message_id não nulo): nenhum envio aqui
+            not: vi.fn().mockResolvedValue({ count: 0, data: null, error: null }),
+          }) }),
         }
       }
 
@@ -1000,10 +1004,10 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
     expect(allRows.every((r) => r.status === 'queued' && r.edition_id === 'ed-1')).toBe(true)
     expect(new Set(allRows.map((r) => r.subscriber_email)).size).toBe(620)
 
-    // Edition completed with the full subscriber count.
+    // Edition completed; send_count is the REAL send count (0 here: nothing dispatched), not 620.
     const lastUpdate = editionUpdates[editionUpdates.length - 1]
     expect(lastUpdate.status).toBe('sent')
-    expect(lastUpdate.send_count).toBe(620)
+    expect(lastUpdate.send_count).toBe(0)
   })
 
   it('aborts (edition NOT marked sent) when the subscriber fetch errors mid-pagination', async () => {
@@ -1293,8 +1297,16 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
       const ups = setup({ subscribers: [{ email: 'a@test.com', locale: null }], unsent: [{ id: 's-z', subscriber_email: 'zzz@test.com' }] })
       expect((await POST(req(CRON_SECRET))).status).toBe(200)
       expect(mockSend).not.toHaveBeenCalled()
-      expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(1)
+      // send_count = envios reais (provider_message_id não nulo), não subscribers.length
+      expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(0)
       expect(homeCalls()).toEqual([['home-latest-edition', { expire: 0 }]])
+    })
+
+    it('caminho 0 elegíveis após crash-resume: send_count = envios já feitos', async () => {
+      const ups = setup({ subscribers: [{ email: 'a@test.com', locale: null }], unsent: [{ id: 's-z', subscriber_email: 'zzz@test.com' }], totalSent: 2 })
+      expect((await POST(req(CRON_SECRET))).status).toBe(200)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(2)
     })
   })
 })

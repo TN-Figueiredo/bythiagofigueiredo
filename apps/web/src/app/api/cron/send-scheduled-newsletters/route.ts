@@ -331,13 +331,21 @@ async function sendEdition(
   const eligible = unsent.filter((s) => confirmedEmails.has(s.subscriber_email.toLowerCase()))
 
   if (!eligible.length) {
+    // Nenhum envio nesta rodada. send_count é a contagem real (provider_message_id
+    // não nulo), não subscribers.length: a home só mostra edição que alguém recebeu.
+    const { count: realSentCount } = await supabase
+      .from('newsletter_sends')
+      .select('id', { count: 'exact', head: true })
+      .eq('edition_id', edition.id)
+      .not('provider_message_id', 'is', null)
+    const realCount = realSentCount ?? 0
     await supabase.from('newsletter_editions').update({
       status: 'sent',
       sent_at: new Date().toISOString(),
-      send_count: subscribers.length,
+      send_count: realCount,
     }).eq('id', edition.id)
     revalidateTag('home-latest-edition', { expire: 0 })
-    return subscribers.length
+    return realCount
   }
 
   const { data: type } = await supabase
