@@ -4,6 +4,7 @@
  *   HAS_LOCAL_DB=1 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54422/postgres \
  *   npx vitest run test/integration/newsletter-types-is-internal.test.ts --no-file-parallelism
  * O teste estático (b) roda sempre, sem banco.
+ * Depende de --no-file-parallelism: o id fixo test-daily-validation é compartilhado com outros testes de integração (T5).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
