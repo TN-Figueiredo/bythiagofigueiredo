@@ -47,6 +47,7 @@ describe('profileUrlFromHandle', () => {
     expect(profileUrlFromHandle('thiago')).toBe(u)
     expect(profileUrlFromHandle('https://www.instagram.com/thiago/')).toBe(u)
     expect(profileUrlFromHandle('')).toBeNull()
+    expect(profileUrlFromHandle('thi ago')).toBe('https://instagram.com/thi%20ago')
   })
 })
 
@@ -69,5 +70,19 @@ describe('getHomeInstagram', () => {
     }))
     const { getHomeInstagram } = await import('../../../lib/home/instagram')
     expect(await getHomeInstagram('s', 'pt-BR')).toEqual({ posts: [], profileUrl: null })
+  })
+
+  it('compõe posts e profileUrl lendo com o teto 50', async () => {
+    const spy = vi.fn().mockResolvedValue({
+      account: { handle: '@thiago' },
+      slots: [slot({}), slot({ id: 'p2' }, true)],
+    })
+    vi.doMock('@/lib/instagram/queries', () => ({ getInstagramFeedDataCached: spy }))
+    const { getHomeInstagram } = await import('../../../lib/home/instagram')
+    const out = await getHomeInstagram('s', 'pt-BR')
+    expect(spy).toHaveBeenCalledWith('s', 'pt-BR', 50)
+    expect(out.posts.map((p) => p.id)).toEqual(['p1', 'p2'])
+    expect(out.posts[1].pinned).toBe(true)
+    expect(out.profileUrl).toBe('https://instagram.com/thiago')
   })
 })
