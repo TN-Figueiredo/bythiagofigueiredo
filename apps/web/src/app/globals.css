@@ -273,6 +273,29 @@
   --pb-ink-on-accent: #1A140C;
   --pb-tape-warm:     rgba(255, 180, 120, 0.85);
 
+  /* Home redesenho (H4): tokens novos */
+  --pb-accent-text: var(--pb-accent);
+  --pb-band: #E0651E;
+  --pb-on-btn: #1A120A;
+  --pb-focus: #FFE37A;
+  --pb-field: #7F705D;
+  --pb-polaroid: #F4ECDC;
+  --pb-surf-yt: var(--pb-paper);
+  --pb-ok: #6FCF8A;
+  --pb-err: #FFB4A8;
+  --pb-ig: #E56A9A;
+  --pb-cover-1a: linear-gradient(135deg, #6B2C0C, #B84D14 55%, #FF8240);
+  --pb-cover-1b: linear-gradient(135deg, #3B1E0F, #8A5A2B 55%, #E8B872);
+  --pb-cover-2a: linear-gradient(135deg, #1F2A30, #3FA9C0);
+  --pb-cover-2b: linear-gradient(135deg, #2A1F33, #A77CE8);
+  --pb-tape-photo: rgba(232, 176, 120, 0.85);
+  --pb-yt-solid: #D62828;
+  --pb-on-yt: #FFF4ED;
+  --pb-on-mark: #1A120A;
+  --pb-scrim: rgba(0, 0, 0, 0.78);
+  --pb-paper-mu: #6B5D4C;
+  --pb-on-ig: #1A120A;
+
   /* Shadows — dark */
   --pb-shadow-sm:      0 1px 2px rgba(0,0,0,0.3);
   --pb-shadow-card:    0 2px 0 rgba(0,0,0,0.5), 0 12px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.03);
@@ -410,6 +433,29 @@
   --pb-ink-on-accent: #1A140C;
   --pb-tape-warm:     rgba(255, 180, 120, 0.85);
 
+  /* Home redesenho (H4): tokens novos */
+  --pb-accent-text: #A94410;
+  --pb-band: #B84D14;
+  --pb-on-btn: #FFFFFF;
+  --pb-focus: #2A2118;
+  --pb-field: #8A7A64;
+  --pb-polaroid: #FFFFFF;
+  --pb-surf-yt: #EADFCB;
+  --pb-ok: #1F7A3D;
+  --pb-err: #9C1C1C;
+  --pb-ig: #E56A9A;
+  --pb-cover-1a: linear-gradient(135deg, #6B2C0C, #B84D14 55%, #FF8240);
+  --pb-cover-1b: linear-gradient(135deg, #3B1E0F, #8A5A2B 55%, #E8B872);
+  --pb-cover-2a: linear-gradient(135deg, #1F2A30, #3FA9C0);
+  --pb-cover-2b: linear-gradient(135deg, #2A1F33, #A77CE8);
+  --pb-tape-photo: rgba(232, 176, 120, 0.85);
+  --pb-yt-solid: #D62828;
+  --pb-on-yt: #FFF4ED;
+  --pb-on-mark: #1A120A;
+  --pb-scrim: rgba(0, 0, 0, 0.78);
+  --pb-paper-mu: #6B5D4C;
+  --pb-on-ig: #1A120A;
+
   /* Shadows — light (warm tones) */
   --pb-shadow-sm:      0 1px 2px rgba(70,50,20,0.08);
   --pb-shadow-card:    0 1px 0 rgba(0,0,0,0.04), 0 8px 20px rgba(70,50,20,0.16), inset 0 0 0 1px rgba(0,0,0,0.03);
@@ -481,6 +527,16 @@
 }
 
 /* ─── Print palette ─── */
+/* Escala de tipo da home (H4 spec 5.2) */
+:root {
+  --pb-f1: 13px;
+  --pb-f2: 15px;
+  --pb-f3: 17px;
+  --pb-f4: 22px;
+  --pb-f5: clamp(1.75rem, 3vw + .75rem, 2.25rem);
+  --pb-f6: clamp(2.25rem, 5.4vw + .6rem, 3.75rem);
+}
+
 @media print {
   :root, [data-theme="dark"], [data-theme="light"] {
     --pb-bg:          #ffffff;
@@ -492,6 +548,10 @@
     --pb-line:        #cccccc;
     --pb-accent:      #1a1a1a;
     --pb-accent-deep: #1a1a1a;
+    --pb-accent-text: #1a1a1a;
+    --pb-surf-yt: #ffffff;
+    --pb-polaroid: #ffffff;
+    --pb-field: #666666;
     --pb-marker:      #FFD666;
     --pb-code-bg:     #f5f5f5;
     --pb-shadow-sm:      none;
