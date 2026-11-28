@@ -1,5 +1,7 @@
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { deriveCadenceLabel } from '@/lib/newsletter/format'
+import { showcaseChannels, type ChannelOrderRow } from '@/lib/youtube/showcase'
+import { guardReader, ReaderError } from '@/lib/home/reader-guard'
 import { LinktreeConfigSchema } from './types'
 import type {
   LinktreeConfig,
@@ -88,35 +90,68 @@ export async function getLatestPost(siteId: string, locale: string): Promise<Lat
   }
 }
 
-export async function getLatestVideo(siteId: string): Promise<LatestVideo | null> {
+export type LatestVideos = Record<'pt' | 'en', LatestVideo | null>
+
+const normalizeHandle = (h: string): string => h.replace(/^@/, '')
+
+async function getLatestVideosCore(siteId: string, result: LatestVideos): Promise<LatestVideos> {
   const db = getSupabaseServiceClient()
-  const { data } = await db
-    .from('youtube_videos')
-    .select(`
-      title, duration, published_at, view_count, youtube_video_id,
-      youtube_channels!inner (handle)
-    `)
+  const { data: chs, error } = await db
+    .from('youtube_channels')
+    .select('id, locale, created_at, showcase, handle')
     .eq('site_id', siteId)
-    .eq('is_hidden', false)
-    .order('published_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (!data) return null
-  const channel = data.youtube_channels as unknown as { handle: string }
-  return {
-    title: data.title,
-    duration: data.duration ?? '0:00',
-    publishedAt: data.published_at,
-    viewCount: data.view_count ?? 0,
-    channelHandle: channel.handle,
-    youtubeVideoId: data.youtube_video_id,
-  }
+    .eq('showcase', true)
+  if (error) throw new ReaderError(error.message, error.code)
+  const vitrine = showcaseChannels((chs ?? []) as Array<ChannelOrderRow & { handle: string | null }>)
+    .filter((c) => c.locale === 'pt' || c.locale === 'en')
+  const settled = await Promise.allSettled(vitrine.map(async (ch) => {
+    const { data, error: vErr } = await db
+      .from('youtube_videos')
+      .select('title, duration, published_at, view_count, youtube_video_id')
+      .eq('site_id', siteId)
+      .eq('channel_id', ch.id)
+      .eq('is_hidden', false)
+      .eq('privacy_status', 'public')
+      .order('published_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (vErr) throw new ReaderError(vErr.message, vErr.code)
+    if (!data) return
+    result[ch.locale as 'pt' | 'en'] = {
+      title: data.title,
+      duration: data.duration ?? '0:00',
+      publishedAt: data.published_at,
+      viewCount: data.view_count ?? 0,
+      channelHandle: ch.handle ?? '',
+      youtubeVideoId: data.youtube_video_id,
+    }
+  }))
+  // `result` já tem os idiomas que deram certo; relança o 1º erro para o guardReader (1 Sentry).
+  const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (failed) throw failed.reason
+  return result
+}
+
+/**
+ * Último vídeo público do canal vitrine de cada idioma; idioma sem vitrine ou sem vídeo público fica null.
+ * Erro na consulta dos canais: tudo null. Erro na consulta de um idioma: os outros idiomas são mantidos.
+ * Sempre 1 Sentry; sem cache próprio: quem chama de dentro de um cache (painel do CMS) guarda o vazio.
+ */
+export const getLatestVideos = (siteId: string): Promise<LatestVideos> => {
+  const parcial: LatestVideos = { pt: null, en: null }
+  return guardReader('linktree: getLatestVideos', () => getLatestVideosCore(siteId, parcial), parcial)
+}
+
+/** O vídeo mais recente por `publishedAt` entre os idiomas; empate fica com o pt. */
+export function pickLatestVideo(v: LatestVideos): LatestVideo | null {
+  const list = [v.pt, v.en].filter((x): x is LatestVideo => x !== null)
+  return list.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0] ?? null
 }
 
 export async function getSocialProfiles(siteId: string): Promise<SocialProfile[]> {
   const db = getSupabaseServiceClient()
   const [ytRes, igRes, siteRes, authorRes] = await Promise.all([
-    db.from('youtube_channels').select('handle').eq('site_id', siteId).order('created_at').order('id'),
+    db.from('youtube_channels').select('handle').eq('site_id', siteId).eq('showcase', true).order('created_at').order('id'),
     db.from('instagram_accounts_public').select('handle').eq('site_id', siteId),
     db.from('sites').select('twitter_handle').eq('id', siteId).single(),
     db.from('authors').select('social_links').eq('site_id', siteId).eq('is_default', true).single(),
@@ -126,9 +161,10 @@ export async function getSocialProfiles(siteId: string): Promise<SocialProfile[]
   const seenHandles = new Set<string>()
 
   for (const ch of ytRes.data ?? []) {
-    if (ch.handle && !seenHandles.has(ch.handle)) {
-      seenHandles.add(ch.handle)
-      profiles.push({ platform: 'youtube', url: `https://youtube.com/@${ch.handle}`, handle: ch.handle })
+    const h = ch.handle ? normalizeHandle(ch.handle) : ''
+    if (h && !seenHandles.has(h)) {
+      seenHandles.add(h)
+      profiles.push({ platform: 'youtube', url: `https://youtube.com/@${h}`, handle: h })
     }
   }
   for (const acc of igRes.data ?? []) {
@@ -179,6 +215,7 @@ export async function getYouTubeChannels(siteId: string): Promise<YouTubeChannel
     .from('youtube_channels')
     .select('handle, locale, schedule_label, subscriber_count')
     .eq('site_id', siteId)
+    .eq('showcase', true)
     .order('created_at')
     .order('id')
   return (data ?? []).map((d) => ({

@@ -12,9 +12,10 @@ describe('identity-profiles', () => {
     expect(p.imageUrl).toMatch(/^https:\/\/bythiagofigueiredo\.com\/identity\/thiago\.jpg$/)
     expect(p.sameAs).toEqual(expect.arrayContaining([
       expect.stringMatching(/^https:\/\/www\.instagram\.com\//),
-      expect.stringMatching(/^https:\/\/www\.youtube\.com\//),
       expect.stringMatching(/^https:\/\/github\.com\//),
     ]))
+    // YouTube vem do banco (canais vitrine), não do código.
+    expect(p.sameAs.some((u) => u.includes('youtube.com'))).toBe(false)
     expect(p.sameAs.every((u) => u.startsWith('https://'))).toBe(true)
   })
 

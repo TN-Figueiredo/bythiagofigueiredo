@@ -17,7 +17,7 @@ import {
   resolveAccentTextColor,
   deriveCadenceLabel,
 } from '@/lib/newsletter/format'
-import { IDENTITY_PROFILES } from '@/lib/seo/identity-profiles'
+import { getIdentityProfile } from '@/lib/seo/identity-profiles'
 import { resolveSiteByHost } from '@/lib/seo/host'
 import { getSiteSeoConfig } from '@/lib/seo/config'
 import { generateNewsletterLandingMetadata } from '@/lib/seo/page-metadata'
@@ -111,7 +111,7 @@ export default async function NewsletterLandingPage({ params }: PageProps) {
     const accentTextColor = resolveAccentTextColor(accentLight)
     const cadenceLabel = deriveCadenceLabel(type.cadence_label, type.cadence_days, locale, type.cadence_start_date)
     const subscriberCountStr = formatSubscriberCount(stats.subscriberCount)
-    const profile = IDENTITY_PROFILES['bythiagofigueiredo']
+    const profile = config?.personIdentity ?? getIdentityProfile('bythiagofigueiredo')
     const author = type.author_id
       ? await getAuthorWithLocale(type.author_id, locale)
       : null
