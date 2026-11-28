@@ -163,6 +163,17 @@ describe('ShowcasePanel', () => {
     expect(onChanged).not.toHaveBeenCalled()
   })
 
+  it('depois do erro de rede o foco vai à mensagem de erro (tabIndex -1), não ao body', async () => {
+    const onSet = vi.fn(async () => { throw new Error('rede') })
+    setup([PT_A, PT_B], { onSetShowcase: onSet })
+    open('pt'); pick(/@canalnovo/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar' })) })
+    const alert = screen.getByRole('alert')
+    expect(alert.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(alert)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
   it('salvando: Confirmar vira "Salvando @canalnovo…" e Trocar fica desabilitado', async () => {
     let done: (v: { ok: true }) => void = () => {}
     const onSet = vi.fn(() => new Promise<{ ok: true }>(r => { done = r }))

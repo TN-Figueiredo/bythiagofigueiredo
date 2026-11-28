@@ -63,9 +63,9 @@ function Icon({ kind }: { kind: 'warn' | 'err' | 'ok' | 'dash' | 'on' | 'off' })
   }
 }
 
-function Msg({ kind, role, children }: { kind: 'warn' | 'err' | 'ok'; role: 'status' | 'alert'; children: React.ReactNode }) {
+function Msg({ kind, role, children, msgRef }: { kind: 'warn' | 'err' | 'ok'; role: 'status' | 'alert'; children: React.ReactNode; msgRef?: React.Ref<HTMLDivElement> }) {
   return (
-    <div className={`sc-msg ${kind}`} role={role}>
+    <div className={`sc-msg ${kind}`} role={role} ref={msgRef} tabIndex={msgRef ? -1 : undefined}>
       <Icon kind={kind} />
       <div>{children}</div>
     </div>
@@ -266,6 +266,9 @@ function Picker({ locale, options, current, pending, setChoice, onCancel, onConf
   const uid = useId()
   const word = LANG_WORD[locale]
   const { choice, busy, failed } = pending
+  const failRef = useRef<HTMLDivElement | null>(null)
+  // depois de um erro o botão que tinha o foco ficou desabilitado: o foco vai à mensagem, não ao body
+  useEffect(() => { if (failed) failRef.current?.focus() }, [failed])
   const chosen = choice && choice !== 'none' ? options.find(o => o.id === choice) ?? null : null
   const syncBlocked = chosen !== null && !chosen.syncEnabled
   const same = choice !== null && choice === (current?.id ?? '__none__')
@@ -348,7 +351,7 @@ function Picker({ locale, options, current, pending, setChoice, onCancel, onConf
           {choice === 'none' ? <div className="sc-confirm" id={confirmId} role="status">{confirmation()}</div> : null}
         </div>
       ) : null}
-      {failed ? <Msg kind="err" role="alert"><p><b>Erro:</b> {TEXT.failed}</p></Msg> : null}
+      {failed ? <Msg kind="err" role="alert" msgRef={failRef}><p><b>Erro:</b> {TEXT.failed}</p></Msg> : null}
       <div className="sc-foot">
         {hint && !busy ? <p className="sc-hint" id={hintId}>{hint}</p> : null}
         <button type="button" className="sc-btn ghost" onClick={onCancel} disabled={busy}>Cancelar</button>

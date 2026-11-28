@@ -4,6 +4,8 @@
  */
 import * as Sentry from '@sentry/nextjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isChannelLocale } from '@/lib/youtube/channel-locales'
+import type { ChannelDashboard } from '@/app/cms/(authed)/youtube/dashboard-connected'
 
 export interface ShowcaseDataResult {
   publicCounts: Map<string, number>
@@ -37,4 +39,23 @@ export async function loadShowcaseData(
     Sentry.captureException(err, { tags: { component: 'youtube', step: 'showcase-load' }, extra: { siteId } })
     return { publicCounts: new Map(), oauthAccounts: new Set(), error: true }
   }
+}
+
+/** Monta os canais da página: dado do cache (já reidratado por JSON) + dado fresco. */
+export function assembleDashboardChannels(
+  cached: ReadonlyArray<ChannelDashboard>,
+  youtubeIds: Readonly<Record<string, string>>,
+  showcase: ShowcaseDataResult,
+  registry: { identity: Map<string, { slug: string | null; niche: string | null; locale: string }> },
+): ChannelDashboard[] {
+  return cached.map((c): ChannelDashboard => {
+    const ch: ChannelDashboard = {
+      ...c,
+      publicVideoCount: showcase.publicCounts.get(c.id) ?? 0,
+      oauthConnected: showcase.oauthAccounts.has(youtubeIds[c.id] ?? ''),
+    }
+    const fresh = registry.identity.get(ch.id)
+    if (!fresh) return ch
+    return { ...ch, slug: fresh.slug, niche: fresh.niche, locale: isChannelLocale(fresh.locale) ? fresh.locale : ch.locale }
+  })
 }
