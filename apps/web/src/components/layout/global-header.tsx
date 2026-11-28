@@ -23,16 +23,15 @@ export function GlobalHeader({ locale, currentTheme, variant, ctas, t, channelUr
       }}
     >
       <div
-        className="px-[18px] md:px-7"
+        className="px-[18px] md:px-7 gap-3 md:gap-6"
         style={{
           maxWidth: 1280,
           margin: '0 auto',
-          paddingTop: 14,
-          paddingBottom: 14,
+          paddingTop: 8,
+          paddingBottom: 8,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 24,
           flexWrap: 'wrap',
         }}
       >

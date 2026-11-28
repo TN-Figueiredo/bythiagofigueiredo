@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MobileNavDrawer } from '../../../src/components/layout/mobile-nav-drawer'
@@ -23,6 +24,18 @@ const defaultProps = {
 }
 
 describe('MobileNavDrawer', () => {
+  it('não move o foco no primeiro render', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('agrupa toggle e menu sem gap (cabe em 320 px)', () => {
+    const { container } = render(<MobileNavDrawer {...defaultProps} />)
+    const group = container.querySelector('div.md\\:hidden') as HTMLElement
+    expect(group.className).toContain('gap-0')
+    expect(group.className).not.toContain('gap-2')
+  })
+
   it('renders hamburger button', () => {
     render(<MobileNavDrawer {...defaultProps} />)
     const btn = screen.getByLabelText('Open menu')

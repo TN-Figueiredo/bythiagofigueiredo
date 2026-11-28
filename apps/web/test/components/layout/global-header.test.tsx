@@ -37,6 +37,16 @@ describe('GlobalHeader', () => {
     expect(header.style.top).toBe('44px')
   })
 
+  it('mantém o cabeçalho numa linha a 320 px: padding vertical 8 e gap 12/24', () => {
+    const { container } = render(<GlobalHeader {...defaultProps} />)
+    const inner = container.querySelector('header')!.firstElementChild as HTMLElement
+    expect(inner.style.paddingTop).toBe('8px')
+    expect(inner.style.paddingBottom).toBe('8px')
+    expect(inner.style.gap).toBe('')
+    expect(inner.className).toContain('gap-3')
+    expect(inner.className).toContain('md:gap-6')
+  })
+
   it('renders the brand wordmark', () => {
     const { container } = render(<GlobalHeader {...defaultProps} />)
     const brand = container.querySelector('[data-testid="brand-wordmark"]')

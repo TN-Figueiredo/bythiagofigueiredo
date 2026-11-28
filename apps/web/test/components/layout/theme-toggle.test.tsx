@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ThemeToggle } from '../../../src/components/layout/theme-toggle'
@@ -43,6 +44,13 @@ describe('ThemeToggle', () => {
     const { container } = render(<ThemeToggle currentTheme="dark" size={28} />)
     const btn = container.querySelector('button')
     expect(btn!.style.width).toBe('28px')
+  })
+
+  it('limita o ícone a 16 px (só acessibilidade, sem mudar o visual)', () => {
+    const a = render(<ThemeToggle currentTheme="dark" />).container.querySelector('button')!
+    expect(a.style.fontSize).toBe('16px')
+    const b = render(<ThemeToggle currentTheme="dark" size={28} />).container.querySelector('button')!
+    expect(b.style.fontSize).toBe('14px')
   })
 
   it('tem 44x44 por padrão', () => {
