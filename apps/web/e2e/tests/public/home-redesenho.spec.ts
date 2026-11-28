@@ -23,11 +23,25 @@ const LONG_TITLE = 'Supercalifragilisticexpialidocious'.repeat(2) + 'Abcdefghijk
 
 let sb: SupabaseClient
 const seededPosts: string[] = []
+const SLUG_PREFIX = 't16-longo-'
+
+/** Apaga posts semeados (por id ou por prefixo de slug); qualquer erro de banco derruba o teste (falha alto). */
+async function purge(ids: string[]) {
+  if (ids.length === 0) return
+  const t = await sb.from('blog_translations').delete().in('post_id', ids)
+  if (t.error) throw new Error(`limpeza blog_translations: ${t.error.message}`)
+  const p = await sb.from('blog_posts').delete().in('id', ids)
+  if (p.error) throw new Error(`limpeza blog_posts: ${p.error.message}`)
+}
 
 test.beforeAll(async () => {
   sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
   const siteId = await getSeedSiteId(sb)
-  const { data: users } = await sb.auth.admin.listUsers()
+  // sobra de execução morta (Ctrl-C, CI cancelada): o afterAll não rodou, limpa por prefixo
+  const { data: sobra, error: sobraErr } = await sb.from('blog_translations').select('post_id').like('slug', `${SLUG_PREFIX}%`)
+  if (sobraErr) throw new Error(`busca de sobra: ${sobraErr.message}`)
+  await purge([...new Set((sobra ?? []).map((r) => r.post_id as string))])
+  const { data: users } = await sb.auth.admin.listUsers({ perPage: 1000 })
   const owner = users?.users.find((u) => u.email === 'e2e-admin@test.local')?.id
   if (!owner) throw new Error('e2e-admin@test.local não existe: o global-setup não rodou?')
   const stamp = Date.now()
@@ -36,7 +50,7 @@ test.beforeAll(async () => {
       sb,
       siteId,
       owner,
-      { locale, title: `${LONG_TITLE} ${locale}`, slug: `t16-longo-${locale}-${stamp}`, content_mdx: '# Teste\n\ntexto' },
+      { locale, title: `${LONG_TITLE} ${locale}`, slug: `${SLUG_PREFIX}${locale}-${stamp}`, content_mdx: '# Teste\n\ntexto' },
       { status: 'published', published_at: new Date(stamp - 24 * 3600 * 1000).toISOString() },
     )
     seededPosts.push(id)
@@ -44,9 +58,8 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (!sb || seededPosts.length === 0) return
-  await sb.from('blog_translations').delete().in('post_id', seededPosts)
-  await sb.from('blog_posts').delete().in('id', seededPosts)
+  if (!sb) return
+  await purge(seededPosts)
 })
 
 async function open(page: Page, url: string, width: number, theme: 'light' | 'dark' = 'light', height = 900) {
@@ -128,6 +141,8 @@ for (const theme of THEMES) {
       const r = await ratioText(page, p.sel)
       if (!r) {
         // o YouTube some sem vídeo (regra da spec): não é par a medir. Os demais têm de existir.
+        // DÍVIDA: seed-helpers não tem helper de vídeo e a home escolhe o canal pela ordem de vitrine
+        // (semear canal mexeria no dos outros testes); par medido só na captura da T16 Step 4.
         if (p.sel === '.hm-yt-h2') continue
         falhas.push(`${p.nome}: seletor ${p.sel} não encontrado`)
         continue
@@ -196,10 +211,10 @@ for (const lang of LANGS) {
           }
           const m = await page.evaluate(() => ({
             sw: document.documentElement.scrollWidth,
-            iw: window.innerWidth,
+            cw: document.documentElement.clientWidth,
             bsw: document.body.scrollWidth,
           }))
-          expect(m.sw, `scrollWidth ${m.sw} vs innerWidth ${m.iw} (body ${m.bsw})`).toBe(m.iw)
+          expect(m.sw, `scrollWidth ${m.sw} vs clientWidth ${m.cw} (body ${m.bsw})`).toBeLessThanOrEqual(m.cw)
         })
       }
     }
@@ -211,30 +226,40 @@ test('(c) a lista de posts com título de 80 caracteres sem espaço não estoura
     await open(page, HOME[lang], 320)
     const achou = await page.getByText(LONG_TITLE.slice(0, 30)).count()
     expect(achou, `post semeado (${lang}) aparece na home`).toBeGreaterThan(0)
-    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }))
-    expect(m.sw, `${lang}: scrollWidth ${m.sw} vs ${m.iw}`).toBe(m.iw)
+    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
+    expect(m.sw, `${lang}: scrollWidth ${m.sw} vs clientWidth ${m.cw}`).toBeLessThanOrEqual(m.cw)
   }
 })
 
 // ───────── (g) com o campo em FOCO (widget do Turnstile renderizado): sem estouro a 320, 360 e 375 ─────────
 for (const lang of LANGS) {
-  for (const width of [320, 360, 375]) {
-    test(`(g) campo em foco + widget, scrollWidth <= clientWidth a ${width}px ${lang}`, async ({ page }) => {
+  for (const form of ['hero', 'close'] as const) {
+   for (const width of [320, 360, 375]) {
+    test(`(g) campo em foco + widget (${form}), scrollWidth <= clientWidth a ${width}px ${lang}`, async ({ page }) => {
       await open(page, HOME[lang], width)
-      await page.locator('.hm-form--hero input[type="email"]').focus()
+      const field = page.locator(`.hm-form--${form} input[type="email"]`)
+      await field.scrollIntoViewIfNeeded()
+      await field.focus()
       // o widget só existe depois do foco: iframe da Cloudflare dentro de .hm-widget (precisa de rede)
-      await expect(page.locator('.hm-form--hero .hm-widget iframe'), 'widget do Turnstile renderizou').toBeVisible({ timeout: 20_000 })
-      const m = await page.evaluate(() => {
-        const w = document.querySelector<HTMLElement>('.hm-form--hero .hm-widget')
+      const frame = page.locator(`.hm-form--${form} .hm-widget iframe`)
+      await expect(frame, 'widget do Turnstile renderizou').toBeVisible({ timeout: 20_000 })
+      await expect.poll(async () => (await frame.boundingBox())?.width ?? 0, { message: 'iframe com largura' }).toBeGreaterThan(0)
+      const m = await page.evaluate((f) => {
+        const w = document.querySelector<HTMLElement>(`.hm-form--${f} .hm-widget`)
+        const ifr = w?.querySelector('iframe')
         return {
           sw: document.documentElement.scrollWidth,
           cw: document.documentElement.clientWidth,
           widgetRight: w ? w.getBoundingClientRect().right : null,
+          iframeRight: ifr ? ifr.getBoundingClientRect().right : null,
           size: w?.dataset.size ?? null,
         }
-      })
-      expect(m.sw, `scrollWidth ${m.sw} > clientWidth ${m.cw} (widget ${m.size}, right ${m.widgetRight})`).toBeLessThanOrEqual(m.cw)
+      }, form)
+      const msg = `scrollWidth ${m.sw} > clientWidth ${m.cw} (widget ${m.size}, right ${m.widgetRight}, iframe ${m.iframeRight})`
+      expect(m.sw, msg).toBeLessThanOrEqual(m.cw)
+      expect(m.iframeRight ?? 0, msg).toBeLessThanOrEqual(m.cw)
     })
+   }
   }
 }
 
@@ -274,6 +299,8 @@ test('(e) Esc fecha o menu, o foco volta ao botão e aria-expanded alterna', asy
 
 for (const lang of LANGS) {
   test(`(e) ordem de Tab do topo: h1, campo, botão, links (${lang})`, async ({ page }) => {
+    // a ordem medida é a do DOM do produto: sem o iframe da Cloudflare (que entra no foco do campo e é focável)
+    await page.route('https://challenges.cloudflare.com/**', (r) => r.abort())
     await open(page, HOME[lang], 1440)
     await page.locator('h1').first().evaluate((h) => {
       h.setAttribute('tabindex', '-1')
@@ -296,22 +323,28 @@ for (const lang of LANGS) {
 }
 
 // ───────────────────────── (f) JS desligado ─────────────────────────
-test('(f) sem JS: botão desabilitado e nenhum POST', async ({ browser }) => {
+test('(f) sem JS: botão desabilitado, nenhum POST e nenhuma navegação extra', async ({ browser }) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   const posts: string[] = []
+  const docs: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'POST') posts.push(r.url())
+    if (r.resourceType() === 'document') docs.push(`${r.method()} ${r.url()}`)
   })
   try {
-    const res = await page.goto(HOME.pt, { waitUntil: 'domcontentloaded' })
+    const res = await page.goto(HOME.pt, { waitUntil: 'load' })
     expect(res?.status()).toBe(200)
+    const inicial = docs.length
     const btn = page.locator('.hm-form--hero .hm-btn')
     await expect(btn).toBeDisabled()
     await page.locator('.hm-form--hero input[type="email"]').fill('semjs@example.com')
     await btn.click({ force: true, timeout: 2000 }).catch(() => undefined)
     await page.locator('.hm-form--hero input[type="email"]').press('Enter')
-    await page.waitForTimeout(500) // não há evento a esperar: queremos provar que nada sai
+    await page.waitForLoadState('load')
+    // o envio nativo (sem method/action) seria um GET ?email= para a mesma URL: vazaria o e-mail
+    expect(page.url(), 'e-mail não pode ir para a URL').not.toContain('email=')
+    expect(docs.slice(inicial), `navegações de documento extras: ${docs.slice(inicial).join(', ')}`).toEqual([])
     expect(posts, `POSTs sem JS: ${posts.join(', ')}`).toEqual([])
   } finally {
     await ctx.close()
