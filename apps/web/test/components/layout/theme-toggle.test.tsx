@@ -44,4 +44,11 @@ describe('ThemeToggle', () => {
     const btn = container.querySelector('button')
     expect(btn!.style.width).toBe('28px')
   })
+
+  it('tem 44x44 por padrão', () => {
+    const { container } = render(<ThemeToggle currentTheme="dark" />)
+    const btn = container.querySelector('button')
+    expect(btn!.style.width).toBe('44px')
+    expect(btn!.style.height).toBe('44px')
+  })
 })

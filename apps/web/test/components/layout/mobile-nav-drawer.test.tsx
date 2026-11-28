@@ -77,4 +77,43 @@ describe('MobileNavDrawer', () => {
     fireEvent.click(screen.getByLabelText('Close menu'))
     expect(screen.getByLabelText('Open menu')).toBeTruthy()
   })
+
+  it('botão do menu aponta para o painel via aria-controls', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    const btn = screen.getByLabelText('Open menu')
+    const id = btn.getAttribute('aria-controls')
+    expect(id).toBeTruthy()
+    fireEvent.click(btn)
+    expect(screen.getByRole('dialog').id).toBe(id)
+    expect(screen.getByLabelText('Open menu').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('Esc fecha o painel e devolve o foco ao botão', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const btn = screen.getByLabelText('Open menu')
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(btn)
+  })
+
+  it('fechar pelo botão devolve o foco ao botão do menu', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    fireEvent.click(screen.getByLabelText('Close menu'))
+    expect(document.activeElement).toBe(screen.getByLabelText('Open menu'))
+  })
+
+  it('alvos de 44 px: menu, fechar e tema', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    const open = screen.getByLabelText('Open menu')
+    expect(open.style.width).toBe('44px')
+    expect(open.style.height).toBe('44px')
+    expect(screen.getByLabelText('Switch to light mode').style.width).toBe('44px')
+    fireEvent.click(open)
+    const close = screen.getByLabelText('Close menu')
+    expect(close.style.width).toBe('44px')
+    expect(close.style.height).toBe('44px')
+  })
 })

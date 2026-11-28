@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useId } from 'react'
 import Link from 'next/link'
 import type { HeaderLocale, HeaderTheme, HeaderVariant, HeaderCtaVariant } from './header-types'
 import { buildNavItems } from './header-types'
@@ -23,6 +23,9 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
   const items = buildNavItems(locale, variant, t)
 
   const drawerRef = useRef<HTMLDivElement>(null)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+  const panelId = useId()
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (e.key === 'Escape') { setOpen(false); return }
@@ -53,17 +56,24 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
     }
   }, [open, handleKeyDown])
 
+  useEffect(() => {
+    if (wasOpen.current && !open) menuBtnRef.current?.focus()
+    wasOpen.current = open
+  }, [open])
+
   return (
     <>
       <div className="flex items-center gap-2 md:hidden">
-        <ThemeToggle currentTheme={currentTheme} size={28} />
+        <ThemeToggle currentTheme={currentTheme} size={44} />
         <button
+          ref={menuBtnRef}
           onClick={() => setOpen(true)}
           aria-label="Open menu"
           aria-expanded={open}
+          aria-controls={panelId}
           style={{
-            width: 28,
-            height: 28,
+            width: 44,
+            height: 44,
             background: 'transparent',
             border: 'none',
             cursor: 'pointer',
@@ -72,7 +82,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
             justifyContent: 'center',
             alignItems: 'flex-start',
             gap: 4,
-            padding: 2,
+            padding: '2px 12px',
           }}
         >
           <span style={{ width: 20, height: 2, background: 'var(--pb-ink)', borderRadius: 1 }} />
@@ -84,6 +94,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
       {open && (
         <div
           ref={drawerRef}
+          id={panelId}
           role="dialog"
           aria-modal="true"
           aria-label="Navigation menu"
@@ -103,8 +114,8 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
               onClick={() => setOpen(false)}
               aria-label="Close menu"
               style={{
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 background: 'transparent',
                 border: '1px dashed var(--pb-line)',
                 borderRadius: 6,

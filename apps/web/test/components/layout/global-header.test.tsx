@@ -110,4 +110,11 @@ describe('GlobalHeader', () => {
     const brandLink = container.querySelector('a[aria-label="by Thiago Figueiredo"]')
     expect(brandLink!.getAttribute('href')).toBe('/')
   })
+
+  it('link da marca tem alvo mínimo de 44 px', () => {
+    render(<GlobalHeader {...defaultProps} />)
+    const brand = document.querySelector('header a[aria-label="by Thiago Figueiredo"]')!
+    expect(brand.className).toContain('min-h-[44px]')
+    expect(brand.className).toContain('inline-flex')
+  })
 })
