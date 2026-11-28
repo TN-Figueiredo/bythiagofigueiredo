@@ -183,7 +183,7 @@ describe('getNewslettersForLocale', () => {
         locale: 'pt-BR',
         name: 'Tech Semanal',
         tagline: 'As melhores novidades',
-        cadence: 'weekly',
+        cadence_label: 'weekly',
         color: '#4F46E5',
       },
       {
@@ -191,7 +191,7 @@ describe('getNewslettersForLocale', () => {
         locale: 'pt-BR',
         name: 'Vida & Código',
         tagline: null,
-        cadence: 'monthly',
+        cadence_label: 'monthly',
         color: '#10B981',
       },
     ]
@@ -352,6 +352,51 @@ function mockMemoizingCache() {
 describe('erro de consulta não é cacheado (H5)', () => {
   beforeEach(() => vi.resetModules())
 
+  it('getNewslettersForLocale: pede cadence_label (coluna real), nunca cadence', async () => {
+    let selected = ''
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          const b: Record<string, unknown> = {}
+          b.select = (cols: string) => { selected = cols; return b }
+          b.eq = () => b
+          b.order = () => b
+          b.then = (r: (v: unknown) => unknown) =>
+            r(/\bcadence\b/.test(selected)
+              ? { data: null, error: { code: '42703', message: 'column cadence does not exist' } }
+              : { data: [{ id: 'n1', cadence_label: 'semanal', name: 'N', tagline: null, color: '#fff', slug: 's', locale: 'pt-BR' }], error: null })
+          return b
+        },
+      }),
+    }))
+    const { getNewslettersForLocale } = await import('../../../lib/home/queries')
+    const r = await getNewslettersForLocale('pt-BR')
+    expect(selected.split(',').map((c) => c.trim())).toContain('cadence_label')
+    expect(r[0].cadence).toBe('semanal')
+  })
+
+  it('getNewslettersForLocale: erro vai ao Sentry, devolve [] e a 2ª chamada consulta de novo', async () => {
+    mockMemoizingCache()
+    const capture = vi.fn()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: capture }))
+    let calls = 0
+    let result: { data: unknown; error: unknown } = { data: null, error: { message: 'boom' } }
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          calls++
+          return makeListBuilder(result)
+        },
+      }),
+    }))
+    const { getNewslettersForLocale } = await import('../../../lib/home/queries')
+    expect(await getNewslettersForLocale('pt-BR')).toEqual([])
+    expect(capture).toHaveBeenCalledTimes(1)
+    result = { data: [{ id: 'n1', cadence_label: 'x', name: 'N', tagline: null, color: '#fff', slug: 's', locale: 'pt-BR' }], error: null }
+    expect(await getNewslettersForLocale('pt-BR')).toHaveLength(1)
+    expect(calls).toBe(2)
+  })
+
   it('getSubscriberCount: erro devolve 0, vai ao Sentry e a 2ª chamada consulta de novo', async () => {
     mockMemoizingCache()
     const capture = vi.fn()
@@ -398,5 +443,132 @@ describe('erro de consulta não é cacheado (H5)', () => {
     expect(await getTagGroups('site-1', 'pt-BR')).toEqual([])
     expect(calls).toBe(2)
     expect(capture).toHaveBeenCalledTimes(2)
+  })
+})
+
+// ── T12: leitores do YouTube da home (vitrine, só público, erro vai ao Sentry) ──
+
+interface Call { table: string; eq: Array<[string, unknown]>; gt: Array<[string, unknown]> }
+
+function makeYoutubeDb(opts: {
+  channels?: unknown[]
+  videos?: unknown[]
+  count?: number
+  error?: { message: string; code?: string } | null
+  videosError?: { message: string; code?: string } | null
+}) {
+  const calls: Call[] = []
+  const db = {
+    from: (table: string) => {
+      const call: Call = { table, eq: [], gt: [] }
+      calls.push(call)
+      const b: Record<string, unknown> = {}
+      b.select = () => b
+      b.eq = (c: string, v: unknown) => { call.eq.push([c, v]); return b }
+      b.gt = (c: string, v: unknown) => { call.gt.push([c, v]); return b }
+      for (const m of ['order', 'limit', 'in']) b[m] = () => b
+      b.then = (r: (v: unknown) => unknown, j: (e: unknown) => unknown) => {
+        const isCount = table === 'youtube_videos' && opts.count !== undefined
+        const result = opts.error || (opts.videosError && table === 'youtube_videos')
+          ? { data: null, count: null, error: opts.error ?? opts.videosError }
+          : table === 'youtube_channels'
+            ? { data: opts.channels ?? [], error: null }
+            : { data: opts.videos ?? [], count: isCount ? opts.count : null, error: null }
+        return Promise.resolve(result).then(r, j)
+      }
+      return b
+    },
+  }
+  return { db, calls }
+}
+
+const SHOWN = [
+  { id: 'ch-pt', locale: 'pt', created_at: '2025-01-01T00:00:00Z', showcase: true },
+  { id: 'ch-en', locale: 'en', created_at: '2025-01-02T00:00:00Z', showcase: false },
+]
+
+const videoRow = (pinnedUntil: string | null = null) => ({
+  id: 'v1', youtube_video_id: 'yt1', title: 'T', description: 'd', thumbnail_url: null, duration: 'PT1M',
+  view_count: 1, published_at: '2026-01-01T00:00:00Z', pinned_until: pinnedUntil,
+  youtube_channels: { locale: 'pt', handle: '@x' }, youtube_categories: null,
+})
+
+describe('leitores YouTube da home: vitrine e só vídeo público (H3 + H1)', () => {
+  beforeEach(() => vi.resetModules())
+
+  async function load(db: unknown, capture = vi.fn()) {
+    mockMemoizingCache()
+    vi.doMock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: capture }))
+    vi.doMock('../../../lib/supabase/service', () => ({ getSupabaseServiceClient: () => db }))
+    return { mod: await import('../../../lib/home/queries'), capture }
+  }
+
+  it('getHomeVideos filtra privacy_status=public', async () => {
+    const { db, calls } = makeYoutubeDb({ channels: SHOWN, videos: [videoRow()] })
+    const { mod } = await load(db)
+    expect(await mod.getHomeVideos('s1', 'pt-BR')).toHaveLength(1)
+    const v = calls.find(c => c.table === 'youtube_videos')!
+    expect(v.eq).toContainEqual(['privacy_status', 'public'])
+    expect(v.eq).toContainEqual(['channel_id', 'ch-pt'])
+  })
+
+  it('getWeeklyPick: ramo pinned e fallback filtram public (vídeo fixado unlisted não volta)', async () => {
+    const { db, calls } = makeYoutubeDb({ channels: SHOWN, videos: [] })
+    const { mod } = await load(db)
+    expect(await mod.getWeeklyPick('s1', 'pt-BR')).toBeNull()
+    const vids = calls.filter(c => c.table === 'youtube_videos')
+    expect(vids).toHaveLength(2)
+    for (const c of vids) expect(c.eq).toContainEqual(['privacy_status', 'public'])
+  })
+
+  it('getVideoCount filtra public', async () => {
+    const { db, calls } = makeYoutubeDb({ channels: SHOWN, count: 4 })
+    const { mod } = await load(db)
+    expect(await mod.getVideoCount('s1', 'pt-BR')).toBe(4)
+    const v = calls.find(c => c.table === 'youtube_videos')!
+    expect(v.eq).toContainEqual(['privacy_status', 'public'])
+  })
+
+  it('vitrine PT sem vídeos → [], null, 0', async () => {
+    const { db, calls } = makeYoutubeDb({ channels: [{ ...SHOWN[0], showcase: false }, SHOWN[1]] })
+    const { mod } = await load(db)
+    expect(await mod.getHomeVideos('s1', 'pt-BR')).toEqual([])
+    expect(await mod.getWeeklyPick('s1', 'pt-BR')).toBeNull()
+    expect(await mod.getVideoCount('s1', 'pt-BR')).toBe(0)
+    expect(calls.some(c => c.table === 'youtube_videos')).toBe(false)
+  })
+
+  it('erro do cliente em duas chamadas seguidas → 2 consultas e 2 captureMessage', async () => {
+    const { db, calls } = makeYoutubeDb({ error: { message: 'boom', code: 'PGRST301' } })
+    const { mod, capture } = await load(db)
+    expect(await mod.getHomeVideos('s1', 'pt-BR')).toEqual([])
+    expect(await mod.getHomeVideos('s1', 'pt-BR')).toEqual([])
+    expect(calls.filter(c => c.table === 'youtube_channels')).toHaveLength(2)
+    expect(capture).toHaveBeenCalledTimes(2)
+  })
+
+  it('getHomeChannels só devolve canais showcase', async () => {
+    const rows = SHOWN.map(c => ({ ...c, handle: `@${c.id}`, name: c.id, subscriber_count: 1, thumbnail_url: null, schedule_label: null, sync_schedules: null }))
+    const { db } = makeYoutubeDb({ channels: rows })
+    const { mod } = await load(db)
+    const out = await mod.getHomeChannels('s1')
+    expect(out.map(c => c.id)).toEqual(['ch-pt'])
+  })
+
+  it('captureMessage recebe extra.code = PGRST301', async () => {
+    const { db } = makeYoutubeDb({ error: { message: 'boom', code: 'PGRST301' } })
+    const { mod, capture } = await load(db)
+    await mod.getVideoCount('s1', 'pt-BR')
+    expect(capture).toHaveBeenCalledWith('home: getVideoCount falhou', expect.objectContaining({
+      level: 'error', tags: { component: 'reader-guard', leitor: 'home: getVideoCount' }, extra: { code: 'PGRST301' },
+    }))
+  })
+
+  it('getWeeklyPick: erro no ramo pinned → null, captureMessage e sem consulta de fallback', async () => {
+    const { db, calls } = makeYoutubeDb({ channels: SHOWN, videosError: { message: 'boom', code: 'PGRST301' } })
+    const { mod, capture } = await load(db)
+    expect(await mod.getWeeklyPick('s1', 'pt-BR')).toBeNull()
+    expect(calls.filter(c => c.table === 'youtube_videos')).toHaveLength(1)
+    expect(capture).toHaveBeenCalledWith('home: getWeeklyPick falhou', expect.objectContaining({ level: 'error', extra: { code: 'PGRST301' } }))
   })
 })

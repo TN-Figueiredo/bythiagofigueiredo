@@ -1,17 +1,14 @@
 /**
- * Regra de transição do site público (multi-canal, Task 4).
- *
- * Enquanto o redesenho que lista todos os canais não chega, o site mostra um
- * canal por idioma: o mais antigo. Nada é gravado no banco, a vitrine é
- * derivada a cada leitura. Não existe "canal principal" — é só a regra
- * provisória que impede a mistura de vídeos de canais diferentes.
- * Puro, sem I/O.
+ * Vitrine do site público: um canal por idioma, o que o dono marcou no CMS
+ * (coluna `youtube_channels.showcase`). Idioma sem canal marcado fica sem
+ * canal: não volta ao mais antigo. Puro, sem I/O.
  */
 
 export interface ChannelOrderRow {
   id: string
   locale: string
   created_at?: string | null
+  showcase: boolean
 }
 
 function time(v: string | null | undefined): number {
@@ -25,7 +22,7 @@ function cmp(a: string, b: string): number {
 }
 
 /** Ordem de cadastro: created_at crescente (ausente ou inválido por último), depois id. Não muta a entrada. */
-export function byRegistration<T extends ChannelOrderRow>(rows: readonly T[]): T[] {
+export function byRegistration<T extends Omit<ChannelOrderRow, 'showcase'>>(rows: readonly T[]): T[] {
   return [...rows].sort((a, b) => {
     const ta = time(a.created_at)
     const tb = time(b.created_at)
@@ -34,10 +31,11 @@ export function byRegistration<T extends ChannelOrderRow>(rows: readonly T[]): T
   })
 }
 
-/** O primeiro canal de cada idioma na ordem de cadastro, devolvidos em ordem de locale (en antes de pt). */
+/** O canal marcado (showcase) de cada idioma (se houver dois, o primeiro por byRegistration), em ordem de locale (en antes de pt). */
 export function showcaseChannels<T extends ChannelOrderRow>(rows: readonly T[]): T[] {
   const first = new Map<string, T>()
   for (const r of byRegistration(rows)) {
+    if (r.showcase !== true) continue
     if (!first.has(r.locale)) first.set(r.locale, r)
   }
   return [...first.values()].sort((a, b) => cmp(a.locale, b.locale))

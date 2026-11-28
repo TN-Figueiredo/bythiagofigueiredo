@@ -3838,6 +3838,13 @@ export type Database = {
             referencedColumns: ["site_id", "slug"]
           },
           {
+            foreignKeyName: "competitor_readings_own_video_id_fkey"
+            columns: ["own_video_id"]
+            isOneToOne: false
+            referencedRelation: "youtube_videos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "competitor_readings_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
@@ -3870,6 +3877,7 @@ export type Database = {
           decided_by: string
           id: number
           kind: string
+          marcado_rodado_em: string | null
           missing_since: string | null
           purge_count: number
           return_decided_at: string | null
@@ -3888,6 +3896,7 @@ export type Database = {
           decided_by: string
           id?: never
           kind: string
+          marcado_rodado_em?: string | null
           missing_since?: string | null
           purge_count?: number
           return_decided_at?: string | null
@@ -3906,6 +3915,7 @@ export type Database = {
           decided_by?: string
           id?: never
           kind?: string
+          marcado_rodado_em?: string | null
           missing_since?: string | null
           purge_count?: number
           return_decided_at?: string | null
@@ -6881,6 +6891,108 @@ export type Database = {
         }
         Relationships: []
       }
+      link_clicks_2026_12: {
+        Row: {
+          ad_click_ids: Json | null
+          browser: string | null
+          city: string | null
+          clicked_at: string
+          conversion_id: string | null
+          conversion_type: string | null
+          conversion_value: number | null
+          converted_at: string | null
+          country: string | null
+          device_type: string | null
+          id: string
+          ip: string | null
+          is_bot: boolean
+          is_returning: boolean
+          is_unique: boolean
+          language: string | null
+          link_id: string
+          os: string | null
+          referrer_domain: string | null
+          referrer_source: string | null
+          referrer_url: string | null
+          region: string | null
+          site_id: string
+          user_agent: string | null
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_id: string | null
+          utm_medium: string | null
+          utm_source: string | null
+          utm_term: string | null
+          visitor_id: string | null
+        }
+        Insert: {
+          ad_click_ids?: Json | null
+          browser?: string | null
+          city?: string | null
+          clicked_at?: string
+          conversion_id?: string | null
+          conversion_type?: string | null
+          conversion_value?: number | null
+          converted_at?: string | null
+          country?: string | null
+          device_type?: string | null
+          id?: string
+          ip?: string | null
+          is_bot?: boolean
+          is_returning?: boolean
+          is_unique?: boolean
+          language?: string | null
+          link_id: string
+          os?: string | null
+          referrer_domain?: string | null
+          referrer_source?: string | null
+          referrer_url?: string | null
+          region?: string | null
+          site_id: string
+          user_agent?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_id?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+          visitor_id?: string | null
+        }
+        Update: {
+          ad_click_ids?: Json | null
+          browser?: string | null
+          city?: string | null
+          clicked_at?: string
+          conversion_id?: string | null
+          conversion_type?: string | null
+          conversion_value?: number | null
+          converted_at?: string | null
+          country?: string | null
+          device_type?: string | null
+          id?: string
+          ip?: string | null
+          is_bot?: boolean
+          is_returning?: boolean
+          is_unique?: boolean
+          language?: string | null
+          link_id?: string
+          os?: string | null
+          referrer_domain?: string | null
+          referrer_source?: string | null
+          referrer_url?: string | null
+          region?: string | null
+          site_id?: string
+          user_agent?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_id?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+          visitor_id?: string | null
+        }
+        Relationships: []
+      }
       link_clicks_default: {
         Row: {
           ad_click_ids: Json | null
@@ -8570,17 +8682,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "niche_signal_efeito_bracos_site_id_fkey"
-            columns: ["site_id"]
-            isOneToOne: false
-            referencedRelation: "sites"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "niche_signal_efeito_bracos_signal_id_fkey"
             columns: ["signal_id"]
             isOneToOne: false
             referencedRelation: "niche_signals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "niche_signal_efeito_bracos_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
             referencedColumns: ["id"]
           },
         ]
@@ -8642,17 +8754,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "niche_signal_efeitos_site_id_fkey"
-            columns: ["site_id"]
-            isOneToOne: false
-            referencedRelation: "sites"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "niche_signal_efeitos_signal_id_fkey"
             columns: ["signal_id"]
             isOneToOne: false
             referencedRelation: "niche_signals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "niche_signal_efeitos_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
             referencedColumns: ["id"]
           },
         ]
@@ -9057,6 +9169,232 @@ export type Database = {
           },
         ]
       }
+      obs_ai_conexoes: {
+        Row: {
+          cliente: string
+          created_at: string
+          id: string
+          key_id: string
+          liberacao_id: string
+          revogada_por: string | null
+          revoked_at: string | null
+          site_id: string
+          user_id: string
+        }
+        Insert: {
+          cliente: string
+          created_at?: string
+          id?: string
+          key_id: string
+          liberacao_id: string
+          revogada_por?: string | null
+          revoked_at?: string | null
+          site_id: string
+          user_id: string
+        }
+        Update: {
+          cliente?: string
+          created_at?: string
+          id?: string
+          key_id?: string
+          liberacao_id?: string
+          revogada_por?: string | null
+          revoked_at?: string | null
+          site_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obs_ai_conexoes_key_id_fkey"
+            columns: ["key_id"]
+            isOneToOne: true
+            referencedRelation: "pipeline_api_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "obs_ai_conexoes_liberacao_fk"
+            columns: ["liberacao_id", "site_id"]
+            isOneToOne: false
+            referencedRelation: "obs_ai_liberacoes"
+            referencedColumns: ["id", "site_id"]
+          },
+          {
+            foreignKeyName: "obs_ai_conexoes_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      obs_ai_liberacoes: {
+        Row: {
+          bloqueios: string[]
+          created_at: string
+          expires_at: string
+          id: string
+          revogada_por: string | null
+          revoked_at: string | null
+          site_id: string
+          user_id: string
+        }
+        Insert: {
+          bloqueios?: string[]
+          created_at?: string
+          expires_at: string
+          id?: string
+          revogada_por?: string | null
+          revoked_at?: string | null
+          site_id: string
+          user_id: string
+        }
+        Update: {
+          bloqueios?: string[]
+          created_at?: string
+          expires_at?: string
+          id?: string
+          revogada_por?: string | null
+          revoked_at?: string | null
+          site_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obs_ai_liberacoes_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      obs_ai_oauth_clientes: {
+        Row: {
+          aprovado_em: string | null
+          client_id: string
+          cliente: string | null
+          created_at: string
+          redirect_uris: string[]
+        }
+        Insert: {
+          aprovado_em?: string | null
+          client_id: string
+          cliente?: string | null
+          created_at?: string
+          redirect_uris: string[]
+        }
+        Update: {
+          aprovado_em?: string | null
+          client_id?: string
+          cliente?: string | null
+          created_at?: string
+          redirect_uris?: string[]
+        }
+        Relationships: []
+      }
+      obs_ai_oauth_pedidos: {
+        Row: {
+          client_id: string
+          code_challenge: string
+          consumido_em: string | null
+          created_at: string
+          expires_at: string
+          hash: string
+          redirect_uri: string
+          resource: string
+          scope: string
+          site_id: string
+          state: string | null
+        }
+        Insert: {
+          client_id: string
+          code_challenge: string
+          consumido_em?: string | null
+          created_at?: string
+          expires_at: string
+          hash: string
+          redirect_uri: string
+          resource: string
+          scope: string
+          site_id: string
+          state?: string | null
+        }
+        Update: {
+          client_id?: string
+          code_challenge?: string
+          consumido_em?: string | null
+          created_at?: string
+          expires_at?: string
+          hash?: string
+          redirect_uri?: string
+          resource?: string
+          scope?: string
+          site_id?: string
+          state?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obs_ai_oauth_pedidos_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      obs_ai_oauth_tokens: {
+        Row: {
+          client_id: string
+          code_challenge: string | null
+          conexao_id: string
+          created_at: string
+          expires_at: string
+          familia: string
+          hash: string
+          id: string
+          redirect_uri: string | null
+          revoked_at: string | null
+          tipo: string
+          used_at: string | null
+        }
+        Insert: {
+          client_id: string
+          code_challenge?: string | null
+          conexao_id: string
+          created_at?: string
+          expires_at: string
+          familia: string
+          hash: string
+          id?: string
+          redirect_uri?: string | null
+          revoked_at?: string | null
+          tipo: string
+          used_at?: string | null
+        }
+        Update: {
+          client_id?: string
+          code_challenge?: string | null
+          conexao_id?: string
+          created_at?: string
+          expires_at?: string
+          familia?: string
+          hash?: string
+          id?: string
+          redirect_uri?: string | null
+          revoked_at?: string | null
+          tipo?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obs_ai_oauth_tokens_conexao_id_fkey"
+            columns: ["conexao_id"]
+            isOneToOne: false
+            referencedRelation: "obs_ai_conexoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       obs_ai_rate: {
         Row: {
           bucket: string
@@ -9085,6 +9423,135 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      obs_ai_rate_ip: {
+        Row: {
+          bucket: string
+          grain: string
+          ip_hash: string
+          n: number
+        }
+        Insert: {
+          bucket: string
+          grain: string
+          ip_hash: string
+          n?: number
+        }
+        Update: {
+          bucket?: string
+          grain?: string
+          ip_hash?: string
+          n?: number
+        }
+        Relationships: []
+      }
+      obs_ai_rate_pessoa: {
+        Row: {
+          bucket: string
+          n: number
+          user_id: string
+        }
+        Insert: {
+          bucket: string
+          n?: number
+          user_id: string
+        }
+        Update: {
+          bucket?: string
+          n?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      obs_archive_absence: {
+        Row: {
+          alvo: string
+          alvo_id: number | null
+          b2_absent_at: string | null
+          b2_checked_at: string | null
+          b2_nomes: string[]
+          b2_present_at: string | null
+          canal_ref: string | null
+          created_at: string
+          e_prefixo: boolean
+          encerrada_at: string | null
+          filho: string
+          id: number
+          liberado_em: string | null
+          nas_absent_at: string | null
+          nas_absent_first_at: string | null
+          nas_last_absent_at: string | null
+          nas_present_at: string | null
+          nova_caminho: string | null
+          nova_sha256: string | null
+          prefixo: string
+          sha256: string | null
+          site_id: string
+          snap_absent_at: string | null
+          snap_checked_at: string | null
+          snap_motivo: string | null
+          snap_oldest: string | null
+          unidade_id: string | null
+        }
+        Insert: {
+          alvo: string
+          alvo_id?: number | null
+          b2_absent_at?: string | null
+          b2_checked_at?: string | null
+          b2_nomes?: string[]
+          b2_present_at?: string | null
+          canal_ref?: string | null
+          created_at?: string
+          e_prefixo: boolean
+          encerrada_at?: string | null
+          filho: string
+          id?: never
+          liberado_em?: string | null
+          nas_absent_at?: string | null
+          nas_absent_first_at?: string | null
+          nas_last_absent_at?: string | null
+          nas_present_at?: string | null
+          nova_caminho?: string | null
+          nova_sha256?: string | null
+          prefixo: string
+          sha256?: string | null
+          site_id: string
+          snap_absent_at?: string | null
+          snap_checked_at?: string | null
+          snap_motivo?: string | null
+          snap_oldest?: string | null
+          unidade_id?: string | null
+        }
+        Update: {
+          alvo?: string
+          alvo_id?: number | null
+          b2_absent_at?: string | null
+          b2_checked_at?: string | null
+          b2_nomes?: string[]
+          b2_present_at?: string | null
+          canal_ref?: string | null
+          created_at?: string
+          e_prefixo?: boolean
+          encerrada_at?: string | null
+          filho?: string
+          id?: never
+          liberado_em?: string | null
+          nas_absent_at?: string | null
+          nas_absent_first_at?: string | null
+          nas_last_absent_at?: string | null
+          nas_present_at?: string | null
+          nova_caminho?: string | null
+          nova_sha256?: string | null
+          prefixo?: string
+          sha256?: string | null
+          site_id?: string
+          snap_absent_at?: string | null
+          snap_checked_at?: string | null
+          snap_motivo?: string | null
+          snap_oldest?: string | null
+          unidade_id?: string | null
+        }
+        Relationships: []
       }
       obs_archive_b2_files: {
         Row: {
@@ -9356,9 +9823,11 @@ export type Database = {
           declared_xid: unknown
           first_month: string | null
           last_month: string | null
+          marcado_rodado_em: string | null
           name_at_removal: string | null
           nas_absent_at: string | null
           nas_absent_first_at: string | null
+          nas_last_absent_at: string | null
           online_thumbs_known: boolean
           reappeared_at: string | null
           reappeared_count: number
@@ -9384,9 +9853,11 @@ export type Database = {
           declared_xid?: unknown
           first_month?: string | null
           last_month?: string | null
+          marcado_rodado_em?: string | null
           name_at_removal?: string | null
           nas_absent_at?: string | null
           nas_absent_first_at?: string | null
+          nas_last_absent_at?: string | null
           online_thumbs_known: boolean
           reappeared_at?: string | null
           reappeared_count?: number
@@ -9412,9 +9883,11 @@ export type Database = {
           declared_xid?: unknown
           first_month?: string | null
           last_month?: string | null
+          marcado_rodado_em?: string | null
           name_at_removal?: string | null
           nas_absent_at?: string | null
           nas_absent_first_at?: string | null
+          nas_last_absent_at?: string | null
           online_thumbs_known?: boolean
           reappeared_at?: string | null
           reappeared_count?: number
@@ -9481,6 +9954,108 @@ export type Database = {
         }
         Relationships: []
       }
+      obs_archive_item_targets: {
+        Row: {
+          channel_ref: string
+          class: string
+          created_at: string
+          done_at: string | null
+          esperadas: number | null
+          estado: string
+          from_unit_id: string
+          from_version: number
+          geracao: number
+          id: number
+          item_id: number | null
+          item_kind: string
+          item_refs: string[]
+          keys: string[]
+          keys_n: number | null
+          month: string
+          motivo: string | null
+          motivo_fim: string | null
+          rows_removed: number | null
+          site_id: string
+          table_name: string
+          to_unit_id: string | null
+          to_version: number | null
+          updated_at: string
+        }
+        Insert: {
+          channel_ref: string
+          class: string
+          created_at?: string
+          done_at?: string | null
+          esperadas?: number | null
+          estado?: string
+          from_unit_id: string
+          from_version: number
+          geracao?: number
+          id?: never
+          item_id?: number | null
+          item_kind: string
+          item_refs: string[]
+          keys: string[]
+          keys_n?: number | null
+          month: string
+          motivo?: string | null
+          motivo_fim?: string | null
+          rows_removed?: number | null
+          site_id: string
+          table_name: string
+          to_unit_id?: string | null
+          to_version?: number | null
+          updated_at?: string
+        }
+        Update: {
+          channel_ref?: string
+          class?: string
+          created_at?: string
+          done_at?: string | null
+          esperadas?: number | null
+          estado?: string
+          from_unit_id?: string
+          from_version?: number
+          geracao?: number
+          id?: never
+          item_id?: number | null
+          item_kind?: string
+          item_refs?: string[]
+          keys?: string[]
+          keys_n?: number | null
+          month?: string
+          motivo?: string | null
+          motivo_fim?: string | null
+          rows_removed?: number | null
+          site_id?: string
+          table_name?: string
+          to_unit_id?: string | null
+          to_version?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      obs_archive_m9_interruptor: {
+        Row: {
+          ligado: boolean
+          ligado_em: string | null
+          ligado_por: string | null
+          site_id: string
+        }
+        Insert: {
+          ligado?: boolean
+          ligado_em?: string | null
+          ligado_por?: string | null
+          site_id: string
+        }
+        Update: {
+          ligado?: boolean
+          ligado_em?: string | null
+          ligado_por?: string | null
+          site_id?: string
+        }
+        Relationships: []
+      }
       obs_archive_months: {
         Row: {
           b2_attested_at: string | null
@@ -9524,6 +10099,8 @@ export type Database = {
           manifest_version: number | null
           month: string
           nas_attested_at: string | null
+          reattach_out_of_order: boolean
+          reattached_at: string | null
           rows_dropped: number | null
           rows_total: number | null
           sealed_at: string | null
@@ -9578,6 +10155,8 @@ export type Database = {
           manifest_version?: number | null
           month: string
           nas_attested_at?: string | null
+          reattach_out_of_order?: boolean
+          reattached_at?: string | null
           rows_dropped?: number | null
           rows_total?: number | null
           sealed_at?: string | null
@@ -9632,6 +10211,8 @@ export type Database = {
           manifest_version?: number | null
           month?: string
           nas_attested_at?: string | null
+          reattach_out_of_order?: boolean
+          reattached_at?: string | null
           rows_dropped?: number | null
           rows_total?: number | null
           sealed_at?: string | null
@@ -9652,6 +10233,7 @@ export type Database = {
           checked_at: string
           class: string
           month: string
+          row_digest: number | null
           site_id: string
           table_name: string
         }
@@ -9660,6 +10242,7 @@ export type Database = {
           checked_at?: string
           class: string
           month: string
+          row_digest?: number | null
           site_id: string
           table_name: string
         }
@@ -9668,6 +10251,7 @@ export type Database = {
           checked_at?: string
           class?: string
           month?: string
+          row_digest?: number | null
           site_id?: string
           table_name?: string
         }
@@ -9810,6 +10394,7 @@ export type Database = {
           nas_unreadable_at: string | null
           nas_withdrawn_at: string | null
           nas_withdrawn_reason: string | null
+          origem: string
           purge_ref: string | null
           purged_at: string | null
           purged_by: string | null
@@ -9842,6 +10427,7 @@ export type Database = {
           nas_unreadable_at?: string | null
           nas_withdrawn_at?: string | null
           nas_withdrawn_reason?: string | null
+          origem?: string
           purge_ref?: string | null
           purged_at?: string | null
           purged_by?: string | null
@@ -9874,6 +10460,7 @@ export type Database = {
           nas_unreadable_at?: string | null
           nas_withdrawn_at?: string | null
           nas_withdrawn_reason?: string | null
+          origem?: string
           purge_ref?: string | null
           purged_at?: string | null
           purged_by?: string | null
@@ -9924,36 +10511,54 @@ export type Database = {
           armed_at: string | null
           armed_by: string | null
           class: string
+          disarm_detail: Json | null
+          disarm_month: string | null
           disarm_reason: string | null
+          disarm_seen_at: string | null
           disarmed_at: string | null
           expires_at: string | null
           first_month: string | null
           first_month_at: string | null
+          last_sim_at: string | null
+          refusals_b2: number
           refusals_nas: number
+          sims_seen: number
           site_id: string
         }
         Insert: {
           armed_at?: string | null
           armed_by?: string | null
           class: string
+          disarm_detail?: Json | null
+          disarm_month?: string | null
           disarm_reason?: string | null
+          disarm_seen_at?: string | null
           disarmed_at?: string | null
           expires_at?: string | null
           first_month?: string | null
           first_month_at?: string | null
+          last_sim_at?: string | null
+          refusals_b2?: number
           refusals_nas?: number
+          sims_seen?: number
           site_id: string
         }
         Update: {
           armed_at?: string | null
           armed_by?: string | null
           class?: string
+          disarm_detail?: Json | null
+          disarm_month?: string | null
           disarm_reason?: string | null
+          disarm_seen_at?: string | null
           disarmed_at?: string | null
           expires_at?: string | null
           first_month?: string | null
           first_month_at?: string | null
+          last_sim_at?: string | null
+          refusals_b2?: number
           refusals_nas?: number
+          sims_seen?: number
           site_id?: string
         }
         Relationships: []
@@ -13040,7 +13645,9 @@ export type Database = {
           locale: string
           name: string
           niche: string | null
+          privacy_anomaly_since: string | null
           schedule_label: string | null
+          showcase: boolean
           site_id: string
           slug: string
           subscriber_count: number
@@ -13050,8 +13657,6 @@ export type Database = {
           updated_at: string
           uploads_playlist_id: string
           video_count: number
-          showcase: boolean
-          privacy_anomaly_since: string | null
         }
         Insert: {
           authorization_verified_at?: string | null
@@ -13067,7 +13672,9 @@ export type Database = {
           locale: string
           name: string
           niche?: string | null
+          privacy_anomaly_since?: string | null
           schedule_label?: string | null
+          showcase?: boolean
           site_id: string
           slug?: string
           subscriber_count?: number
@@ -13077,8 +13684,6 @@ export type Database = {
           updated_at?: string
           uploads_playlist_id: string
           video_count?: number
-          showcase?: boolean
-          privacy_anomaly_since?: string | null
         }
         Update: {
           authorization_verified_at?: string | null
@@ -13094,7 +13699,9 @@ export type Database = {
           locale?: string
           name?: string
           niche?: string | null
+          privacy_anomaly_since?: string | null
           schedule_label?: string | null
+          showcase?: boolean
           site_id?: string
           slug?: string
           subscriber_count?: number
@@ -13104,8 +13711,6 @@ export type Database = {
           updated_at?: string
           uploads_playlist_id?: string
           video_count?: number
-          showcase?: boolean
-          privacy_anomaly_since?: string | null
         }
         Relationships: [
           {
@@ -13426,6 +14031,13 @@ export type Database = {
             referencedColumns: ["site_id", "slug"]
           },
           {
+            foreignKeyName: "youtube_intelligence_tasks_target_own_video_id_fkey"
+            columns: ["target_own_video_id"]
+            isOneToOne: false
+            referencedRelation: "youtube_videos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "youtube_intelligence_tasks_target_video_id_fkey"
             columns: ["target_video_id"]
             isOneToOne: false
@@ -13714,13 +14326,17 @@ export type Database = {
           description_translation: string | null
           duration: string
           duration_seconds: number
+          embeddable: boolean | null
           id: string
           impressions: number | null
           is_featured: boolean
           is_hidden: boolean
           last_analytics_sync_at: string | null
           like_count: number
+          live_broadcast_content: string | null
           pinned_until: string | null
+          privacy_checked_at: string | null
+          privacy_status: string | null
           published_at: string
           retention_curve: Json | null
           site_id: string
@@ -13731,16 +14347,12 @@ export type Database = {
           title_translation: string | null
           traffic_sources: Json | null
           updated_at: string
+          upload_status: string | null
           version: number
           view_count: number
           view_count_delta_today: number | null
           view_count_yesterday: number | null
           youtube_video_id: string
-          embeddable: boolean | null
-          live_broadcast_content: string | null
-          privacy_checked_at: string | null
-          privacy_status: string | null
-          upload_status: string | null
         }
         Insert: {
           auto_suggested_category_id?: string | null
@@ -13756,13 +14368,17 @@ export type Database = {
           description_translation?: string | null
           duration?: string
           duration_seconds?: number
+          embeddable?: boolean | null
           id?: string
           impressions?: number | null
           is_featured?: boolean
           is_hidden?: boolean
           last_analytics_sync_at?: string | null
           like_count?: number
+          live_broadcast_content?: string | null
           pinned_until?: string | null
+          privacy_checked_at?: string | null
+          privacy_status?: string | null
           published_at: string
           retention_curve?: Json | null
           site_id: string
@@ -13773,16 +14389,12 @@ export type Database = {
           title_translation?: string | null
           traffic_sources?: Json | null
           updated_at?: string
+          upload_status?: string | null
           version?: number
           view_count?: number
           view_count_delta_today?: number | null
           view_count_yesterday?: number | null
           youtube_video_id: string
-          embeddable?: boolean | null
-          live_broadcast_content?: string | null
-          privacy_checked_at?: string | null
-          privacy_status?: string | null
-          upload_status?: string | null
         }
         Update: {
           auto_suggested_category_id?: string | null
@@ -13798,13 +14410,17 @@ export type Database = {
           description_translation?: string | null
           duration?: string
           duration_seconds?: number
+          embeddable?: boolean | null
           id?: string
           impressions?: number | null
           is_featured?: boolean
           is_hidden?: boolean
           last_analytics_sync_at?: string | null
           like_count?: number
+          live_broadcast_content?: string | null
           pinned_until?: string | null
+          privacy_checked_at?: string | null
+          privacy_status?: string | null
           published_at?: string
           retention_curve?: Json | null
           site_id?: string
@@ -13815,16 +14431,12 @@ export type Database = {
           title_translation?: string | null
           traffic_sources?: Json | null
           updated_at?: string
+          upload_status?: string | null
           version?: number
           view_count?: number
           view_count_delta_today?: number | null
           view_count_yesterday?: number | null
           youtube_video_id?: string
-          embeddable?: boolean | null
-          live_broadcast_content?: string | null
-          privacy_checked_at?: string | null
-          privacy_status?: string | null
-          upload_status?: string | null
         }
         Relationships: [
           {
@@ -16872,6 +17484,107 @@ export type Database = {
         Args: { field_name: string; raw_value: string }
         Returns: string
       }
+      obs_ai_aprovar_conexao: {
+        Args: {
+          p_agora: string
+          p_codigo_hash: string
+          p_pedido_hash: string
+          p_site: string
+          p_user: string
+        }
+        Returns: {
+          cliente: string
+          conexao_id: string
+          motivo: string
+          redirect_uri: string
+          state: string
+        }[]
+      }
+      obs_ai_conferir_teto: {
+        Args: { p_site: string; p_user: string }
+        Returns: undefined
+      }
+      obs_ai_cortar: {
+        Args: {
+          p_agora: string
+          p_cliente: string
+          p_site: string
+          p_user: string
+        }
+        Returns: {
+          id: string
+          motivo: string
+          tabela: string
+        }[]
+      }
+      obs_ai_estender_liberacao: {
+        Args: { p_agora: string; p_dias: number; p_liberacao: string }
+        Returns: {
+          expires_at: string
+          motivo: string
+        }[]
+      }
+      obs_ai_girar_refresh: {
+        Args: {
+          p_agora: string
+          p_client: string
+          p_hash: string
+          p_novo_acesso: string
+          p_novo_refresh: string
+        }
+        Returns: {
+          acesso_expira: string
+          motivo: string
+          refresh_expira: string
+        }[]
+      }
+      obs_ai_liberar: {
+        Args: {
+          p_agora: string
+          p_dias: number
+          p_site: string
+          p_user: string
+        }
+        Returns: {
+          expires_at: string
+          liberacao_id: string
+          motivo: string
+        }[]
+      }
+      obs_ai_liberar_cliente: {
+        Args: { p_cliente: string; p_site: string; p_user: string }
+        Returns: {
+          bloqueios: string[]
+          motivo: string
+        }[]
+      }
+      obs_ai_log_recusa_consentimento: {
+        Args: {
+          p_agora: string
+          p_cliente: string
+          p_desfecho: string
+          p_motivo: string
+          p_site: string
+          p_user: string
+        }
+        Returns: undefined
+      }
+      obs_ai_motivo_inelegivel: {
+        Args: { p_agora: string; p_site: string; p_user: string }
+        Returns: string
+      }
+      obs_ai_negar_pedido: {
+        Args: { p_pedido_hash: string; p_site: string; p_user: string }
+        Returns: {
+          motivo: string
+          redirect_uri: string
+          state: string
+        }[]
+      }
+      obs_ai_podar_clientes: {
+        Args: { p_agora: string; p_max: number }
+        Returns: number
+      }
       obs_ai_rate_hit: {
         Args: { p_key: string; p_now: string }
         Returns: {
@@ -16879,7 +17592,95 @@ export type Database = {
           no_minuto: number
         }[]
       }
+      obs_ai_rate_hit_v2: {
+        Args: { p_key: string; p_now: string; p_user: string }
+        Returns: {
+          no_dia: number
+          no_dia_pessoa: number
+          no_minuto: number
+        }[]
+      }
+      obs_ai_rate_ip_hit: {
+        Args: {
+          p_grain: string
+          p_hash: string
+          p_limite: number
+          p_now: string
+          p_teto_dia: number
+        }
+        Returns: {
+          estourou: boolean
+          n: number
+          n_dia: number
+        }[]
+      }
+      obs_ai_resolver_token: {
+        Args: { p_agora: string; p_hash: string; p_tipo: string }
+        Returns: {
+          client_id: string
+          cliente: string
+          conexao_id: string
+          familia: string
+          key_id: string
+          liberacao_expira: string
+          site_id: string
+          token_expira: string
+          token_id: string
+          used_at: string
+          user_id: string
+        }[]
+      }
+      obs_ai_revogar_lgpd: { Args: { p_user: string }; Returns: number }
+      obs_ai_revogar_token: {
+        Args: { p_agora: string; p_hash: string }
+        Returns: undefined
+      }
+      obs_ai_trocar_codigo: {
+        Args: {
+          p_acesso_hash: string
+          p_agora: string
+          p_client: string
+          p_hash: string
+          p_redirect: string
+          p_refresh_hash: string
+          p_verifier_s256: string
+        }
+        Returns: {
+          acesso_expira: string
+          motivo: string
+          refresh_expira: string
+        }[]
+      }
+      obs_archive_absence_prune: { Args: { p_dias?: number }; Returns: number }
+      obs_archive_after_auto: {
+        Args: {
+          p_class: string
+          p_dry_run: boolean
+          p_mode: string
+          p_month: string
+          p_resp: Json
+          p_site: string
+        }
+        Returns: Json
+      }
       obs_archive_agora: { Args: never; Returns: string }
+      obs_archive_antigas_open: { Args: { p_site: string }; Returns: number }
+      obs_archive_apagar_da_antiga: {
+        Args: { p_alvo: string; p_site: string }
+        Returns: Json
+      }
+      obs_archive_apagar_do_item: {
+        Args: { p_item: number; p_site: string }
+        Returns: Json
+      }
+      obs_archive_arquivos_da_unidade: {
+        Args: { p_unit: string }
+        Returns: Json
+      }
+      obs_archive_arquivos_do_canal: {
+        Args: { p_ref: string; p_site: string }
+        Returns: Json
+      }
       obs_archive_atraso: { Args: { p_site: string }; Returns: Json }
       obs_archive_atraso_itens: {
         Args: { p_site: string }
@@ -16910,6 +17711,17 @@ export type Database = {
         Args: { p_body: Json; p_site: string }
         Returns: Json
       }
+      obs_archive_attest_prefixos: {
+        Args: {
+          p_execucao: string
+          p_filhos: Json
+          p_fonte: string
+          p_prefixos: Json
+          p_site: string
+        }
+        Returns: Json
+      }
+      obs_archive_aviso: { Args: { p_site: string }; Returns: Json }
       obs_archive_b2_aceitar_paginas: {
         Args: { p_run: string; p_site: string }
         Returns: undefined
@@ -16943,6 +17755,10 @@ export type Database = {
         Args: { p_completo: boolean; p_cursor: string; p_site: string }
         Returns: Json
       }
+      obs_archive_b2_plan_base: {
+        Args: { p_completo: boolean; p_cursor: string; p_site: string }
+        Returns: Json
+      }
       obs_archive_b2_recompute_month: {
         Args: {
           p_class: string
@@ -16971,6 +17787,17 @@ export type Database = {
           p_urls: string[]
         }
         Returns: number
+      }
+      obs_archive_caminho_unidade: {
+        Args: {
+          p_class: string
+          p_month: string
+          p_parte?: number
+          p_ref: string
+          p_table: string
+          p_ver: number
+        }
+        Returns: string
       }
       obs_archive_can_redo: {
         Args: {
@@ -17026,6 +17853,21 @@ export type Database = {
         }
         Returns: Json
       }
+      obs_archive_conferir_canal: {
+        Args: {
+          p_channel: string
+          p_class: string
+          p_control_sum: number
+          p_gravar: boolean
+          p_hash: string
+          p_month: string
+          p_rel: unknown
+          p_row_count: number
+          p_site: string
+          p_table: string
+        }
+        Returns: boolean
+      }
       obs_archive_confirm_nas: {
         Args: {
           p_batch: string
@@ -17048,6 +17890,77 @@ export type Database = {
           hash_conteudo: string
           row_count: number
         }[]
+      }
+      obs_archive_content_hash_rel: {
+        Args: {
+          p_channel: string
+          p_class: string
+          p_month: string
+          p_rel: unknown
+          p_site: string
+          p_table: string
+        }
+        Returns: {
+          control_sum: string
+          hash_conteudo: string
+          row_count: number
+        }[]
+      }
+      obs_archive_cur_group: {
+        Args: {
+          p_channel: string
+          p_class: string
+          p_month: string
+          p_site: string
+        }
+        Returns: {
+          absent_first_at: string | null
+          absent_last_at: string | null
+          channel_ref: string
+          class: string
+          control_sum: number | null
+          csv_sha256: string | null
+          dropped_at: string | null
+          dropped_by: string | null
+          exported_at: string
+          file_bytes: number | null
+          hash_conteudo: string
+          id: string
+          lost_at: string | null
+          lost_by: string | null
+          lost_reason: string | null
+          max_key: string | null
+          min_key: string | null
+          month: string
+          nas_attested_at: string | null
+          nas_reported_at: string | null
+          nas_unreadable_at: string | null
+          nas_withdrawn_at: string | null
+          nas_withdrawn_reason: string | null
+          origem: string
+          parts: number
+          purge_ref: string | null
+          purged_at: string | null
+          purged_by: string | null
+          received_at: string | null
+          received_control_sum: number | null
+          received_row_count: number | null
+          received_sha256: string | null
+          redo_reason: string | null
+          row_count: number
+          schema_fp: string
+          sha256_bytes: string | null
+          site_id: string
+          superseded_at: string | null
+          table_name: string
+          version: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "obs_archive_units"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       obs_archive_current_units: {
         Args: { p_class: string; p_month: string; p_site: string }
@@ -17104,6 +18017,17 @@ export type Database = {
         Args: { p_dias: number; p_site: string }
         Returns: number
       }
+      obs_archive_detach_month: {
+        Args: {
+          p_by: string
+          p_dry_run?: boolean
+          p_mode?: string
+          p_month: string
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
       obs_archive_diff: {
         Args: { p_batch: string; p_channel: string; p_site: string }
         Returns: {
@@ -17115,8 +18039,55 @@ export type Database = {
           table_name: string
         }[]
       }
+      obs_archive_discard_core: {
+        Args: {
+          p_by: string
+          p_class: string
+          p_mode: string
+          p_month: string
+          p_rel: unknown
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
+      obs_archive_discard_month: {
+        Args: {
+          p_by: string
+          p_dry_run?: boolean
+          p_mode?: string
+          p_month: string
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
+      obs_archive_drop_month: {
+        Args: {
+          p_by: string
+          p_dry_run?: boolean
+          p_mode?: string
+          p_month: string
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
       obs_archive_due_on: {
         Args: { p_margin: number; p_month: string }
+        Returns: string
+      }
+      obs_archive_em_transito: { Args: { p_site: string }; Returns: Json }
+      obs_archive_etapa: {
+        Args: {
+          p_agora: string
+          p_lig: boolean
+          p_min_last: string
+          p_nao_checado: number
+          p_sem_nas: number
+          p_sem_primeiro: number
+          p_sem_snap: number
+        }
         Returns: string
       }
       obs_archive_excluded: {
@@ -17126,12 +18097,38 @@ export type Database = {
           table_name: string
         }[]
       }
+      obs_archive_exit_check: {
+        Args: { p_by: string; p_month: string; p_site: string; p_table: string }
+        Returns: Json
+      }
+      obs_archive_exit_class: { Args: { p_table: string }; Returns: string }
       obs_archive_expected_units: {
         Args: { p_class: string; p_month: string; p_site: string }
         Returns: {
           channel_ref: string
           table_name: string
         }[]
+      }
+      obs_archive_expurgo_block: {
+        Args: {
+          p_alvo: number
+          p_item_id: number
+          p_motivo: string
+          p_site: string
+        }
+        Returns: Json
+      }
+      obs_archive_expurgo_open: {
+        Args: { p_item_id: number; p_site: string }
+        Returns: Json
+      }
+      obs_archive_expurgo_record: {
+        Args: { p_grupo: Json; p_item_id: number; p_site: string }
+        Returns: Json
+      }
+      obs_archive_expurgo_unblock: {
+        Args: { p_alvo: number; p_site: string }
+        Returns: Json
       }
       obs_archive_filho_do_arquivo: {
         Args: { p_id: string; p_site: string }
@@ -17140,6 +18137,29 @@ export type Database = {
       obs_archive_first_month: {
         Args: { p_class: string; p_site: string }
         Returns: string
+      }
+      obs_archive_gate: {
+        Args: {
+          p_by: string
+          p_class: string
+          p_conds: number[]
+          p_dry_run: boolean
+          p_mode: string
+          p_month: string
+          p_rel: unknown
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
+      obs_archive_grupo_pronto: {
+        Args: {
+          p_channel: string
+          p_class: string
+          p_month: string
+          p_site: string
+        }
+        Returns: boolean
       }
       obs_archive_guard: {
         Args: {
@@ -17155,6 +18175,14 @@ export type Database = {
         Returns: Json
       }
       obs_archive_hoje_sp: { Args: never; Returns: string }
+      obs_archive_horaria_desde: {
+        Args: { p_site: string }
+        Returns: {
+          desde: string
+          precisao: string
+        }[]
+      }
+      obs_archive_invariante_faltam: { Args: never; Returns: string[] }
       obs_archive_is_site_admin: {
         Args: { p_site: string; p_user: string }
         Returns: boolean
@@ -17169,9 +18197,49 @@ export type Database = {
         }
         Returns: boolean
       }
+      obs_archive_item_advance: { Args: { p_site: string }; Returns: number }
+      obs_archive_item_capture: {
+        Args: {
+          p_channel: string
+          p_keys: string[]
+          p_kind: string
+          p_refs: string[]
+          p_site: string
+        }
+        Returns: number
+      }
+      obs_archive_item_esperadas: {
+        Args: {
+          p_channel: string
+          p_class: string
+          p_keys: string[]
+          p_kind: string
+          p_month: string
+          p_site: string
+          p_table: string
+          p_unit_rows: number
+        }
+        Returns: number
+      }
+      obs_archive_item_falta: { Args: { p_alvo: number }; Returns: string }
+      obs_archive_m9_captura_presente: { Args: never; Returns: boolean }
+      obs_archive_m9_ligado: { Args: { p_site: string }; Returns: boolean }
+      obs_archive_m9_ligar: {
+        Args: { p_ligar: boolean; p_site: string }
+        Returns: boolean
+      }
       obs_archive_m9_pronto: { Args: { p_site: string }; Returns: undefined }
       obs_archive_manifest_rows: {
         Args: { p_class: string; p_month: string; p_site: string }
+        Returns: Json
+      }
+      obs_archive_marcar_rodado: {
+        Args: {
+          p_actor: string
+          p_desfazer: boolean
+          p_item_id: string
+          p_site: string
+        }
         Returns: Json
       }
       obs_archive_mark_purged: {
@@ -17207,6 +18275,15 @@ export type Database = {
           version: number
         }[]
       }
+      obs_archive_month_green: {
+        Args: {
+          p_class: string
+          p_month: string
+          p_site: string
+          p_table: string
+        }
+        Returns: boolean
+      }
       obs_archive_nas_cobertura: {
         Args: { p_site: string }
         Returns: {
@@ -17226,7 +18303,38 @@ export type Database = {
           versao: number
         }[]
       }
+      obs_archive_online_since: {
+        Args: { p_site: string }
+        Returns: {
+          class: string
+          divergencia: boolean
+          online_since: string
+          table_name: string
+        }[]
+      }
+      obs_archive_outros_sites_ok: {
+        Args: {
+          p_class: string
+          p_month: string
+          p_table: string
+          p_tally: Json
+        }
+        Returns: boolean
+      }
       obs_archive_owner_pending: { Args: { p_site?: string }; Returns: Json }
+      obs_archive_pagina: { Args: { p_site: string }; Returns: Json }
+      obs_archive_part_bounds: {
+        Args: { p_mae: unknown; p_month: string }
+        Returns: string
+      }
+      obs_archive_part_check: {
+        Args: { p_mae: unknown; p_month: string }
+        Returns: string
+      }
+      obs_archive_part_rel: {
+        Args: { p_month: string; p_saida: boolean; p_table: string }
+        Returns: unknown
+      }
       obs_archive_pending_units: {
         Args: {
           p_channel?: string
@@ -17239,11 +18347,20 @@ export type Database = {
           unidade: string
         }[]
       }
+      obs_archive_piso_registro: { Args: never; Returns: string }
       obs_archive_plan: {
         Args: { p_completo: boolean; p_cursor: string; p_site: string }
         Returns: Json
       }
+      obs_archive_plan_base: {
+        Args: { p_completo: boolean; p_cursor: string; p_site: string }
+        Returns: Json
+      }
       obs_archive_pode_desligar: { Args: { p_site: string }; Returns: Json }
+      obs_archive_pode_sair_em: {
+        Args: { p_month: string; p_window: number }
+        Returns: string
+      }
       obs_archive_policy: {
         Args: never
         Returns: {
@@ -17258,6 +18375,32 @@ export type Database = {
           wait_days: number
           window_months: number
         }[]
+      }
+      obs_archive_precheck_channels: {
+        Args: {
+          p_month: string
+          p_only_stale?: boolean
+          p_site: string
+          p_table: string
+        }
+        Returns: string[]
+      }
+      obs_archive_precheck_unit: {
+        Args: {
+          p_channel: string
+          p_month: string
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
+      obs_archive_prefixos_ausentes: {
+        Args: { p_origem: string; p_site: string }
+        Returns: Json
+      }
+      obs_archive_reabrir: {
+        Args: { p_linha: number; p_nivel: string }
+        Returns: undefined
       }
       obs_archive_read_unit: {
         Args: {
@@ -17279,6 +18422,16 @@ export type Database = {
           rows: Json
           schema_fp: string
         }[]
+      }
+      obs_archive_reattach_month: {
+        Args: {
+          p_by: string
+          p_dry_run?: boolean
+          p_month: string
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
       }
       obs_archive_receive: {
         Args: { p_items: Json; p_site: string }
@@ -17333,7 +18486,23 @@ export type Database = {
           table_name: string
         }[]
       }
+      obs_archive_removal_advance: {
+        Args: { p_site: string }
+        Returns: undefined
+      }
+      obs_archive_removal_blobs_done: {
+        Args: { p_ref: string; p_site: string; p_urls: string[] }
+        Returns: number
+      }
+      obs_archive_removal_open_rows: {
+        Args: { p_channel: string; p_site: string }
+        Returns: number
+      }
       obs_archive_removed_channel_list: {
+        Args: { p_site: string }
+        Returns: Json
+      }
+      obs_archive_removed_channel_list_base: {
         Args: { p_site: string }
         Returns: Json
       }
@@ -17344,6 +18513,40 @@ export type Database = {
           p_month: string
           p_site: string
         }
+        Returns: boolean
+      }
+      obs_archive_row_digest_rel: {
+        Args: {
+          p_channel: string
+          p_class: string
+          p_month: string
+          p_rel: unknown
+          p_site: string
+          p_table: string
+        }
+        Returns: number
+      }
+      obs_archive_saida_era_corrida: {
+        Args: {
+          p_month: string
+          p_rel: unknown
+          p_saida: boolean
+          p_table: string
+        }
+        Returns: boolean
+      }
+      obs_archive_saida_mudou: {
+        Args: {
+          p_class: string
+          p_month: string
+          p_quem: string
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
+      obs_archive_saida_trava: {
+        Args: { p_month: string; p_table: string }
         Returns: boolean
       }
       obs_archive_schema_fp: { Args: { p_rel: unknown }; Returns: string }
@@ -17372,6 +18575,14 @@ export type Database = {
         }
         Returns: Json
       }
+      obs_archive_switch_counts: {
+        Args: { p_class: string; p_site: string }
+        Returns: Json
+      }
+      obs_archive_switch_sim_seen: {
+        Args: { p_by: string; p_class: string; p_site: string }
+        Returns: Json
+      }
       obs_archive_table_exprs: {
         Args: { p_table: string }
         Returns: {
@@ -17380,6 +18591,21 @@ export type Database = {
           ts_expr: string
           video_expr: string
         }[]
+      }
+      obs_archive_tally: {
+        Args: {
+          p_class: string
+          p_month: string
+          p_rel: unknown
+          p_resumo?: boolean
+          p_site: string
+          p_table: string
+        }
+        Returns: Json
+      }
+      obs_archive_test_close: {
+        Args: { p_by: string; p_site: string }
+        Returns: Json
       }
       obs_archive_uncovered: { Args: never; Returns: string[] }
       obs_archive_unit_due: {
@@ -17413,12 +18639,25 @@ export type Database = {
           rel: unknown
         }[]
       }
+      obs_archive_unit_source_rel: {
+        Args: { p_class: string; p_rel: unknown; p_table: string }
+        Returns: {
+          control_expr: string
+          from_where: string
+          order_by: string
+          rel: unknown
+        }[]
+      }
       obs_archive_verify: {
         Args: { p_batch: string; p_channel: string; p_site: string }
         Returns: Json
       }
       obs_archive_vermelhos: { Args: { p_site: string }; Returns: string[] }
       obs_archive_vermelhos_remocao: {
+        Args: { p_site: string }
+        Returns: string[]
+      }
+      obs_archive_vermelhos_saida: {
         Args: { p_site: string }
         Returns: string[]
       }
@@ -17742,19 +18981,6 @@ export type Database = {
         Args: { p_channel_id: string; p_site_id: string }
         Returns: Json
       }
-      youtube_showcase_set: {
-        Args: {
-          p_actor: string
-          p_channel_id: string
-          p_locale: string
-          p_site_id: string
-        }
-        Returns: undefined
-      }
-      youtube_videos_privacy_apply: {
-        Args: { p_rows: Json; p_site_id: string }
-        Returns: number
-      }
       youtube_channel_remove: {
         Args: {
           p_channel_id: string
@@ -17776,6 +19002,19 @@ export type Database = {
           p_site_id: string
           p_units: number
         }
+        Returns: number
+      }
+      youtube_showcase_set: {
+        Args: {
+          p_actor: string
+          p_channel_id: string
+          p_locale: string
+          p_site_id: string
+        }
+        Returns: undefined
+      }
+      youtube_videos_privacy_apply: {
+        Args: { p_rows: Json; p_site_id: string }
         Returns: number
       }
       yt_own_attempt_record: {
@@ -17870,6 +19109,16 @@ export type Database = {
           p_video_uuid: string
         }
         Returns: number
+      }
+      yt_own_meta_linhas_do_meio: {
+        Args: { p_channel_id: string; p_day: string; p_site_id: string }
+        Returns: {
+          coberta: boolean
+          day_pt: string
+          derivada: boolean
+          tem_dhash: boolean
+          youtube_video_id: string
+        }[]
       }
       yt_own_meta_prova: {
         Args: { p_channel_id: string; p_day: string; p_site_id: string }

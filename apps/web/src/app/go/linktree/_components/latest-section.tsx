@@ -6,7 +6,7 @@ import type { LatestPost, LatestVideo } from '../_lib/types'
 
 interface LatestSectionProps {
   post: LatestPost | null
-  video: LatestVideo | null
+  videos: Record<'pt' | 'en', LatestVideo | null>
   locale: string
   siteUrl: string
   onTrackClick?: (key: string) => void
@@ -26,9 +26,10 @@ export function formatViews(n: number, locale: string): string {
   return `${n} ${label}`
 }
 
-export function LatestSection({ post, video, locale, siteUrl, onTrackClick }: LatestSectionProps) {
-  if (!post && !video) return null
+export function LatestSection({ post, videos, locale, siteUrl, onTrackClick }: LatestSectionProps) {
   const isPt = locale.startsWith('pt')
+  const video = videos[isPt ? 'pt' : 'en']
+  if (!post && !video) return null
 
   return (
     <section id="latest" aria-label={isPt ? 'Novidades' : 'Latest'}>
