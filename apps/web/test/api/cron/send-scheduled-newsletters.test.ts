@@ -57,6 +57,7 @@ vi.mock('next/cache', () => ({
   revalidateTag: vi.fn(),
 }))
 
+import { revalidateTag } from 'next/cache'
 import { POST } from '../../../src/app/api/cron/send-scheduled-newsletters/route'
 
 function req(secret?: string) {
@@ -1241,5 +1242,59 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
     )
     // Edition completes for everyone else (single bad address can't wedge it).
     expect(editionUpdates.some((u) => u.status === 'sent')).toBe(true)
+  })
+  // ── Home: invalidação da "Última carta" nos 3 caminhos que gravam status 'sent' ──
+  describe('revalidateTag(home-latest-edition) após gravar a edição como sent', () => {
+    const homeCalls = () => vi.mocked(revalidateTag).mock.calls.filter(([tag]) => tag === 'home-latest-edition')
+
+    function setup(opts: { subscribers: Array<{ email: string; locale: string | null }>; unsent?: Array<{ id: string; subscriber_email: string }>; totalSent?: number }) {
+      const state = { n: 0 }
+      const sendsState = { n: 0 }
+      const editionUpdates: Array<Record<string, unknown>> = []
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'newsletter_editions') return editionsMock(state, editionUpdates)
+        if (table === 'newsletter_subscriptions') return chainMock({ data: opts.subscribers, error: null })
+        if (table === 'newsletter_sends') {
+          sendsState.n++
+          if (sendsState.n === 1) return { upsert: vi.fn().mockResolvedValue({ data: null, error: null }) }
+          if (sendsState.n === 2) return chainMock({ data: opts.unsent ?? [], error: null })
+          return {
+            update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }),
+            select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ not: vi.fn().mockResolvedValue({ count: opts.totalSent ?? 0, data: null, error: null }) }) }),
+          }
+        }
+        if (table === 'newsletter_types') {
+          return {
+            select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data: TYPE_FIXTURE, error: null }) }) }),
+            update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }),
+          }
+        }
+        if (table === 'unsubscribe_tokens') return { upsert: vi.fn().mockResolvedValue({ data: null, error: null }) }
+        return chainMock({ data: null, error: null })
+      })
+      return editionUpdates
+    }
+
+    it('caminho send_count > 0', async () => {
+      const ups = setup({ subscribers: [{ email: 'a@test.com', locale: null }], unsent: [{ id: 's-a', subscriber_email: 'a@test.com' }], totalSent: 1 })
+      expect((await POST(req(CRON_SECRET))).status).toBe(200)
+      expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(1)
+      expect(homeCalls()).toEqual([['home-latest-edition', { expire: 0 }]])
+    })
+
+    it('caminho 0 assinantes', async () => {
+      const ups = setup({ subscribers: [] })
+      expect((await POST(req(CRON_SECRET))).status).toBe(200)
+      expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(0)
+      expect(homeCalls()).toEqual([['home-latest-edition', { expire: 0 }]])
+    })
+
+    it('caminho 0 elegíveis', async () => {
+      const ups = setup({ subscribers: [{ email: 'a@test.com', locale: null }], unsent: [{ id: 's-z', subscriber_email: 'zzz@test.com' }] })
+      expect((await POST(req(CRON_SECRET))).status).toBe(200)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(1)
+      expect(homeCalls()).toEqual([['home-latest-edition', { expire: 0 }]])
+    })
   })
 })
