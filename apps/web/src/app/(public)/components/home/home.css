@@ -210,7 +210,9 @@
 .hm-head h2 { font-size: var(--pb-f5); min-width: 0; }
 
 .hm-featured { padding: 72px 0 56px; }
-.hm-blog { padding: 48px 0 40px; }
+.hm-featured:has(.hm-one) { padding: 48px 0 40px; }
+.hm-blog { padding: 56px 0; }
+.hm-blog:has(.hm-one) { padding: 40px 0; }
 
 .hm-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; min-width: 0; }
 .hm-grid2.hm-one { grid-template-columns: minmax(0, 1fr); }
@@ -249,8 +251,9 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 }
 
 @media (max-width: 760px) {
-  .hm-featured { padding: 40px 0 32px; }
-  .hm-blog { padding: 32px 0; }
+  .hm-featured, .hm-featured:has(.hm-one) { padding: 36px 0 32px; }
+  .hm-blog { padding: 40px 0; }
+  .hm-blog:has(.hm-one) { padding: 32px 0; }
   .hm-grid2 { grid-template-columns: minmax(0, 1fr); }
   .hm-one .hm-card { flex-direction: column; }
   .hm-one .hm-card-media { width: 100%; }
@@ -300,7 +303,9 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 }
 
 .hm-ig { padding: 56px 0; }
-.hm-widget { margin-top: 12px; max-width: 100%; overflow: hidden; }
+.hm-widget { margin-top: 12px; max-width: 100%; overflow-x: auto; overflow-y: visible; min-width: 0; }
+/* Turnstile mede 300 px; na faixa a 320 px a largura útil é 248 (320 − 2×16 − 2×20): encolhe em vez de cortar. */
+@media (max-width: 359px) { .hm-widget { zoom: 0.8; } }
 .hm-ig-polas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 20px; padding: 20px 0 4px; }
 .hm-ig-pola {
   position: relative; width: 186px; background: var(--pb-polaroid); color: var(--pb-ink-on-accent);

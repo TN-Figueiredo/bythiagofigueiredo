@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
+import { vi } from 'vitest'
+import { HomeSubscribeForm, type FormKey } from '../../../src/app/(public)/components/home/home-subscribe-form'
+import ptBr from '../../../src/locales/pt-BR.json'
 import { HomeHero } from '../../../src/app/(public)/components/home/home-hero'
 import type { HomeNewsletter } from '../../../lib/home/types'
 
@@ -125,5 +128,30 @@ describe('HomeHero', () => {
       const rule = css.split('}').find((r: string) => r.includes(cls + ' ') || r.includes(cls + '{') || r.includes(cls + ','))
       expect(rule, cls).toMatch(/overflow-wrap:\s*anywhere/)
     }
+  })
+})
+
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: vi.fn() }),
+}))
+vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn() }))
+
+describe('HomeHero com o formulário real no slot (T14)', () => {
+  it('ordem de Tab: h1, parágrafo, e-mail, botão, antes da linha miúda', () => {
+    const fm = Object.fromEntries(
+      Object.entries(ptBr as Record<string, string>)
+        .filter(([k]) => k.startsWith('home.v2.form.'))
+        .map(([k, v]) => [k.replace('home.v2.form.', ''), v]),
+    ) as Record<FormKey, string>
+    const real = (
+      <HomeSubscribeForm variant="hero" locale="pt-BR" newsletterId="n1" status="ready"
+        hasSentLetter={false} action={async () => ({ success: true })} t={fm} />
+    )
+    const { container } = setup({ form: real })
+    const seq = container.querySelectorAll('h1, .hm-hero-lead, input:not([type="hidden"]), button, .hm-hero-fine')
+    expect(Array.from(seq).map((e) => e.tagName.toLowerCase() + (e.classList.contains('hm-hero-fine') ? '.fine' : '')))
+      .toEqual(['h1', 'p', 'input', 'button', 'p.fine'])
+    expect(container.querySelector('.hm-hero-l .hm-form--hero')).not.toBeNull()
   })
 })
