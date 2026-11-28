@@ -7,7 +7,7 @@ import { assembleDashboardChannels } from '@/lib/youtube/showcase-data'
 function fakeSupabase() {
   const data: Record<string, unknown[]> = {
     youtube_channels: [{ id: 'c1', channel_id: 'UCabc', showcase: true, locale: 'pt', handle: '@a', name: 'A', subscriber_count: 1, video_count: 2, thumbnail_url: null, last_synced_at: '2026-11-01T00:00:00Z', sync_enabled: true, sync_schedules: [], schedule_label: null, created_at: '2026-10-01T00:00:00Z' }],
-    youtube_videos: [{ id: 'v1', title: 't', thumbnail_url: null, view_count: 3, like_count: 1, pinned_until: '2099-01-01T00:00:00Z', channel_id: 'c1', is_featured: true, is_hidden: false, published_at: '2026-10-10T00:00:00Z' }],
+    youtube_videos: [{ id: 'v1', title: 't', thumbnail_url: null, view_count: 3, like_count: 1, pinned_until: new Date(Date.now() + 30 * 864e5).toISOString(), channel_id: 'c1', is_featured: true, is_hidden: false, published_at: '2026-10-10T00:00:00Z' }],
     youtube_sync_log: [{ channel_id: 'c1', status: 'success', videos_found: 1, videos_inserted: 1, videos_updated: 0, error_message: null, created_at: '2026-11-01T00:00:00Z' }],
   }
   const q = (table: string): unknown => {
