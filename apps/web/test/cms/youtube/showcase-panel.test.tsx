@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 vi.mock('next/link', () => ({ default: ({ children, href, ...r }: { children: React.ReactNode; href: string }) => <a href={href} {...r}>{children}</a> }))
 
 import { SiteAdminProvider } from '@/lib/cms/site-admin-context'
-import { ShowcasePanel, ShowcaseLoadError, ShowcaseSkeleton, type ShowcaseChannel } from '@/app/cms/(authed)/youtube/_components/showcase-panel'
+import { ShowcasePanel, ShowcaseLoadError, type ShowcaseChannel } from '@/app/cms/(authed)/youtube/_components/showcase-panel'
 
 afterEach(cleanup)
 
@@ -224,8 +224,79 @@ describe('estados de carga', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
-  it('esqueleto: anuncia "Carregando canais…"', () => {
-    render(<ShowcaseSkeleton />)
-    expect(screen.getByRole('status').textContent).toBe('Carregando canais…')
+})
+
+describe('T18: consertos da revisão (I-1, M-1, M-2, plural, Esc, sync off)', () => {
+  function mount(channels: ShowcaseChannel[], onSet = vi.fn(async () => ({ ok: true as const }))) {
+    const tree = (c: ShowcaseChannel[]) => (
+      <SiteAdminProvider value>
+        <ShowcasePanel channels={c} onSetShowcase={onSet} onChanged={vi.fn()} onAddChannel={vi.fn()} />
+      </SiteAdminProvider>
+    )
+    const r = render(tree(channels))
+    return { ...r, again: (c: ShowcaseChannel[]) => r.rerender(tree(c)), onSet }
+  }
+
+  it('I-1: re-render do pai com array novo de conteúdo velho mantém a troca confirmada', async () => {
+    const m = mount([PT_A, PT_B, EN_A])
+    open('pt'); pick(/@canalnovo/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar' })) })
+    expect(within(rowOf('pt')).getByText('@canalnovo')).toBeTruthy()
+    m.again([{ ...PT_A }, { ...PT_B }, { ...EN_A }])
+    expect(within(rowOf('pt')).getByText('@canalnovo')).toBeTruthy()
+  })
+
+  it('I-1: quando o servidor já devolve a troca, a linha segue certa e o override cai', async () => {
+    const m = mount([PT_A, PT_B, EN_A])
+    open('pt'); pick(/@canalnovo/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar' })) })
+    m.again([{ ...PT_A, showcase: false }, { ...PT_B, showcase: true }, EN_A])
+    expect(within(rowOf('pt')).getByText('@canalnovo')).toBeTruthy()
+    // sem override: uma nova leitura do servidor com outra vitrine passa a valer
+    m.again([{ ...PT_A, showcase: true }, { ...PT_B, showcase: false }, EN_A])
+    expect(within(rowOf('pt')).getByText('@tnfigueiredotv')).toBeTruthy()
+  })
+
+  it('plural: "1 vídeo público" no singular, também na lista', () => {
+    setup([PT_A, ch({ id: 'pt-um', handle: '@umsó', publicVideoCount: 1 })])
+    open('pt')
+    const opt = screen.getByRole('radio', { name: /@umsó/ }).closest('label')!
+    expect(opt.textContent).toContain('1 vídeo público')
+    expect(opt.textContent).not.toContain('vídeos públicos')
+  })
+
+  it('sync off: ao marcar a opção aparece a frase e o link Configurar com a âncora do canal', () => {
+    setup([PT_A, ch({ id: 'pt-off', handle: '@parado', syncEnabled: false })])
+    open('pt'); pick(/@parado/)
+    const msg = screen.getByText('Ligue a sincronização do canal antes de torná-lo vitrine.').closest('.sc-msg') as HTMLElement
+    expect(within(msg).getByRole('link', { name: 'Configurar' }).getAttribute('href')).toBe('/cms/youtube#channel-pt-off')
+  })
+
+  it('Esc com o foco num rádio fecha a lista e devolve o foco ao Trocar', () => {
+    setup([PT_A, PT_B])
+    open('pt')
+    const radio = screen.getByRole('radio', { name: /@canalnovo/ })
+    radio.focus()
+    fireEvent.keyDown(radio, { key: 'Escape' })
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(document.activeElement).toBe(within(rowOf('pt')).getByRole('button', { name: 'Trocar' }))
+  })
+
+  it('M-1: com o PT salvando, o Trocar do EN fica desabilitado', async () => {
+    let done: (v: { ok: true }) => void = () => {}
+    const onSet = vi.fn(() => new Promise<{ ok: true }>(r => { done = r }))
+    setup([PT_A, PT_B, EN_A, ch({ id: 'en-b', locale: 'en', handle: '@outro' })], { onSetShowcase: onSet })
+    open('pt'); pick(/@canalnovo/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar' })) })
+    expect((within(rowOf('en')).getByRole('button', { name: 'Trocar' }) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => { done({ ok: true }) })
+  })
+
+  it('M-2: o Configurar do erro devolvido pela action leva à âncora do canal', async () => {
+    const onSet = vi.fn(async () => ({ ok: false as const, error: 'Ligue a sincronização do canal antes de torná-lo vitrine.' }))
+    setup([PT_A, PT_B], { onSetShowcase: onSet })
+    open('pt'); pick(/@canalnovo/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar' })) })
+    expect(within(screen.getByRole('alert')).getByRole('link', { name: 'Configurar' }).getAttribute('href')).toBe('/cms/youtube#channel-pt-b')
   })
 })

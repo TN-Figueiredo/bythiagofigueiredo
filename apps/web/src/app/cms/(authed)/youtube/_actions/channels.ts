@@ -26,6 +26,7 @@ import {
   CHANNEL_TEXT, blockedTitle, isChannelSlug, nicheSlugFromLabel, normalizeNicheLabel, parseRemovalRpc,
   type AddChannelInput, type AddChannelResult, type ChannelIdentityInput, type CreateNicheResult, type LookupChannelResult,
   type RemovalImpactResult, type RemoveChannelResult, type SimpleResult, type RestauracaoPendente, type EstadoPendente,
+  SHOWCASE_TEXT,
 } from '@/lib/youtube/channel-registry'
 
 /** Coluna que este banco ainda não tem (Postgres / PostgREST). */
@@ -262,16 +263,17 @@ export async function setYouTubeShowcase(input: { locale: 'pt' | 'en'; channelId
     const { data: ch, error: readError } = await sb.from('youtube_channels').select('sync_enabled').eq('id', d.channelId).eq('site_id', siteId).maybeSingle()
     if (readError) return { ok: false, error: 'Não deu para conferir a sincronização do canal. Tente de novo.' }
     if (ch && (ch as { sync_enabled: boolean }).sync_enabled === false) {
-      return { ok: false, error: 'Ligue a sincronização do canal antes de torná-lo vitrine.' }
+      return { ok: false, error: SHOWCASE_TEXT.syncOffFirst }
     }
   }
   const { error } = await sb.rpc('youtube_showcase_set', {
     p_site_id: siteId, p_locale: d.locale, p_channel_id: d.channelId, p_actor: res.user.id,
   })
   if (error) {
-    if (error.code === UNIQUE_VIOLATION) return { ok: false, error: 'Outra troca aconteceu agora; recarregue a página.' }
+    if (error.code === UNIQUE_VIOLATION) return { ok: false, error: SHOWCASE_TEXT.concurrent }
     if (error.code === 'P0001' && error.message.includes('showcase_channel_mismatch')) return { ok: false, error: 'Esse canal não é deste site ou deste idioma.' }
-    return { ok: false, error: error.message }
+    Sentry.captureException(new Error(error.message), { tags: { component: 'youtube', step: 'showcase-set' }, extra: { code: error.code, siteId } })
+    return { ok: false, error: SHOWCASE_TEXT.failed }
   }
   revalidateChannels()
   if (d.channelId !== null) {

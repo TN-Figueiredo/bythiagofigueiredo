@@ -104,7 +104,8 @@ describe('setYouTubeShowcase', () => {
   it('outro erro da RPC: devolve a mensagem, sem revalidar', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } })
     const r = await (await load())({ locale: 'pt', channelId: CH })
-    expect(r).toEqual({ ok: false, error: 'timeout' })
+    expect(r).toEqual({ ok: false, error: 'Não deu para trocar o canal. Nada mudou. Tente de novo.' })
+    expect(captureException).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ tags: expect.objectContaining({ step: 'showcase-set' }) }))
     expect(revalidateTag).not.toHaveBeenCalled()
   })
   it('sem CRON_SECRET: não dispara, avisa o Sentry, mas troca com sucesso', async () => {
@@ -149,7 +150,7 @@ describe('setYouTubeShowcase', () => {
   it('P0001 com outra mensagem: não vira a frase de mismatch', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'P0001', message: 'outra_coisa' } })
     const r = await (await load())({ locale: 'pt', channelId: CH })
-    expect(r).toEqual({ ok: false, error: 'outra_coisa' })
+    expect(r).toEqual({ ok: false, error: 'Não deu para trocar o canal. Nada mudou. Tente de novo.' })
   })
   it('R-1: o aborto do fetch (timeout) é aviso, não exceção, e o prazo é de 30 s', async () => {
     const timeoutSpy = vi.spyOn(AbortSignal, 'timeout')

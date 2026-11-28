@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { siteAdminOnlyText, useCanAdminSite } from '@/lib/cms/site-admin-context'
 import { CHANNEL_LOCALES, type ChannelLocale } from '@/lib/youtube/channel-locales'
 import { fmtC } from '@/lib/youtube/format'
-import type { SimpleResult } from '@/lib/youtube/channel-registry'
+import { SHOWCASE_TEXT, type SimpleResult } from '@/lib/youtube/channel-registry'
 import './showcase-panel.css'
 
 export interface ShowcaseChannel {
@@ -40,9 +40,7 @@ interface Props {
 const TEXT = {
   title: 'Canal no site público',
   subtitle: 'O canal que a home mostra em cada idioma.',
-  syncOffFirst: 'Ligue a sincronização do canal antes de torná-lo vitrine.',
-  concurrent: 'Outra troca aconteceu agora; recarregue a página.',
-  failed: 'Não deu para trocar o canal. Nada mudou. Tente de novo.',
+  ...SHOWCASE_TEXT,
   loadFailed: 'Não deu para carregar os canais. Tente de novo.',
   adminAction: 'trocar o canal do site público',
 } as const
@@ -89,7 +87,7 @@ function Lang({ locale }: { locale: ChannelLocale }) {
 /** "87 vídeos públicos", ou "ainda não sincronizado" quando o canal nunca foi medido (nunca "0"). */
 function Videos({ ch }: { ch: ShowcaseChannel }) {
   if (!ch.synced) return <span className="sc-nosync"><Icon kind="dash" />ainda não sincronizado</span>
-  return <><b>{ch.publicVideoCount}</b> vídeos públicos</>
+  return <><b>{ch.publicVideoCount}</b> {ch.publicVideoCount === 1 ? 'vídeo público' : 'vídeos públicos'}</>
 }
 
 /** O canal vai ficar vazio na home: sincronizado e sem nenhum vídeo público. */
@@ -102,15 +100,19 @@ function EmptyWarn({ locale }: { locale: ChannelLocale }) {
 const CHANNEL_HASH = (id: string) => `/cms/youtube#channel-${id}`
 
 type Pending = { choice: string | 'none' | null; busy: boolean; failed: boolean }
-type RowNote = { kind: 'ok'; text: string } | { kind: 'err'; text: string }
+type RowNote = { kind: 'ok'; text: string } | { kind: 'err'; text: string; channelId: string | null }
 
 export function ShowcasePanel({ channels, onSetShowcase, onChanged, onAddChannel }: Props) {
   const canAdmin = useCanAdminSite()
   const headId = useId()
   /* troca confirmada e ainda não devolvida pelo servidor: a linha mostra o canal novo até chegarem os dados */
   const [override, setOverride] = useState<Partial<Record<ChannelLocale, string | null>>>({})
-  const [seen, setSeen] = useState(channels)
-  if (seen !== channels) { setSeen(channels); if (Object.keys(override).length > 0) setOverride({}) }
+  /* o override cai quando o dado do servidor já reflete a troca (comparação por conteúdo, nunca por referência do array) */
+  const serverShowcase = (locale: ChannelLocale) => channels.find(c => c.locale === locale && c.showcase)?.id ?? null
+  const staleLocales = CHANNEL_LOCALES.filter(l => override[l.id] !== undefined && serverShowcase(l.id) === override[l.id])
+  if (staleLocales.length > 0) {
+    setOverride(o => { const n = { ...o }; for (const l of staleLocales) delete n[l.id]; return n })
+  }
 
   const [openLocale, setOpenLocale] = useState<ChannelLocale | null>(null)
   const [pending, setPending] = useState<Pending>({ choice: null, busy: false, failed: false })
@@ -135,6 +137,7 @@ export function ShowcasePanel({ channels, onSetShowcase, onChanged, onAddChannel
   const withShowcase = CHANNEL_LOCALES.filter(l => currentOf(l.id) !== null).length
 
   const openPicker = (locale: ChannelLocale) => {
+    if (pending.busy) return
     const cur = currentOf(locale)
     setNotes(n => ({ ...n, [locale]: undefined }))
     setPending({ choice: cur?.id ?? null, busy: false, failed: false })
@@ -144,14 +147,14 @@ export function ShowcasePanel({ channels, onSetShowcase, onChanged, onAddChannel
 
   const confirm = async (locale: ChannelLocale) => {
     const choice = pending.choice
-    if (choice === null) return
+    if (choice === null || pending.busy) return
     const target = choice === 'none' ? null : channels.find(c => c.id === choice) ?? null
     setPending(p => ({ ...p, busy: true, failed: false }))
     let res: SimpleResult
     try { res = await onSetShowcase({ locale, channelId: target?.id ?? null }) } catch { setPending(p => ({ ...p, busy: false, failed: true })); return }
     if (!res.ok) {
       setPending(p => ({ ...p, busy: false }))
-      setNotes(n => ({ ...n, [locale]: { kind: 'err', text: res.error } }))
+      setNotes(n => ({ ...n, [locale]: { kind: 'err', text: res.error, channelId: target?.id ?? null } }))
       setOpenLocale(null)
       return
     }
@@ -211,7 +214,7 @@ export function ShowcasePanel({ channels, onSetShowcase, onChanged, onAddChannel
                     <button
                       type="button" ref={el => { triggers.current[locale] = el }}
                       className={`sc-btn${cur ? '' : ' primary'}`} aria-expanded={isOpen}
-                      disabled={rowBusy} onClick={() => (isOpen ? closePicker(locale) : openPicker(locale))}
+                      disabled={busy} onClick={() => (isOpen ? closePicker(locale) : openPicker(locale))}
                     >{cur ? 'Trocar' : 'Escolher'}</button>
                   )}
                 </div>
@@ -232,7 +235,7 @@ export function ShowcasePanel({ channels, onSetShowcase, onChanged, onAddChannel
               <Msg kind="err" role="alert">
                 <p><b>Erro:</b> {note.text}</p>
                 {note.text === TEXT.concurrent ? <button type="button" className="sc-btn" onClick={() => window.location.reload()}>Recarregar a página</button> : null}
-                {note.text === TEXT.syncOffFirst ? <a className="sc-link" href="/cms/youtube">Configurar</a> : null}
+                {note.text === TEXT.syncOffFirst ? <a className="sc-link" href={note.channelId ? CHANNEL_HASH(note.channelId) : '/cms/youtube'}>Configurar</a> : null}
               </Msg>
             ) : null}
             {isOpen ? (
@@ -293,7 +296,7 @@ function Picker({ locale, options, current, pending, setChoice, onCancel, onConf
   }
 
   return (
-    <fieldset className="sc-pick" ref={pickRef} disabled={busy}>
+    <fieldset className="sc-pick" ref={pickRef} disabled={busy} onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); onCancel() } }}>
       <legend className="sc-sr">Canais em {word}</legend>
       <h3 aria-hidden="true">Canais em {word}</h3>
       {options.map(o => {
@@ -356,23 +359,6 @@ function Picker({ locale, options, current, pending, setChoice, onCancel, onConf
         </button>
       </div>
     </fieldset>
-  )
-}
-
-/** Esqueleto com a mesma geometria das linhas (sem salto de layout). */
-export function ShowcaseSkeleton() {
-  return (
-    <section className="sc" aria-busy="true" aria-label={TEXT.title}>
-      <div className="sc-head"><h2>{TEXT.title}</h2></div>
-      <span className="sc-sr" role="status">Carregando canais…</span>
-      {[0, 1].map(i => (
-        <div key={i} className="sc-row">
-          <span className="sc-skel circle" />
-          <div className="sc-id"><div className="sc-skel l1" /><div className="sc-skel l2" /></div>
-          <div className="sc-acts"><span className="sc-skel b" /></div>
-        </div>
-      ))}
-    </section>
   )
 }
 

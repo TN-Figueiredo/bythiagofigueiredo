@@ -1,7 +1,7 @@
 'use client'
 
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
-import { useTransition, useState, useCallback, useEffect, useRef, type FormEvent } from 'react'
+import { useTransition, useState, useCallback, useMemo, useEffect, useRef, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { brDec } from '@/lib/youtube/format'
@@ -747,6 +747,11 @@ export function DashboardConnected({
   channels, uncategorizedCount, niches, nichesAvailable, onLookup, onAdd, onUpdateIdentity, onCreateNiche, onRemovalImpact, onRemove, onSetShowcase, showcaseLoadError,
 }: Props) {
   const router = useRouter()
+  // identidade estável: o painel não depende dela (compara por conteúdo), mas não há por que recriar o array a cada render
+  const showcaseChannels = useMemo(() => channels.map(c => ({
+    id: c.id, locale: c.locale, handle: c.handle, name: c.name, thumbnailUrl: c.thumbnailUrl, subscriberCount: c.subscriberCount,
+    publicVideoCount: c.publicVideoCount, synced: c.lastSyncedAt !== null, syncEnabled: c.syncEnabled, oauthConnected: c.oauthConnected, showcase: c.showcase,
+  })), [channels])
   // the refresh runs inside a transition: the screen keeps what it shows (and its busy marks) until the new data lands
   const [refreshing, startRefresh] = useTransition()
   const refresh = useCallback(() => startRefresh(() => router.refresh()), [router])
@@ -826,10 +831,7 @@ export function DashboardConnected({
   const empty = channels.length === 0 && shownPending.length === 0
   const showcaseBlock = showcaseLoadError ? <ShowcaseLoadError onRetry={refresh} /> : (
     <ShowcasePanel
-      channels={channels.map(c => ({
-        id: c.id, locale: c.locale, handle: c.handle, name: c.name, thumbnailUrl: c.thumbnailUrl, subscriberCount: c.subscriberCount,
-        publicVideoCount: c.publicVideoCount, synced: c.lastSyncedAt !== null, syncEnabled: c.syncEnabled, oauthConnected: c.oauthConnected, showcase: c.showcase,
-      }))}
+      channels={showcaseChannels}
       onSetShowcase={onSetShowcase} onChanged={refresh} onAddChannel={() => { setAddFailure(null); setAdding(true) }}
     />
   )

@@ -65,12 +65,7 @@
 [data-cms-section="youtube"] .sc-foot .sc-hint{margin:0 auto 0 0;font-size:12px;color:var(--text-dim)}
 [data-cms-section="youtube"] .sc-spin{width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sc-s .8s linear infinite}
 @keyframes sc-s{to{transform:rotate(360deg)}}
-@keyframes sc-pulse{0%,100%{opacity:.4}50%{opacity:.7}}
-[data-cms-section="youtube"] .sc-skel{animation:sc-pulse 2s ease-in-out infinite;background:var(--surface-3);border-radius:4px}
-[data-cms-section="youtube"] .sc-skel.circle{width:40px;height:40px;border-radius:50%}
-[data-cms-section="youtube"] .sc-skel.l1{height:14px;width:55%;margin-bottom:6px}.sc-skel.l2{height:12px;width:80%}
-[data-cms-section="youtube"] .sc-skel.b{width:64px;height:32px;border-radius:8px}
-@media (prefers-reduced-motion:reduce){[data-cms-section="youtube"] .sc-spin,[data-cms-section="youtube"] .sc-skel{animation:none}}
+@media (prefers-reduced-motion:reduce){[data-cms-section="youtube"] .sc-spin{animation:none}}
 [data-cms-section="youtube"] .sc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 [data-cms-section="youtube"] .sc-note{margin:0;padding:10px 16px 12px;font-size:12.5px;color:var(--text-muted)}
 [data-theme="light"] [data-cms-section="youtube"] .sc .sc-btn.primary{color:#FFFFFF}

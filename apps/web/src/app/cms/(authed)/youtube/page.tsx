@@ -6,6 +6,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { resolveScheduleLabel } from '@/lib/youtube/schedule-label'
 import type { SyncScheduleEntry, SyncStatus } from '@/lib/youtube/types'
 import { loadChannelRegistry } from '@/lib/youtube/channel-registry-db'
+import { loadShowcaseData } from '@/lib/youtube/showcase-data'
 import { isChannelLocale } from '@/lib/youtube/channel-locales'
 import { DashboardConnected, type ChannelDashboard, type PinnedVideo, type LastSyncInfo } from './dashboard-connected'
 import {
@@ -50,27 +51,6 @@ const fetchYouTubeDashboardCached = unstable_cache(
 
     const rawChannels = channelsRes.data ?? []
 
-    // Bloco "Canal no site público": vídeos públicos por canal (contagem no banco, sem o teto de 1000 linhas) e conexões OAuth vivas.
-    let showcaseError = false
-    const publicCounts = new Map<string, number>()
-    const oauthAccounts = new Set<string>()
-    try {
-      const [counts, conns] = await Promise.all([
-        Promise.all(rawChannels.map(async ch => {
-          const r = await supabase.from('youtube_videos')
-            .select('id', { count: 'exact', head: true })
-            .eq('site_id', siteId).eq('channel_id', ch.id as string).eq('privacy_status', 'public')
-          if (r.error) throw new Error(r.error.message)
-          return [ch.id as string, r.count ?? 0] as const
-        })),
-        supabase.from('social_connections').select('account_id').eq('site_id', siteId).eq('provider', 'youtube').is('revoked_at', null),
-      ])
-      if (conns.error) throw new Error(conns.error.message)
-      for (const [id, n] of counts) publicCounts.set(id, n)
-      for (const c of conns.data ?? []) if (c.account_id) oauthAccounts.add(c.account_id as string)
-    } catch {
-      showcaseError = true
-    }
     const rawPinned = pinnedRes.data ?? []
     const rawSyncs = recentSyncRes.data ?? []
     const rawVideoStats = videoStatsRes.data ?? []
@@ -144,15 +124,17 @@ const fetchYouTubeDashboardCached = unstable_cache(
         syncSchedules: schedules,
         rawScheduleLabel: (ch.schedule_label as string | null) ?? null,
         showcase: (ch.showcase as boolean | null) ?? false,
-        publicVideoCount: publicCounts.get(ch.id as string) ?? 0,
-        oauthConnected: oauthAccounts.has(ch.channel_id as string),
+        // vêm frescos da página (fora deste cache): ver YouTubeDashboardPage / loadShowcaseData
+        publicVideoCount: 0,
+        oauthConnected: false,
       }
     })
 
     return {
       channels,
+      // channel_id do YouTube de cada canal, para casar com social_connections.account_id fora do cache
+      youtubeIds: new Map(rawChannels.map(ch => [ch.id as string, ch.channel_id as string])),
       uncategorizedCount: uncategorizedRes.count ?? 0,
-      showcaseError,
     }
   },
   ['youtube-dashboard'],
@@ -167,15 +149,24 @@ export default async function YouTubeDashboardPage() {
 
   // A identidade (idioma, slug, nicho) e os nichos são lidos a cada request, fora do cache do painel: o nicho de um
   // canal também muda pelo Observatório, que não invalida a tag 'youtube'. Tolerante a tabela/coluna ausentes.
-  const [{ channels: cached, uncategorizedCount, showcaseError }, registry] = await Promise.all([
-    fetchYouTubeDashboardCached(siteId),
-    loadChannelRegistry(getSupabaseServiceClient(), siteId),
+  const sb = getSupabaseServiceClient()
+  const { channels: cached, youtubeIds, uncategorizedCount } = await fetchYouTubeDashboardCached(siteId)
+  // Contagem pública e OAuth também fora do cache: um erro passageiro não fica 2 min na tela, e o OAuth recém-conectado aparece.
+  const [showcase, registry] = await Promise.all([
+    loadShowcaseData(sb, siteId, cached),
+    loadChannelRegistry(sb, siteId),
   ])
-  const channels = cached.map((ch): ChannelDashboard => {
+  const channels = cached.map((c): ChannelDashboard => {
+    const ch: ChannelDashboard = {
+      ...c,
+      publicVideoCount: showcase.publicCounts.get(c.id) ?? 0,
+      oauthConnected: showcase.oauthAccounts.has(youtubeIds.get(c.id) ?? ''),
+    }
     const fresh = registry.identity.get(ch.id)
     if (!fresh) return ch
     return { ...ch, slug: fresh.slug, niche: fresh.niche, locale: isChannelLocale(fresh.locale) ? fresh.locale : ch.locale }
   })
+  const showcaseError = showcase.error
 
   return (
     <DashboardConnected
