@@ -17,6 +17,10 @@ vi.mock('@sentry/nextjs', () => ({
   captureException: vi.fn(),
 }))
 
+vi.mock('@/lib/youtube/privacy-sync', () => ({
+  refreshPrivacy: vi.fn(async () => ({ quotaUsed: 0, written: 0, anomalias: [] })),
+}))
+
 vi.mock('@/lib/youtube/auto-categorize', () => ({
   autoCategorize: vi.fn(() => null),
 }))

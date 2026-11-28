@@ -19,6 +19,7 @@ import { invalidateObservatory } from '@/lib/youtube/observatorio/cache-tag'
 import { isInPostingWindow } from '@/lib/youtube/schedule-window'
 import { pollVideoStats, shouldSkipPoll, getLastPollTime, insertPollData } from '@/lib/youtube/ab-polls'
 import { recordCronSuccess, recordCronFailure } from '@/lib/cron-health'
+import { evaluatePrivacyAlarm } from '@/lib/youtube/privacy-alarm'
 import { canaisSemRetrato } from '@/lib/youtube/retrato-criterio'
 import type { YouTubeChannelRow, SyncMode } from '@/lib/youtube/types'
 
@@ -270,135 +271,153 @@ export async function GET(req: NextRequest) {
       return { status: 'ok' as const, mode: 'competitors', ...summary, ...(summary.weekly ? { weekly: semListaDeCanais(summary.weekly) } : {}), prova, apagamentos, ...alemDoLote(), health_written: true }
     }
 
-    let query = supabase
-      .from('youtube_channels')
-      .select('*')
-      .eq('sync_enabled', true)
+    // Anomalias de privacidade da rodada: declarada antes do try para o finally enxergar (escopo de bloco).
+    const anomalias: string[] = []
+    try {
+      let query = supabase
+        .from('youtube_channels')
+        .select('*')
+        .eq('sync_enabled', true)
 
-    if (channelId) {
-      query = query.eq('id', channelId)
-    }
-
-    const { data: channels, error: channelsError } = await query
-
-    // Um erro de query dropado aqui caía em `channels === null` -> "no
-    // channels configured" -> sucesso implícito via withCronLock (o mesmo
-    // buraco do Importante 3, plano 2026-09-02-falhas-silenciosas, já
-    // fechado em sync-analytics-metrics/weekly-grade-snapshot/
-    // youtube-intelligence-dispatch/send-welcome-emails). Distinguir "a
-    // query falhou" de "não há canais configurados".
-    if (channelsError) {
-      Sentry.captureMessage(`sync-youtube: channels query failed: ${channelsError.message}`)
-      await recordCronFailure('sync-youtube', channelsError.message, 'critical')
-      return { status: 'error' as const, error: channelsError.message, health_written: true }
-    }
-
-    if (!channels || channels.length === 0) {
-      return { status: 'ok' as const, message: 'no channels configured' }
-    }
-
-    let totalInserted = 0
-    let totalUpdated = 0
-    let totalQuota = 0
-    const channelResults: Array<{ id: string; name: string; status: string; detail?: string }> = []
-
-    for (const channel of channels as YouTubeChannelRow[]) {
-      if (mode === 'schedule' && !isInPostingWindow(channel.sync_schedules)) {
-        channelResults.push({ id: channel.id, name: channel.name, status: 'skipped', detail: 'outside posting window' })
-        continue
+      if (channelId) {
+        query = query.eq('id', channelId)
       }
 
-      const { data: logRow, error: logInsertErr } = await supabase.from('youtube_sync_log').insert({
-        site_id: channel.site_id,
-        channel_id: channel.id,
-        mode,
-        status: 'started',
-      }).select('id').single()
+      const { data: channels, error: channelsError } = await query
 
-      if (logInsertErr) {
-        Sentry.captureException(logInsertErr, {
-          tags: { component: 'sync-youtube', stage: 'log-insert' },
-          extra: { channelId: channel.id, siteId: channel.site_id },
-        })
+      // Um erro de query dropado aqui caía em `channels === null` -> "no
+      // channels configured" -> sucesso implícito via withCronLock (o mesmo
+      // buraco do Importante 3, plano 2026-09-02-falhas-silenciosas, já
+      // fechado em sync-analytics-metrics/weekly-grade-snapshot/
+      // youtube-intelligence-dispatch/send-welcome-emails). Distinguir "a
+      // query falhou" de "não há canais configurados".
+      if (channelsError) {
+        Sentry.captureMessage(`sync-youtube: channels query failed: ${channelsError.message}`)
+        await recordCronFailure('sync-youtube', channelsError.message, 'critical')
+        return { status: 'error' as const, error: channelsError.message, health_written: true }
       }
 
-      const logId = logRow?.id
+      if (!channels || channels.length === 0) {
+        return { status: 'ok' as const, message: 'no channels configured' }
+      }
 
-      try {
-        const result = await syncChannel(supabase, channel, apiKey, mode)
-        totalInserted += result.videosInserted
-        totalUpdated += result.videosUpdated
-        totalQuota += result.quotaUsed
-        channelResults.push({
-          id: channel.id,
-          name: channel.name,
-          status: 'completed',
-          detail: `found=${result.videosFound} inserted=${result.videosInserted} updated=${result.videosUpdated} quota=${result.quotaUsed}${result.avisos && result.avisos.length > 0 ? ` avisos=[${result.avisos.join('; ')}]` : ''}`,
-        })
+      let totalInserted = 0
+      let totalUpdated = 0
+      let totalQuota = 0
+      const channelResults: Array<{ id: string; name: string; status: string; detail?: string }> = []
 
-        if (logId) {
-          await supabase.from('youtube_sync_log').update({
+      for (const channel of channels as YouTubeChannelRow[]) {
+        // Canal vitrine (o que o site público mostra) sincroniza em todo schedule: a janela de postagem só poupa cota dos demais.
+        if (mode === 'schedule' && !channel.showcase && !isInPostingWindow(channel.sync_schedules)) {
+          channelResults.push({ id: channel.id, name: channel.name, status: 'skipped', detail: 'outside posting window' })
+          continue
+        }
+
+        const { data: logRow, error: logInsertErr } = await supabase.from('youtube_sync_log').insert({
+          site_id: channel.site_id,
+          channel_id: channel.id,
+          mode,
+          status: 'started',
+        }).select('id').single()
+
+        if (logInsertErr) {
+          Sentry.captureException(logInsertErr, {
+            tags: { component: 'sync-youtube', stage: 'log-insert' },
+            extra: { channelId: channel.id, siteId: channel.site_id },
+          })
+        }
+
+        const logId = logRow?.id
+
+        try {
+          const result = await syncChannel(supabase, channel, apiKey, mode, anomalias)
+          totalInserted += result.videosInserted
+          totalUpdated += result.videosUpdated
+          totalQuota += result.quotaUsed
+          channelResults.push({
+            id: channel.id,
+            name: channel.name,
             status: 'completed',
-            videos_found: result.videosFound,
-            videos_inserted: result.videosInserted,
-            videos_updated: result.videosUpdated,
-            quota_used: result.quotaUsed,
-            // G-1: o aviso (retrato/estado do canal não gravado) fica onde o dono lê, não só no corpo da resposta HTTP
-            error_message: result.avisos && result.avisos.length > 0 ? result.avisos.join('; ') : null,
-            completed_at: new Date().toISOString(),
-          }).eq('id', logId)
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        const errorMsg = err instanceof YouTubeQuotaError ? 'quotaExceeded' : message
-        channelResults.push({ id: channel.id, name: channel.name, status: 'failed', detail: errorMsg })
+            detail: `found=${result.videosFound} inserted=${result.videosInserted} updated=${result.videosUpdated} quota=${result.quotaUsed}${result.avisos && result.avisos.length > 0 ? ` avisos=[${result.avisos.join('; ')}]` : ''}`,
+          })
 
-        if (logId) {
-          await supabase.from('youtube_sync_log').update({
-            status: 'failed',
-            error_message: errorMsg,
-            completed_at: new Date().toISOString(),
-          }).eq('id', logId)
-        }
+          if (logId) {
+            await supabase.from('youtube_sync_log').update({
+              status: 'completed',
+              videos_found: result.videosFound,
+              videos_inserted: result.videosInserted,
+              videos_updated: result.videosUpdated,
+              quota_used: result.quotaUsed,
+              // G-1: o aviso (retrato/estado do canal não gravado) fica onde o dono lê, não só no corpo da resposta HTTP
+              error_message: result.avisos && result.avisos.length > 0 ? result.avisos.join('; ') : null,
+              completed_at: new Date().toISOString(),
+            }).eq('id', logId)
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          const errorMsg = err instanceof YouTubeQuotaError ? 'quotaExceeded' : message
+          channelResults.push({ id: channel.id, name: channel.name, status: 'failed', detail: errorMsg })
 
-        if (err instanceof YouTubeQuotaError) {
-          await recordCronFailure('sync-youtube', 'quotaExceeded', 'critical')
-          return { status: 'error' as const, error: 'quotaExceeded', quota_used: totalQuota, channels: channelResults, health_written: true }
-        }
+          if (logId) {
+            await supabase.from('youtube_sync_log').update({
+              status: 'failed',
+              error_message: errorMsg,
+              completed_at: new Date().toISOString(),
+            }).eq('id', logId)
+          }
 
-        Sentry.captureException(err, {
-          tags: { component: 'sync-youtube', mode },
-          extra: { channelId: channel.id, siteId: channel.site_id },
-        })
+          if (err instanceof YouTubeQuotaError) {
+            await recordCronFailure('sync-youtube', 'quotaExceeded', 'critical')
+            return { status: 'error' as const, error: 'quotaExceeded', quota_used: totalQuota, channels: channelResults, health_written: true }
+          }
+
+          Sentry.captureException(err, {
+            tags: { component: 'sync-youtube', mode },
+            extra: { channelId: channel.id, siteId: channel.site_id },
+          })
+        }
       }
-    }
 
-    revalidateTag('youtube', { expire: 0 })
-    revalidateTag('layout-counts', { expire: 0 })
-    revalidatePath('/cms/youtube')
+      revalidateTag('youtube', { expire: 0 })
+      revalidateTag('layout-counts', { expire: 0 })
+      revalidatePath('/cms/youtube')
 
-    const failedChannels = channelResults.filter(c => c.status === 'failed')
-    // G-1 (I-4): o catchall das 04:00 SP confere que cada canal ativo tem retrato de ontem ou de hoje; senão a execução fica vermelha.
-    const semRetrato = mode === 'catchall' ? await canaisSemRetrato(supabase, channels as YouTubeChannelRow[], Date.now()) : []
-    if (failedChannels.length === 0 && semRetrato.length === 0) {
-      await recordCronSuccess('sync-youtube', 'critical')
-    } else {
-      const frases = [
-        ...(failedChannels.length > 0 ? [`${failedChannels.length} channel(s) failed`] : []),
-        ...semRetrato,
-      ]
-      await recordCronFailure('sync-youtube', frases.join('; '), 'critical')
-    }
+      const failedChannels = channelResults.filter(c => c.status === 'failed')
+      // G-1 (I-4): o catchall das 04:00 SP confere que cada canal ativo tem retrato de ontem ou de hoje; senão a execução fica vermelha.
+      const semRetrato = mode === 'catchall' ? await canaisSemRetrato(supabase, channels as YouTubeChannelRow[], Date.now()) : []
+      if (failedChannels.length === 0 && semRetrato.length === 0) {
+        await recordCronSuccess('sync-youtube', 'critical')
+      } else {
+        const frases = [
+          ...(failedChannels.length > 0 ? [`${failedChannels.length} channel(s) failed`] : []),
+          ...semRetrato,
+        ]
+        await recordCronFailure('sync-youtube', frases.join('; '), 'critical')
+      }
 
-    return {
-      status: 'ok' as const,
-      mode,
-      inserted: totalInserted,
-      updated: totalUpdated,
-      quota_used: totalQuota,
-      channels: channelResults,
-      ...(semRetrato.length > 0 ? { retrato_sem: semRetrato } : {}),
-      health_written: true,
+      return {
+        status: 'ok' as const,
+        mode,
+        inserted: totalInserted,
+        updated: totalUpdated,
+        quota_used: totalQuota,
+        channels: channelResults,
+        ...(semRetrato.length > 0 ? { retrato_sem: semRetrato } : {}),
+        health_written: true,
+      }
+    } finally {
+      // Alarme de privacidade: roda também quando um canal lança, na cota estourada e nos retornos antecipados; sem return nem throw aqui.
+      if ((mode === 'metrics' || mode === 'catchall') && !channelId) {
+        try {
+          await evaluatePrivacyAlarm(supabase, anomalias)
+        } catch (e) {
+          // O erro do alarme nunca mascara o da rodada; mas youtube-privacy não pode ficar verde sem avaliação.
+          try {
+            Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy-alarm' } })
+            await recordCronFailure('youtube-privacy', `alarme de privacidade não avaliado: ${e instanceof Error ? e.message : String(e)}`, 'critical')
+          } catch { /* melhor esforço */ }
+        }
+      }
     }
   })
 }
