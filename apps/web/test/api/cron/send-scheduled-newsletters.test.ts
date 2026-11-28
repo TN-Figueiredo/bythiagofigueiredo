@@ -1250,8 +1250,11 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
   // ── Home: invalidação da "Última carta" nos 3 caminhos que gravam status 'sent' ──
   describe('revalidateTag(home-latest-edition) após gravar a edição como sent', () => {
     const homeCalls = () => vi.mocked(revalidateTag).mock.calls.filter(([tag]) => tag === 'home-latest-edition')
+    const eqSpy = vi.fn()
+    const notSpy = vi.fn()
+    beforeEach(() => { eqSpy.mockReset(); notSpy.mockReset() })
 
-    function setup(opts: { subscribers: Array<{ email: string; locale: string | null }>; unsent?: Array<{ id: string; subscriber_email: string }>; totalSent?: number }) {
+    function setup(opts: { subscribers: Array<{ email: string; locale: string | null }>; unsent?: Array<{ id: string; subscriber_email: string }>; totalSent?: number; countError?: boolean }) {
       const state = { n: 0 }
       const sendsState = { n: 0 }
       const editionUpdates: Array<Record<string, unknown>> = []
@@ -1264,7 +1267,7 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
           if (sendsState.n === 2) return chainMock({ data: opts.unsent ?? [], error: null })
           return {
             update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }),
-            select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ not: vi.fn().mockResolvedValue({ count: opts.totalSent ?? 0, data: null, error: null }) }) }),
+            select: vi.fn().mockReturnValue({ eq: eqSpy.mockReturnValue({ not: notSpy.mockResolvedValue(opts.countError ? { count: null, data: null, error: { message: 'timeout' } } : { count: opts.totalSent ?? 0, data: null, error: null }) }) }),
           }
         }
         if (table === 'newsletter_types') {
@@ -1307,6 +1310,24 @@ describe('POST /api/cron/send-scheduled-newsletters', () => {
       expect((await POST(req(CRON_SECRET))).status).toBe(200)
       expect(mockSend).not.toHaveBeenCalled()
       expect(ups.filter((u) => u.status === 'sent').pop()?.send_count).toBe(2)
+      expect(eqSpy).toHaveBeenCalledWith('edition_id', expect.any(String))
+      expect(notSpy).toHaveBeenCalledWith('provider_message_id', 'is', null)
+    })
+
+    it('caminho 0 elegíveis: erro na contagem não marca sent (nem vira send_count 0)', async () => {
+      const ups = setup({ subscribers: [{ email: 'a@test.com', locale: null }], unsent: [{ id: 's-z', subscriber_email: 'zzz@test.com' }], countError: true })
+      expect((await POST(req(CRON_SECRET))).status).toBe(200)
+      expect(ups.some((u) => u.status === 'sent')).toBe(false)
+      expect(mockCaptureException).toHaveBeenCalled()
+      expect(homeCalls()).toEqual([])
+    })
+
+    it('caminho principal: erro na contagem final não grava send_count do run', async () => {
+      const ups = setup({ subscribers: [{ email: 'a@test.com', locale: null }], unsent: [{ id: 's-a', subscriber_email: 'a@test.com' }], countError: true })
+      expect((await POST(req(CRON_SECRET))).status).toBe(200)
+      expect(ups.some((u) => u.status === 'sent')).toBe(false)
+      expect(mockCaptureException).toHaveBeenCalled()
+      expect(homeCalls()).toEqual([])
     })
   })
 })
