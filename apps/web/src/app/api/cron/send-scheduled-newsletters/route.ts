@@ -331,13 +331,29 @@ async function sendEdition(
   const eligible = unsent.filter((s) => confirmedEmails.has(s.subscriber_email.toLowerCase()))
 
   if (!eligible.length) {
+    // Nenhum envio nesta rodada. send_count é a contagem real (provider_message_id
+    // não nulo), não subscribers.length: a home só mostra edição que alguém recebeu.
+    const { count: realSentCount, error: countError } = await supabase
+      .from('newsletter_sends')
+      .select('id', { count: 'exact', head: true })
+      .eq('edition_id', edition.id)
+      .not('provider_message_id', 'is', null)
+    if (countError || realSentCount == null) {
+      // Lançar: a edição fica em 'sending' e a recuperação (2 h) tenta de novo; gravar 0 seria permanente.
+      throw new Error(`sent-count query failed for edition ${edition.id}: ${countError?.message ?? 'null count'}`)
+    }
+    const realCount = realSentCount
     await supabase.from('newsletter_editions').update({
       status: 'sent',
       sent_at: new Date().toISOString(),
-      send_count: subscribers.length,
+      send_count: realCount,
     }).eq('id', edition.id)
     revalidateTag('home-latest-edition', { expire: 0 })
-    return subscribers.length
+    await supabase.from('newsletter_types').update({
+      last_sent_at: new Date().toISOString(),
+    }).eq('id', edition.newsletter_type_id)
+    // Total histórico (inclui envios de rodadas anteriores), não só desta rodada: mantém a invalidação de newsletter-suggestions.
+    return realCount
   }
 
   const { data: type } = await supabase
@@ -616,16 +632,20 @@ async function sendEdition(
 
   // Query actual sent count from DB — after crash-resume sentCount only
   // reflects the current run, so we ask the DB for the true total.
-  const { count: totalSentCount } = await supabase
+  const { count: totalSentCount, error: totalCountError } = await supabase
     .from('newsletter_sends')
     .select('id', { count: 'exact', head: true })
     .eq('edition_id', edition.id)
     .not('provider_message_id', 'is', null)
+  if (totalCountError || totalSentCount == null) {
+    // Lançar: edição fica em 'sending'; a próxima rodada cai no caminho "0 elegíveis" e conta sem reenviar.
+    throw new Error(`sent-count query failed for edition ${edition.id}: ${totalCountError?.message ?? 'null count'}`)
+  }
 
   await supabase.from('newsletter_editions').update({
     status: 'sent',
     sent_at: new Date().toISOString(),
-    send_count: totalSentCount ?? sentCount,
+    send_count: totalSentCount,
   }).eq('id', edition.id)
   revalidateTag('home-latest-edition', { expire: 0 })
 
