@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import * as Sentry from '@sentry/nextjs'
 import { spDateOf } from '@/lib/youtube/observatorio/time'
-import { fetchRecentVideoIds, fetchVideoDetails, fetchChannelStats, lookupChannelByHandle, YouTubeQuotaError } from './api-client'
+import type { ParsedVideo } from './api-client'
+import { fetchRecentVideoIds, fetchVideoDetails, fetchVideoBatch, fetchChannelStats, lookupChannelByHandle, YouTubeQuotaError } from './api-client'
 import { registrarTentativa } from './coleta/attempts'
 import type { Outcome } from './coleta/types'
+import { refreshPrivacy } from './privacy-sync'
+import { planPrivacyWrite, type KnownVideo } from './privacy-plan'
 import { autoCategorize } from './auto-categorize'
 import type { YouTubeChannelRow, YouTubeCategoryRow, SyncMode } from './types'
 
@@ -14,6 +17,8 @@ interface SyncResult {
   quotaUsed: number
   /** G-1/X2: o que não foi gravado e por quê; a rota anota no resumo da execução. */
   avisos?: string[]
+  /** T5: anomalias de privacidade (lote vazio, queda em massa, RPC quebrada); a T9 usa no alarme. */
+  privacyAnomalias?: string[]
 }
 
 export async function syncChannel(
@@ -21,8 +26,31 @@ export async function syncChannel(
   channel: YouTubeChannelRow,
   apiKey: string,
   mode: SyncMode,
+  /** Recebe cada anomalia de privacidade na hora, mesmo que uma etapa posterior lance (T9 passa `anomalias`). */
+  privacySink?: string[],
 ): Promise<SyncResult> {
   const result: SyncResult = { videosFound: 0, videosInserted: 0, videosUpdated: 0, quotaUsed: 0 }
+
+  if (mode === 'metrics' || mode === 'catchall') {
+    try {
+      const p = await refreshPrivacy(supabase, channel, apiKey)
+      result.quotaUsed += p.quotaUsed
+      result.privacyAnomalias = p.anomalias
+      privacySink?.push(...p.anomalias)
+      if (p.anomalias.length > 0) {
+        ;(result.avisos ??= []).push(...p.anomalias.map((a) => `privacidade em ${channel.handle}: ${a}`))
+      }
+    } catch (e) {
+      const gasto = (e as { quotaUsed?: unknown } | null)?.quotaUsed
+      if (typeof gasto === 'number') result.quotaUsed += gasto
+      if (e instanceof YouTubeQuotaError) throw e
+      const msg = `privacidade não verificada em ${channel.handle}: ${e instanceof Error ? e.message : String(e)}`
+      ;(result.avisos ??= []).push(msg)
+      result.privacyAnomalias = [msg]
+      privacySink?.push(msg)
+      Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy' } })
+    }
+  }
 
   if (mode === 'metrics') {
     return refreshMetrics(supabase, channel, apiKey, result)
@@ -72,13 +100,29 @@ export async function syncChannel(
 
   const { data: existing, error: existingErr } = await supabase
     .from('youtube_videos')
-    .select('youtube_video_id')
+    .select('youtube_video_id, privacy_status, privacy_checked_at')
     .eq('channel_id', channel.id)
     .in('youtube_video_id', videoIds)
 
   if (existingErr) throw new Error(`Failed to query existing videos: ${existingErr.message}`)
 
-  const existingIds = new Set((existing ?? []).map((r: { youtube_video_id: string }) => r.youtube_video_id))
+  const existingRows = (existing ?? []) as KnownVideo[]
+  const existingIds = new Set(existingRows.map((r) => r.youtube_video_id))
+
+  // T6: no catchall o refreshPrivacy da mesma rodada já cobre (pergunta 10); fora dele, relê os não públicos.
+  if (mode !== 'catchall') {
+    try {
+      await rereadNonPublic(supabase, channel, apiKey, existingRows.filter((r) => r.privacy_status !== 'public'), result, privacySink)
+    } catch (e) {
+      if (e instanceof YouTubeQuotaError) throw e
+      // I-1: a releitura é acessório; o vídeo novo entra mesmo assim (coerente com a T5)
+      const msg = `privacidade (releitura) não verificada em ${channel.handle}: ${e instanceof Error ? e.message : String(e)}`
+      ;(result.avisos ??= []).push(msg)
+      ;(result.privacyAnomalias ??= []).push(msg)
+      privacySink?.push(msg)
+      Sentry.captureException(e, { tags: { component: 'sync-youtube', stage: 'privacy-reread' } })
+    }
+  }
   const newIds = videoIds.filter((id) => !existingIds.has(id))
 
   if (newIds.length === 0) {
@@ -97,6 +141,7 @@ export async function syncChannel(
 
   if (catErr) throw new Error(`Failed to query categories: ${catErr.message}`)
 
+  const checkedAt = new Date().toISOString()
   const rows = details.map((video) => {
     const cat = autoCategorize(
       { title: video.title, tags: video.tags, description: video.description },
@@ -120,6 +165,11 @@ export async function syncChannel(
       comment_count: video.commentCount,
       auto_suggested_category_id: cat?.categoryId ?? null,
       category_id: cat?.autoApprove ? cat.categoryId : null,
+      privacy_status: video.privacyStatus,
+      privacy_checked_at: checkedAt,
+      embeddable: video.embeddable,
+      upload_status: video.uploadStatus,
+      live_broadcast_content: video.liveBroadcastContent,
     }
   })
 
@@ -133,6 +183,42 @@ export async function syncChannel(
 
   await updateChannelMeta(supabase, channel, apiKey, result)
   return result
+}
+
+/**
+ * T6: relê a privacidade dos vídeos já conhecidos que não estão públicos (ceil(n/50) chamadas, 1 un cada) e grava só os campos
+ * de privacidade pela RPC. `anomalySince: null` fixo: lote vazio aqui só retém; quem confirma é o `refreshPrivacy`.
+ */
+async function rereadNonPublic(
+  supabase: SupabaseClient,
+  channel: YouTubeChannelRow,
+  apiKey: string,
+  known: KnownVideo[],
+  result: SyncResult,
+  privacySink?: string[],
+): Promise<void> {
+  if (known.length === 0) return
+  const batches: Array<{ ids: string[]; items: ParsedVideo[] }> = []
+  for (let i = 0; i < known.length; i += 50) {
+    const ids = known.slice(i, i + 50).map((k) => k.youtube_video_id)
+    const items = await fetchVideoBatch(ids, apiKey)
+    result.quotaUsed += 1
+    batches.push({ ids, items })
+  }
+  const plan = planPrivacyWrite({ known, batches, anomalySince: null })
+  for (const a of plan.anomalias) (result.avisos ??= []).push(`releitura em ${channel.handle}: ${a}`)
+  for (let i = 0; i < plan.rows.length; i += 50) {
+    const block = plan.rows.slice(i, i + 50)
+    const { data, error } = await supabase.rpc('youtube_videos_privacy_apply', { p_site_id: channel.site_id, p_rows: block })
+    if (error) throw new Error(`youtube_videos_privacy_apply falhou: ${error.message}`)
+    const n = typeof data === 'number' ? data : 0
+    if (n < block.length) {
+      const msg = `privacidade: RPC gravou ${n} de ${block.length} linhas da releitura em ${channel.handle}`
+      ;(result.avisos ??= []).push(msg)
+      ;(result.privacyAnomalias ??= []).push(msg)
+      privacySink?.push(msg)
+    }
+  }
 }
 
 async function updateChannelMeta(

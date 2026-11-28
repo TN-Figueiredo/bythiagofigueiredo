@@ -33,10 +33,11 @@ const cronEntries: VercelCronEntry[] = vercelConfig.crons
 //
 // CAVEAT CONHECIDO — sync-youtube: tem 5 entradas no vercel.json
 // (?mode=schedule|catchall|metrics|ab-poll|competitors) mas o handler
-// (src/app/api/cron/sync-youtube/route.ts) grava só 3 chaves distintas em
-// cron_health, verificado na fonte (não 2 como uma leitura apressada do
-// código sugere): 'sync-youtube' (modos schedule/catchall/metrics somam
-// nesta chave), 'sync-youtube-ab-poll' e 'sync-youtube-competitors'.
+// (src/app/api/cron/sync-youtube/route.ts) grava 4 chaves distintas em
+// cron_health: 'sync-youtube' (modos schedule/catchall/metrics somam
+// nesta chave), 'sync-youtube-ab-poll', 'sync-youtube-competitors' e
+// 'youtube-privacy' (alarme no fecho de catchall/metrics; agrupada em
+// groupCronSchedules, não aqui).
 // Agrupar cegamente por "último segmento do path" colapsaria as 5 entradas
 // em UMA chave 'sync-youtube' e pararia de monitorar ab-poll/competitors
 // como dead-man-switches próprios. Em vez disso, mapeamos explicitamente
@@ -67,6 +68,13 @@ export function groupCronSchedules(entries: VercelCronEntry[]): Map<string, stri
     const schedules = groups.get(name) ?? []
     schedules.push(entry.schedule)
     groups.set(name, schedules)
+    // T9b: o alarme de privacidade da home grava a chave `youtube-privacy` dentro de sync-youtube (modos catchall e metrics),
+    // que não tem entrada própria no vercel.json. Sem este grupo o vigia ignora a linha e o alarme falha em verde.
+    if (name === 'sync-youtube' && /[?&]mode=(catchall|metrics)(&|$)/.test(entry.path)) {
+      const priv = groups.get('youtube-privacy') ?? []
+      priv.push(entry.schedule)
+      groups.set('youtube-privacy', priv)
+    }
   }
   return groups
 }

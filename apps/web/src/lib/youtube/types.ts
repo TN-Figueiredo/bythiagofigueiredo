@@ -16,6 +16,8 @@ export interface YouTubeChannelRow {
   sync_schedules: SyncScheduleEntry[]
   schedule_label: string | null
   last_synced_at: string | null
+  showcase: boolean
+  privacy_anomaly_since: string | null
   created_at: string
   updated_at: string
 }

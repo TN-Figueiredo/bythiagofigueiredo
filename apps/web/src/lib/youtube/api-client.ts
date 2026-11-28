@@ -105,48 +105,68 @@ export interface ParsedVideo {
   viewCount: number
   likeCount: number
   commentCount: number
+  privacyStatus: 'public' | 'unlisted' | 'private' | null
+  embeddable: boolean | null
+  uploadStatus: string | null
+  liveBroadcastContent: string | null
+}
+
+const PRIVACY_VALUES = new Set(['public', 'unlisted', 'private'])
+
+/** Um lote (<= 50 ids), uma chamada. Lança como `ytFetch` (cota, 5xx). */
+export async function fetchVideoBatch(ids: string[], apiKey: string): Promise<ParsedVideo[]> {
+  if (ids.length > 50) throw new Error(`fetchVideoBatch aceita no máximo 50 ids (recebeu ${ids.length})`)
+  if (ids.length === 0) return []
+  const params = new URLSearchParams({
+    part: 'snippet,contentDetails,statistics,status',
+    id: ids.join(','),
+    key: apiKey,
+  })
+  const data = (await ytFetch(`${BASE}/videos?${params}`)) as { items?: Array<{
+    id: string
+    snippet: {
+      title: string; description: string; publishedAt: string; tags?: string[]
+      thumbnails: { medium?: { url: string }; high?: { url: string } }
+      liveBroadcastContent?: string
+    }
+    contentDetails: { duration: string }
+    statistics: { viewCount?: string; likeCount?: string; commentCount?: string }
+    status?: { privacyStatus?: string; embeddable?: boolean; uploadStatus?: string }
+  }> }
+
+  const results: ParsedVideo[] = []
+  for (const item of data.items ?? []) {
+    const { text, seconds } = parseDuration(item.contentDetails.duration)
+    const privacy = item.status?.privacyStatus
+    results.push({
+      youtubeVideoId: item.id,
+      title: item.snippet.title,
+      description: item.snippet.description,
+      publishedAt: item.snippet.publishedAt,
+      tags: item.snippet.tags ?? [],
+      thumbnailUrl: item.snippet.thumbnails.medium?.url ?? null,
+      thumbnailHqUrl: item.snippet.thumbnails.high?.url ?? null,
+      duration: text,
+      durationSeconds: seconds,
+      viewCount: parseInt(item.statistics.viewCount ?? '0', 10),
+      likeCount: parseInt(item.statistics.likeCount ?? '0', 10),
+      commentCount: parseInt(item.statistics.commentCount ?? '0', 10),
+      privacyStatus: privacy && PRIVACY_VALUES.has(privacy) ? (privacy as ParsedVideo['privacyStatus']) : null,
+      embeddable: typeof item.status?.embeddable === 'boolean' ? item.status.embeddable : null,
+      uploadStatus: item.status?.uploadStatus ?? null,
+      liveBroadcastContent: item.snippet.liveBroadcastContent ?? null,
+    })
+  }
+  return results
 }
 
 export async function fetchVideoDetails(
   videoIds: string[],
   apiKey: string,
 ): Promise<ParsedVideo[]> {
-  if (videoIds.length === 0) return []
   const results: ParsedVideo[] = []
   for (let i = 0; i < videoIds.length; i += 50) {
-    const batch = videoIds.slice(i, i + 50)
-    const params = new URLSearchParams({
-      part: 'snippet,contentDetails,statistics',
-      id: batch.join(','),
-      key: apiKey,
-    })
-    const data = (await ytFetch(`${BASE}/videos?${params}`)) as { items?: Array<{
-      id: string
-      snippet: {
-        title: string; description: string; publishedAt: string; tags?: string[]
-        thumbnails: { medium?: { url: string }; high?: { url: string } }
-      }
-      contentDetails: { duration: string }
-      statistics: { viewCount?: string; likeCount?: string; commentCount?: string }
-    }> }
-
-    for (const item of data.items ?? []) {
-      const { text, seconds } = parseDuration(item.contentDetails.duration)
-      results.push({
-        youtubeVideoId: item.id,
-        title: item.snippet.title,
-        description: item.snippet.description,
-        publishedAt: item.snippet.publishedAt,
-        tags: item.snippet.tags ?? [],
-        thumbnailUrl: item.snippet.thumbnails.medium?.url ?? null,
-        thumbnailHqUrl: item.snippet.thumbnails.high?.url ?? null,
-        duration: text,
-        durationSeconds: seconds,
-        viewCount: parseInt(item.statistics.viewCount ?? '0', 10),
-        likeCount: parseInt(item.statistics.likeCount ?? '0', 10),
-        commentCount: parseInt(item.statistics.commentCount ?? '0', 10),
-      })
-    }
+    results.push(...(await fetchVideoBatch(videoIds.slice(i, i + 50), apiKey)))
   }
   return results
 }

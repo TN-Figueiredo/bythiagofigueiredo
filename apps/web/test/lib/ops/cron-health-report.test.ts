@@ -285,3 +285,38 @@ describe('F3-cache T3: o vigia do aquecimento (pedido × feito, sem grade)', () 
     expect(r.status).toBe('degraded')
   })
 })
+
+describe('T9b: o vigia avalia a chave youtube-privacy (alarme de privacidade da home)', () => {
+  const entradas = vercelConfig.crons
+  const rel = (rows: ICronHealthRow[]) => buildCronHealthReport(rows, AGORA)
+
+  it('(a) linha com 5 falhas aparece em crons e em lateNames', () => {
+    const r = rel([linha({ cron_name: 'youtube-privacy', consecutive_failures: 5, severity: 'critical', last_failure_at: AGORA.toISOString(), last_error: 'x' })])
+    expect(r.crons.some(c => c.name === 'youtube-privacy')).toBe(true)
+    expect(r.lateNames).toContain('youtube-privacy')
+  })
+
+  it('(b) sucesso mais velho que a última execução vencida (07/12/20 UTC) fica late', () => {
+    const velho = new Date(AGORA.getTime() - 3 * 864e5).toISOString()
+    const r = rel([linha({ cron_name: 'youtube-privacy', last_success_at: velho })])
+    expect(r.lateNames).toContain('youtube-privacy')
+  })
+
+  it('(b2) sucesso recente e sem falha fica ok', () => {
+    const r = rel([linha({ cron_name: 'youtube-privacy' })])
+    expect(r.crons.find(c => c.name === 'youtube-privacy')?.status).toBe('ok')
+  })
+
+  it('(c) sem linha fica unknown, como os outros crons', () => {
+    const r = rel([])
+    expect(r.unknownNames).toContain('youtube-privacy')
+    expect(r.unknownNames).toContain('sync-youtube')
+  })
+
+  it('(d) o grupo sync-youtube continua com as mesmas 3 agendas; youtube-privacy herda catchall e metrics', () => {
+    const g = groupCronSchedules(entradas)
+    expect(g.get('sync-youtube')).toEqual(['*/30 * * * *', '0 7 * * *', '0 12,20 * * *'])
+    expect(g.get('youtube-privacy')).toEqual(['0 7 * * *', '0 12,20 * * *'])
+    expect(g.get('sync-youtube-ab-poll')).toEqual(['30 * * * *'])
+  })
+})
