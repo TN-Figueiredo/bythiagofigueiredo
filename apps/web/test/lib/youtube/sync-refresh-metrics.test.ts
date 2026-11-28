@@ -10,6 +10,8 @@ vi.mock('@/lib/youtube/api-client', () => ({
     constructor() { super('quotaExceeded') }
   },
 }))
+// O passo de privacidade (T5) tem testes próprios; aqui só o refreshMetrics.
+vi.mock('@/lib/youtube/privacy-sync', () => ({ refreshPrivacy: vi.fn(async () => ({ quotaUsed: 0, anomalias: [] })) }))
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }))
 vi.mock('@/lib/youtube/auto-categorize', () => ({ autoCategorize: vi.fn(() => null) }))
 
