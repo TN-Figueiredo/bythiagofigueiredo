@@ -29,21 +29,21 @@ function formTexts(t: Record<string, string>): Record<FormKey, string> {
   return out as Record<FormKey, string>
 }
 
-/** Canal do idioma da página; sem ele, o primeiro. */
+/** Canal do idioma da página; sem ele, null (regra da vitrine: não volta ao mais antigo). */
 function channelFor(channels: HomeChannel[], locale: 'en' | 'pt-BR'): HomeChannel | null {
-  return channels.find((c) => c.locale === locale) ?? channels[0] ?? null
+  return channels.find((c) => c.locale === locale) ?? null
 }
 
 /**
  * Home pública. Cada leitor já devolve null/[] em erro (guardReader) e a seção some;
- * o do Instagram é guardado aqui. Capa do destaque sem `priority`: o topo (retrato) ocupa a 1ª dobra.
+ * o guardReader do Instagram cobre só o mapeamento (a leitura já tem guarda própria, tag `home-instagram-feed`). Capa do destaque sem `priority`: o topo (retrato) ocupa a 1ª dobra.
  */
 export async function HomePage({ locale, siteId, action }: Props) {
   const t = DICTIONARIES[locale] as Record<string, string>
 
   const [featured, latest, newsletters, channels, pick, videos, instagram] = await Promise.all([
-    getFeaturedPost(locale),
-    getLatestPosts(locale, 7),
+    getFeaturedPost(siteId, locale),
+    getLatestPosts(siteId, locale, 7),
     getHomeNewsletters(siteId, locale),
     getHomeChannels(siteId),
     getWeeklyPick(siteId, locale),

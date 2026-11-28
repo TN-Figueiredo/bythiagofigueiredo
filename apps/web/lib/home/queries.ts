@@ -54,7 +54,7 @@ const HOME_POST_TAGS = ['home-posts', 'blog-hub']
 const HOME_TAG_TAGS = ['home-tags', 'blog-hub']
 
 const getFeaturedPostCore = unstable_cache(
-  async (locale: string): Promise<HomePost | null> => {
+  async (siteId: string, locale: string): Promise<HomePost | null> => {
     const db = getSupabaseServiceClient()
     const now = new Date().toISOString()
 
@@ -69,6 +69,7 @@ const getFeaturedPostCore = unstable_cache(
       .from('blog_translations')
       .select(selectCols)
       .eq('locale', locale)
+      .eq('blog_posts.site_id', siteId)
       .eq('blog_posts.status', 'published')
       .eq('blog_posts.is_featured', true)
       .lte('blog_posts.published_at', now)
@@ -82,6 +83,7 @@ const getFeaturedPostCore = unstable_cache(
         .from('blog_translations')
         .select(selectCols)
         .eq('locale', locale)
+        .eq('blog_posts.site_id', siteId)
         .eq('blog_posts.status', 'published')
         .lte('blog_posts.published_at', now)
         .order('published_at', { referencedTable: 'blog_posts', ascending: false })
@@ -93,19 +95,19 @@ const getFeaturedPostCore = unstable_cache(
     if (!row) return null
     return mapRowToHomePost(row)
   },
-  ['home-featured-post'],
+  ['home-featured-post-v2'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
 
-export const getFeaturedPost = (locale: string): Promise<HomePost | null> =>
-  guardReader('home: getFeaturedPost', () => getFeaturedPostCore(locale), null)
+export const getFeaturedPost = (siteId: string, locale: string): Promise<HomePost | null> =>
+  guardReader('home: getFeaturedPost', () => getFeaturedPostCore(siteId, locale), null)
 
 /**
  * Corpo cru de `getLatestPosts`. Existe separado porque `getMostReadPosts` o
  * consome no fallback de cold start — chamar a versão cacheada de dentro de
  * outro `unstable_cache` aninharia dois caches com TTLs independentes.
  */
-async function fetchLatestPosts(locale: string, limit: number): Promise<HomePost[]> {
+async function fetchLatestPosts(siteId: string, locale: string, limit: number): Promise<HomePost[]> {
   const db = getSupabaseServiceClient()
   const now = new Date().toISOString()
 
@@ -118,6 +120,7 @@ async function fetchLatestPosts(locale: string, limit: number): Promise<HomePost
       )
     `)
     .eq('locale', locale)
+    .eq('blog_posts.site_id', siteId)
     .eq('blog_posts.status', 'published')
     .lte('blog_posts.published_at', now)
     .order('published_at', { referencedTable: 'blog_posts', ascending: false })
@@ -128,13 +131,13 @@ async function fetchLatestPosts(locale: string, limit: number): Promise<HomePost
 }
 
 const getLatestPostsCore = unstable_cache(
-  (locale: string, limit = 8): Promise<HomePost[]> => fetchLatestPosts(locale, limit),
-  ['home-latest-posts'],
+  (siteId: string, locale: string, limit = 8): Promise<HomePost[]> => fetchLatestPosts(siteId, locale, limit),
+  ['home-latest-posts-v2'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
 
-export const getLatestPosts = (locale: string, limit = 8): Promise<HomePost[]> =>
-  guardReader('home: getLatestPosts', () => getLatestPostsCore(locale, limit), [])
+export const getLatestPosts = (siteId: string, locale: string, limit = 8): Promise<HomePost[]> =>
+  guardReader('home: getLatestPosts', () => getLatestPostsCore(siteId, locale, limit), [])
 
 const getNewslettersForLocaleCore = unstable_cache(
   async (locale: string): Promise<HomeNewsletter[]> => {
@@ -270,7 +273,7 @@ export async function getTagGroups(
 }
 
 export const getMostReadPosts = unstable_cache(
-  async (locale: string, limit = 5): Promise<HomePost[]> => {
+  async (siteId: string, locale: string, limit = 5): Promise<HomePost[]> => {
     const db = getSupabaseServiceClient()
     const now = new Date().toISOString()
 
@@ -278,6 +281,7 @@ export const getMostReadPosts = unstable_cache(
     const { data: maxRow } = await db
       .from('blog_posts')
       .select('view_count')
+      .eq('site_id', siteId)
       .eq('status', 'published')
       .lte('published_at', now)
       .order('view_count', { ascending: false })
@@ -288,7 +292,7 @@ export const getMostReadPosts = unstable_cache(
 
     // Cold start fallback: pseudo-random if not enough views
     if (maxViews < COLD_START_THRESHOLD) {
-      const posts = await fetchLatestPosts(locale, 20)
+      const posts = await fetchLatestPosts(siteId, locale, 20)
       if (posts.length === 0) return []
       const dayOfYear = Math.floor(
         (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
@@ -311,6 +315,7 @@ export const getMostReadPosts = unstable_cache(
         )
       `)
       .eq('locale', locale)
+      .eq('blog_posts.site_id', siteId)
       .eq('blog_posts.status', 'published')
       .lte('blog_posts.published_at', now)
       .order('view_count', { referencedTable: 'blog_posts', ascending: false })
@@ -319,7 +324,7 @@ export const getMostReadPosts = unstable_cache(
     if (error) throw error
     return (data ?? []).map(mapRowToHomePost)
   },
-  ['home-most-read'],
+  ['home-most-read-v2'],
   // `most-read`: o cron aggregate-content-metrics recalcula view_count e purga.
   { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, 'most-read'] },
 )

@@ -144,6 +144,33 @@ describe('HomePage', () => {
     expect(await render()).toContain('Canal Canal Teste')
   })
 
+  it('com 2 canais (EN primeiro), a home PT mostra o canal PT; sem canal no idioma, nenhum', async () => {
+    const en: HomeChannel = { ...channel, id: 'c0', locale: 'en', name: 'Channel EN' }
+    const pt: HomeChannel = { ...channel, id: 'c1', locale: 'pt-BR', name: 'Canal PT' }
+    m.getHomeChannels.mockResolvedValue([en, pt])
+    let html = await render('pt-BR')
+    expect(html).toContain('Canal Canal PT')
+    expect(html).not.toContain('Channel EN')
+    m.getHomeChannels.mockResolvedValue([en])
+    html = await render('pt-BR')
+    expect(html).not.toContain('Channel EN')
+  })
+
+  it('lê 7 posts recentes e entrega 6 cartões quando o destaque está entre eles', async () => {
+    m.getFeaturedPost.mockResolvedValue(post(0))
+    m.getLatestPosts.mockResolvedValue([0, 1, 2, 3, 4, 5, 6].map(post))
+    const html = await render()
+    expect(m.getLatestPosts).toHaveBeenCalledWith('s1', 'pt-BR', 7)
+    expect(m.getFeaturedPost).toHaveBeenCalledWith('s1', 'pt-BR')
+    const sec = html.slice(html.indexOf('id="posts"'), html.indexOf('id="youtube"'))
+    expect(sec.match(/class="hm-card"/g)?.length ?? 0).toBe(6)
+  })
+
+  it('com uma carta enviada, o botão diz submitNext', async () => {
+    m.getLatestPublicEdition.mockResolvedValue({ id: 'e1', subject: 'Assunto', sentAt: iso(2) })
+    expect(await render()).toContain('Quero a próxima carta')
+  })
+
   it('sem BookmarkPlaceholder, "Anuncie aqui" nem data-ad-slot', async () => {
     const html = await render()
     expect(html).not.toMatch(/BookmarkPlaceholder|Anuncie aqui|data-ad-slot/)

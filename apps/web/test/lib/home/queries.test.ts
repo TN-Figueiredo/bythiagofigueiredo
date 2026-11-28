@@ -662,3 +662,52 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('getFeaturedPost / getLatestPosts: filtro por site (H4 T13, Phil I1)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.doMock('@sentry/nextjs', () => Sentry)
+  })
+
+  function spyDb(eqs: Array<[string, unknown]>, counter: { n: number }) {
+    return {
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          counter.n++
+          const b: Record<string, unknown> = {}
+          for (const m of ['select', 'lte', 'order', 'limit']) b[m] = () => b
+          b.eq = (col: string, v: unknown) => { eqs.push([col, v]); return b }
+          b.maybeSingle = () => Promise.resolve({ data: null, error: null })
+          b.then = (r: (v: unknown) => unknown, j: (e: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r, j)
+          return b
+        },
+      }),
+    }
+  }
+
+  it('destaque (2 consultas) e recentes filtram blog_posts.site_id', async () => {
+    mockMemoizingCache()
+    const eqs: Array<[string, unknown]> = []
+    vi.doMock('../../../lib/supabase/service', () => spyDb(eqs, { n: 0 }))
+    const { getFeaturedPost, getLatestPosts } = await import('../../../lib/home/queries')
+    await getFeaturedPost('s1', 'pt-BR')
+    expect(eqs.filter(([c, v]) => c === 'blog_posts.site_id' && v === 's1')).toHaveLength(2)
+    eqs.length = 0
+    await getLatestPosts('s1', 'pt-BR', 7)
+    expect(eqs.filter(([c, v]) => c === 'blog_posts.site_id' && v === 's1')).toHaveLength(1)
+  })
+
+  it('siteId diferente não compartilha entrada de cache', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => spyDb([], c))
+    const { getFeaturedPost, getLatestPosts } = await import('../../../lib/home/queries')
+    await getLatestPosts('s1', 'pt-BR', 7)
+    await getLatestPosts('s2', 'pt-BR', 7)
+    expect(c.n).toBe(2)
+    c.n = 0
+    await getFeaturedPost('s1', 'pt-BR')
+    await getFeaturedPost('s2', 'pt-BR')
+    expect(c.n).toBe(4)
+  })
+})
