@@ -20,7 +20,16 @@ describe('PinboardFooter', () => {
       expect(a.className).toContain('min-h-[44px]')
       expect(a.className).toContain('inline-flex')
       expect(a.className).toContain('items-center')
+      expect(a.className).toContain('min-w-[44px]')
+      expect(a.className).toContain('justify-center')
     })
+  })
+
+  it('sem espaço vertical extra entre linhas de links', () => {
+    const { container } = render(<PinboardFooter locale="pt-BR" t={t} />)
+    const nav = container.querySelector('nav')!
+    expect(nav.className).toContain('gap-y-0')
+    expect(nav.className).not.toContain('gap-y-2')
   })
 
   it('não traz Anuncie nem Também em inglês', () => {

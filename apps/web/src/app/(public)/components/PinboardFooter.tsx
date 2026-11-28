@@ -21,15 +21,15 @@ export function PinboardFooter({ locale, t }: Props) {
         </div>
 
         {/* Links */}
-        <nav className="flex flex-wrap gap-x-5 gap-y-2 text-pb-muted text-sm" aria-label="Footer navigation">
-          <Link href={localePath('/blog', locale)} className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{t['footer.blog']}</Link>
-          <Link href={localePath('/newsletters', locale)} className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{t['footer.newsletters']}</Link>
-          <Link href={localePath('/contact', locale)} className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{t['footer.contact']}</Link>
-          <Link href={localePath('/privacy', locale)} className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{locale === 'pt-BR' ? 'Privacidade' : 'Privacy'}</Link>
-          <Link href={localePath('/terms', locale)} className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{locale === 'pt-BR' ? 'Termos' : 'Terms'}</Link>
-          <a href="/waitlists/rights" className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{locale === 'pt-BR' ? 'Meus dados' : 'My data'}</a>
-          <a href="/feed.xml" className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]" title="RSS Feed">RSS</a>
-          <a href="https://dev.bythiagofigueiredo.com" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)] opacity-60">Dev ↗</a>
+        <nav className="flex flex-wrap gap-x-5 gap-y-0 text-pb-muted text-sm" aria-label="Footer navigation">
+          <Link href={localePath('/blog', locale)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{t['footer.blog']}</Link>
+          <Link href={localePath('/newsletters', locale)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{t['footer.newsletters']}</Link>
+          <Link href={localePath('/contact', locale)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{t['footer.contact']}</Link>
+          <Link href={localePath('/privacy', locale)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{locale === 'pt-BR' ? 'Privacidade' : 'Privacy'}</Link>
+          <Link href={localePath('/terms', locale)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{locale === 'pt-BR' ? 'Termos' : 'Terms'}</Link>
+          <a href="/waitlists/rights" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">{locale === 'pt-BR' ? 'Meus dados' : 'My data'}</a>
+          <a href="/feed.xml" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]" title="RSS Feed">RSS</a>
+          <a href="https://dev.bythiagofigueiredo.com" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-pb-ink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)] opacity-60">Dev ↗</a>
         </nav>
 
         {/* Copyright */}

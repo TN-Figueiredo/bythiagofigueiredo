@@ -45,7 +45,7 @@ export function ThemeToggle({ currentTheme, size = 44 }: Props) {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        fontSize: size * 0.5,
+        fontSize: Math.min(size * 0.5, 16),
         transition: 'color 0.15s ease, border-color 0.15s ease',
       }}
     >
