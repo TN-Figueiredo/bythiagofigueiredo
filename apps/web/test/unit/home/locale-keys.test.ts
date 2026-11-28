@@ -43,3 +43,35 @@ describe('locale keys — section strings', () => {
     expect((en as Record<string, unknown>)[key]).toBeDefined()
   })
 })
+
+describe('locale keys — home.v2', () => {
+  const keys = (l: Record<string, unknown>) =>
+    Object.keys(l).filter((k) => k.startsWith('home.v2.'))
+  const required = [
+    'hero.title1', 'hero.title2', 'hero.lead', 'hero.fine',
+    'portrait.name', 'portrait.tagline', 'portrait.latest', 'portrait.read',
+    'featured.title', 'blog.title', 'blog.all', 'youtube.cta', 'youtube.channel',
+    'ig.title', 'ig.cta', 'close.title',
+    'form.label', 'form.placeholder', 'form.submit', 'form.submitNext',
+    'form.sending', 'form.retry', 'form.loading', 'form.noscript',
+    'form.success', 'form.resend', 'form.resendIn', 'form.resent',
+    'form.resendFailed', 'form.invalidEmail', 'form.networkError',
+    'form.verification', 'form.rateLimited', 'form.paused', 'form.loadFailed',
+  ].map((k) => `home.v2.${k}`)
+
+  it.each(required)('both locales have "%s"', (key) => {
+    expect((ptBR as Record<string, string>)[key]).toBeTruthy()
+    expect((en as Record<string, string>)[key]).toBeTruthy()
+  })
+
+  it('same key set in both locales', () => {
+    expect(keys(ptBR).sort()).toEqual(keys(en).sort())
+  })
+
+  it('no banned words in home.v2 values (spec §9)', () => {
+    const banned = /sem afiliado|sozinho|quinze dias|two weeks|Caderno de Campo|Field Notes/i
+    for (const l of [ptBR, en] as Record<string, string>[]) {
+      for (const k of keys(l)) expect(l[k], k).not.toMatch(banned)
+    }
+  })
+})
