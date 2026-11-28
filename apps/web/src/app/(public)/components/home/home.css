@@ -75,3 +75,131 @@
 .hm-form--close .hm-msg.on-band:focus-visible, .hm-form--close .hm-nl :focus-visible, .hm-form--close .hm-ghost:focus-visible { outline-color: var(--pb-on-btn); }
 
 @media (max-width: 760px) { .hm-nl { flex-direction: column; } .hm-nl .hm-btn { width: 100%; } }
+
+/* Home nova (H4). Só tokens --pb-*; nenhum hex solto (ver tokens.test.ts). */
+
+.hm-wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+/* ── Topo (T10) ── */
+.hm-hero { padding: 72px 0 72px; }
+.hm-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 56px;
+  align-items: center;
+}
+.hm-hero-l { min-width: 0; }
+
+.hm-hero-h1 {
+  font-size: clamp(24px, 7.4vw, 34px);
+  line-height: 1.06;
+  margin: 0 0 20px;
+  max-width: none;
+  text-wrap: balance;
+}
+.hm-hero-h1 .hm-nw { white-space: nowrap; }
+
+.hm-hero-who { display: flex; gap: 16px; align-items: flex-start; margin: 0 0 28px; }
+.hm-hero-lead { max-width: 56ch; margin: 0; color: var(--pb-muted); font-size: var(--pb-f3); }
+.hm-hero-av {
+  display: none;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 6%;
+  background: var(--pb-cover-1a);
+}
+
+.hm-hero-fine {
+  margin: 12px 0 0;
+  font-size: var(--pb-f2);
+  color: var(--pb-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Retrato inclinado com legenda (só a partir de 901 px) */
+.hm-hero-side {
+  position: relative;
+  justify-self: center;
+  width: 100%;
+  max-width: 340px;
+  padding: 12px 12px 4px;
+  background: var(--pb-polaroid);
+  color: var(--pb-ink);
+  border: 1px solid var(--pb-line);
+  border-radius: 2px;
+  box-shadow: var(--pb-shadow-card);
+  transform: rotate(-1.5deg);
+}
+.hm-hero-side::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  width: 72px;
+  height: 22px;
+  margin-left: -36px;
+  background: var(--pb-tape-photo);
+  transform: rotate(2deg);
+}
+/* A moldura reserva a área e leva o gradiente: se a foto falhar, não há buraco. */
+.hm-hero-ret {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  overflow: hidden;
+  background: var(--pb-cover-1a);
+}
+.hm-hero-ret img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 6%;
+}
+.hm-hero-cap { display: flex; flex-direction: column; gap: 3px; padding: 14px 6px 12px; min-width: 0; }
+.hm-hero-cap strong { font-size: var(--pb-f3); line-height: 1.2; color: var(--pb-ink); }
+.hm-hero-cap span,
+.hm-hero-cap small { font-size: var(--pb-f2); line-height: 1.4; color: var(--pb-paper-mu); }
+.hm-hero-latest { font-size: var(--pb-f1); }
+.hm-hero-letter-title {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hm-hero-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--pb-ink);
+  font-weight: 600;
+  font-size: var(--pb-f2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 901px) {
+  .hm-hero-h1 { font-size: clamp(2.5rem, 5vw, 3.75rem); }
+}
+@media (max-width: 900px) {
+  .hm-hero-grid { grid-template-columns: 1fr; }
+  .hm-hero-side { display: none; }
+  .hm-hero-av { display: block; }
+}
+@media (max-width: 760px) {
+  .hm-wrap { padding: 0 16px; }
+  .hm-hero { padding: 40px 0 40px; }
+}
+
+/* Impressão: capas e --pb-on-cover ficam fora do papel (fundo não imprime e a
+   letra clara sumiria). Capa sem imagem não é impressa (o título do cartão
+   nomeia o link); a moldura do retrato perde o gradiente. */
+@media print {
+  .hm-cover:not(:has(img)) { display: none; }
+  .hm-hero-ret { background: none; }
+  .hm-hero-av { background: none; }
+}
