@@ -6,7 +6,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import type { LinkDisplay, LinktreeDisplay, AnalyticsDisplay, SourceId } from '@tn-figueiredo/links-admin'
 import { SOURCE_LABELS } from '@tn-figueiredo/links-admin'
 import { z } from 'zod'
-import { getLatestPost, getLatestVideo } from '@/app/go/linktree/_lib/queries'
+import { getLatestPost, getLatestVideos, pickLatestVideo } from '@/app/go/linktree/_lib/queries'
 import { computeDashboardInsights } from '@/lib/links/compute-dashboard-insights'
 import { formatInsight } from '@/lib/links/insights-formatter'
 import { LinksHub } from './_hub'
@@ -60,7 +60,7 @@ const fetchLinksDashboardCached = unstable_cache(
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
     const sixtyDaysAgo = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
 
-    const [linksRes, dailyRes, linktreeStatsRes, siteDataRes, sparkRes, latestPost, latestVideo, ltDevicesRes, ltBrowsersRes, ltReferrersRes, ltOsRes, ltDailyEventsRes] = await Promise.all([
+    const [linksRes, dailyRes, linktreeStatsRes, siteDataRes, sparkRes, latestPost, latestVideos, ltDevicesRes, ltBrowsersRes, ltReferrersRes, ltOsRes, ltDailyEventsRes] = await Promise.all([
       supabase
         .from('tracked_links')
         .select('*')
@@ -90,7 +90,7 @@ const fetchLinksDashboardCached = unstable_cache(
         .gte('date', new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10))
         .order('date', { ascending: true }),
       getLatestPost(siteId, 'en'),
-      getLatestVideo(siteId),
+      getLatestVideos(siteId),
       supabase
         .from('linktree_events')
         .select('device_type')
@@ -426,6 +426,8 @@ const fetchLinksDashboardCached = unstable_cache(
       meta: `${new Date(latestPost.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestPost.readingTimeMin} min${latestPost.tagName ? ` · ${latestPost.tagName}` : ''}`,
     } : null
 
+    // Painel do CMS: o vídeo mais recente (por publishedAt) entre os canais vitrine.
+    const latestVideo = pickLatestVideo(latestVideos)
     const latestContentVideo = latestVideo ? {
       title: latestVideo.title,
       meta: `${new Date(latestVideo.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestVideo.duration} · ${latestVideo.viewCount.toLocaleString('pt-BR')} views`,

@@ -73,13 +73,13 @@ describe('HomeVideo type', () => {
   })
 })
 
-// ── Regra de transição: um canal por idioma, o mais antigo ──
+// ── Vitrine: um canal por idioma, o marcado no CMS ──
 const orderRows = [
-  { id: 'pt-new', locale: 'pt', created_at: '2026-03-01T00:00:00Z' },
-  { id: 'en-1', locale: 'en', created_at: '2025-01-01T00:00:00Z' },
-  { id: 'pt-old', locale: 'pt', created_at: '2024-01-01T00:00:00Z' },
+  { id: 'pt-new', locale: 'pt', created_at: '2026-03-01T00:00:00Z', showcase: false },
+  { id: 'en-1', locale: 'en', created_at: '2025-01-01T00:00:00Z', showcase: true },
+  { id: 'pt-old', locale: 'pt', created_at: '2024-01-01T00:00:00Z', showcase: true },
 ]
-const chanRow = (r: { id: string; locale: string; created_at: string }) => ({
+const chanRow = (r: { id: string; locale: string; created_at: string; showcase: boolean }) => ({
   ...r, handle: `@${r.id}`, name: r.id, subscriber_count: 1, thumbnail_url: null,
   schedule_label: 'x', sync_schedules: null,
 })

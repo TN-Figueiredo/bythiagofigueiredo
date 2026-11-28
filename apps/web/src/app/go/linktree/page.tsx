@@ -6,7 +6,7 @@ import {
   getSiteInfo,
   getDefaultAuthor,
   getLatestPost,
-  getLatestVideo,
+  getLatestVideos,
   getSocialProfiles,
   getNewsletterTypes,
   getYouTubeChannels,
@@ -29,9 +29,9 @@ export default async function LinktreePage() {
     getDefaultAuthor(siteId),
   ])
 
-  const [latestPost, latestVideo, socials, newsletters, channels] = await Promise.all([
+  const [latestPost, latestVideos, socials, newsletters, channels] = await Promise.all([
     getLatestPost(siteId, locale).catch(() => null),
-    getLatestVideo(siteId).catch(() => null),
+    getLatestVideos(siteId),
     getSocialProfiles(siteId).catch(() => []),
     getNewsletterTypes(siteId).catch(() => []),
     getYouTubeChannels(siteId).catch(() => []),
@@ -53,7 +53,7 @@ export default async function LinktreePage() {
       site={site}
       author={author}
       latestPost={latestPost}
-      latestVideo={latestVideo}
+      latestVideos={latestVideos}
       socials={socials}
       sections={sections}
       sharedLinks={config.shared_links}

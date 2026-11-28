@@ -17,6 +17,7 @@ export interface OrgProfile {
 
 export type IdentityProfile = PersonProfile | OrgProfile
 
+// YouTube não fica aqui: os canais vitrine vêm do banco (lib/seo/config.ts).
 export const IDENTITY_PROFILES: Record<string, IdentityProfile> = {
   bythiagofigueiredo: {
     type: 'person',
@@ -25,8 +26,6 @@ export const IDENTITY_PROFILES: Record<string, IdentityProfile> = {
     imageUrl: 'https://bythiagofigueiredo.com/identity/thiago.jpg',
     sameAs: [
       'https://www.instagram.com/thiagonfigueiredo',
-      'https://www.youtube.com/@bythiagofigueiredo',
-      'https://www.youtube.com/@thiagonfigueiredo',
       'https://github.com/tn-figueiredo',
     ],
   },
