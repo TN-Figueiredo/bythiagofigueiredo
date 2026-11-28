@@ -22,7 +22,7 @@ type TurnstileApi = {
   reset(id?: string): void
   remove(id: string): void
 }
-const ts = (): TurnstileApi | undefined => (window as unknown as { turnstile?: TurnstileApi }).turnstile
+const ts = (): TurnstileApi | undefined => Reflect.get(window, 'turnstile') as TurnstileApi | undefined
 
 export type FormKey =
   | 'label'
