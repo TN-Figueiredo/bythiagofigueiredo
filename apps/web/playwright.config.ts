@@ -41,13 +41,13 @@ export default defineConfig({
     },
     {
       name: 'no-db',
-      testMatch: '**/tests/public/homepage.spec.ts',
+      testMatch: ['**/tests/public/homepage.spec.ts', '**/tests/public/home-redesenho.spec.ts'],
     },
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      testIgnore: ['**/tests/public/homepage.spec.ts', '**/tests/cms/observatorio/**'],
+      testIgnore: ['**/tests/public/homepage.spec.ts', '**/tests/public/home-redesenho.spec.ts', '**/tests/cms/observatorio/**'],
     },
     {
       // Observatório fidelity harness: every spec re-seeds the SAME localhost site from the mockup's oracle, so its
