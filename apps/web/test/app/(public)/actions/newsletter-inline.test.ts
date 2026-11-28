@@ -63,6 +63,7 @@ describe('subscribeNewsletterInline', () => {
     const result = await subscribeNewsletterInline(undefined, fd)
     expect(result.error).toBeDefined()
     expect(result.success).toBeFalsy()
+    expect(result.code).toBe('invalid_email')
   })
 
   it('returns success for valid email', async () => {
@@ -87,6 +88,7 @@ describe('subscribeNewsletterInline', () => {
 
     const result = await subscribeNewsletterInline(undefined, fd)
     expect(result.error).toMatch(/rate|limit|tente/i)
+    expect(result.code).toBe('rate_limited')
   })
 
   it('builds confirmation URL with /newsletter/confirm/{token} path', async () => {
@@ -197,6 +199,7 @@ describe('subscribeNewsletterInline', () => {
     const result = await subscribeNewsletterInline(undefined, fd)
     expect(result.success).toBeFalsy()
     expect(result.error).toBe('email_failed')
+    expect(result.code).toBe('email_failed')
   })
 
   it('returns success without email for already-confirmed subscription', async () => {
@@ -211,6 +214,46 @@ describe('subscribeNewsletterInline', () => {
     const result = await subscribeNewsletterInline(undefined, fd)
     expect(result.success).toBe(true)
     expect(mockSend).not.toHaveBeenCalled()
+    expect(result).toStrictEqual({ success: true })
+  })
+
+  it('new subscriber returns the identical body { success: true }', async () => {
+    const result = await subscribeNewsletterInline(undefined, raceForm())
+    expect(result).toStrictEqual({ success: true })
+  })
+
+  it('missing turnstile token / failed verification -> code verification', async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = 'site-key'
+    try {
+      const fd = raceForm()
+      fd.set('turnstile_token', '')
+      expect((await subscribeNewsletterInline(undefined, fd)).code).toBe('verification')
+      const { verifyTurnstileToken } = await import('../../../../lib/turnstile')
+      vi.mocked(verifyTurnstileToken).mockResolvedValueOnce(false)
+      expect((await subscribeNewsletterInline(undefined, raceForm())).code).toBe('verification')
+    } finally {
+      delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    }
+  })
+
+  it('insert error (non-23505) -> code internal', async () => {
+    mockInsert.mockResolvedValueOnce({ data: null, error: { code: '500', message: 'boom' } })
+    const r = await subscribeNewsletterInline(undefined, raceForm())
+    expect(r.code).toBe('internal')
+    expect(r.error).toBe('Internal error. Try again.')
+  })
+
+  it('update error on existing pending row -> code internal', async () => {
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'e1', status: 'pending_confirmation' }, error: null })
+    mockUpdate.mockResolvedValueOnce({ data: null, error: { message: 'boom' } })
+    const r = await subscribeNewsletterInline(undefined, raceForm())
+    expect(r.code).toBe('internal')
+  })
+
+  it('outer catch -> code internal', async () => {
+    mockRateCheck.mockRejectedValueOnce(new Error('boom'))
+    const r = await subscribeNewsletterInline(undefined, raceForm())
+    expect(r.code).toBe('internal')
   })
 
   /**

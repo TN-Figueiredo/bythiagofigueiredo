@@ -25,7 +25,9 @@ const InlineSchema = z.object({
   utm_term: z.string().optional(),
 })
 
-export type InlineState = { success?: boolean; error?: string }
+export type InlineCode = 'invalid_email' | 'verification' | 'rate_limited' | 'internal' | 'email_failed'
+
+export type InlineState = { success?: boolean; error?: string; code?: InlineCode }
 
 function msg(locale: string, pt: string, en: string) {
   return locale === 'pt-BR' ? pt : en
@@ -45,7 +47,7 @@ export async function subscribeNewsletterInline(
       turnstile_token: formData.get('turnstile_token'),
     })
     if (!parsed.success) {
-      return { error: msg(rawLocale, 'E-mail inválido.', 'Invalid email.') }
+      return { error: msg(rawLocale, 'E-mail inválido.', 'Invalid email.'), code: 'invalid_email' }
     }
 
     const { email: rawEmail, newsletter_id, locale, turnstile_token } = parsed.data
@@ -54,9 +56,9 @@ export async function subscribeNewsletterInline(
     const { siteId } = await getSiteContext()
 
     if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) {
-      if (!turnstile_token) return { error: msg(locale, 'Verificação necessária.', 'Verification required.') }
+      if (!turnstile_token) return { error: msg(locale, 'Verificação necessária.', 'Verification required.'), code: 'verification' }
       const ok = await verifyTurnstileToken(turnstile_token)
-      if (!ok) return { error: msg(locale, 'Verificação falhou.', 'Verification failed.') }
+      if (!ok) return { error: msg(locale, 'Verificação falhou.', 'Verification failed.'), code: 'verification' }
     }
 
     const db = getSupabaseServiceClient()
@@ -73,7 +75,7 @@ export async function subscribeNewsletterInline(
     })
     if (rateErr || rateAllowed === false) {
       if (rateErr) captureServerActionError(rateErr, { action: 'newsletter_inline', branch: 'rate_check' })
-      return { error: msg(locale, 'Muitas tentativas. Tente novamente em breve.', 'Too many attempts. Try again later.') }
+      return { error: msg(locale, 'Muitas tentativas. Tente novamente em breve.', 'Too many attempts. Try again later.'), code: 'rate_limited' }
     }
 
     const rawToken = generateConfirmToken()
@@ -112,7 +114,7 @@ export async function subscribeNewsletterInline(
         })
         .eq('id', existing.id)
       if (updateErr) {
-        return { error: msg(locale, 'Erro interno. Tente novamente.', 'Internal error. Try again.') }
+        return { error: msg(locale, 'Erro interno. Tente novamente.', 'Internal error. Try again.'), code: 'internal' }
       }
     } else {
       const { error: insertError } = await db.from('newsletter_subscriptions').insert({
@@ -130,7 +132,7 @@ export async function subscribeNewsletterInline(
       })
       if (insertError) {
         if (insertError.code !== '23505') {
-          return { error: msg(locale, 'Erro interno. Tente novamente.', 'Internal error. Try again.') }
+          return { error: msg(locale, 'Erro interno. Tente novamente.', 'Internal error. Try again.'), code: 'internal' }
         }
         // Duplicate race — the row exists but the select above missed it
         // (concurrent insert, or a status='unsubscribed' row excluded by the
@@ -162,7 +164,7 @@ export async function subscribeNewsletterInline(
           .neq('status', 'confirmed')
           .select('id')
         if (fixErr) {
-          return { error: msg(locale, 'Erro interno. Tente novamente.', 'Internal error. Try again.') }
+          return { error: msg(locale, 'Erro interno. Tente novamente.', 'Internal error. Try again.'), code: 'internal' }
         }
         // 0 rows updated = suppressed/confirmed row → silent ok, NO email
         // (the token was never persisted, so a confirm link would be dead).
@@ -186,11 +188,11 @@ export async function subscribeNewsletterInline(
     } catch { /* best-effort */ }
     const sent = await sendNewsletterConfirmEmail({ to: email, rawToken, locale, action: 'newsletter_inline', newsletterNames, ...(replyTo ? { replyTo } : {}) })
     if (!sent) {
-      return { success: false, error: 'email_failed' }
+      return { success: false, error: 'email_failed', code: 'email_failed' }
     }
     return { success: true }
   } catch (err) {
     captureServerActionError(err, { action: 'newsletter_inline', branch: 'outer_catch' })
-    return { error: msg(rawLocale, 'Erro interno. Tente novamente.', 'Internal error. Try again.') }
+    return { error: msg(rawLocale, 'Erro interno. Tente novamente.', 'Internal error. Try again.'), code: 'internal' }
   }
 }
