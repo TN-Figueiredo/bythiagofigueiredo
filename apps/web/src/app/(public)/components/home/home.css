@@ -1,0 +1,77 @@
+/* Home pública (H4). Toda classe leva o prefixo .hm- (CSS por tela, sem colisão). Só tokens --pb-*. */
+
+/* ─── Formulário de assinatura (topo e fecho) ─── */
+.hm-form { max-width: 520px; }
+.hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hm-nl { display: flex; gap: 10px; }
+.hm-nl input[type="email"] {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--pb-field); border-radius: 3px;
+  background: var(--pb-paper); color: var(--pb-ink);
+  font: 400 var(--pb-f3)/1 var(--font-sans, system-ui, sans-serif);
+}
+.hm-nl input::placeholder { color: var(--pb-muted); }
+.hm-nl input[aria-invalid="true"] { border-color: var(--pb-err); box-shadow: inset 3px 0 0 var(--pb-err); }
+.hm-nl input:disabled { opacity: .55; cursor: not-allowed; }
+.hm-nl :focus-visible, .hm-ghost:focus-visible { outline: 3px solid var(--pb-focus); outline-offset: 2px; }
+.hm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 3px;
+  background: var(--pb-accent-deep); color: var(--pb-on-btn);
+  font: 600 var(--pb-f2)/1 var(--font-sans, system-ui, sans-serif);
+  cursor: pointer; white-space: normal;
+}
+.hm-btn:hover { filter: brightness(1.08); }
+.hm-btn:active { transform: translateY(1px); filter: brightness(.94); }
+.hm-btn:disabled { cursor: not-allowed; filter: none; opacity: .6; transform: none; }
+.hm-spin {
+  width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: 50%; animation: hm-sp .8s linear infinite;
+}
+@keyframes hm-sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hm-spin { animation-duration: 2.4s; } }
+
+.hm-msg { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; font-size: var(--pb-f2); line-height: 1.45; color: var(--pb-ink); }
+.hm-msg .hm-ico { flex: none; margin-top: 2px; }
+.hm-msg--err { color: var(--pb-err); }
+.hm-msg--err span { color: var(--pb-ink); }
+.hm-msg--ok .hm-ico { color: var(--pb-ok); }
+.hm-msg--mute { color: var(--pb-muted); }
+.hm-msg:focus { outline: none; }
+.hm-msg:focus-visible { outline: 3px solid var(--pb-focus); outline-offset: 2px; }
+
+.hm-box {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px;
+  background: var(--pb-paper); border: 1px solid var(--pb-line); border-left: 4px solid var(--pb-ok); border-radius: 3px;
+}
+.hm-box.has-err { border-left-color: var(--pb-err); }
+.hm-box .hm-msg { margin: 0; }
+.hm-box .hm-msg--err { border-top: 1px solid var(--pb-line); padding-top: 8px; margin-top: 8px; }
+
+.hm-ghost {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0;
+  background: none; border: 0; cursor: pointer; text-decoration: none;
+  color: var(--pb-accent-text); font: 600 var(--pb-f2)/1 var(--font-sans, system-ui, sans-serif);
+}
+.hm-ghost:hover { text-decoration: underline; }
+.hm-ghost[aria-disabled="true"] { color: var(--pb-muted); cursor: not-allowed; text-decoration: none; font-weight: 400; }
+.hm-ghost.hm-retry { border: 1px solid currentColor; border-radius: 3px; padding: 0 16px; margin-top: 8px; }
+.hm-ghost.hm-retry[aria-disabled="true"] { font-weight: 600; }
+.hm-box .hm-msg + .hm-ghost { margin-top: 4px; }
+
+/* Fecho: fundo de faixa (--pb-band); cor vem da faixa, estado se diferencia por forma e texto */
+.hm-form--close .hm-msg, .hm-form--close .hm-box { color: var(--pb-on-btn); }
+.hm-form--close .hm-btn { background: var(--pb-on-btn); color: var(--pb-accent-deep); }
+.hm-form--close .hm-btn:disabled { opacity: 1; background: transparent; color: var(--pb-on-btn); border: 2px solid var(--pb-on-btn); }
+.hm-form--close .hm-nl input:disabled { opacity: .7; }
+.hm-form--close .hm-box { background: transparent; border: 1px solid var(--pb-on-btn); border-left-width: 4px; }
+.hm-form--close .hm-box.has-err { border-left-style: double; border-left-width: 6px; border-left-color: var(--pb-on-btn); }
+.hm-form--close .hm-box .hm-msg--err, .hm-form--close .hm-box .on-band.hm-msg:not(:first-child) { border-top-color: var(--pb-on-btn); }
+.hm-form--close .hm-msg .hm-ico, .hm-form--close .hm-msg span { color: var(--pb-on-btn); }
+.hm-form--close .hm-ghost { color: var(--pb-on-btn); text-decoration: underline; text-underline-offset: 3px; }
+.hm-form--close .hm-ghost[aria-disabled="true"] { text-decoration: none; }
+.hm-form--close .hm-ghost.hm-retry { text-decoration: none; }
+.hm-form--close .hm-msg.on-band span { font-weight: 600; }
+.hm-form--close .hm-msg.on-band:focus-visible, .hm-form--close .hm-nl :focus-visible, .hm-form--close .hm-ghost:focus-visible { outline-color: var(--pb-on-btn); }
+
+@media (max-width: 760px) { .hm-nl { flex-direction: column; } .hm-nl .hm-btn { width: 100%; } }
