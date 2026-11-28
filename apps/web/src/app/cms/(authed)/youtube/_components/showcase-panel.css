@@ -72,3 +72,7 @@
 [data-theme="light"] [data-cms-section="youtube"] .sc .sc-btn.primary{color:#FFFFFF}
 /* Naksu impl r2: dim/muted sobre --accent-subtle ficava 4,1–4,35:1; texto pleno na opção marcada */
 [data-cms-section="youtube"] .sc-opt.sel :is(.sc-meta,.sc-tag,.sc-cur){color:var(--text)}
+/* --accent-subtle só existe no escopo do observatório; aqui o fundo da opção marcada ficava transparente */
+[data-cms-section="youtube"] .sc{--sc-sel-bg:var(--accent-subtle,rgba(255,130,64,.12))}
+[data-theme="light"] [data-cms-section="youtube"] .sc{--sc-sel-bg:var(--accent-subtle,rgba(184,72,26,.10))}
+[data-cms-section="youtube"] .sc-opt.sel{background:var(--sc-sel-bg)}
