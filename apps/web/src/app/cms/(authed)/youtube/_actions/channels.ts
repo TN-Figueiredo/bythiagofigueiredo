@@ -259,7 +259,8 @@ export async function setYouTubeShowcase(input: { locale: 'pt' | 'en'; channelId
   const sb = getSupabaseServiceClient()
   if (d.channelId !== null) {
     // Canal com sync desligado nunca teria a privacidade relida: recusa na escolha (canal ausente cai no mismatch da RPC).
-    const { data: ch } = await sb.from('youtube_channels').select('sync_enabled').eq('id', d.channelId).eq('site_id', siteId).maybeSingle()
+    const { data: ch, error: readError } = await sb.from('youtube_channels').select('sync_enabled').eq('id', d.channelId).eq('site_id', siteId).maybeSingle()
+    if (readError) return { ok: false, error: 'Não deu para conferir a sincronização do canal. Tente de novo.' }
     if (ch && (ch as { sync_enabled: boolean }).sync_enabled === false) {
       return { ok: false, error: 'Ligue a sincronização do canal antes de torná-lo vitrine.' }
     }
@@ -284,11 +285,24 @@ export async function setYouTubeShowcase(input: { locale: 'pt' | 'en'; channelId
       after(async () => {
         try {
           const r = await fetch(`${baseUrl}/api/cron/sync-youtube?mode=metrics&channelId=${channelId}`, {
-            method: 'GET', headers: { Authorization: `Bearer ${cronSecret}` }, signal: AbortSignal.timeout(10_000),
+            method: 'GET', headers: { Authorization: `Bearer ${cronSecret}` }, signal: AbortSignal.timeout(30_000),
           })
-          if (!r.ok) Sentry.captureMessage('showcase: metrics do canal novo não rodou', { tags, extra: { channelId, siteId, http: r.status } })
+          if (!r.ok) {
+            Sentry.captureMessage('showcase: metrics do canal novo não rodou', { tags, extra: { channelId, siteId, http: r.status } })
+          } else {
+            // 200 com "no channels configured" = a rota não achou o canal: sucesso que não fez nada.
+            const body = await r.json().catch(() => null) as { message?: string } | null
+            if (body?.message === 'no channels configured') {
+              Sentry.captureMessage('showcase: metrics do canal novo não achou o canal (no channels configured)', { tags, extra: { channelId, siteId } })
+            }
+          }
         } catch (err) {
-          Sentry.captureException(err, { tags, extra: { channelId, siteId } })
+          // Prazo estourado: a rota pode ter terminado depois; é aviso, não erro.
+          if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+            Sentry.captureMessage('showcase: metrics do canal novo não respondeu em 30 s (pode ter terminado depois)', { level: 'warning', tags, extra: { channelId, siteId } })
+          } else {
+            Sentry.captureException(err, { tags, extra: { channelId, siteId } })
+          }
         }
       })
     }

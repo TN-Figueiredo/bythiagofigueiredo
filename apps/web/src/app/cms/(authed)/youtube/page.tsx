@@ -9,7 +9,7 @@ import { loadChannelRegistry } from '@/lib/youtube/channel-registry-db'
 import { isChannelLocale } from '@/lib/youtube/channel-locales'
 import { DashboardConnected, type ChannelDashboard, type PinnedVideo, type LastSyncInfo } from './dashboard-connected'
 import {
-  lookupYouTubeChannel, addYouTubeChannel, updateYouTubeChannelIdentity, createYouTubeNiche, getYouTubeChannelRemovalImpact, removeYouTubeChannel,
+  setYouTubeShowcase, lookupYouTubeChannel, addYouTubeChannel, updateYouTubeChannelIdentity, createYouTubeNiche, getYouTubeChannelRemovalImpact, removeYouTubeChannel,
 } from './_actions/channels'
 
 export const dynamic = 'force-dynamic'
@@ -21,7 +21,7 @@ const fetchYouTubeDashboardCached = unstable_cache(
 
     const [channelsRes, uncategorizedRes, recentSyncRes, pinnedRes, videoStatsRes] = await Promise.all([
       supabase.from('youtube_channels')
-        .select('id, locale, handle, name, subscriber_count, video_count, thumbnail_url, last_synced_at, sync_enabled, sync_schedules, schedule_label, created_at')
+        .select('id, channel_id, showcase, locale, handle, name, subscriber_count, video_count, thumbnail_url, last_synced_at, sync_enabled, sync_schedules, schedule_label, created_at')
         .eq('site_id', siteId)
         // ordem de cadastro, estável: dois canais podem ter o mesmo idioma
         .order('created_at')
@@ -49,6 +49,28 @@ const fetchYouTubeDashboardCached = unstable_cache(
     if (channelsRes.error) throw new Error(`Failed to load YouTube channels: ${channelsRes.error.message}`)
 
     const rawChannels = channelsRes.data ?? []
+
+    // Bloco "Canal no site público": vídeos públicos por canal (contagem no banco, sem o teto de 1000 linhas) e conexões OAuth vivas.
+    let showcaseError = false
+    const publicCounts = new Map<string, number>()
+    const oauthAccounts = new Set<string>()
+    try {
+      const [counts, conns] = await Promise.all([
+        Promise.all(rawChannels.map(async ch => {
+          const r = await supabase.from('youtube_videos')
+            .select('id', { count: 'exact', head: true })
+            .eq('site_id', siteId).eq('channel_id', ch.id as string).eq('privacy_status', 'public')
+          if (r.error) throw new Error(r.error.message)
+          return [ch.id as string, r.count ?? 0] as const
+        })),
+        supabase.from('social_connections').select('account_id').eq('site_id', siteId).eq('provider', 'youtube').is('revoked_at', null),
+      ])
+      if (conns.error) throw new Error(conns.error.message)
+      for (const [id, n] of counts) publicCounts.set(id, n)
+      for (const c of conns.data ?? []) if (c.account_id) oauthAccounts.add(c.account_id as string)
+    } catch {
+      showcaseError = true
+    }
     const rawPinned = pinnedRes.data ?? []
     const rawSyncs = recentSyncRes.data ?? []
     const rawVideoStats = videoStatsRes.data ?? []
@@ -121,12 +143,16 @@ const fetchYouTubeDashboardCached = unstable_cache(
         syncEnabled: (ch.sync_enabled as boolean) ?? true,
         syncSchedules: schedules,
         rawScheduleLabel: (ch.schedule_label as string | null) ?? null,
+        showcase: (ch.showcase as boolean | null) ?? false,
+        publicVideoCount: publicCounts.get(ch.id as string) ?? 0,
+        oauthConnected: oauthAccounts.has(ch.channel_id as string),
       }
     })
 
     return {
       channels,
       uncategorizedCount: uncategorizedRes.count ?? 0,
+      showcaseError,
     }
   },
   ['youtube-dashboard'],
@@ -141,7 +167,7 @@ export default async function YouTubeDashboardPage() {
 
   // A identidade (idioma, slug, nicho) e os nichos são lidos a cada request, fora do cache do painel: o nicho de um
   // canal também muda pelo Observatório, que não invalida a tag 'youtube'. Tolerante a tabela/coluna ausentes.
-  const [{ channels: cached, uncategorizedCount }, registry] = await Promise.all([
+  const [{ channels: cached, uncategorizedCount, showcaseError }, registry] = await Promise.all([
     fetchYouTubeDashboardCached(siteId),
     loadChannelRegistry(getSupabaseServiceClient(), siteId),
   ])
@@ -163,6 +189,8 @@ export default async function YouTubeDashboardPage() {
       onCreateNiche={createYouTubeNiche}
       onRemovalImpact={getYouTubeChannelRemovalImpact}
       onRemove={removeYouTubeChannel}
+      onSetShowcase={setYouTubeShowcase}
+      showcaseLoadError={showcaseError}
     />
   )
 }

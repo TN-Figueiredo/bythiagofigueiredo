@@ -1,0 +1,76 @@
+/* Bloco "Canal no site público" (mockup 2026-11-27-home-canal-por-idioma/01-bloco-vitrine.html, r2.1). Tokens reais da seção; sem .chip (colide com o filtro). Cores literais de status só em fundo suave + faixa; texto sempre --text/--text-muted/--text-dim. */
+[data-cms-section="youtube"] .sc{container-type:inline-size;border:1px solid var(--border);background:var(--surface);border-radius:var(--cms-radius,2px);min-width:0}
+[data-cms-section="youtube"] .sc-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:12px 16px;border-bottom:1px solid var(--border)}
+[data-cms-section="youtube"] .sc-head h2{margin:0;font-size:14px;font-weight:600;color:var(--text)}
+[data-cms-section="youtube"] .sc-head p{flex-basis:100%;margin:0;font-size:12px;color:var(--text-dim)}
+[data-cms-section="youtube"] .sc-sum{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text)}
+[data-cms-section="youtube"] .sc-sum i{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+[data-cms-section="youtube"] .sc-sum.part i{background:var(--amber)}
+[data-cms-section="youtube"] .sc-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;column-gap:12px;row-gap:8px;align-items:center;padding:12px 16px}
+[data-cms-section="youtube"] .sc-row+.sc-row{border-top:1px solid var(--border-subtle)}
+[data-cms-section="youtube"] .sc-row>.sc-msg{grid-column:2 / -1}
+[data-cms-section="youtube"] .sc-av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#475569;color:#fff;font-weight:700;font-size:13px;object-fit:cover;flex:none}
+[data-cms-section="youtube"] .sc-av.none{background:none;border:1px dashed var(--border-strong);color:var(--text-dim)}
+[data-cms-section="youtube"] .sc-av.s32{width:32px;height:32px;font-size:11px}
+[data-cms-section="youtube"] .sc-id{min-width:0}
+[data-cms-section="youtube"] .sc-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:600;color:var(--text)}
+[data-cms-section="youtube"] .sc-handle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-cms-section="youtube"] .sc-lang{flex:none;display:inline-flex;height:20px;align-items:center;border:1px solid var(--border);border-radius:4px;padding:0 6px;font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--text-muted);text-decoration:none}
+[data-cms-section="youtube"] .sc-meta{font-size:12px;color:var(--text-dim);overflow-wrap:anywhere}
+[data-cms-section="youtube"] .sc-meta b{color:var(--text);font-weight:600}
+[data-cms-section="youtube"] .sc-nosync{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
+[data-cms-section="youtube"] .sc-nosync svg{width:12px;height:12px}
+[data-cms-section="youtube"] .sc-acts{display:flex;gap:8px;justify-self:end}
+@container (max-width:420px){[data-cms-section="youtube"] .sc-row{grid-template-columns:40px minmax(0,1fr)}[data-cms-section="youtube"] .sc-acts{grid-column:2;justify-self:start}}
+[data-cms-section="youtube"] .sc .sc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:12.5px;line-height:1;padding:6px 11px;min-height:32px;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;cursor:pointer}
+[data-cms-section="youtube"] .sc .sc-btn:hover{background:var(--surface-hover);border-color:var(--border-strong)}
+[data-cms-section="youtube"] .sc .sc-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+[data-cms-section="youtube"] .sc .sc-btn:disabled{opacity:.5;cursor:not-allowed;pointer-events:none}
+[data-cms-section="youtube"] .sc .sc-btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+[data-cms-section="youtube"] .sc .sc-btn.primary:hover{background:var(--accent-hover);border-color:transparent}
+[data-cms-section="youtube"] .sc .sc-btn.primary:focus-visible{outline-offset:2px}
+[data-cms-section="youtube"] .sc .sc-btn.ghost{background:none;border-color:transparent;color:var(--text-muted)}
+[data-cms-section="youtube"] .sc .sc-btn.ghost:hover{background:var(--surface-hover);color:var(--text)}
+@media (max-width:640px){[data-cms-section="youtube"] .sc .sc-btn{min-height:44px;padding:6px 16px}[data-cms-section="youtube"] .sc-link{min-height:44px}}
+[data-cms-section="youtube"] .sc-link{color:var(--accent);text-decoration:underline;font-weight:500;display:inline-flex;align-items:center;min-height:32px;background:none;border:0;padding:0;font-size:12.5px;cursor:pointer}
+[data-cms-section="youtube"] .sc-msg{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;align-items:start;margin:0;padding:8px 12px;border:1px solid var(--border);border-left-width:3px;border-radius:6px;font-size:12.5px;color:var(--text);overflow-wrap:anywhere}
+[data-cms-section="youtube"] .sc-msg .sc-link{color:var(--text)}
+[data-cms-section="youtube"] .sc-msg svg{width:16px;height:16px;margin-top:1px;color:var(--text)}
+[data-cms-section="youtube"] .sc-msg p{margin:0}
+[data-cms-section="youtube"] .sc-msg .sc-btn{margin-top:8px}
+[data-cms-section="youtube"] .sc-msg.warn{background:var(--amber-soft);border-left-color:var(--amber)}
+[data-cms-section="youtube"] .sc-msg.err{background:var(--red-soft);border-left-color:var(--red)}
+[data-cms-section="youtube"] .sc-msg.ok{background:var(--green-soft);border-left-color:var(--green)}
+[data-cms-section="youtube"] .sc>.sc-msg{margin:12px 16px}
+[data-cms-section="youtube"] .sc-pick .sc-msg{margin-top:8px}
+[data-cms-section="youtube"] .sc-pick{margin:0;min-width:0;border:0;border-top:1px solid var(--border);padding:8px 16px 12px}
+[data-cms-section="youtube"] .sc-pick h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text)}
+[data-cms-section="youtube"] .sc-opt{border:1px solid var(--border);border-radius:4px;margin-top:6px;background:var(--bg)}
+[data-cms-section="youtube"] .sc-opt:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+[data-cms-section="youtube"] .sc-opt.sel{border-color:var(--accent);background:var(--accent-subtle)}
+[data-cms-section="youtube"] .sc-optl{display:grid;grid-template-columns:16px 32px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;cursor:pointer;min-height:44px}
+[data-cms-section="youtube"] .sc-optl.two{grid-template-columns:16px minmax(0,1fr)}
+[data-cms-section="youtube"] .sc-optl input{accent-color:var(--accent);margin:0;width:16px;height:16px}
+[data-cms-section="youtube"] .sc-opt.sel .sc-meta,[data-cms-section="youtube"] .sc-opt.sel .sc-tag{color:var(--text)}
+[data-cms-section="youtube"] .sc-tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);white-space:nowrap}
+[data-cms-section="youtube"] .sc-tag svg{width:10px;height:10px}
+[data-cms-section="youtube"] .sc-tag.warnt svg{width:13px;height:13px}
+[data-cms-section="youtube"] .sc-cur{font-size:11px;font-weight:600;color:var(--text-muted);border:1px solid var(--border);border-radius:4px;padding:0 5px;flex:none}
+@container (max-width:420px){[data-cms-section="youtube"] .sc-optl{grid-template-columns:16px 32px minmax(0,1fr)}[data-cms-section="youtube"] .sc-optl .sc-tag{grid-column:3}}
+[data-cms-section="youtube"] .sc-optmsg{margin:0 10px 10px 36px}
+[data-cms-section="youtube"] .sc-confirm{margin:0 10px 10px 36px;padding:8px 0 0;border-top:1px dashed var(--border-strong);font-size:13px;color:var(--text);overflow-wrap:anywhere}
+[data-cms-section="youtube"] .sc-confirm p{margin:0}
+[data-cms-section="youtube"] .sc-confirm .sc-msg{margin-top:8px}
+[data-cms-section="youtube"] .sc-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px}
+[data-cms-section="youtube"] .sc-foot .sc-hint{margin:0 auto 0 0;font-size:12px;color:var(--text-dim)}
+[data-cms-section="youtube"] .sc-spin{width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sc-s .8s linear infinite}
+@keyframes sc-s{to{transform:rotate(360deg)}}
+@keyframes sc-pulse{0%,100%{opacity:.4}50%{opacity:.7}}
+[data-cms-section="youtube"] .sc-skel{animation:sc-pulse 2s ease-in-out infinite;background:var(--surface-3);border-radius:4px}
+[data-cms-section="youtube"] .sc-skel.circle{width:40px;height:40px;border-radius:50%}
+[data-cms-section="youtube"] .sc-skel.l1{height:14px;width:55%;margin-bottom:6px}.sc-skel.l2{height:12px;width:80%}
+[data-cms-section="youtube"] .sc-skel.b{width:64px;height:32px;border-radius:8px}
+@media (prefers-reduced-motion:reduce){[data-cms-section="youtube"] .sc-spin,[data-cms-section="youtube"] .sc-skel{animation:none}}
+[data-cms-section="youtube"] .sc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+[data-cms-section="youtube"] .sc-note{margin:0;padding:10px 16px 12px;font-size:12.5px;color:var(--text-muted)}
+[data-theme="light"] [data-cms-section="youtube"] .sc .sc-btn.primary{color:#FFFFFF}
