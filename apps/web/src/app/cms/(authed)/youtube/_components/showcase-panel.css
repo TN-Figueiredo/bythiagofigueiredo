@@ -1,4 +1,5 @@
 /* Bloco "Canal no site público" (mockup 2026-11-27-home-canal-por-idioma/01-bloco-vitrine.html, r2.1). Tokens reais da seção; sem .chip (colide com o filtro). Cores literais de status só em fundo suave + faixa; texto sempre --text/--text-muted/--text-dim. */
+[data-cms-section="youtube"] .sc{--text-muted:var(--cms-text-muted);--text-dim:var(--cms-text-dim);--accent-hover:var(--cms-accent-hover)}
 [data-cms-section="youtube"] .sc{container-type:inline-size;border:1px solid var(--border);background:var(--surface);border-radius:var(--cms-radius,2px);min-width:0}
 [data-cms-section="youtube"] .sc-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:12px 16px;border-bottom:1px solid var(--border)}
 [data-cms-section="youtube"] .sc-head h2{margin:0;font-size:14px;font-weight:600;color:var(--text)}
