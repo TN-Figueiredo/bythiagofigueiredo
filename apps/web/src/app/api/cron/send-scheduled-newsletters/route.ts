@@ -261,6 +261,7 @@ async function sendEdition(
       sent_at: new Date().toISOString(),
       send_count: 0,
     }).eq('id', edition.id)
+    revalidateTag('home-latest-edition', { expire: 0 })
     return 0
   }
 
@@ -335,6 +336,7 @@ async function sendEdition(
       sent_at: new Date().toISOString(),
       send_count: subscribers.length,
     }).eq('id', edition.id)
+    revalidateTag('home-latest-edition', { expire: 0 })
     return subscribers.length
   }
 
@@ -625,6 +627,7 @@ async function sendEdition(
     sent_at: new Date().toISOString(),
     send_count: totalSentCount ?? sentCount,
   }).eq('id', edition.id)
+  revalidateTag('home-latest-edition', { expire: 0 })
 
   await supabase.from('newsletter_types').update({
     last_sent_at: new Date().toISOString(),

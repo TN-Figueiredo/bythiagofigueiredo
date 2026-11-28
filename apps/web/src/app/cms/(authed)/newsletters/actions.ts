@@ -1539,6 +1539,7 @@ export async function deleteEdition(
     .select('id')
   if (error) return { ok: false, error: error.message }
   if (!deleted || deleted.length === 0) return STATE_CHANGED
+  revalidateTag('home-latest-edition', { expire: 0 })
 
   const { data: files } = await supabase.storage
     .from('newsletter-assets')
@@ -1623,6 +1624,7 @@ export async function reassignEditionType(
     .select('id')
   if (error) return { ok: false, error: error.message }
   if (!rows || rows.length === 0) return STATE_CHANGED
+  revalidateTag('home-latest-edition', { expire: 0 })
   revalidateNewsletterHub()
   return { ok: true }
 }
