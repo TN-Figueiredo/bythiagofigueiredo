@@ -31,7 +31,7 @@ describe('MobileNavDrawer', () => {
 
   it('agrupa toggle e menu sem gap (cabe em 320 px)', () => {
     const { container } = render(<MobileNavDrawer {...defaultProps} />)
-    const group = container.querySelector('div.md\\:hidden') as HTMLElement
+    const group = container.querySelector('div.lg\\:hidden') as HTMLElement
     expect(group.className).toContain('gap-0')
     expect(group.className).not.toContain('gap-2')
   })

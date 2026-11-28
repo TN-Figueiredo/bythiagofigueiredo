@@ -146,15 +146,32 @@ describe('home.css T14 (parser postcss)', () => {
     })
     expect(bad).toEqual([])
   })
-  it('Turnstile (300 px) cabe a 320 px, no topo e na faixa, sem ser cortado', () => {
-    const w = decls('.hm-widget')
-    expect(w.overflow).not.toBe('hidden')
-    expect(w['overflow-x']).toBe('auto')
-    const zoom = Number(decls('.hm-widget', '(max-width: 359px)').zoom)
-    // 320 − 2×16 (gutter) − 2×20 (padding da faixa no celular) = 248
-    const band = 320 - 2 * 16 - 2 * 20
-    expect(decls('.hm-band', '(max-width: 760px)').padding).toBe('28px 20px')
-    expect(zoom).toBeGreaterThan(0)
-    expect(300 * zoom).toBeLessThanOrEqual(band)
+  it('Turnstile: sem zoom nem rolagem/corte no widget e nos pais (o tamanho vem do size do render)', () => {
+    root.walkDecls('zoom', (d) => expect.fail(`zoom em ${(d.parent as Rule).selector}`))
+    root.walkRules((r) => {
+      if (!r.selectors.some((s) => /\.hm-(widget|band-form|form)\b/.test(s))) return
+      r.walkDecls(/^overflow(-x|-y)?$/, (d) => {
+        if (/\.hm-sr\b/.test(r.selector)) return
+        expect(d.value, `${r.selector} ${d.prop}`).not.toMatch(/hidden|clip|auto|scroll/)
+      })
+    })
+  })
+  it('títulos da home em Fraunces 600 (voz do mockup 01-cheio)', () => {
+    const found: Record<string, string> = {}
+    root.walkRules((r) => {
+      if (inMedia(r) === null && r.selectors.map(bare).join() === '.hm-page h1,.hm-page h2,.hm-page h3') r.walkDecls((x) => { found[x.prop] = bare(x.value) })
+    })
+    expect(found['font-family']).toMatch(/^var\(--font-fraunces\)/)
+    expect(found['font-weight']).toBe('600')
+  })
+  it('legenda do retrato: cor do papel claro (não troca com o tema) e filhos herdam', () => {
+    expect(decls('.hm-hero-side').color).toBe('var(--pb-ink-on-accent)')
+    expect(decls('.hm-hero-cap strong').color).toBe('inherit')
+    expect(decls('.hm-hero-link').color).toBe('inherit')
+  })
+  it('fecho: coluna única até 1023 px e o formulário quebra linha em vez de esmagar o campo', () => {
+    expect(decls('.hm-band', '(max-width: 1023px)')['grid-template-columns']).toBe('minmax(0, 1fr)')
+    expect(decls('.hm-nl')['flex-wrap']).toBe('wrap')
+    expect(decls('.hm-band .hm-nl input[type="email"]').flex).toBe('1 1 200px')
   })
 })

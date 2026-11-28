@@ -13,6 +13,7 @@ type TurnstileApi = {
     el: HTMLElement,
     opts: {
       sitekey: string
+      size?: 'normal' | 'compact' | 'flexible'
       callback: (tok: string) => void
       'expired-callback'?: () => void
       'error-callback'?: () => void
@@ -186,6 +187,7 @@ export function HomeSubscribeForm({
     if (!siteKey || !api || !widgetEl.current || widgetId.current) return
     widgetId.current = api.render(widgetEl.current, {
       sitekey: siteKey,
+      size: widgetEl.current.clientWidth >= 300 ? 'normal' : 'compact',
       callback: (tok) => {
         token.current = tok
         flushWaiters(tok)

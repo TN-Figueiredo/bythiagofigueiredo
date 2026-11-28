@@ -3,7 +3,7 @@
 /* ─── Formulário de assinatura (topo e fecho) ─── */
 .hm-form { max-width: 520px; }
 .hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.hm-nl { display: flex; gap: 10px; }
+.hm-nl { display: flex; gap: 10px; flex-wrap: wrap; }
 .hm-nl input[type="email"] {
   flex: 1; min-width: 0; min-height: 44px; padding: 0 14px;
   border: 1px solid var(--pb-field); border-radius: 3px;
@@ -100,7 +100,7 @@
 .hm-hero-h1 .hm-nw { white-space: nowrap; }
 
 .hm-hero-who { display: flex; gap: 16px; align-items: flex-start; margin: 0 0 28px; }
-.hm-hero-lead { max-width: 56ch; margin: 0; color: var(--pb-muted); font-size: var(--pb-f3); }
+.hm-hero-lead { max-width: 56ch; margin: 0; overflow-wrap: anywhere; color: var(--pb-muted); font-size: var(--pb-f3); }
 .hm-hero-av {
   display: none;
   flex: none;
@@ -127,7 +127,7 @@
   max-width: 340px;
   padding: 12px 12px 4px;
   background: var(--pb-polaroid);
-  color: var(--pb-ink);
+  color: var(--pb-ink-on-accent);
   border: 1px solid var(--pb-line);
   border-radius: 2px;
   box-shadow: var(--pb-shadow-card);
@@ -159,7 +159,7 @@
   object-position: 50% 6%;
 }
 .hm-hero-cap { display: flex; flex-direction: column; gap: 3px; padding: 14px 6px 12px; min-width: 0; }
-.hm-hero-cap strong { font-size: var(--pb-f3); line-height: 1.2; color: var(--pb-ink); }
+.hm-hero-cap strong { font-size: var(--pb-f3); line-height: 1.2; color: inherit; }
 .hm-hero-cap span,
 .hm-hero-cap small { font-size: var(--pb-f2); line-height: 1.4; color: var(--pb-paper-mu); }
 .hm-hero-latest { font-size: var(--pb-f1); }
@@ -175,7 +175,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--pb-ink);
+  color: inherit;
   font-weight: 600;
   font-size: var(--pb-f2);
   text-decoration: underline;
@@ -303,9 +303,8 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 }
 
 .hm-ig { padding: 56px 0; }
-.hm-widget { margin-top: 12px; max-width: 100%; overflow-x: auto; overflow-y: visible; min-width: 0; }
-/* Turnstile mede 300 px; na faixa a 320 px a largura útil é 248 (320 − 2×16 − 2×20): encolhe em vez de cortar. */
-@media (max-width: 359px) { .hm-widget { zoom: 0.8; } }
+.hm-widget { margin-top: 12px; max-width: 100%; min-width: 0; }
+/* Sem zoom nem rolagem: o formulário pede size 'compact' ao Turnstile quando a largura medida é < 300 px. */
 .hm-ig-polas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 20px; padding: 20px 0 4px; }
 .hm-ig-pola {
   position: relative; width: 186px; background: var(--pb-polaroid); color: var(--pb-ink-on-accent);
@@ -330,6 +329,8 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 
 /* ── Fecho (T13): faixa --pb-band; o foco do formulário vira --pb-on-btn (ver .hm-form--close) ── */
 .hm-page { display: block; }
+/* Voz dos títulos do mockup aprovado (01-cheio.html): Fraunces 600. */
+.hm-page h1, .hm-page h2, .hm-page h3 { font-family: var(--font-fraunces), 'Source Serif 4', Georgia, serif; font-weight: 600; letter-spacing: -.015em; }
 .hm-close { padding: 40px 0 64px; border: 0; }
 .hm-band {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center;
@@ -339,6 +340,8 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 .hm-band-form { min-width: 0; }
 .hm-band .hm-form { max-width: none; }
 .hm-band .hm-nl input[type="email"] { border-color: var(--pb-on-btn); }
+@media (max-width: 1023px) { .hm-band { grid-template-columns: minmax(0, 1fr); } }
+.hm-band .hm-nl input[type="email"] { flex: 1 1 200px; }
 @media (max-width: 760px) {
   .hm-band { grid-template-columns: minmax(0, 1fr); padding: 28px 20px; }
 }
