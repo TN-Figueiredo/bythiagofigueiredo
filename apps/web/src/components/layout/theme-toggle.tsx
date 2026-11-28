@@ -7,7 +7,7 @@ type Props = {
   size?: number
 }
 
-export function ThemeToggle({ currentTheme, size = 32 }: Props) {
+export function ThemeToggle({ currentTheme, size = 44 }: Props) {
   const [theme, setTheme] = useState<'dark' | 'light'>(currentTheme)
   const [pending, startTransition] = useTransition()
   const [hovered, setHovered] = useState(false)
