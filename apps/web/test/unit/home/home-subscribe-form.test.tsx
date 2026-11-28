@@ -323,7 +323,7 @@ describe('HomeSubscribeForm: Turnstile', () => {
     expect(action.mock.calls[0][1].get('turnstile_token')).toBe('tok-novo')
   })
 
-  it.each([[248, 'compact'], [299, 'compact'], [300, 'normal'], [400, 'normal']])(
+  it.each([[0, 'compact'], [248, 'compact'], [299, 'compact'], [300, 'normal'], [400, 'normal']])(
     'largura medida %i px → size %s',
     async (w, size) => {
       vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
@@ -335,6 +335,7 @@ describe('HomeSubscribeForm: Turnstile', () => {
         fireEvent.focus(field())
         await flush()
         expect(api.render).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ size }))
+        expect((api.render.mock.calls[0][0] as HTMLElement).dataset.size).toBe(size)
       } finally {
         spy.mockRestore()
       }

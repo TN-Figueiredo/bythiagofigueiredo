@@ -14,7 +14,7 @@ export function DesktopNav({ items }: Props) {
   return (
     <nav
       aria-label="Main navigation"
-      className="hidden lg:flex flex-wrap items-center"
+      className="hidden min-[1120px]:flex flex-wrap items-center"
       style={{ gap: 22, fontSize: 14 }}
     >
       {items.map((item) => {

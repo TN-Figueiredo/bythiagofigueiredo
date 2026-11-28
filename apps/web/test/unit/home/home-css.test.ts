@@ -63,6 +63,11 @@ describe('home.css (estático)', () => {
     expect(has('.hm-ig', /padding:\s*56px 0/)).toBe(true)
     expect(has('.hm-widget', /max-width:\s*100%/)).toBe(true)
   })
+  it('h1 da home: clamp com teto de 56 px (folga até o polaroid) e widget reserva altura', () => {
+    expect(css).toContain('.hm-hero-h1 { font-size: clamp(2.125rem, 4.2vw, 3.5rem); }')
+    expect(has(".hm-widget[data-size='normal']", /min-height:\s*65px/)).toBe(true)
+    expect(has(".hm-widget[data-size='compact']", /min-height:\s*140px/)).toBe(true)
+  })
 })
 
 // ─── T14: ritmo, H7 e responsivo (lido com o parser postcss; nada de regex sobre o texto) ───

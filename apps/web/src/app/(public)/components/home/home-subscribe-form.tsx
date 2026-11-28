@@ -185,9 +185,11 @@ export function HomeSubscribeForm({
   const renderWidget = useCallback(() => {
     const api = ts()
     if (!siteKey || !api || !widgetEl.current || widgetId.current) return
+    const size = widgetEl.current.clientWidth >= 300 ? 'normal' : 'compact'
+    widgetEl.current.dataset.size = size
     widgetId.current = api.render(widgetEl.current, {
       sitekey: siteKey,
-      size: widgetEl.current.clientWidth >= 300 ? 'normal' : 'compact',
+      size,
       callback: (tok) => {
         token.current = tok
         flushWaiters(tok)

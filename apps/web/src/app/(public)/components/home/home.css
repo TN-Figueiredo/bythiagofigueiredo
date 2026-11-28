@@ -183,7 +183,7 @@
 }
 
 @media (min-width: 901px) {
-  .hm-hero-h1 { font-size: clamp(2.5rem, 5vw, 3.75rem); }
+  .hm-hero-h1 { font-size: clamp(2.125rem, 4.2vw, 3.5rem); }
 }
 @media (max-width: 900px) {
   .hm-hero-grid { grid-template-columns: 1fr; }
@@ -304,6 +304,9 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 
 .hm-ig { padding: 56px 0; }
 .hm-widget { margin-top: 12px; max-width: 100%; min-width: 0; }
+/* Reserva a altura do widget (normal 65 px, compact 140 px) para o foco não empurrar o conteúdo. */
+.hm-widget[data-size='normal'] { min-height: 65px; }
+.hm-widget[data-size='compact'] { min-height: 140px; }
 /* Sem zoom nem rolagem: o formulário pede size 'compact' ao Turnstile quando a largura medida é < 300 px. */
 .hm-ig-polas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 20px; padding: 20px 0 4px; }
 .hm-ig-pola {
