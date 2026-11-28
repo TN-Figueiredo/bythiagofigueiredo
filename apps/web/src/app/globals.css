@@ -645,24 +645,6 @@ textarea:focus-visible {
 /* Semantic marker for paper cards — no visual effect */
 .pb-rotate {}
 
-/* ─── DualHero card hover ─── */
-.dh-card {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-.dh-card:hover {
-  transform: rotate(-0.8deg) translateY(-3px) !important;
-}
-.dh-card-video:hover {
-  transform: rotate(0.8deg) translateY(-3px) !important;
-}
-[data-theme="dark"] .dh-card:hover,
-:root .dh-card:hover {
-  box-shadow: var(--pb-shadow-hover) !important;
-}
-[data-theme="light"] .dh-card:hover {
-  box-shadow: var(--pb-shadow-hover) !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pb-tape   { display: none !important; }
   .pb-section { animation: none !important; }
