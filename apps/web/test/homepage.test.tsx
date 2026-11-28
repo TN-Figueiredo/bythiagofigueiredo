@@ -1,9 +1,13 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
 
-// Mock PinboardHome and all its transitive deps (ses, supabase, etc.)
-vi.mock('../src/app/(public)/components/PinboardHome', () => ({
-  PinboardHome: () => null,
+// Mock HomePage (leitores, formulário, Turnstile) e a ação que puxa o SES
+vi.mock('../src/app/(public)/components/home/home-page', () => ({
+  HomePage: () => null,
+}))
+
+vi.mock('../src/app/(public)/actions/newsletter-inline', () => ({
+  subscribeNewsletterInline: vi.fn(),
 }))
 
 vi.mock('next/headers', () => ({

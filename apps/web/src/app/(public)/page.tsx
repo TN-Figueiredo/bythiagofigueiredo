@@ -1,10 +1,11 @@
 import { headers } from 'next/headers'
 import type { Metadata } from 'next'
 import { DICTIONARIES } from '@/locales/dictionary'
-import { tryGetSiteContext } from '@/lib/cms/site-context'
+import { tryGetSiteContext, getSiteContext } from '@/lib/cms/site-context'
 import { getSiteSeoConfig } from '@/lib/seo/config'
 import { generateRootMetadata } from '@/lib/seo/page-metadata'
-import { PinboardHome } from './components/PinboardHome'
+import { HomePage } from './components/home/home-page'
+import { subscribeNewsletterInline } from './actions/newsletter-inline'
 
 // Sprint 5b PR-C C.3 — home metadata now flows through the SEO factory so
 // that site name / twitter handle / metadataBase stay in sync with the
@@ -37,6 +38,7 @@ export default async function Home({ searchParams }: HomeProps) {
   const h = await headers()
   const locale = (h.get('x-locale') ?? 'en') as 'en' | 'pt-BR'
   const sp = await searchParams
+  const { siteId } = await getSiteContext()
   const showInsufficientAccess = sp.error === 'insufficient_access'
   return (
     <>
@@ -46,17 +48,17 @@ export default async function Home({ searchParams }: HomeProps) {
           aria-live="polite"
           data-testid="insufficient-access-banner"
           style={{
-            background: '#fef3c7',
-            color: '#92400e',
+            background: 'var(--pb-marker)',
+            color: 'var(--pb-on-mark)',
             padding: '12px 16px',
-            borderBottom: '1px solid #f59e0b',
+            borderBottom: '1px solid var(--pb-accent-deep)',
             textAlign: 'center',
           }}
         >
           Você não tem acesso a essa área.
         </div>
       )}
-      <PinboardHome locale={locale} />
+      <HomePage locale={locale} siteId={siteId} action={subscribeNewsletterInline} />
     </>
   )
 }

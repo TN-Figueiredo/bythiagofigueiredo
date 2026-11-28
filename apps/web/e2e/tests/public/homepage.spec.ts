@@ -22,8 +22,7 @@ test.describe('Public / Homepage', () => {
   test('navegação principal está visível', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByLabel('Main navigation')).toBeVisible()
-    // Homepage uses h2 (DualHero component), not h1
-    await expect(page.locator('h2').first()).toBeVisible()
+    await expect(page.locator('h1').first()).toBeVisible()
   })
 
   test('blog listing carrega artigos', async ({ page }) => {
