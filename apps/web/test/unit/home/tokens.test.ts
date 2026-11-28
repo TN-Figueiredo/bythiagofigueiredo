@@ -25,7 +25,7 @@ const rootScale = block(/^:root\s*\{\s*\n\s*--pb-f1/m)
 const themed = [
   'accent-text', 'band', 'on-btn', 'yt-solid', 'focus', 'field', 'ok', 'err', 'ig', 'on-ig',
   'paper-mu', 'polaroid', 'surf-yt', 'on-yt', 'on-mark', 'scrim',
-  'cover-1a', 'cover-1b', 'cover-2a', 'cover-2b', 'tape-photo',
+  'tape-photo',
 ]
 
 function get(b: string, name: string): string | undefined {
@@ -62,10 +62,20 @@ describe('tokens --pb-* da home', () => {
     expect(get(light, n), `claro ${n}`).toBeTruthy()
   })
 
-  it('print: tokens ou redefinidos lá ou declarados fora de impressão', () => {
-    for (const n of themed) {
-      expect(get(print, n) ?? get(dark, n), n).toBeTruthy()
-    }
+  it('print: os 4 tokens redefinidos para o papel', () => {
+    expect(get(print, 'accent-text')).toBe('#1a1a1a')
+    expect(get(print, 'surf-yt')).toBe('#ffffff')
+    expect(get(print, 'polaroid')).toBe('#ffffff')
+    expect(get(print, 'field')).toBe('#666666')
+  })
+
+  it('capas e letra da capa: invariantes do mockup 01-cheio.html', () => {
+    expect(get(rootScale, 'cover-1a')).toBe('linear-gradient(135deg, #6B2C0C, #B84D14 60%, #FF8240)')
+    expect(get(rootScale, 'cover-1b')).toBe('linear-gradient(135deg, #3B1E0F, #8A5A2B 60%, #E8B872)')
+    expect(get(rootScale, 'cover-2a')).toBe('linear-gradient(135deg, #1F2A30, #3FA9C0 140%)')
+    expect(get(rootScale, 'cover-2b')).toBe('linear-gradient(135deg, #2A1F33, #A77CE8 150%)')
+    expect(get(rootScale, 'cover-2c')).toBe('linear-gradient(135deg, #33261B, #E8823C 150%)')
+    expect(get(rootScale, 'on-cover')).toBe('#FFF4ED')
   })
 
   it('escala de tipo --pb-f1..f6', () => {
@@ -85,8 +95,16 @@ describe('tokens --pb-* da home', () => {
     expect(contrast(hexOf(light, 'accent-text'), hexOf(light, 'surf-yt'))).toBeGreaterThanOrEqual(4.5)
     expect(contrast(hexOf(dark, 'on-btn'), hexOf(dark, 'band'))).toBeGreaterThanOrEqual(4.5)
     expect(contrast(hexOf(light, 'on-btn'), hexOf(light, 'band'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrast('#FFFFFF', hexOf(dark, 'yt-solid'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(hexOf(dark, 'on-yt'), hexOf(dark, 'yt-solid'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(hexOf(light, 'on-yt'), hexOf(light, 'yt-solid'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(get(rootScale, 'on-cover')!, '#B84D14')).toBeGreaterThanOrEqual(4.5)
     for (const [t, b] of [[dark, 'escuro'], [light, 'claro']] as const) {
+      for (const base of ['bg', 'paper']) {
+        expect(contrast(hexOf(t, 'ok'), hexOf(t, base)), `ok/${base} ${b}`).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(hexOf(t, 'err'), hexOf(t, base)), `err/${base} ${b}`).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(contrast(hexOf(t, 'on-mark'), hexOf(t, 'marker')), `on-mark ${b}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(hexOf(t, 'on-ig'), hexOf(t, 'ig')), `on-ig ${b}`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(hexOf(t, 'focus'), hexOf(t, 'bg')), `focus ${b}`).toBeGreaterThanOrEqual(3)
       expect(contrast(hexOf(t, 'field'), hexOf(t, 'bg')), `field/bg ${b}`).toBeGreaterThanOrEqual(3)
       expect(contrast(hexOf(t, 'field'), hexOf(t, 'paper')), `field/paper ${b}`).toBeGreaterThanOrEqual(3)

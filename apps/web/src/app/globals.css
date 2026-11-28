@@ -284,13 +284,9 @@
   --pb-ok: #6FCF8A;
   --pb-err: #FFB4A8;
   --pb-ig: #E56A9A;
-  --pb-cover-1a: linear-gradient(135deg, #6B2C0C, #B84D14 55%, #FF8240);
-  --pb-cover-1b: linear-gradient(135deg, #3B1E0F, #8A5A2B 55%, #E8B872);
-  --pb-cover-2a: linear-gradient(135deg, #1F2A30, #3FA9C0);
-  --pb-cover-2b: linear-gradient(135deg, #2A1F33, #A77CE8);
   --pb-tape-photo: rgba(232, 176, 120, 0.85);
   --pb-yt-solid: #D62828;
-  --pb-on-yt: #FFF4ED;
+  --pb-on-yt: #FFFFFF;
   --pb-on-mark: #1A120A;
   --pb-scrim: rgba(0, 0, 0, 0.78);
   --pb-paper-mu: #6B5D4C;
@@ -444,13 +440,9 @@
   --pb-ok: #1F7A3D;
   --pb-err: #9C1C1C;
   --pb-ig: #E56A9A;
-  --pb-cover-1a: linear-gradient(135deg, #6B2C0C, #B84D14 55%, #FF8240);
-  --pb-cover-1b: linear-gradient(135deg, #3B1E0F, #8A5A2B 55%, #E8B872);
-  --pb-cover-2a: linear-gradient(135deg, #1F2A30, #3FA9C0);
-  --pb-cover-2b: linear-gradient(135deg, #2A1F33, #A77CE8);
   --pb-tape-photo: rgba(232, 176, 120, 0.85);
   --pb-yt-solid: #D62828;
-  --pb-on-yt: #FFF4ED;
+  --pb-on-yt: #FFFFFF;
   --pb-on-mark: #1A120A;
   --pb-scrim: rgba(0, 0, 0, 0.78);
   --pb-paper-mu: #6B5D4C;
@@ -526,8 +518,7 @@
   --ring: rgba(185, 66, 16, 0.3);
 }
 
-/* ─── Print palette ─── */
-/* Escala de tipo da home (H4 spec 5.2) */
+/* Escala de tipo e invariantes da home (H4 spec 5.1/5.2) */
 :root {
   --pb-f1: 13px;
   --pb-f2: 15px;
@@ -535,8 +526,17 @@
   --pb-f4: 22px;
   --pb-f5: clamp(1.75rem, 3vw + .75rem, 2.25rem);
   --pb-f6: clamp(2.25rem, 5.4vw + .6rem, 3.75rem);
+
+  /* Capas sem imagem (01-cheio.html:71-76); iguais nos dois temas */
+  --pb-cover-1a: linear-gradient(135deg, #6B2C0C, #B84D14 60%, #FF8240);
+  --pb-cover-1b: linear-gradient(135deg, #3B1E0F, #8A5A2B 60%, #E8B872);
+  --pb-cover-2a: linear-gradient(135deg, #1F2A30, #3FA9C0 140%);
+  --pb-cover-2b: linear-gradient(135deg, #2A1F33, #A77CE8 150%);
+  --pb-cover-2c: linear-gradient(135deg, #33261B, #E8823C 150%);
+  --pb-on-cover: #FFF4ED;
 }
 
+/* ─── Print palette ─── */
 @media print {
   :root, [data-theme="dark"], [data-theme="light"] {
     --pb-bg:          #ffffff;
