@@ -1,5 +1,6 @@
 import { CoverImage } from '../CoverImage'
 import { formatHomeDate } from '@/lib/home/format-date'
+import { channelDisplayName } from '@/lib/home/channel-name'
 import type { HomeChannel, HomeVideo } from '@/lib/home/types'
 
 type Props = {
@@ -11,13 +12,13 @@ type Props = {
 
 export function HomeYouTube({ videos, channel, locale, t }: Props) {
   if (videos.length === 0) return null
-  const channelLabel = channel ? (t['home.v2.youtube.channel'] ?? '').replace('{name}', channel.name) : ''
+  const channelLabel = channel ? (t['home.v2.youtube.channel'] ?? '').replace('{name}', () => channelDisplayName(channel)) : ''
 
   return (
     <section id="youtube" className="hm-yt" aria-labelledby="hm-yt-title">
       <div className="hm-wrap">
         <div className="hm-head">
-          <h2 id="hm-yt-title" className="hm-yt-h2">YouTube</h2>
+          <h2 id="hm-yt-title" className="hm-yt-h2">{t['home.v2.youtube.title']}</h2>
           {channel && (
             <a className="hm-ghost" href={channel.url} target="_blank" rel="noopener noreferrer">
               {t['home.v2.youtube.cta']}

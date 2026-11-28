@@ -66,7 +66,7 @@
 .hm-form--close .hm-nl input:disabled { opacity: .7; }
 .hm-form--close .hm-box { background: transparent; border: 1px solid var(--pb-on-btn); border-left-width: 4px; }
 .hm-form--close .hm-box.has-err { border-left-style: double; border-left-width: 6px; border-left-color: var(--pb-on-btn); }
-.hm-form--close .hm-box .hm-msg--err, .hm-form--close .hm-box .on-band.hm-msg:not(:first-child) { border-top-color: var(--pb-on-btn); }
+.hm-form--close .hm-box .on-band.hm-msg:not(:first-child) { border-top: 1px solid var(--pb-on-btn); padding-top: 8px; margin-top: 8px; }
 .hm-form--close .hm-msg .hm-ico, .hm-form--close .hm-msg span { color: var(--pb-on-btn); }
 .hm-form--close .hm-ghost { color: var(--pb-on-btn); text-decoration: underline; text-underline-offset: 3px; }
 .hm-form--close .hm-ghost[aria-disabled="true"] { text-decoration: none; }
@@ -199,7 +199,7 @@
    letra clara sumiria). Capa sem imagem não é impressa (o título do cartão
    nomeia o link); a moldura do retrato perde o gradiente. */
 @media print {
-  .hm-cover:not(:has(img)) { display: none; }
+  .hm-cover:not(:has(img)), .hm-yt-cover:not(:has(img)) { display: none; }
   .hm-hero-ret { background: none; }
   .hm-hero-av { background: none; }
 }
@@ -236,7 +236,7 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 .hm-cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; color: var(--pb-on-cover); }
 .hm-cover-1 { background: var(--pb-cover-1a); }
 .hm-cover-2 { background: var(--pb-cover-2a); }
-.hm-cover-letter { font: 600 var(--pb-f6) / 1 var(--font-serif, serif); font-style: normal; opacity: .9; }
+.hm-cover-letter { font: 600 var(--pb-f6) / 1 var(--font-fraunces), Georgia, serif; font-style: normal; opacity: .9; }
 
 .hm-tag {
   position: absolute; left: 12px; top: 12px; z-index: 1; padding: 6px 9px; border-radius: 2px;
@@ -274,7 +274,7 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 .hm-yt-link:hover .hm-yt-title { text-decoration: underline; }
 .hm-yt-cover {
   position: relative; display: grid; place-items: center; overflow: hidden; flex: none; width: 40%; min-height: 190px;
-  background: linear-gradient(135deg, var(--pb-cover-2a), var(--pb-cover-2b) 150%);
+  background: var(--pb-cover-2a);
 }
 .hm-yt-play { position: relative; width: 56px; height: 40px; border-radius: 10px; background: var(--pb-yt-solid); }
 .hm-yt-play::after {
@@ -299,6 +299,8 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
   .hm-yt-cover { width: 100%; min-height: 0; aspect-ratio: 16 / 9; }
 }
 
+.hm-ig { padding: 56px 0; }
+.hm-widget { margin-top: 12px; max-width: 100%; overflow: hidden; }
 .hm-ig-polas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 20px; padding: 20px 0 4px; }
 .hm-ig-pola {
   position: relative; width: 186px; background: var(--pb-polaroid); color: var(--pb-ink-on-accent);
@@ -316,6 +318,7 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 }
 .hm-ig-date { display: block; margin-top: 6px; font-size: 0.8125rem; color: var(--pb-paper-mu); }
 @media (max-width: 760px) {
+  .hm-ig { padding: 40px 0; }
   .hm-ig-pola { width: calc(50% - 10px); }
   .hm-ig-pola--extra { display: none; }
 }

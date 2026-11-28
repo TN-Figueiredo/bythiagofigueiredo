@@ -36,4 +36,12 @@ describe('HomeBlog', () => {
     expect(container.querySelectorAll('a.hm-card')).toHaveLength(3)
     expect(container.querySelector('a[href="/blog"]')).not.toBeNull()
   })
+  it('tag: nunca "Texto" (tagName genérico); categoria quando existe', () => {
+    const a = render(<HomeBlog posts={[mk(1, { tagName: 'Texto', category: null })]} locale="en" t={t} />)
+    expect(a.container.querySelector('.hm-tag')).toBeNull()
+    expect(a.container.textContent).not.toContain('Texto')
+    a.unmount()
+    const b = render(<HomeBlog posts={[mk(1, { tagName: 'Texto', category: 'BTS' })]} locale="en" t={t} />)
+    expect(b.container.querySelector('.hm-tag')?.textContent).toBe('BTS')
+  })
 })

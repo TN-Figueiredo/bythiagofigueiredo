@@ -21,7 +21,7 @@ export interface HomeHeroProps {
  */
 export function HomeHero({ locale, t, newsletter, letter, form }: HomeHeroProps) {
   const tagline = (t['home.v2.portrait.tagline'] ?? '').trim()
-  const fine = newsletter ? (t['home.v2.hero.fine'] ?? '').replace('{name}', newsletter.name) : ''
+  const fine = newsletter ? (t['home.v2.hero.fine'] ?? '').replace('{name}', () => newsletter.name) : ''
   const date = letter ? formatHomeDate(letter.sentAt, locale) : ''
   const latest = (t['home.v2.portrait.latest'] ?? '')
     .replace(/,?\s*\{date\}/, date ? `, ${date}` : '')
@@ -51,7 +51,7 @@ export function HomeHero({ locale, t, newsletter, letter, form }: HomeHeroProps)
           {fine ? <p className="hm-hero-fine">{fine}</p> : null}
         </div>
         <aside className="hm-hero-side">
-          <div className="hm-hero-ret" data-fallback="gradient">
+          <div className="hm-hero-ret">
             <Image
               src="/profile.png"
               width={680}

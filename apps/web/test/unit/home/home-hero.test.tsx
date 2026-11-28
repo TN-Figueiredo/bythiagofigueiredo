@@ -70,15 +70,6 @@ describe('HomeHero', () => {
     expect(av.getAttribute('loading')).toBe('lazy')
   })
 
-  it('fallback sem imagem: o moldura do retrato tem proporção e fundo próprios (sem buraco)', () => {
-    const { container } = setup()
-    const frame = container.querySelector('.hm-hero-ret')!
-    expect(frame.className).toContain('hm-hero-ret')
-    // o img só pinta por cima da moldura: se falhar, a moldura (gradiente via CSS) fica
-    expect(frame.querySelector('img')).not.toBeNull()
-    expect(frame.getAttribute('data-fallback')).toBe('gradient')
-  })
-
   it('sem carta: legenda com nome e tagline; tagline vazia não renderiza', () => {
     const { container, rerender } = setup()
     const cap = container.querySelector('.hm-hero-cap')!
@@ -104,6 +95,11 @@ describe('HomeHero', () => {
   it('link em EN sem prefixo', () => {
     const { container } = setup({ locale: 'en', letter: { id: 'ed-9', subject: 'x', sentAt: '2026-12-11T12:00:00Z' } })
     expect(container.querySelector('a.hm-hero-link')?.getAttribute('href')).toBe('/newsletter/archive/ed-9')
+  })
+
+  it('nome da newsletter com $& ou $\' não vira padrão de substituição', () => {
+    const { container } = setup({ newsletter: { ...nl, name: "A$&B$'C" } })
+    expect(container.querySelector('.hm-hero-fine')?.textContent).toContain("A$&B$'C")
   })
 
   it('data inválida: legenda sem a data, sem "Invalid Date"', () => {

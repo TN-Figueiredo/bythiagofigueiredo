@@ -8,6 +8,7 @@ import type { HomePost, HomeVideo } from '../../../lib/home/types'
 const t: Record<string, string> = {
   'home.v2.featured.title': 'Em destaque',
   'home.v2.youtube.channel': 'Canal {name}',
+  'home.v2.youtube.tag': 'YT-TAG',
 }
 const post: HomePost = {
   id: 'p1', slug: 'meu-post', locale: 'pt-BR', title: 'Meu post', excerpt: 'Resumo',
@@ -45,8 +46,24 @@ describe('HomeFeatured', () => {
     const { container } = render(<HomeFeatured post={post} video={video} locale="pt-BR" t={t} />)
     expect(container.querySelector('.hm-grid2.hm-one')).toBeNull()
     expect(container.querySelectorAll('a.hm-card')).toHaveLength(2)
-    expect(container.querySelector('.hm-tag-yt')?.textContent).toContain('YouTube')
+    expect(container.querySelector('.hm-tag-yt')?.textContent).toBe('YT-TAG')
     expect(container.querySelector('a[href="https://www.youtube.com/watch?v=abc"] h3.hm-card-title')).not.toBeNull()
+  })
+  it('nome do canal: name; handle só se o nome faltar; sem canal, o handle do vídeo', () => {
+    const ch = { id: 'c', locale: 'pt-BR', handle: '@h', url: 'u', flag: '', name: 'Thiago', subscriberCount: 1, thumbnailUrl: null, scheduleLabel: null } as const
+    const a = render(<HomeFeatured post={post} video={video} channel={ch} locale="pt-BR" t={t} />)
+    expect(a.container.querySelector('.hm-card-foot')?.textContent).toBe('Canal Thiago')
+    a.unmount()
+    const b = render(<HomeFeatured post={post} video={video} channel={{ ...ch, name: '' }} locale="pt-BR" t={t} />)
+    expect(b.container.querySelector('.hm-card-foot')?.textContent).toBe('Canal @h')
+    b.unmount()
+    const c = render(<HomeFeatured post={post} video={video} locale="pt-BR" t={t} />)
+    expect(c.container.querySelector('.hm-card-foot')?.textContent).toBe('Canal tnFigueiredo')
+  })
+  it('nome do canal com $& não vira padrão de substituição', () => {
+    const ch = { id: 'c', locale: 'pt-BR', handle: '@h', url: 'u', flag: '', name: "A$&B", subscriberCount: 1, thumbnailUrl: null, scheduleLabel: null } as const
+    const { container } = render(<HomeFeatured post={post} video={video} channel={ch} locale="pt-BR" t={t} />)
+    expect(container.querySelector('.hm-card-foot')?.textContent).toBe('Canal A$&B')
   })
   it('data inválida: não renderiza a data', () => {
     const { container } = render(<HomeFeatured post={{ ...post, publishedAt: 'x' }} video={null} locale="pt-BR" t={t} />)

@@ -7,6 +7,7 @@ import type { HomeChannel, HomeVideo } from '../../../lib/home/types'
 const t: Record<string, string> = {
   'home.v2.youtube.cta': 'See the channel',
   'home.v2.youtube.channel': '{name} channel',
+  'home.v2.youtube.title': 'YT-TITLE',
 }
 const channel: HomeChannel = {
   id: 'c', locale: 'en', handle: '@x', url: 'https://youtube.com/@x', flag: '', name: 'Thiago',
@@ -56,5 +57,16 @@ describe('HomeYouTube', () => {
   it('sem miniatura: nenhum <img>', () => {
     const { container } = render(<HomeYouTube videos={[video('a', { thumbnailUrl: null })]} channel={channel} locale="en" t={t} />)
     expect(container.querySelector('img')).toBeNull()
+  })
+  it('título vem do locale; mesmo canal gera o mesmo texto que o destaque; handle só sem nome', () => {
+    const a = render(<HomeYouTube videos={[video('a')]} channel={channel} locale="en" t={t} />)
+    expect(a.container.querySelector('h2')?.textContent).toBe('YT-TITLE')
+    expect(a.container.querySelector('.hm-yt-channel')?.textContent).toBe('Thiago channel')
+    a.unmount()
+    const b = render(<HomeYouTube videos={[video('a')]} channel={{ ...channel, name: '' }} locale="en" t={t} />)
+    expect(b.container.querySelector('.hm-yt-channel')?.textContent).toBe('@x channel')
+    b.unmount()
+    const c = render(<HomeYouTube videos={[video('a')]} channel={{ ...channel, name: 'A$&B' }} locale="en" t={t} />)
+    expect(c.container.querySelector('.hm-yt-channel')?.textContent).toBe('A$&B channel')
   })
 })

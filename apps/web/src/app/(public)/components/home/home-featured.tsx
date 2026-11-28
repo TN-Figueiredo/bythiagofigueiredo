@@ -1,24 +1,26 @@
 import Link from 'next/link'
 import { localePath } from '../../../../../lib/i18n/locale-path'
 import { formatHomeDate } from '../../../../../lib/home/format-date'
-import type { HomePost, HomeVideo } from '../../../../../lib/home/types'
+import { channelDisplayName } from '../../../../../lib/home/channel-name'
+import type { HomeChannel, HomePost, HomeVideo } from '../../../../../lib/home/types'
 import { HomeCover } from './home-cover'
 
 type Props = {
   post: HomePost | null
   video: HomeVideo | null
+  channel?: HomeChannel | null
   locale: 'en' | 'pt-BR'
   t: Record<string, string>
 }
 
 const FIRST_LETTER = (s: string) => (s.trim().charAt(0) || '·').toUpperCase()
 
-export function HomeFeatured({ post, video, locale, t }: Props) {
+export function HomeFeatured({ post, video, channel = null, locale, t }: Props) {
   if (!post && !video) return null
   const single = !post || !video
   const postDate = post ? formatHomeDate(post.publishedAt, locale) : ''
   const videoDate = video ? formatHomeDate(video.publishedAt, locale) : ''
-  const channel = video ? (t['home.v2.youtube.channel'] ?? '').replace('{name}', video.channelHandle) : ''
+  const channelLabel = video ? (t['home.v2.youtube.channel'] ?? '').replace('{name}', () => channelDisplayName(channel, video.channelHandle)) : ''
   const sizes = single ? '(min-width: 761px) 40vw, 100vw' : '(min-width: 761px) 50vw, 100vw'
 
   return (
@@ -49,13 +51,13 @@ export function HomeFeatured({ post, video, locale, t }: Props) {
             <a className="hm-card" href={video.youtubeUrl} target="_blank" rel="noopener noreferrer">
               <div className="hm-card-media">
                 <HomeCover src={video.thumbnailUrl} letter={FIRST_LETTER(video.title)} variant={2} sizes={sizes} />
-                <span className="hm-tag hm-tag-yt">YouTube</span>
+                <span className="hm-tag hm-tag-yt">{t['home.v2.youtube.tag']}</span>
                 {video.duration && <span className="hm-dur">{video.duration}</span>}
               </div>
               <div className="hm-card-body">
                 {videoDate && <span className="hm-meta">{videoDate}</span>}
                 <h3 className="hm-card-title">{video.title}</h3>
-                <span className="hm-meta hm-card-foot">{channel}</span>
+                <span className="hm-meta hm-card-foot">{channelLabel}</span>
               </div>
             </a>
           )}

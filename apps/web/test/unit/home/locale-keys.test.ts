@@ -50,7 +50,7 @@ describe('locale keys — home.v2', () => {
   const required = [
     'hero.title1', 'hero.title2', 'hero.lead', 'hero.fine',
     'portrait.name', 'portrait.tagline', 'portrait.latest', 'portrait.read',
-    'featured.title', 'blog.title', 'blog.all', 'youtube.cta', 'youtube.channel',
+    'featured.title', 'blog.title', 'blog.all', 'youtube.title', 'youtube.tag', 'youtube.cta', 'youtube.channel',
     'ig.title', 'ig.cta', 'close.title',
     'form.label', 'form.placeholder', 'form.submit', 'form.submitNext',
     'form.sending', 'form.retry', 'form.loading', 'form.noscript',
