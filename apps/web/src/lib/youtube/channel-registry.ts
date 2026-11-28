@@ -89,6 +89,12 @@ export type AddChannelResult =
 
 export interface ChannelIdentityInput { channel_id: string; locale: ChannelLocale; niche: string | null }
 export type SimpleResult = { ok: true } | { ok: false; error: string }
+/** Frases da vitrine que são contrato entre a action e a tela (a tela reage a elas): um só lugar. */
+export const SHOWCASE_TEXT = {
+  syncOffFirst: 'Ligue a sincronização do canal antes de torná-lo vitrine.',
+  concurrent: 'Outra troca aconteceu agora; recarregue a página.',
+  failed: 'Não deu para trocar o canal. Nada mudou. Tente de novo.',
+} as const
 export type CreateNicheResult = { ok: true; slug: string } | { ok: false; error: string }
 
 /** Um teste A/B que impede a remoção: começou e não terminou, ou está na fila (o cron o inicia sozinho). */

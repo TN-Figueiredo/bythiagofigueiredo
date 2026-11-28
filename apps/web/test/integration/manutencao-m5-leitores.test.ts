@@ -167,6 +167,7 @@ describe.skipIf(skipIfNoLocalDb())('M5 parte 2: a página e o aviso', () => {
   })
   it('aviso: leve, só com o que o 18-v2 usa', async () => {
     await semearCanal(c, { videos: 0 })
+    await hoje('2026-10-05')   // antes do 1º mês devido: o atraso não depende do calendário real
     const a = (await q1(c, `select public.obs_archive_aviso($1) as a`, [SITE_TESTE])).a as Record<string, unknown>
     expect(Object.keys(a).sort()).toEqual(['atraso', 'atraso_mes', 'casa', 'hoje', 'lido_em', 'primeira_devida_em', 'primeira_devida_mes', 'proximo_mes', 'ultima_copia', 'vermelhos_n', 'versao'])
     expect(a.proximo_mes).toBeNull(); expect(a.ultima_copia).toBeNull(); expect(a.primeira_devida_em, 'sem registro do início (obs_archive_switch): nulo, nunca o piso de 2026-10-01').toBeNull(); expect(a.primeira_devida_mes).toBeNull(); expect(a.atraso_mes).toBeNull(); expect(typeof a.vermelhos_n).toBe('number')

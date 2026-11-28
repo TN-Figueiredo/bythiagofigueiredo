@@ -1,7 +1,7 @@
 'use client'
 
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
-import { useTransition, useState, useCallback, useEffect, useRef, type FormEvent } from 'react'
+import { useTransition, useState, useCallback, useMemo, useEffect, useRef, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { brDec } from '@/lib/youtube/format'
@@ -20,6 +20,7 @@ import {
   AddChannelPanel, Avatar, ChannelIdentityFields, IdentityStrip, LangChip, NichesBlock, PendingChannelCard, RemovalPanel, RemoveChannelRow,
   draftToInput, type AddDraft, type AddFailure, type NicheView,
 } from './_channels/channel-admin'
+import { ShowcasePanel, ShowcaseLoadError } from './_components/showcase-panel'
 
 export type { NicheView }
 
@@ -70,10 +71,14 @@ export interface ChannelDashboard {
   syncEnabled: boolean
   syncSchedules: SyncScheduleEntry[]
   rawScheduleLabel: string | null
+  /** vídeos com privacy_status = 'public' */
+  publicVideoCount: number
+  oauthConnected: boolean
 }
 
 /** As server actions do cadastro: chegam da página por props (um client component não importa server action). */
 export interface ChannelRegistryActions {
+  onSetShowcase: (input: { locale: ChannelLocale; channelId: string | null }) => Promise<SimpleResult>
   onLookup: (input: { handleOrUrl: string }) => Promise<LookupChannelResult>
   onAdd: (input: AddChannelInput) => Promise<AddChannelResult>
   onUpdateIdentity: (input: ChannelIdentityInput) => Promise<SimpleResult>
@@ -89,6 +94,8 @@ interface Props extends ChannelRegistryActions {
   niches: NicheView[]
   /** false = a tabela de nichos ainda não existe neste banco: valem os de fábrica e não dá para criar. */
   nichesAvailable: boolean
+  /** o bloco "Canal no site público" não leu os canais */
+  showcaseLoadError?: boolean
 }
 
 /** Idioma e nicho escolhidos e ainda não confirmados pelos dados do servidor, por id de canal. */
@@ -293,7 +300,7 @@ function ChannelCard({ channel, niches, identity, identityError, describeLanguag
 
   return (
     <div
-      data-channel={channel.id} data-removing={removing ? '' : undefined} aria-busy={removing || undefined}
+      id={`channel-${channel.id}`} data-channel={channel.id} data-removing={removing ? '' : undefined} aria-busy={removing || undefined}
       className={`rounded-[var(--cms-radius)] border border-cms-border bg-cms-surface ${removing ? 'pointer-events-none' : ''}`}
     >
       {/* Header */}
@@ -737,9 +744,14 @@ function ChannelScheduleEditor({ channel }: { channel: ChannelDashboard }) {
 }
 
 export function DashboardConnected({
-  channels, uncategorizedCount, niches, nichesAvailable, onLookup, onAdd, onUpdateIdentity, onCreateNiche, onRemovalImpact, onRemove,
+  channels, uncategorizedCount, niches, nichesAvailable, onLookup, onAdd, onUpdateIdentity, onCreateNiche, onRemovalImpact, onRemove, onSetShowcase, showcaseLoadError,
 }: Props) {
   const router = useRouter()
+  // identidade estável: o painel não depende dela (compara por conteúdo), mas não há por que recriar o array a cada render
+  const showcaseChannels = useMemo(() => channels.map(c => ({
+    id: c.id, locale: c.locale, handle: c.handle, name: c.name, thumbnailUrl: c.thumbnailUrl, subscriberCount: c.subscriberCount,
+    publicVideoCount: c.publicVideoCount, synced: c.lastSyncedAt !== null, syncEnabled: c.syncEnabled, oauthConnected: c.oauthConnected, showcase: c.showcase,
+  })), [channels])
   // the refresh runs inside a transition: the screen keeps what it shows (and its busy marks) until the new data lands
   const [refreshing, startRefresh] = useTransition()
   const refresh = useCallback(() => startRefresh(() => router.refresh()), [router])
@@ -817,6 +829,12 @@ export function DashboardConnected({
   ) : null
   const nichesBlock = <NichesBlock niches={niches} available={nichesAvailable} onCreate={onCreateNiche} onCreated={refresh} />
   const empty = channels.length === 0 && shownPending.length === 0
+  const showcaseBlock = showcaseLoadError ? <ShowcaseLoadError onRetry={refresh} /> : (
+    <ShowcasePanel
+      channels={showcaseChannels}
+      onSetShowcase={onSetShowcase} onChanged={refresh} onAddChannel={() => { setAddFailure(null); setAdding(true) }}
+    />
+  )
 
   return (
     <div className="flex flex-col gap-6" data-refreshing={refreshing ? '' : undefined}>
@@ -834,6 +852,8 @@ export function DashboardConnected({
           </Link>
         </div>
       )}
+
+      {showcaseBlock}
 
       {empty ? (
         adding ? addPanel : (

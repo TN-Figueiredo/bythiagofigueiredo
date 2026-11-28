@@ -10,11 +10,13 @@
  */
 import { z } from 'zod'
 import { revalidatePath, revalidateTag } from 'next/cache'
+import { after } from 'next/server'
+import * as Sentry from '@sentry/nextjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
-import { denyUnlessSiteAdmin } from '@/lib/cms/auth-guards'
+import { denyUnlessSiteAdmin, requireSiteAdminScope, siteAdminOnlyMessage } from '@/lib/cms/auth-guards'
 import { paraRestoreStatus, restoreStatusIlegivel, camposDoTeste, type CampoNome } from '@/lib/youtube/ab-restore'
 import { lookupChannelByHandle } from '@/lib/youtube/api-client'
 import { isChannelLocale } from '@/lib/youtube/channel-locales'
@@ -24,6 +26,7 @@ import {
   CHANNEL_TEXT, blockedTitle, isChannelSlug, nicheSlugFromLabel, normalizeNicheLabel, parseRemovalRpc,
   type AddChannelInput, type AddChannelResult, type ChannelIdentityInput, type CreateNicheResult, type LookupChannelResult,
   type RemovalImpactResult, type RemoveChannelResult, type SimpleResult, type RestauracaoPendente, type EstadoPendente,
+  SHOWCASE_TEXT,
 } from '@/lib/youtube/channel-registry'
 
 /** Coluna que este banco ainda não tem (Postgres / PostgREST). */
@@ -236,6 +239,76 @@ export async function updateYouTubeChannelIdentity(input: ChannelIdentityInput):
   if (error) return { ok: false, error: error.code === FK_VIOLATION ? CHANNEL_TEXT.nicheNotFound : error.message }
   if (!data || data.length === 0) return { ok: false, error: CHANNEL_TEXT.channelNotFound }
   revalidateChannels()
+  return { ok: true }
+}
+
+/* ------------------------------------------------------------------ canal vitrine */
+
+const showcaseSchema = z.object({ locale, channelId: z.string().uuid().nullable() })
+
+/**
+ * Escolhe (ou limpa, com `null`) o canal que o site público mostra num idioma. A RPC `youtube_showcase_set` troca de
+ * forma atômica e grava o audit_log. Degrau "administrar o site", no topo, antes de qualquer service client.
+ */
+export async function setYouTubeShowcase(input: { locale: 'pt' | 'en'; channelId: string | null }): Promise<SimpleResult> {
+  const { siteId } = await getSiteContext()
+  const res = await requireSiteAdminScope(siteId)
+  if (!res.ok) return { ok: false, error: siteAdminOnlyMessage('trocar o canal do site público') }
+  const parsed = showcaseSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Validation failed' }
+  const d = parsed.data
+  const sb = getSupabaseServiceClient()
+  if (d.channelId !== null) {
+    // Canal com sync desligado nunca teria a privacidade relida: recusa na escolha (canal ausente cai no mismatch da RPC).
+    const { data: ch, error: readError } = await sb.from('youtube_channels').select('sync_enabled').eq('id', d.channelId).eq('site_id', siteId).maybeSingle()
+    if (readError) return { ok: false, error: 'Não deu para conferir a sincronização do canal. Tente de novo.' }
+    if (ch && (ch as { sync_enabled: boolean }).sync_enabled === false) {
+      return { ok: false, error: SHOWCASE_TEXT.syncOffFirst }
+    }
+  }
+  const { error } = await sb.rpc('youtube_showcase_set', {
+    p_site_id: siteId, p_locale: d.locale, p_channel_id: d.channelId, p_actor: res.user.id,
+  })
+  if (error) {
+    if (error.code === UNIQUE_VIOLATION) return { ok: false, error: SHOWCASE_TEXT.concurrent }
+    if (error.code === 'P0001' && error.message.includes('showcase_channel_mismatch')) return { ok: false, error: 'Esse canal não é deste site ou deste idioma.' }
+    Sentry.captureException(new Error(error.message), { tags: { component: 'youtube', step: 'showcase-set' }, extra: { code: error.code, siteId } })
+    return { ok: false, error: SHOWCASE_TEXT.failed }
+  }
+  revalidateChannels()
+  if (d.channelId !== null) {
+    const channelId = d.channelId
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+    const cronSecret = process.env.CRON_SECRET
+    const tags = { component: 'youtube', step: 'showcase-metrics' }
+    if (!cronSecret) {
+      Sentry.captureMessage('showcase: CRON_SECRET ausente, metrics do canal novo não disparou', { tags, extra: { channelId, siteId } })
+    } else {
+      after(async () => {
+        try {
+          const r = await fetch(`${baseUrl}/api/cron/sync-youtube?mode=metrics&channelId=${channelId}`, {
+            method: 'GET', headers: { Authorization: `Bearer ${cronSecret}` }, signal: AbortSignal.timeout(30_000),
+          })
+          if (!r.ok) {
+            Sentry.captureMessage('showcase: metrics do canal novo não rodou', { tags, extra: { channelId, siteId, http: r.status } })
+          } else {
+            // 200 com "no channels configured" = a rota não achou o canal: sucesso que não fez nada.
+            const body = await r.json().catch(() => null) as { message?: string } | null
+            if (body?.message === 'no channels configured') {
+              Sentry.captureMessage('showcase: metrics do canal novo não achou o canal (no channels configured)', { tags, extra: { channelId, siteId } })
+            }
+          }
+        } catch (err) {
+          // Prazo estourado: a rota pode ter terminado depois; é aviso, não erro.
+          if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+            Sentry.captureMessage('showcase: metrics do canal novo não respondeu em 30 s (pode ter terminado depois)', { level: 'warning', tags, extra: { channelId, siteId } })
+          } else {
+            Sentry.captureException(err, { tags, extra: { channelId, siteId } })
+          }
+        }
+      })
+    }
+  }
   return { ok: true }
 }
 
