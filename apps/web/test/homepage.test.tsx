@@ -1,14 +1,20 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
 
-// Mock PinboardHome and all its transitive deps (ses, supabase, etc.)
-vi.mock('../src/app/(public)/components/PinboardHome', () => ({
-  PinboardHome: () => null,
+// Mock HomePage (leitores, formulário, Turnstile) e a ação que puxa o SES
+const homePage = vi.hoisted(() => vi.fn(() => null))
+vi.mock('../src/app/(public)/components/home/home-page', () => ({
+  HomePage: homePage,
 }))
 
+vi.mock('../src/app/(public)/actions/newsletter-inline', () => ({
+  subscribeNewsletterInline: vi.fn(),
+}))
+
+const headerGet = vi.hoisted(() => vi.fn((_k: string): string | null => null))
 vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({ get: vi.fn().mockReturnValue(undefined) }),
-  headers: vi.fn().mockResolvedValue({ get: vi.fn().mockReturnValue(null) }),
+  headers: vi.fn().mockResolvedValue({ get: headerGet }),
 }))
 
 vi.mock('@/lib/cms/site-context', () => ({
@@ -25,8 +31,21 @@ vi.mock('@/lib/seo/page-metadata', () => ({
 }))
 
 import Home from '../src/app/(public)/page'
+import { subscribeNewsletterInline } from '../src/app/(public)/actions/newsletter-inline'
 
 describe('homepage', () => {
+  it('passa à HomePage o locale do x-locale, o siteId do contexto e a ação', async () => {
+    headerGet.mockImplementation((k: string) => (k === 'x-locale' ? 'pt-BR' : null))
+    homePage.mockClear()
+    const el = await Home({ searchParams: Promise.resolve({}) })
+    render(el)
+    expect(homePage).toHaveBeenCalledWith(
+      { locale: 'pt-BR', siteId: 'test-site', action: subscribeNewsletterInline },
+      undefined,
+    )
+    headerGet.mockImplementation(() => null)
+  })
+
   it('renders without error when no search params', async () => {
     const el = await Home({ searchParams: Promise.resolve({}) })
     const { container } = render(el)
@@ -55,5 +74,6 @@ describe('homepage', () => {
     // role="alert" with aria-live makes it accessible to screen readers
     expect(getByRole('alert')).toBeTruthy()
     expect(banner.textContent).toMatch(/acesso/i)
+    expect(banner.getAttribute('style')).not.toMatch(/#[0-9a-f]{3,8}/i)
   })
 })

@@ -39,11 +39,11 @@ export async function PinboardHome({ locale }: Props) {
 
   const [featuredPost, latestPosts, newsletters, nonEmptyTagGroups, mostReadPosts, postCount, subscriberCount, channels, weeklyPick, localeVideos, videoCount] =
     await Promise.all([
-      getFeaturedPost(locale),
-      getLatestPosts(locale, 9),
+      getFeaturedPost(siteId, locale),
+      getLatestPosts(siteId, locale, 9),
       getNewslettersForLocale(locale),
       getTagGroups(siteId, locale, 4, 2),
-      getMostReadPosts(locale, 5),
+      getMostReadPosts(siteId, locale, 5),
       getPostCount(locale),
       getSubscriberCount(siteId),
       getHomeChannels(siteId),

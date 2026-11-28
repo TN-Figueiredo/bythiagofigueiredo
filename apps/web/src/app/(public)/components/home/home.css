@@ -322,3 +322,18 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
   .hm-ig-pola { width: calc(50% - 10px); }
   .hm-ig-pola--extra { display: none; }
 }
+
+/* ── Fecho (T13): faixa --pb-band; o foco do formulário vira --pb-on-btn (ver .hm-form--close) ── */
+.hm-page { display: block; }
+.hm-close { padding: 40px 0 64px; border: 0; }
+.hm-band {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center;
+  padding: 40px; border-radius: 3px; background: var(--pb-band); color: var(--pb-on-btn);
+}
+.hm-band-h { margin: 0; color: var(--pb-on-btn); font-size: var(--pb-f5); line-height: 1.15; overflow-wrap: anywhere; }
+.hm-band-form { min-width: 0; }
+.hm-band .hm-form { max-width: none; }
+.hm-band .hm-nl input[type="email"] { border-color: var(--pb-on-btn); }
+@media (max-width: 760px) {
+  .hm-band { grid-template-columns: minmax(0, 1fr); padding: 28px 20px; }
+}

@@ -16,7 +16,7 @@ describe('getFeaturedPost', () => {
     }))
 
     const { getFeaturedPost } = await import('../../../lib/home/queries')
-    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(await getFeaturedPost('s1', 'pt-BR')).toBeNull()
   })
 
   it('returns null when featured query returns no match and fallback is empty', async () => {
@@ -27,7 +27,7 @@ describe('getFeaturedPost', () => {
     }))
 
     const { getFeaturedPost } = await import('../../../lib/home/queries')
-    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(await getFeaturedPost('s1', 'pt-BR')).toBeNull()
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
   })
 
@@ -55,7 +55,7 @@ describe('getFeaturedPost', () => {
     }))
 
     const { getFeaturedPost } = await import('../../../lib/home/queries')
-    const post = await getFeaturedPost('pt-BR')
+    const post = await getFeaturedPost('s1', 'pt-BR')
 
     expect(post).not.toBeNull()
     expect(post?.id).toBe('post-1')
@@ -115,7 +115,7 @@ describe('getLatestPosts', () => {
     }))
 
     const { getLatestPosts } = await import('../../../lib/home/queries')
-    const posts = await getLatestPosts('en')
+    const posts = await getLatestPosts('s1', 'en')
 
     expect(posts).toHaveLength(2)
     expect(posts[0].id).toBe('id-a')
@@ -132,7 +132,7 @@ describe('getLatestPosts', () => {
     }))
 
     const { getLatestPosts } = await import('../../../lib/home/queries')
-    expect(await getLatestPosts('pt-BR')).toEqual([])
+    expect(await getLatestPosts('s1', 'pt-BR')).toEqual([])
   })
 
   it('returns [] and reports to Sentry when supabase returns an error', async () => {
@@ -147,7 +147,7 @@ describe('getLatestPosts', () => {
     }))
 
     const { getLatestPosts } = await import('../../../lib/home/queries')
-    expect(await getLatestPosts('en')).toEqual([])
+    expect(await getLatestPosts('s1', 'en')).toEqual([])
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
   })
 })
@@ -612,7 +612,7 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const c = { n: 0 }
     vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: [row], error: null }, c))
     const { getFeaturedPost } = await import('../../../lib/home/queries')
-    expect((await getFeaturedPost('pt-BR'))?.slug).toBe('s')
+    expect((await getFeaturedPost('s1', 'pt-BR'))?.slug).toBe('s')
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
 
@@ -621,7 +621,7 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const c = { n: 0 }
     vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: { message: 'boom', code: 'PGRST301' } }, { data: [row], error: null }, c))
     const { getFeaturedPost } = await import('../../../lib/home/queries')
-    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(await getFeaturedPost('s1', 'pt-BR')).toBeNull()
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
     expect(Sentry.captureMessage).toHaveBeenCalledWith('home: getFeaturedPost falhou', expect.objectContaining({
       tags: { component: 'reader-guard', leitor: 'home: getFeaturedPost' }, extra: { code: 'PGRST301' },
@@ -633,9 +633,9 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const c = { n: 0 }
     vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: null, error: { message: 'boom', code: '08000' } }, c))
     const { getFeaturedPost } = await import('../../../lib/home/queries')
-    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(await getFeaturedPost('s1', 'pt-BR')).toBeNull()
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
-    expect(await getFeaturedPost('pt-BR')).toBeNull()
+    expect(await getFeaturedPost('s1', 'pt-BR')).toBeNull()
     expect(c.n).toBe(4)
   })
 
@@ -644,7 +644,7 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const c = { n: 0 }
     vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: null, error: { message: 'boom', code: '08000' } }, c))
     const { getLatestPosts } = await import('../../../lib/home/queries')
-    expect(await getLatestPosts('pt-BR')).toEqual([])
+    expect(await getLatestPosts('s1', 'pt-BR')).toEqual([])
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
     expect(Sentry.captureMessage).toHaveBeenCalledWith('home: getLatestPosts falhou', expect.objectContaining({
       tags: { component: 'reader-guard', leitor: 'home: getLatestPosts' }, extra: { code: '08000' },
@@ -656,9 +656,69 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const c = { n: 0 }
     vi.doMock('../../../lib/supabase/service', () => dbWith({ data: null, error: null }, { data: null, error: { message: 'boom', code: '08000' } }, c))
     const { getLatestPosts } = await import('../../../lib/home/queries')
-    await getLatestPosts('pt-BR')
-    await getLatestPosts('pt-BR')
+    await getLatestPosts('s1', 'pt-BR')
+    await getLatestPosts('s1', 'pt-BR')
     expect(c.n).toBe(2)
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('getFeaturedPost / getLatestPosts: filtro por site (H4 T13, Phil I1)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.doMock('@sentry/nextjs', () => Sentry)
+  })
+
+  function spyDb(eqs: Array<[string, unknown]>, counter: { n: number }) {
+    return {
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          counter.n++
+          const b: Record<string, unknown> = {}
+          for (const m of ['select', 'lte', 'order', 'limit']) b[m] = () => b
+          b.eq = (col: string, v: unknown) => { eqs.push([col, v]); return b }
+          b.maybeSingle = () => Promise.resolve({ data: null, error: null })
+          b.single = () => Promise.resolve({ data: { view_count: 99 }, error: null })
+          b.then = (r: (v: unknown) => unknown, j: (e: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r, j)
+          return b
+        },
+      }),
+    }
+  }
+
+  it('destaque (2 consultas) e recentes filtram blog_posts.site_id', async () => {
+    mockMemoizingCache()
+    const eqs: Array<[string, unknown]> = []
+    vi.doMock('../../../lib/supabase/service', () => spyDb(eqs, { n: 0 }))
+    const { getFeaturedPost, getLatestPosts } = await import('../../../lib/home/queries')
+    await getFeaturedPost('s1', 'pt-BR')
+    expect(eqs.filter(([c, v]) => c === 'blog_posts.site_id' && v === 's1')).toHaveLength(2)
+    eqs.length = 0
+    await getLatestPosts('s1', 'pt-BR', 7)
+    expect(eqs.filter(([c, v]) => c === 'blog_posts.site_id' && v === 's1')).toHaveLength(1)
+  })
+
+  it('getMostReadPosts filtra site na consulta do máximo e na do ranking', async () => {
+    mockMemoizingCache()
+    const eqs: Array<[string, unknown]> = []
+    vi.doMock('../../../lib/supabase/service', () => spyDb(eqs, { n: 0 }))
+    const { getMostReadPosts } = await import('../../../lib/home/queries')
+    await getMostReadPosts('s1', 'pt-BR', 5)
+    expect(eqs).toContainEqual(['site_id', 's1'])
+    expect(eqs).toContainEqual(['blog_posts.site_id', 's1'])
+  })
+
+  it('siteId diferente não compartilha entrada de cache', async () => {
+    mockMemoizingCache()
+    const c = { n: 0 }
+    vi.doMock('../../../lib/supabase/service', () => spyDb([], c))
+    const { getFeaturedPost, getLatestPosts } = await import('../../../lib/home/queries')
+    await getLatestPosts('s1', 'pt-BR', 7)
+    await getLatestPosts('s2', 'pt-BR', 7)
+    expect(c.n).toBe(2)
+    c.n = 0
+    await getFeaturedPost('s1', 'pt-BR')
+    await getFeaturedPost('s2', 'pt-BR')
+    expect(c.n).toBe(4)
   })
 })
