@@ -623,6 +623,9 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const { getFeaturedPost } = await import('../../../lib/home/queries')
     expect(await getFeaturedPost('pt-BR')).toBeNull()
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
+    expect(Sentry.captureMessage).toHaveBeenCalledWith('home: getFeaturedPost falhou', expect.objectContaining({
+      tags: { component: 'reader-guard', leitor: 'home: getFeaturedPost' }, extra: { code: 'PGRST301' },
+    }))
   })
 
   it('(b2) 0 linhas + fallback com erro → null, Sentry 1 vez, 2ª chamada consulta de novo', async () => {
@@ -643,6 +646,9 @@ describe('getFeaturedPost / getLatestPosts: contrato de erro (H4 T2)', () => {
     const { getLatestPosts } = await import('../../../lib/home/queries')
     expect(await getLatestPosts('pt-BR')).toEqual([])
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1)
+    expect(Sentry.captureMessage).toHaveBeenCalledWith('home: getLatestPosts falhou', expect.objectContaining({
+      tags: { component: 'reader-guard', leitor: 'home: getLatestPosts' }, extra: { code: '08000' },
+    }))
   })
 
   it('(d) cache que grava só no resolve: 2 chamadas com erro → 2 consultas', async () => {
