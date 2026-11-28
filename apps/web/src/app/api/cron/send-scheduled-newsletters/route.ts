@@ -349,6 +349,9 @@ async function sendEdition(
       send_count: realCount,
     }).eq('id', edition.id)
     revalidateTag('home-latest-edition', { expire: 0 })
+    await supabase.from('newsletter_types').update({
+      last_sent_at: new Date().toISOString(),
+    }).eq('id', edition.newsletter_type_id)
     // Total histórico (inclui envios de rodadas anteriores), não só desta rodada: mantém a invalidação de newsletter-suggestions.
     return realCount
   }
