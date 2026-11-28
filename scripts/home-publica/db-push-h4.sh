@@ -20,6 +20,7 @@ done
 decide_tipos() {
   local DIFF ADIC OUTRAS
   DIFF=$(cat)
+  if [ -z "$DIFF" ]; then echo "db:types: sem diff (o arquivo não mudou); confira se os tipos já têm is_internal."; return 3; fi
   ADIC=$(echo "$DIFF" | grep -E '^\+[^+]' || true)
   if echo "$ADIC" | grep -qE '^\+\s+is_internal\??: boolean'; then
     OUTRAS=$(echo "$DIFF" | grep -E '^[+-][^+-]' | grep -vcE '\bis_internal\b' || true)
@@ -32,12 +33,31 @@ decide_tipos() {
   return 1
 }
 
+# Fecha o fluxo dos tipos. $1 = TIPOS_OK (0 se o db:types falhou), $2 = código do decide_tipos. Devolve o exit do script.
+fecha_tipos() {
+  if [ "$1" = 0 ]; then echo "ATENÇÃO: tipos NÃO regerados (a migration está OK em prod). Avise o agente."; return 4; fi
+  [ "$2" = 2 ] && return 2
+  return 0
+}
+
 # Testes (nunca tocam rede, git remoto nem produção):
 #   H4_LISTA_TESTE=<arquivo>  lista no lugar de link/migration list; nunca roda push.
 #   H4_REMOTAS_TESTE=<arquivo> nomes das migrations de origin/staging (um por linha) no lugar do fetch.
 #   H4_CURL_TESTE=<arquivo>   corpo da resposta da conferência no lugar do curl.
 #   H4_DIFF_TESTE=<arquivo>   (+ H4_SUJO_TESTE=0|1) só roda decide_tipos e sai com o código dela.
-if [ -n "${H4_DIFF_TESTE:-}" ]; then decide_tipos "${H4_SUJO_TESTE:-0}" < "$H4_DIFF_TESTE"; exit $?; fi
+#   H4_TIPOS_OK_TESTE=0|1     (com H4_DIFF_TESTE) simula o resultado do db:types e sai com o código final.
+# Variáveis de teste só valem em modo teste (H4_LISTA_TESTE; ou H4_SUJO_TESTE para o diff); fora dele, recusa.
+if [ -n "${H4_CURL_TESTE:-}${H4_REMOTAS_TESTE:-}" ] && [ -z "${H4_LISTA_TESTE:-}" ]; then
+  echo "ERRO: H4_CURL_TESTE/H4_REMOTAS_TESTE só valem em modo teste (H4_LISTA_TESTE). Rode 'unset H4_CURL_TESTE H4_REMOTAS_TESTE'."; exit 2
+fi
+if [ -n "${H4_DIFF_TESTE:-}${H4_TIPOS_OK_TESTE:-}" ] && [ -z "${H4_SUJO_TESTE:-}" ]; then
+  echo "ERRO: H4_DIFF_TESTE/H4_TIPOS_OK_TESTE só valem em modo teste (H4_SUJO_TESTE). Rode 'unset H4_DIFF_TESTE H4_TIPOS_OK_TESTE'."; exit 2
+fi
+if [ -n "${H4_DIFF_TESTE:-}" ]; then
+  rc=0; decide_tipos "${H4_SUJO_TESTE:-0}" < "$H4_DIFF_TESTE" || rc=$?
+  if [ -n "${H4_TIPOS_OK_TESTE:-}" ]; then fecha_tipos "$H4_TIPOS_OK_TESTE" "$rc" || exit $?; exit 0; fi
+  exit "$rc"
+fi
 # 1. precisa ser a worktree
 cd "$WT" || { echo "ERRO: worktree $WT não existe"; exit 1; }
 [ "$(git rev-parse --show-toplevel)" = "$WT" ] || { echo "ERRO: $WT não é a raiz de uma worktree"; exit 1; }
@@ -49,6 +69,7 @@ else
   git fetch origin staging
   REMOTAS=$(git ls-tree --name-only origin/staging supabase/migrations/ | xargs -n1 basename | sort)
 fi
+[ -n "$REMOTAS" ] || { echo "ERRO: lista de migrations de origin/staging vazia; sem ela o portão de ordem não decide. NÃO digite YES."; exit 1; }
 LOCAIS=$(ls supabase/migrations | sort)
 CASAM=$(echo "$LOCAIS" | grep -F "$ESPERADA" || true)
 [ -n "$CASAM" ] || { echo "ERRO: nenhuma migration local contém '$ESPERADA'"; exit 1; }
@@ -92,7 +113,7 @@ conferencias() {
   case "$R" in
     *'"id":"test-daily-validation","is_internal":true'*) echo "OK: tipo de teste marcado is_internal=true.";;
     *'test-daily-validation'*) echo "ERRO: test-daily-validation existe e NÃO está is_internal=true. Avise o agente."; return 1;;
-    *) echo "OK: coluna existe; tipo de teste não visível (desativado, P12).";;
+    *) echo "OK parcial: a coluna existe, mas o update do tipo de teste não é verificável (tipo inativo, P12). Rode no SQL Editor: select id, is_internal from newsletter_types where id = 'test-daily-validation';";;
   esac
   cat <<'TXT'
 -- esperado: 3 objetos; test-daily-validation com "is_internal":true, os outros false.
@@ -154,7 +175,8 @@ conferencias || { rc=$?; echo "A migration JÁ foi aplicada em prod; só a confe
 # 6. tipos do banco; falha aqui não desfaz a migration
 T=apps/web/src/types/database.types.ts
 SUJO_ANTES=0; git diff --quiet -- "$T" || SUJO_ANTES=1
-npm run db:types || echo "AVISO: a migration JÁ ESTÁ aplicada em prod. Só os tipos falharam; não rode de novo, avise o agente."
+TIPOS_OK=1
+npm run db:types || { TIPOS_OK=0; echo "AVISO: a migration JÁ ESTÁ aplicada em prod. Só os tipos falharam; não rode de novo, avise o agente."; }
 echo "=== diff dos tipos (quem commita: o agente, não o dono) ==="
 git --no-pager diff --stat -- "$T"
 rc=0
@@ -163,3 +185,4 @@ case "$rc" in
   0) git --no-pager diff --stat -- "$T";;
   1) git checkout -- "$T";;
 esac
+fecha_tipos "$TIPOS_OK" "$rc"

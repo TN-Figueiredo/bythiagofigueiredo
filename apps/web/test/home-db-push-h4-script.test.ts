@@ -73,6 +73,11 @@ describe('db-push-h4.sh: passos de ordem e portões (lista simulada)', () => {
     expect(r.code).toBe(1)
     expect(r.out).toContain('mais novo que')
   })
+  it('lista de staging vazia: ERRO, não pula o portão de ordem (N-2)', () => {
+    const r = roda([linha(TS, '')], { remotas: arquivo('') })
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('lista de migrations de origin/staging vazia')
+  })
   it('sem argumento: uso, código 2', () => {
     expect(roda([], { args: [] }).code).toBe(2)
   })
@@ -109,13 +114,27 @@ describe('db-push-h4.sh: a conferência decide o código de saída', () => {
     const r = roda([linha(TS, TS)], { env: ENV_OK, curl: '[{"id":"main-pt","is_internal":false}]' })
     expect(r.code).toBe(0)
     expect(r.out).toContain('coluna existe')
+    expect(r.out).toContain('OK parcial')
+    expect(r.out).toContain("select id, is_internal from newsletter_types where id = 'test-daily-validation'")
+  })
+  it('H4_CURL_TESTE sem modo teste (sem H4_LISTA_TESTE) é recusada (N-4)', () => {
+    const r = spawnSync('bash', [SCRIPT, 'newsletter_types_is_internal'], {
+      env: { ...process.env, H4_WT: RAIZ, H4_CURL_TESTE: arquivo(COM_FLAG) }, encoding: 'utf8',
+    })
+    expect(r.status).toBe(2)
+    expect(`${r.stdout}${r.stderr}`).toContain('modo teste')
+  })
+  it('H4_DIFF_TESTE sem modo teste (sem H4_SUJO_TESTE) é recusada (N-4)', () => {
+    const r = spawnSync('bash', [SCRIPT, 'x'], { env: { ...process.env, H4_DIFF_TESTE: arquivo('') }, encoding: 'utf8' })
+    expect(r.status).toBe(2)
+    expect(`${r.stdout}${r.stderr}`).toContain('modo teste')
   })
 })
 
 describe('db-push-h4.sh: decisão do diff do db:types', () => {
-  const decide = (diff: string, sujo = '0') => {
+  const decide = (diff: string, sujo = '0', tiposOk?: string) => {
     const r = spawnSync('bash', [SCRIPT, 'x'], {
-      env: { ...process.env, H4_DIFF_TESTE: arquivo(diff), H4_SUJO_TESTE: sujo }, encoding: 'utf8',
+      env: { ...process.env, H4_DIFF_TESTE: arquivo(diff), H4_SUJO_TESTE: sujo, ...(tiposOk ? { H4_TIPOS_OK_TESTE: tiposOk } : {}) }, encoding: 'utf8',
     })
     return { code: r.status, out: `${r.stdout}${r.stderr}` }
   }
@@ -143,5 +162,19 @@ describe('db-push-h4.sh: decisão do diff do db:types', () => {
     const r = decide('@@ -1 +1 @@\n-a\n+          outra: string', '1')
     expect(r.code).toBe(2)
     expect(r.out).toContain('nada descartado')
+  })
+  it('diff vazio: diz "sem diff", nunca "descartado" (N-1)', () => {
+    const r = decide('')
+    expect(r.code).toBe(3)
+    expect(r.out).toContain('sem diff')
+    expect(r.out).not.toContain('descartado')
+  })
+  it('db:types falhou (TIPOS_OK=0): ATENÇÃO e exit 4, mesmo com diff vazio (N-1)', () => {
+    const r = decide('', '0', '0')
+    expect(r.code).toBe(4)
+    expect(r.out).toContain('tipos NÃO regerados')
+  })
+  it('db:types ok e diff com is_internal: exit 0', () => {
+    expect(decide(tres, '0', '1').code).toBe(0)
   })
 })
