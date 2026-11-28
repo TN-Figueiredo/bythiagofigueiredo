@@ -236,6 +236,24 @@ describe('subscribeNewsletterInline', () => {
     }
   })
 
+  it('campo turnstile_token ausente (fd.delete): com chave -> verification', async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = 'site-key'
+    try {
+      const fd = raceForm()
+      fd.delete('turnstile_token')
+      expect((await subscribeNewsletterInline(undefined, fd)).code).toBe('verification')
+    } finally {
+      delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    }
+  })
+
+  it('campo turnstile_token ausente (fd.delete): sem chave -> success', async () => {
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    const fd = raceForm()
+    fd.delete('turnstile_token')
+    expect(await subscribeNewsletterInline(undefined, fd)).toStrictEqual({ success: true })
+  })
+
   it('insert error (non-23505) -> code internal', async () => {
     mockInsert.mockResolvedValueOnce({ data: null, error: { code: '500', message: 'boom' } })
     const r = await subscribeNewsletterInline(undefined, raceForm())
@@ -246,6 +264,13 @@ describe('subscribeNewsletterInline', () => {
   it('update error on existing pending row -> code internal', async () => {
     mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'e1', status: 'pending_confirmation' }, error: null })
     mockUpdate.mockResolvedValueOnce({ data: null, error: { message: 'boom' } })
+    const r = await subscribeNewsletterInline(undefined, raceForm())
+    expect(r.code).toBe('internal')
+  })
+
+  it('23505-race fallback com erro no update de conserto -> code internal', async () => {
+    const { fallbackChain } = mockRaceFallbackFlow([])
+    fallbackChain.select.mockResolvedValueOnce({ data: null, error: { message: 'x' } })
     const r = await subscribeNewsletterInline(undefined, raceForm())
     expect(r.code).toBe('internal')
   })

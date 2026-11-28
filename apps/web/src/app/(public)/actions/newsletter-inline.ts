@@ -44,7 +44,7 @@ export async function subscribeNewsletterInline(
       email: formData.get('email'),
       newsletter_id: formData.get('newsletter_id'),
       locale: formData.get('locale'),
-      turnstile_token: formData.get('turnstile_token'),
+      turnstile_token: formData.get('turnstile_token') ?? undefined,
     })
     if (!parsed.success) {
       return { error: msg(rawLocale, 'E-mail inválido.', 'Invalid email.'), code: 'invalid_email' }
