@@ -63,7 +63,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
 
   return (
     <>
-      <div className="flex items-center gap-0 md:hidden">
+      <div className="flex items-center gap-0 min-[1120px]:hidden">
         <ThemeToggle currentTheme={currentTheme} size={44} />
         <button
           ref={menuBtnRef}

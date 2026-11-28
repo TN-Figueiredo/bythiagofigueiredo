@@ -47,6 +47,17 @@ describe('GlobalHeader', () => {
     expect(inner.className).toContain('md:gap-6')
   })
 
+  it('a 768 px o cabeçalho segue em modo celular (uma linha, 61 px): desktop só a partir de 1120 px', () => {
+    const { container } = render(<GlobalHeader {...defaultProps} />)
+    const html = container.innerHTML
+    expect(html).not.toMatch(/\bmd:(flex|inline-block|hidden)\b/)
+    expect(screen.getByLabelText('Main navigation').className).toContain('min-[1120px]:flex')
+    expect(screen.getByText('— blog + canal —').className).toContain('min-[1120px]:inline-block')
+    expect(container.querySelector('.min-\\[1120px\\]\\:hidden')).toBeTruthy()
+    expect(html).not.toMatch(/\blg:/)
+    expect(container.querySelector('div.min-\\[1120px\\]\\:flex')).toBeTruthy()
+  })
+
   it('renders the brand wordmark', () => {
     const { container } = render(<GlobalHeader {...defaultProps} />)
     const brand = container.querySelector('[data-testid="brand-wordmark"]')

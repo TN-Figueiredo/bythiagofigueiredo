@@ -37,12 +37,12 @@ export function GlobalHeader({ locale, currentTheme, variant, ctas, t, channelUr
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
           <Link href={homeHref} aria-label="by Thiago Figueiredo" className="no-underline inline-flex min-h-[44px] items-center focus-visible:outline-2 focus-visible:outline-[var(--pb-accent)]">
-            <span className="hidden md:inline-block"><BrandWordmark theme={currentTheme} size={22} /></span>
-            <span className="inline-block md:hidden"><BrandWordmark theme={currentTheme} size={18} /></span>
+            <span className="hidden min-[1120px]:inline-block"><BrandWordmark theme={currentTheme} size={22} /></span>
+            <span className="inline-block min-[1120px]:hidden"><BrandWordmark theme={currentTheme} size={18} /></span>
           </Link>
           <span
             aria-hidden="true"
-            className="font-caveat hidden md:inline-block"
+            className="font-caveat hidden min-[1120px]:inline-block"
             style={{
               fontSize: 17,
               color: 'var(--pb-accent)',
@@ -58,7 +58,7 @@ export function GlobalHeader({ locale, currentTheme, variant, ctas, t, channelUr
         <DesktopNav items={items} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden min-[1120px]:flex items-center gap-2">
             <HeaderCTAs variant={ctas} locale={locale} t={t} channelUrl={channelUrl} />
             <ThemeToggle currentTheme={currentTheme} />
           </div>

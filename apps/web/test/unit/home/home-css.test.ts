@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import postcss, { type Root, type Rule, type AtRule } from 'postcss'
 
 const dir = resolve(__dirname, '../../../src/app/(public)/components/home')
 const css = readFileSync(resolve(dir, 'home.css'), 'utf8')
@@ -61,5 +62,121 @@ describe('home.css (estático)', () => {
   it('seção do Instagram e widget do Turnstile têm regra', () => {
     expect(has('.hm-ig', /padding:\s*56px 0/)).toBe(true)
     expect(has('.hm-widget', /max-width:\s*100%/)).toBe(true)
+  })
+  it('h1 da home: clamp com teto de 56 px (folga até o polaroid) e widget reserva altura', () => {
+    expect(css).toContain('.hm-hero-h1 { font-size: clamp(2.125rem, 4.2vw, 3.5rem); }')
+    expect(has(".hm-widget[data-size='normal']", /min-height:\s*65px/)).toBe(true)
+    expect(has(".hm-widget[data-size='compact']", /min-height:\s*140px/)).toBe(true)
+  })
+})
+
+// ─── T14: ritmo, H7 e responsivo (lido com o parser postcss; nada de regex sobre o texto) ───
+const root: Root = postcss.parse(css)
+const bare = (s: string) => s.replace(/\s+/g, ' ').trim()
+const inMedia = (r: Rule): string | null => {
+  let p = r.parent
+  while (p && p.type !== 'root') {
+    if (p.type === 'atrule' && (p as AtRule).name === 'media') return bare((p as AtRule).params)
+    p = p.parent
+  }
+  return null
+}
+/** Declarações de `sel` (seletor exato numa lista) dentro de `media` (null = fora de @media). */
+function decls(sel: string, media: string | null = null): Record<string, string> {
+  const out: Record<string, string> = {}
+  root.walkRules((r) => {
+    if (inMedia(r) !== media) return
+    if (!r.selectors.map(bare).includes(sel)) return
+    r.walkDecls((d) => { out[d.prop] = bare(d.value) })
+  })
+  return out
+}
+
+describe('home.css T14 (parser postcss)', () => {
+  it('nenhum overflow-x: hidden em body/html', () => {
+    root.walkRules((r) => {
+      if (r.selectors.some((s) => /(^|[\s>+~,])(body|html)\b/.test(s))) {
+        r.walkDecls('overflow-x', (d) => expect(d.value, r.selector).not.toMatch(/hidden|clip/))
+      }
+    })
+  })
+  it('nenhuma largura fixa > 320 px fora de @media (min-width)', () => {
+    const bad: string[] = []
+    root.walkDecls(/^(width|min-width)$/, (d) => {
+      const m = /^(\d+(?:\.\d+)?)px$/.exec(d.value.trim())
+      if (!m || Number(m[1]) <= 320) return
+      const med = d.parent?.type === 'rule' ? inMedia(d.parent as Rule) : null
+      if (!med || !/min-width/.test(med)) bad.push(`${(d.parent as Rule).selector} ${d.prop}:${d.value}`)
+    })
+    expect(bad).toEqual([])
+  })
+  it('contêiner 1120 px e gutter 16 px no celular', () => {
+    expect(decls('.hm-wrap')['max-width']).toBe('1120px')
+    expect(decls('.hm-wrap', '(max-width: 760px)').padding).toBe('0 16px')
+  })
+  it('grades e cartões com min-width: 0', () => {
+    for (const s of ['.hm-grid2', '.hm-card', '.hm-yt-card', '.hm-yt-link', '.hm-hero-l', '.hm-band-form', '.hm-ig-pola'])
+      expect(decls(s)['min-width'], s).toBe('0')
+  })
+  it('respiros: destaque 72, blog 56/40, YouTube 64; 1 item 40/32', () => {
+    expect(decls('.hm-featured').padding).toBe('72px 0 56px')
+    expect(decls('.hm-featured:has(.hm-one)').padding).toBe('48px 0 40px')
+    expect(decls('.hm-featured', '(max-width: 760px)').padding).toBe('36px 0 32px')
+    expect(decls('.hm-blog').padding).toBe('56px 0')
+    expect(decls('.hm-blog:has(.hm-one)').padding).toBe('40px 0')
+    expect(decls('.hm-blog', '(max-width: 760px)').padding).toBe('40px 0')
+    expect(decls('.hm-blog:has(.hm-one)', '(max-width: 760px)').padding).toBe('32px 0')
+    expect(decls('.hm-yt').padding).toBe('64px 0')
+    expect(decls('.hm-yt', '(max-width: 760px)').padding).toBe('40px 0')
+    expect(decls('.hm-ig', '(max-width: 760px)').padding).toBe('40px 0')
+  })
+  it('polaroids sem sobreposição abaixo de 761 px (sem margem negativa nos .hm-ig-*)', () => {
+    root.walkDecls(/^margin/, (d) => {
+      const sel = (d.parent as Rule).selector
+      if (/\.hm-ig/.test(sel) && !/::?(before|after)/.test(sel)) expect(d.value, sel).not.toMatch(/(^|\s)-\d/)
+    })
+    expect(decls('.hm-ig-pola', '(max-width: 760px)').width).toBe('calc(50% - 10px)')
+    expect(decls('.hm-ig-pola--extra', '(max-width: 760px)').display).toBe('none')
+  })
+  it('foco: 3px solid --pb-focus; no fecho, outline-color --pb-on-btn', () => {
+    expect(decls('.hm-ghost:focus-visible').outline).toBe('3px solid var(--pb-focus)')
+    expect(decls('.hm-form--close .hm-ghost:focus-visible')['outline-color']).toBe('var(--pb-on-btn)')
+  })
+  it('toda classe de home.css começa com .hm-', () => {
+    const bad: string[] = []
+    root.walkRules((r) => {
+      if (r.parent?.type === 'atrule' && /keyframes$/.test((r.parent as AtRule).name)) return
+      for (const s of r.selectors) for (const c of s.match(/\.[A-Za-z_][\w-]*/g) ?? [])
+        if (!c.startsWith('.hm-') && !['.has-err', '.on-band'].includes(c)) bad.push(`${s} -> ${c}`)
+    })
+    expect(bad).toEqual([])
+  })
+  it('Turnstile: sem zoom nem rolagem/corte no widget e nos pais (o tamanho vem do size do render)', () => {
+    root.walkDecls('zoom', (d) => expect.fail(`zoom em ${(d.parent as Rule).selector}`))
+    root.walkRules((r) => {
+      if (!r.selectors.some((s) => /\.hm-(widget|band-form|form)\b/.test(s))) return
+      r.walkDecls(/^overflow(-x|-y)?$/, (d) => {
+        if (/\.hm-sr\b/.test(r.selector)) return
+        expect(d.value, `${r.selector} ${d.prop}`).not.toMatch(/hidden|clip|auto|scroll/)
+      })
+    })
+  })
+  it('títulos da home em Fraunces 600 (voz do mockup 01-cheio)', () => {
+    const found: Record<string, string> = {}
+    root.walkRules((r) => {
+      if (inMedia(r) === null && r.selectors.map(bare).join() === '.hm-page h1,.hm-page h2,.hm-page h3') r.walkDecls((x) => { found[x.prop] = bare(x.value) })
+    })
+    expect(found['font-family']).toMatch(/^var\(--font-fraunces\)/)
+    expect(found['font-weight']).toBe('600')
+  })
+  it('legenda do retrato: cor do papel claro (não troca com o tema) e filhos herdam', () => {
+    expect(decls('.hm-hero-side').color).toBe('var(--pb-ink-on-accent)')
+    expect(decls('.hm-hero-cap strong').color).toBe('inherit')
+    expect(decls('.hm-hero-link').color).toBe('inherit')
+  })
+  it('fecho: coluna única até 1023 px e o formulário quebra linha em vez de esmagar o campo', () => {
+    expect(decls('.hm-band', '(max-width: 1023px)')['grid-template-columns']).toBe('minmax(0, 1fr)')
+    expect(decls('.hm-nl')['flex-wrap']).toBe('wrap')
+    expect(decls('.hm-band .hm-nl input[type="email"]').flex).toBe('1 1 200px')
   })
 })
