@@ -1141,14 +1141,15 @@ export async function exportAnalyticsCsv(): Promise<ActionResult<{ csv: string }
   if (error) return { ok: false, error: error.message }
 
   const { buildLinksCsv } = await import('@/lib/links/csv-builder')
+  const { toSourceId } = await import('./_components/to-source-id')
   const { SOURCE_LABELS } = await import('@tn-figueiredo/links-admin')
 
   const links = (data ?? []).map((l) => ({
     id: l.id as string,
     title: (l.title as string) ?? (l.code as string),
     slug: `/${l.code as string}`,
-    source: (['newsletter', 'social', 'blog', 'qr', 'campaign'].includes(l.source_type as string) ? l.source_type : 'manual') as 'newsletter' | 'social' | 'blog' | 'qr' | 'campaign' | 'manual',
-    badge: SOURCE_LABELS[(['newsletter', 'social', 'blog', 'qr', 'campaign'].includes(l.source_type as string) ? l.source_type : 'manual') as keyof typeof SOURCE_LABELS] ?? 'Manual',
+    source: toSourceId((l.source_type as string) ?? 'manual'),
+    badge: SOURCE_LABELS[toSourceId((l.source_type as string) ?? 'manual')],
     dest: (l.destination_url as string) ?? '',
     status: (l.active as boolean) ? 'active' as const : 'paused' as const,
     clicks: (l.total_clicks as number) ?? 0,

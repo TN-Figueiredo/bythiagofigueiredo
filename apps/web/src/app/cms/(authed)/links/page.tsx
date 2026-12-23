@@ -11,16 +11,12 @@ import { computeDashboardInsights } from '@/lib/links/compute-dashboard-insights
 import { formatInsight } from '@/lib/links/insights-formatter'
 import { LinksHub } from './_hub'
 import type { TabId } from './_components/tab-bar'
+import { toSourceId } from './_components/to-source-id'
 
 export const dynamic = 'force-dynamic'
 
 interface Props {
   searchParams: Promise<Record<string, string | undefined>>
-}
-
-function toSourceId(s: string): SourceId {
-  const valid: SourceId[] = ['newsletter', 'social', 'blog', 'qr', 'campaign', 'manual']
-  return valid.includes(s as SourceId) ? (s as SourceId) : 'manual'
 }
 
 function fmtDate(d: string): string {
@@ -240,7 +236,7 @@ const fetchLinksDashboardCached = unstable_cache(
       sourceMap.set(src, (sourceMap.get(src) ?? 0) + row.total_clicks)
     }
     const allSourceTotal = Array.from(sourceMap.values()).reduce((s, v) => s + v, 0) || 1
-    const SOURCE_DISPLAY: Record<string, string> = { linktree: 'Linktree', newsletter: 'Newsletter', social: 'Social', blog: 'Blog', qr: 'QR / impresso', campaign: 'Campanha', manual: 'Manual' }
+    const SOURCE_DISPLAY: Record<string, string> = { linktree: 'Linktree', newsletter: 'Newsletter', social: 'Social', blog: 'Blog', qr: 'QR / impresso', print: 'QR / impresso', campaign: 'Campanha', manual: 'Manual' }
     const bySource = Array.from(sourceMap.entries())
       .filter(([, v]) => v > 0)
       .sort((a, b) => b[1] - a[1])

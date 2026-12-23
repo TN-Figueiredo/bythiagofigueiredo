@@ -60,7 +60,9 @@ function toLocalInput(value: string): string {
 }
 
 function fromLocalInput(value: string): string {
-  return value ? new Date(value).toISOString() : ''
+  // O campo aceita ano de 5 ou 6 dígitos, que vira data inválida: toISOString lançaria.
+  const d = new Date(value)
+  return !value || Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
 const subscribeNever = () => () => {}

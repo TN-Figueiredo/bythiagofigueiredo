@@ -1,5 +1,6 @@
 'use client'
 
+import { useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Link2, ChevronRight } from 'lucide-react'
@@ -45,6 +46,9 @@ interface EditLinkFormProps {
 
 export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
   const router = useRouter()
+  // Último `active` carregado ou salvo: só vai no pedido se a pessoa mexeu no controle,
+  // para uma aba velha não religar um link pausado por fora.
+  const savedActive = useRef(initial.active)
 
   const linkData: LinkFormData & { id: string } = {
     id: linkId,
@@ -85,11 +89,12 @@ export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
       expires_at: data.expires_at ? new Date(data.expires_at).toISOString() : null,
       activates_at: data.activates_at ? new Date(data.activates_at).toISOString() : null,
       pass_click_ids: data.pass_click_ids,
-      active: data.active,
+      active: data.active === savedActive.current ? undefined : data.active,
       click_limit: data.click_limit,
       redirect_type: String(data.redirect_type) as '301' | '302' | '307' | '308',
     })
     if (!result.ok) return { ok: false, error: result.error }
+    savedActive.current = data.active
     router.push(`/cms/links/${linkId}`)
     return { ok: true }
   }

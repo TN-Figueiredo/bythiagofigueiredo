@@ -89,3 +89,18 @@ describe('LinkForm datas já gravadas', () => {
     container.remove()
   })
 })
+
+describe('LinkForm ano com mais de 4 dígitos', () => {
+  it.each(['activates_at', 'expires_at'])('%s não derruba a tela', (id) => {
+    render(<LinkForm {...props} link={base} onSubmit={vi.fn()} />)
+    for (const value of ['20267-01-01T10:00', '999999-01-01T10:00']) {
+      const erros: unknown[] = []
+      const onError = (e: ErrorEvent) => { erros.push(e.error); e.preventDefault() }
+      window.addEventListener('error', onError)
+      fireEvent.change(input(id), { target: { value } })
+      window.removeEventListener('error', onError)
+      expect(erros).toEqual([])
+    }
+    expect(input(id)).toBeTruthy()
+  })
+})
