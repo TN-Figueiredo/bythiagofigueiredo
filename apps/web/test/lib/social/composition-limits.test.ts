@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const SITE_ID = '00000000-0000-4000-a000-000000000001'
 const UUID = '00000000-0000-4000-a000-000000000002'
-const WHEN = '2030-01-01T10:00:00.000Z'
+const WHEN = new Date(Date.now() + 30 * 864e5).toISOString()
 
 const db = vi.hoisted(() => ({ client: vi.fn() }))
 
