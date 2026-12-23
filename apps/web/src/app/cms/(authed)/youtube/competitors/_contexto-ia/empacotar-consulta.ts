@@ -50,6 +50,9 @@ const ausente = (c: CelulaDaConsulta | undefined, origem: string): Celula => {
 const celulaNumerica = (c: CelulaDaConsulta | undefined, origem: string, sufixo = ''): Celula =>
   c && c.x !== null && (c.estado === 'medido' || c.estado === 'zero_medido') ? numero(c.x, origem, sufixo) : ausente(c, origem)
 
+const ROTULO_ESTADO: Record<LinhaDaConsulta['estado'], string> = {
+  ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'fora do ar (apagado ou privado)', nao_se_sabe: 'não se sabe',
+}
 const BASE_VPD: Record<string, string> = { '7d': '7 dias', desde_publicacao: 'desde a publicação' }
 const BASE_ENG: Record<string, string> = { idade_30: 'primeiros 30 dias', total_de_hoje: 'total de hoje' }
 
@@ -60,7 +63,7 @@ function linhaDaTabela(l: LinhaDaConsulta, p: string): Celula[] {
   return [
     terceiros(l.titulo, `${p}.titulo`), terceiros(l.canal, `${p}.canal`), base(l.ytId, `${p}.ytId`), base(l.publicadoEm, `${p}.publicadoEm`),
     numero(l.idadeDias, `${p}.idadeDias`), rotulo(l.formato === 'shorts' ? 'Short' : 'longo', `${p}.formato`),
-    rotulo(l.estado === 'ativo' ? 'ativo' : l.estado === 'leitura_mensal' ? 'leitura mensal' : 'só no arquivo', `${p}.estado`),
+    rotulo(ROTULO_ESTADO[l.estado], `${p}.estado`),
     { ...base(dh(l.medidoEm), `${p}.medidoEm`), ...(l.medidoEm !== null && !Number.isNaN(Date.parse(l.medidoEm)) ? { maquina: l.medidoEm } : {}) }, base(l.lugares === null ? 'não lido' : l.lugares.length ? l.lugares.join(', ') : 'nenhum', `${p}.lugares`),
     celulaNumerica(c.views, `${p}.celulas.views`), celulaNumerica(c.likes, `${p}.celulas.likes`), celulaNumerica(c.comentarios, `${p}.celulas.comentarios`),
     celulaNumerica(c.vpd7, `${p}.celulas.vpd7`), rotulo(c.vpd7?.vpdBase ? BASE_VPD[c.vpd7.vpdBase]! : 'não medido', `${p}.celulas.vpd7.vpdBase`),
@@ -159,6 +162,10 @@ function cabecalho(r: ResultadoDaConsulta): Tabela {
   const eleg = r.blocos.reduce((s, b) => s + b.agregado.elegiveis, 0), sel = r.blocos.reduce((s, b) => s + b.linhas.length, 0), cort = r.blocos.reduce((s, b) => s + b.cortadasPorLimite, 0)
   const tam = r.blocos.reduce((s, b) => s + (b.cortadasPorTamanho ?? 0), 0)
   L.push(['Elegíveis', `${eleg}; selecionados pelo limite: ${sel + tam}; cortados por limite: ${cort}${tam > 0 ? `; cortados por tamanho: ${tam}` : ''}`])
+  const fora = r.blocos.reduce((s, b) => s + b.agregado.foraDoAr, 0), incerto = r.blocos.reduce((s, b) => s + b.agregado.foraDoArIncerto, 0)
+  // nada lido (todos incertos): "0 de N" afirmaria um zero não medido
+  const lidos = incerto < eleg ? `${fora} de ${eleg} (apagados ou privados)${incerto > 0 ? '; ' : ''}` : ''
+  if (fora > 0 || incerto > 0) L.push(['Fora do ar entre os contados', `${lidos}${incerto > 0 ? `não se sabe de ${incerto}` : ''}; entram nas medianas, contagens e ordem com a última leitura`])
   L.push(['Linhas por bloco', r.blocos.map((b) => `${b.formato === 'shorts' ? 'Shorts' : 'longos'}: ${b.linhas.length} de ${b.agregado.elegiveis}`).join('; ')])
 
   const todas = r.blocos.flatMap((b) => b.linhas)

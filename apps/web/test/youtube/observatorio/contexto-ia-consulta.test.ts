@@ -31,6 +31,46 @@ const texto = (m: PacoteModelo): string => montarTexto(segmentar(m, CONTEXTO), '
 const tab = (m: PacoteModelo, id: string): Tabela => m.tabelas.find((t) => t.id === id)!
 
 describe('empacotarConsulta', () => {
+  it('acessoir-35: o cabeçalho diz quantos dos contados estão fora do ar (além das linhas devolvidas), sem mudar os números', () => {
+    const fora = (info: Record<string, { missingSince: number }>) => resultado({ formato: 'longos', limite: 1 }, undefined, { info })
+    const semNinguem = resultado({ formato: 'longos', limite: 1 })
+    const r = fora({ 'luke-damant-l1': { missingSince: 1 }, 'luke-damant-l2': { missingSince: 1 } })
+    const n = r.blocos[0]!.agregado.elegiveis
+    const item = (x: ResultadoDaConsulta) => tab(empacotarConsulta(x), 'consulta-cabecalho').linhas.find((l) => l[0]!.texto === 'Fora do ar entre os contados')?.[1]?.texto
+    expect(item(r)).toBe(`2 de ${n} (apagados ou privados); entram nas medianas, contagens e ordem com a última leitura`)
+    expect(item(semNinguem)).toBeUndefined()
+    expect(r.blocos[0]!.agregado.porMetrica).toEqual(semNinguem.blocos[0]!.agregado.porMetrica)
+  })
+
+  it('acessoir-35: sem saber quais saíram, o cabeçalho diz de quantos não se sabe', () => {
+    const w = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, { formato: 'longos' })
+    const entrada = { ...w.entrada, saidos: { canais: new Set(['luke-damant']), videos: { lido: false as const, causa: 'erro_do_banco' as const } } }
+    const todas = montarConjunto(w.p, entrada).longos
+    const k = todas.filter((l) => l.canalId === 'luke-damant').length
+    const blocos = [{ formato: 'longos' as const, linhas: todas.slice(0, 1), agregado: agregar(todas, w.p, entrada), cortadasPorLimite: todas.length - 1 }]
+    const t = tab(empacotarConsulta({ ...resultado({ formato: 'longos' }), blocos }), 'consulta-cabecalho')
+    expect(t.linhas.find((l) => l[0]!.texto === 'Fora do ar entre os contados')![1]!.texto).toBe(`0 de ${todas.length} (apagados ou privados); não se sabe de ${k}; entram nas medianas, contagens e ordem com a última leitura`)
+  })
+
+  it('acessoir-35: quando nada foi lido, o cabeçalho não diz "0 de"', () => {
+    const r = resultado({ formato: 'longos' })
+    const n = r.blocos[0]!.agregado.elegiveis
+    const blocos = [{ ...r.blocos[0]!, agregado: { ...r.blocos[0]!.agregado, foraDoAr: 0, foraDoArIncerto: n } }]
+    const t = tab(empacotarConsulta({ ...r, blocos }), 'consulta-cabecalho')
+    expect(t.linhas.find((l) => l[0]!.texto === 'Fora do ar entre os contados')![1]!.texto).toBe(`não se sabe de ${n}; entram nas medianas, contagens e ordem com a última leitura`)
+  })
+
+  it('acessoir-35: cada estado da linha tem o seu rótulo', () => {
+    const r = resultado()
+    const l = r.blocos[0]!.linhas[0]!
+    const rotulos = { ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'fora do ar (apagado ou privado)', nao_se_sabe: 'não se sabe' } as const
+    for (const [estado, texto] of Object.entries(rotulos)) {
+      const blocos = [{ ...r.blocos[0]!, linhas: [{ ...l, estado: estado as keyof typeof rotulos }] }]
+      const t = tab(empacotarConsulta({ ...r, blocos }), 'consulta-longos')
+      expect(t.linhas[0]![t.chaves.indexOf('estado')], estado).toMatchObject({ texto })
+    }
+  })
+
   it('(a, §7 teste 11) nenhuma frase contém "gravado em"; a frase do lugar diz "marcado com"', () => {
     const m = empacotarConsulta(resultado({ lugar: 'local:vn-hanoi' }, undefined, {}, { lugar: { estado: 'marcado', calculadoEm: '2026-10-24T10:00:00Z', atrasado: false, emRecalculo: false, semLugarCalculado: 0, maisDeUmLugar: 2, maisDeUmLugarSobre: 'marcados' } }))
     const t = texto(m)

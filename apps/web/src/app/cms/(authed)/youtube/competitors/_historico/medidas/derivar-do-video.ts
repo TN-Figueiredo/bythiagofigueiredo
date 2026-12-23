@@ -114,8 +114,8 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const semanal = lido?.seriesTier === 'semanal'
   const aoVivo = lido?.liveBroadcastContent === 'live'
   const descobertoMs = lido ? ms(lido.discoveredAt) : null
-  const saiuMs = lido ? ms(lido.missingSince) : null
-  const saiuEm = saiuMs === null ? null : spDateOf(saiuMs)
+  // `missing_since` é coluna `date`: já é o dia, sem conversão de fuso
+  const saiuEm = lido?.missingSince?.slice(0, 10) ?? null
 
   // ───── Views por idade ─────
   const m1 = medidas?.porVideo.get(video.id)?.m1 ?? null

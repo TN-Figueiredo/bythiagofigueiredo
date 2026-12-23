@@ -46,7 +46,7 @@ function bloco(formato: 'longos' | 'shorts', mostradas: number, elegiveis: numbe
   return {
     formato, linhas: Array.from({ length: mostradas }, (_, i) => linha(i + 1, formato, o)), cortadasPorLimite: Math.max(0, elegiveis - mostradas),
     agregado: {
-      n: elegiveis, elegiveis, baseFraca: 0, sincAtrasado: 0,
+      n: elegiveis, elegiveis, baseFraca: 0, sincAtrasado: 0, foraDoAr: 0, foraDoArIncerto: 0,
       porMetrica: { multiplicador: { mediana: 3.2, q1: 2.1, q3: 4.8, n: elegiveis, semOsVideos: [], semOsCanais: [] } },
     },
   }

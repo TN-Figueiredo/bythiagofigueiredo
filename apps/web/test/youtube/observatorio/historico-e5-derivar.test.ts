@@ -1,8 +1,9 @@
 // @vitest-environment node
 // A5 · E5a, portão do L7a (AT): `derivarDoVideo` inteiro, sem série, com série fora da janela, com leitura por hora e com estreia agendada.
 // Regra de fundo: parte não lida (`null`) nunca vira zero, lista vazia nem data inventada.
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { derivarDoVideo } from '@/app/cms/(authed)/youtube/competitors/_historico/medidas/derivar-do-video'
+import { barrasPorDia } from '@/app/cms/(authed)/youtube/competitors/_historico/medidas/dias-model'
 import type { CanalInteiro } from '@/lib/youtube/observatorio/medidas-telas/carregar-do-canal'
 import type { VideoLido } from '@/lib/youtube/observatorio/medidas/ler'
 import { FRASES_DAS_HORAS } from '@/lib/youtube/observatorio/medidas-telas/frases-das-horas'
@@ -119,5 +120,23 @@ describe('derivarDoVideo: a definição da leitura horária existe (portão Yann
   it('o fallback de 2 horas nunca roda em silêncio: a definição "leitura_horaria" tem toleranciaVigiaH', async () => {
     const { DEFINICOES } = await import('@/lib/youtube/agenda/definicoes')
     expect(typeof DEFINICOES.find((d) => d.nome === 'leitura_horaria')?.toleranciaVigiaH).toBe('number')
+  })
+})
+
+describe.each(['America/Sao_Paulo', 'UTC'])('derivarDoVideo: a data de saída sai no próprio dia (TZ %s)', (tz) => {
+  const antes = process.env.TZ
+  beforeAll(() => { process.env.TZ = tz })
+  afterAll(() => { if (antes === undefined) delete process.env.TZ; else process.env.TZ = antes })
+
+  it('missing_since 2026-10-20 é 20/10, e a barra do último dia lido (19/10) continua', () => {
+    const pub = Date.UTC(2026, 9, 10, 18, 0, 0)
+    const agora = Date.UTC(2026, 9, 22, 18, 0, 0)
+    const leituras = [17, 18, 19].map((d) => ({ t: Date.UTC(2026, 9, d, 15, 0, 0), views: (d - 16) * 1000, likes: null, comments: null }))
+    const serie = serieDe(new Map([['v1', leituras]]))
+    const d = derivarDoVideo(canal(lidoDe(pub, { missingSince: '2026-10-20' }), { serie }), { ...pedido(pub), agoraMs: agora })
+    expect(d.saiuEm).toBe('2026-10-20')
+    const barras = barrasPorDia({ leituras, publicadoEmMs: pub, agoraMs: agora, saiuEm: d.saiuEm })
+    expect(barras.find((b) => b.dia === '2026-10-19')).toMatchObject({ tipo: 'com', ganho: 1000 })
+    expect(barras.find((b) => b.dia === '2026-10-20')).toMatchObject({ tipo: 'saiu' })
   })
 })
