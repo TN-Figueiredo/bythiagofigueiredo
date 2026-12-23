@@ -4,10 +4,14 @@
 -- 1. social_posts: a chave de idempotência passa a ser única por (site_id, idempotency_key).
 --    O índice novo entra antes de o antigo sair: não há instante sem unicidade.
 -- 2. Policies de escrita de newsletter_types, authors, social_templates, blog_translations e
---    campaign_translations deixam de usar is_staff()/is_member_staff() (sem site) e passam a
---    olhar o site da linha (nas traduções, o site do pai). A leitura não muda.
---    Linha sem site (modelo global) só é escrita por super_admin ou org_admin.
---    Repórter: só a tradução do próprio post de blog em draft/pending_review.
+--    campaign_translations passam a olhar o site da linha (nas traduções, o site do pai).
+--    Só aperta: em authors, social_templates e nas traduções a condição de antes (is_staff())
+--    continua e soma-se can_edit_site(site). newsletter_types usa só can_edit_site, que já é
+--    subconjunto de is_member_staff(). Linha sem site (modelo global): só super_admin.
+--    Repórter não escreve em nenhuma delas. A leitura não muda.
+--    Os gatilhos de slug de tradução seguem SECURITY INVOKER: quem passa nas policies tem
+--    papel staff no JWT e can_edit_site, logo lê todas as traduções e os posts do site.
+--    Dar escrita a quem não lê rascunho exige mudar os gatilhos junto.
 --    As escritas do código usam o cliente de serviço, que não passa por RLS.
 --
 -- VOLTA ATRÁS (migration nova). Antes, conferir que não há chave repetida entre sites:
@@ -53,8 +57,6 @@
 --   drop policy if exists "campaign_translations staff write" on public.campaign_translations;
 --   create policy "campaign_translations staff write" on public.campaign_translations for all to authenticated
 --     using (public.is_staff()) with check (public.is_staff());
---
---   drop function if exists public.is_any_org_admin();
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -64,18 +66,6 @@ create unique index if not exists social_posts_site_idempotency_key
   on public.social_posts (site_id, idempotency_key);
 alter table public.social_posts
   drop constraint if exists social_posts_idempotency_key_key;
-
--- ── 2. Quem escreve linha sem site ───────────────────────────────────────────
--- SECURITY DEFINER para não depender da RLS de organization_members.
-create or replace function public.is_any_org_admin()
-returns boolean language sql stable security definer set search_path to 'public'
-as $$
-  select public.is_super_admin()
-      or exists (select 1 from public.organization_members
-                 where user_id = auth.uid() and role = 'org_admin');
-$$;
-revoke all on function public.is_any_org_admin() from public, anon;
-grant execute on function public.is_any_org_admin() to authenticated, service_role;
 
 -- ── newsletter_types ─────────────────────────────────────────────────────────
 -- A policy antiga (FOR ALL) também dava leitura; ela fica igual, separada.
@@ -100,79 +90,67 @@ drop policy if exists authors_staff_write on public.authors;
 
 drop policy if exists authors_insert on public.authors;
 create policy authors_insert on public.authors for insert to authenticated
-  with check (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end);
+  with check (public.is_staff() and public.can_edit_site(site_id));
 drop policy if exists authors_update on public.authors;
 create policy authors_update on public.authors for update to authenticated
-  using (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end)
-  with check (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end);
+  using (public.is_staff() and public.can_edit_site(site_id))
+  with check (public.is_staff() and public.can_edit_site(site_id));
 drop policy if exists authors_delete on public.authors;
 create policy authors_delete on public.authors for delete to authenticated
-  using (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end);
+  using (public.is_staff() and public.can_edit_site(site_id));
 
 -- ── social_templates ─────────────────────────────────────────────────────────
 drop policy if exists social_templates_insert on public.social_templates;
 create policy social_templates_insert on public.social_templates for insert to authenticated
-  with check (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end);
+  with check (public.is_staff() and public.can_edit_site(site_id));
 drop policy if exists social_templates_update on public.social_templates;
 create policy social_templates_update on public.social_templates for update to authenticated
-  using (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end)
-  with check (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end);
+  using (public.is_staff() and public.can_edit_site(site_id))
+  with check (public.is_staff() and public.can_edit_site(site_id));
 drop policy if exists social_templates_delete on public.social_templates;
 create policy social_templates_delete on public.social_templates for delete to authenticated
-  using (case when site_id is null then public.is_any_org_admin() else public.can_edit_site(site_id) end);
+  using (public.is_staff() and public.can_edit_site(site_id));
 
 -- ── blog_translations (pelo post) ────────────────────────────────────────────
 drop policy if exists blog_translations_staff_write on public.blog_translations;
 
 drop policy if exists blog_translations_insert on public.blog_translations;
 create policy blog_translations_insert on public.blog_translations for insert to authenticated
-  with check (exists (
+  with check (public.is_staff() and exists (
     select 1 from public.blog_posts p
-    where p.id = blog_translations.post_id
-      and (public.can_edit_site(p.site_id)
-        or (p.owner_user_id = auth.uid() and p.status in ('draft', 'pending_review')
-            and public.can_view_site(p.site_id)))));
+    where p.id = blog_translations.post_id and public.can_edit_site(p.site_id)));
 drop policy if exists blog_translations_update on public.blog_translations;
 create policy blog_translations_update on public.blog_translations for update to authenticated
-  using (exists (
+  using (public.is_staff() and exists (
     select 1 from public.blog_posts p
-    where p.id = blog_translations.post_id
-      and (public.can_edit_site(p.site_id)
-        or (p.owner_user_id = auth.uid() and p.status in ('draft', 'pending_review')
-            and public.can_view_site(p.site_id)))))
-  with check (exists (
+    where p.id = blog_translations.post_id and public.can_edit_site(p.site_id)))
+  with check (public.is_staff() and exists (
     select 1 from public.blog_posts p
-    where p.id = blog_translations.post_id
-      and (public.can_edit_site(p.site_id)
-        or (p.owner_user_id = auth.uid() and p.status in ('draft', 'pending_review')
-            and public.can_view_site(p.site_id)))));
+    where p.id = blog_translations.post_id and public.can_edit_site(p.site_id)));
 drop policy if exists blog_translations_delete on public.blog_translations;
 create policy blog_translations_delete on public.blog_translations for delete to authenticated
-  using (exists (
+  using (public.is_staff() and exists (
     select 1 from public.blog_posts p
-    where p.id = blog_translations.post_id
-      and (public.can_edit_site(p.site_id)
-        or (p.owner_user_id = auth.uid() and p.status in ('draft', 'pending_review')
-            and public.can_view_site(p.site_id)))));
+    where p.id = blog_translations.post_id and public.can_edit_site(p.site_id)));
 
 -- ── campaign_translations (pela campanha) ────────────────────────────────────
 drop policy if exists "campaign_translations staff write" on public.campaign_translations;
 
 drop policy if exists campaign_translations_insert on public.campaign_translations;
 create policy campaign_translations_insert on public.campaign_translations for insert to authenticated
-  with check (exists (
+  with check (public.is_staff() and exists (
     select 1 from public.campaigns c
     where c.id = campaign_translations.campaign_id and public.can_edit_site(c.site_id)));
 drop policy if exists campaign_translations_update on public.campaign_translations;
 create policy campaign_translations_update on public.campaign_translations for update to authenticated
-  using (exists (
+  using (public.is_staff() and exists (
     select 1 from public.campaigns c
     where c.id = campaign_translations.campaign_id and public.can_edit_site(c.site_id)))
-  with check (exists (
+  with check (public.is_staff() and exists (
     select 1 from public.campaigns c
     where c.id = campaign_translations.campaign_id and public.can_edit_site(c.site_id)));
 drop policy if exists campaign_translations_delete on public.campaign_translations;
 create policy campaign_translations_delete on public.campaign_translations for delete to authenticated
-  using (exists (
+  using (public.is_staff() and exists (
     select 1 from public.campaigns c
     where c.id = campaign_translations.campaign_id and public.can_edit_site(c.site_id)));
