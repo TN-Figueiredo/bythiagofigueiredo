@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { boundedArray, boundedRecord } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
 import { after } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -63,10 +64,24 @@ const CONNECTION_COLS =
 // Post management
 // ---------------------------------------------------------------------------
 
+// GHSA-mrhx-c7xc-m3w5: tetos acima do uso real. Hashtags: a Meta publica 30; mídia: carrossel
+// do Instagram são 10; legendas: uma por rede. Fila: a tela carrega no máximo 1000 posts
+// (max_rows do PostgREST).
+const boundedPostContentSchema = SocialPostContentSchema.extend({
+  hashtags: boundedArray(z.string(), 100).optional(),
+  media_urls: boundedArray(z.string().url(), 50).optional(),
+  captions: boundedRecord(z.string(), z.string(), 10).optional(),
+})
+const PROVIDERS = ['youtube', 'facebook', 'instagram', 'bluesky'] as const
+const platformsSchema = boundedArray(z.enum(PROVIDERS), PROVIDERS.length).refine((p) => p.length > 0, {
+  message: 'Expected at least one platform',
+})
+const MAX_QUEUE_UPDATES = 1000
+
 const createPostSchema = z.object({
   type: z.enum(['link', 'video', 'image', 'text', 'poll', 'manual']),
-  content: SocialPostContentSchema,
-  platforms: z.array(z.enum(['youtube', 'facebook', 'instagram', 'bluesky'])).min(1),
+  content: boundedPostContentSchema,
+  platforms: platformsSchema,
   scheduledAt: z.string().datetime().optional(),
   userTimezone: z.string().optional(),
   templateId: z.string().optional(),
@@ -279,7 +294,7 @@ export async function createSocialPost(data: {
 
 const updatePostSchema = z.object({
   type: z.enum(['link', 'video', 'image', 'text', 'poll', 'manual']).optional(),
-  content: SocialPostContentSchema.optional(),
+  content: boundedPostContentSchema.optional(),
   scheduledAt: z.string().datetime().nullable().optional(),
   userTimezone: z.string().optional(),
   templateId: z.string().nullable().optional(),
@@ -745,9 +760,12 @@ export async function listSocialPosts(
 export async function reorderQueuePosts(
   updates: Array<{ postId: string; scheduledAt: string }>,
 ): Promise<ActionResult<void>> {
-  const schemaParsed = z.array(
+  const schemaParsed = boundedArray(
     z.object({ postId: z.string().uuid(), scheduledAt: z.string().datetime() }),
-  ).min(1).safeParse(updates)
+    MAX_QUEUE_UPDATES,
+  )
+    .refine((u) => u.length > 0, { message: 'Expected at least one update' })
+    .safeParse(updates)
   if (!schemaParsed.success) return { ok: false, error: zodError(schemaParsed.error) }
 
   try {
@@ -1309,7 +1327,7 @@ export async function duplicatePost(
 
 const createAutoDraftSchema = z.object({
   contentId: z.string().min(1),
-  platforms: z.array(z.enum(['youtube', 'facebook', 'instagram', 'bluesky'])).min(1),
+  platforms: platformsSchema,
 })
 
 export async function createAutoDraft(

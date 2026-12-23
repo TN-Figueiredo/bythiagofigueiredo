@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { boundedArray, boundedRecord } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { decrypt, getMasterKey } from '@tn-figueiredo/social/vault'
@@ -29,14 +30,15 @@ const providerSchema = z.enum(['youtube', 'facebook', 'instagram', 'bluesky'])
 const deliveryFormatSchema = z.enum([
   'link_share', 'image_post', 'story', 'reel', 'link_card', 'video_share',
 ])
-const socialConfigSchema: z.ZodType<SocialConfig> = z.object({
+const socialConfigSchema: z.ZodType<SocialConfig, z.ZodTypeDef, unknown> = z.object({
   enabled: z.boolean(),
-  platforms: z.array(providerSchema),
-  captions: z.record(z.string(), z.record(z.string(), z.string())),
-  hashtags: z.array(z.string()),
+  // GHSA-mrhx-c7xc-m3w5: tetos acima do uso real (4 redes; idiomas/default por rede).
+  platforms: boundedArray(providerSchema, providerSchema.options.length),
+  captions: boundedRecord(z.string(), boundedRecord(z.string(), z.string(), 10), 10),
+  hashtags: boundedArray(z.string(), 100),
   image_source: z.enum(['og_image', 'cover_image', 'custom']),
   ig_template: z.enum(['minimal', 'card', 'bold']),
-  formats: z.record(z.string(), deliveryFormatSchema),
+  formats: boundedRecord(z.string(), deliveryFormatSchema, 10),
 })
 
 export async function getContentForSocialPost(
