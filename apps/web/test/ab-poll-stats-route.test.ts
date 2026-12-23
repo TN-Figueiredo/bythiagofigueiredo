@@ -128,7 +128,9 @@ describe('GET /api/youtube/poll-stats', () => {
     const lastPoll = new Date().toISOString()
     ;(getLastPollTime as ReturnType<typeof vi.fn>).mockResolvedValue(lastPoll)
     ;(shouldSkipPoll as ReturnType<typeof vi.fn>).mockReturnValue(true)
-    buildSupabaseMock()
+    buildSupabaseMock({
+      test: { id: 'test-1', youtube_video_id: 'db-vid-1', site_id: 'site-1', status: 'active' },
+    })
 
     const req = makeRequest({ testId: 'test-1' })
     const res = await GET(req)
@@ -172,6 +174,17 @@ describe('GET /api/youtube/poll-stats', () => {
     expect(res.status).toBe(404)
     const body = await res.json()
     expect(body.error).toBe('test_not_found_or_inactive')
+  })
+
+  it('does not read poll history for a test outside the authorized site', async () => {
+    const lastPoll = new Date().toISOString()
+    ;(getLastPollTime as ReturnType<typeof vi.fn>).mockResolvedValue(lastPoll)
+    ;(shouldSkipPoll as ReturnType<typeof vi.fn>).mockReturnValue(true)
+    buildSupabaseMock({ test: null })
+
+    const res = await GET(makeRequest({ testId: 'other-site-test' }))
+    expect(res.status).toBe(404)
+    expect(getLastPollTime).not.toHaveBeenCalled()
   })
 
   it('returns 502 when YouTube API is unavailable', async () => {

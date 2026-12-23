@@ -2,12 +2,12 @@ import { NextRequest } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { recordCronSuccess, recordCronFailure } from '@/lib/cron-health'
 import { phaseProcessQueue, phaseRotateActiveTests } from '@/lib/youtube/ab-rotate-phases'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const maxDuration = 300 // 5min for 20+ concurrent tests
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

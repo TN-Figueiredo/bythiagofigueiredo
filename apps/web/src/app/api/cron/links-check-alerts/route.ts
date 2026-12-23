@@ -1,5 +1,6 @@
 import { getSupabaseServiceClient } from '../../../../../lib/supabase/service'
 import { withCronLock, newRunId } from '../../../../../lib/logger'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const runtime = 'nodejs'
 
@@ -7,8 +8,7 @@ const JOB = 'links-check-alerts'
 const LOCK_KEY = 'cron:links-check-alerts'
 
 export async function GET(req: Request): Promise<Response> {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

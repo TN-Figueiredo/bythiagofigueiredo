@@ -8,6 +8,7 @@ import type { VideoScoreInput } from '@/lib/youtube/scoring-types'
 import { latestRow } from '@/lib/youtube/rolling-window'
 import * as Sentry from '@sentry/nextjs'
 import { recordCronSuccess, recordCronFailure } from '@/lib/cron-health'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 const CRON_NAME = 'weekly-grade-snapshot'
 
@@ -15,8 +16,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

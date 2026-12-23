@@ -23,6 +23,7 @@ import {
   buildSummaryForOwner,
 } from '@/lib/pipeline/research-digest'
 import * as Sentry from '@sentry/nextjs'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -42,8 +43,7 @@ function isoWeekSegment(now: Date): string {
 }
 
 async function handle(req: NextRequest): Promise<Response> {
-  const authHeader = req.headers.get('authorization')
-  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

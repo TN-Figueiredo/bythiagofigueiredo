@@ -5,12 +5,12 @@ import { recordCronSuccess, recordCronFailure } from '@/lib/cron-health'
 import { phaseEvaluateActiveTests } from '@/lib/youtube/ab-evaluate-phases'
 import { runLongevityChecks } from '@/lib/youtube/thumbnail-library'
 import { checkAndEscalate } from '@/lib/youtube/ab-escalation'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const maxDuration = 120
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 
