@@ -52,6 +52,14 @@ describe('empacotarConsulta', () => {
     expect(t.linhas.find((l) => l[0]!.texto === 'Fora do ar entre os contados')![1]!.texto).toBe(`0 de ${todas.length} (apagados ou privados); não se sabe de ${k}; entram nas medianas, contagens e ordem com a última leitura`)
   })
 
+  it('acessoir-35: quando nada foi lido, o cabeçalho não diz "0 de"', () => {
+    const r = resultado({ formato: 'longos' })
+    const n = r.blocos[0]!.agregado.elegiveis
+    const blocos = [{ ...r.blocos[0]!, agregado: { ...r.blocos[0]!.agregado, foraDoAr: 0, foraDoArIncerto: n } }]
+    const t = tab(empacotarConsulta({ ...r, blocos }), 'consulta-cabecalho')
+    expect(t.linhas.find((l) => l[0]!.texto === 'Fora do ar entre os contados')![1]!.texto).toBe(`não se sabe de ${n}; entram nas medianas, contagens e ordem com a última leitura`)
+  })
+
   it('acessoir-35: cada estado da linha tem o seu rótulo', () => {
     const r = resultado()
     const l = r.blocos[0]!.linhas[0]!
