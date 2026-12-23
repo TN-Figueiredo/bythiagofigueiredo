@@ -116,13 +116,13 @@ describe('saveStoryDraft', () => {
   it('returns { ok: false } for invalid siteId (non-UUID)', async () => {
     const result = await saveStoryDraft('bad-id', REAL_POST_UUID, [VALID_SLIDE])
     expect(result).toEqual({ ok: false, error: 'ID do site inválido' })
-    expect(requireEditAccess).not.toHaveBeenCalled()
+    expect(requireEditAccess).toHaveBeenCalled()
   })
 
   it('returns { ok: false } for invalid postId (non-UUID)', async () => {
     const result = await saveStoryDraft(REAL_SITE_UUID, 'bad-post-id', [VALID_SLIDE])
     expect(result).toEqual({ ok: false, error: 'ID do post inválido' })
-    expect(requireEditAccess).not.toHaveBeenCalled()
+    expect(requireEditAccess).toHaveBeenCalled()
   })
 
   it('returns { ok: false } for empty slides array', async () => {

@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { requireEditAccess, type ActionResult, SENTRY_TAG, revalidateSocialPaths } from './_shared'
 import { StorySlidesSchema } from '@/lib/social/story-types'
+import { limitedZodMessage } from '../../../../lib/validation/bounded-array'
 import { extractSlideMetadata } from '@/lib/social/slide-metadata'
 import { after } from 'next/server'
 import { publishSocialPost } from '@/lib/social/workflows'
@@ -108,19 +109,20 @@ export async function saveStoryDraft(
   slides: unknown[],
   content?: StoryContent,
 ): Promise<ActionResult<{ id: string }>> {
-  const idParsed = z.string().uuid().safeParse(siteId)
-  if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
-
-  const postIdParsed = z.string().uuid().safeParse(postId)
-  if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
-
-  const slidesParsed = StorySlidesSchema.safeParse(slides)
-  if (!slidesParsed.success) {
-    return { ok: false, error: `Invalid slides: ${slidesParsed.error.issues.map((i) => i.message).join(', ')}` }
-  }
-
   try {
     const { siteId: authorizedSiteId, userId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(siteId)
+    if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
+
+    const postIdParsed = z.string().uuid().safeParse(postId)
+    if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
+
+    const slidesParsed = StorySlidesSchema.safeParse(slides)
+    if (!slidesParsed.success) {
+      return { ok: false, error: `Invalid slides: ${limitedZodMessage(slidesParsed.error)}` }
+    }
+
     if (idParsed.data !== authorizedSiteId) return { ok: false, error: 'Sem permissão' }
 
     const supabase = getSupabaseServiceClient()
@@ -204,19 +206,20 @@ export async function publishStoryNow(
   slides: unknown[],
   content?: StoryContent,
 ): Promise<ActionResult<{ id: string }>> {
-  const idParsed = z.string().uuid().safeParse(siteId)
-  if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
-
-  const postIdParsed = z.string().uuid().safeParse(postId)
-  if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
-
-  const slidesParsed = StorySlidesSchema.safeParse(slides)
-  if (!slidesParsed.success) {
-    return { ok: false, error: `Invalid slides: ${slidesParsed.error.issues.map((i) => i.message).join(', ')}` }
-  }
-
   try {
     const { siteId: authorizedSiteId, userId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(siteId)
+    if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
+
+    const postIdParsed = z.string().uuid().safeParse(postId)
+    if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
+
+    const slidesParsed = StorySlidesSchema.safeParse(slides)
+    if (!slidesParsed.success) {
+      return { ok: false, error: `Invalid slides: ${limitedZodMessage(slidesParsed.error)}` }
+    }
+
     if (idParsed.data !== authorizedSiteId) return { ok: false, error: 'Sem permissão' }
 
     const supabase = getSupabaseServiceClient()
@@ -342,28 +345,29 @@ export async function scheduleStory(
   scheduledAt: string,
   content?: StoryContent,
 ): Promise<ActionResult<{ id: string }>> {
-  const idParsed = z.string().uuid().safeParse(siteId)
-  if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
-
-  const postIdParsed = z.string().uuid().safeParse(postId)
-  if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
-
-  const scheduledDate = new Date(scheduledAt)
-  if (isNaN(scheduledDate.getTime())) {
-    return { ok: false, error: 'Data/hora de agendamento inválida.' }
-  }
-  if (scheduledDate <= new Date()) {
-    return { ok: false, error: 'O horário agendado deve ser no futuro.' }
-  }
-  const isoDate = scheduledDate.toISOString()
-
-  const slidesParsed = StorySlidesSchema.safeParse(slides)
-  if (!slidesParsed.success) {
-    return { ok: false, error: `Invalid slides: ${slidesParsed.error.issues.map((i) => i.message).join(', ')}` }
-  }
-
   try {
     const { siteId: authorizedSiteId, userId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(siteId)
+    if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
+
+    const postIdParsed = z.string().uuid().safeParse(postId)
+    if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
+
+    const scheduledDate = new Date(scheduledAt)
+    if (isNaN(scheduledDate.getTime())) {
+      return { ok: false, error: 'Data/hora de agendamento inválida.' }
+    }
+    if (scheduledDate <= new Date()) {
+      return { ok: false, error: 'O horário agendado deve ser no futuro.' }
+    }
+    const isoDate = scheduledDate.toISOString()
+
+    const slidesParsed = StorySlidesSchema.safeParse(slides)
+    if (!slidesParsed.success) {
+      return { ok: false, error: `Invalid slides: ${limitedZodMessage(slidesParsed.error)}` }
+    }
+
     if (idParsed.data !== authorizedSiteId) return { ok: false, error: 'Sem permissão' }
 
     const supabase = getSupabaseServiceClient()

@@ -23,15 +23,15 @@ export async function saveQrCard(
   composition: CardComposition,
 ): Promise<ActionResult> {
   try {
+    const { siteId } = await getSiteContext()
+    const auth = await checkEditScope(siteId)
+    if (!auth.ok) return { ok: false, error: auth.error }
+
     if (!linkId) return { ok: false, error: 'id_required' }
 
     const sanitized = sanitizeBlobUrls(composition)
     const parsed = CardCompositionSchema.safeParse(sanitized)
     if (!parsed.success) return { ok: false, error: 'invalid_composition' }
-
-    const { siteId } = await getSiteContext()
-    const auth = await checkEditScope(siteId)
-    if (!auth.ok) return { ok: false, error: auth.error }
 
     const supabase = getSupabaseServiceClient()
 
@@ -109,14 +109,14 @@ export async function saveQrTemplate(
   thumbnailFormData: FormData,
 ): Promise<ActionResult<{ id: string }>> {
   try {
+    const { siteId } = await getSiteContext()
+    const auth = await checkEditScope(siteId)
+    if (!auth.ok) return { ok: false, error: auth.error }
+
     if (!name) return { ok: false, error: 'name_required' }
 
     const parsed = CardCompositionSchema.safeParse(composition)
     if (!parsed.success) return { ok: false, error: 'invalid_composition' }
-
-    const { siteId } = await getSiteContext()
-    const auth = await checkEditScope(siteId)
-    if (!auth.ok) return { ok: false, error: auth.error }
 
     const thumbnailFile = thumbnailFormData.get('thumbnail') as File | null
     let thumbnailUrl: string | null = null
