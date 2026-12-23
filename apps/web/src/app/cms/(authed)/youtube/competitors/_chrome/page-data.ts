@@ -96,7 +96,7 @@ export interface ChannelPage {
  */
 export async function openChannelPage(channelId: string): Promise<ChannelPage> {
   const { siteId } = await getSiteContext()
-  const access = await requireSiteScope({ area: 'cms', siteId, mode: 'view' })
+  const access = await medirEtapa('guarda', () => requireSiteScope({ area: 'cms', siteId, mode: 'view' }))
   if (!access.ok) redirect(access.reason === 'unauthenticated' ? '/cms/login' : '/?error=insufficient_access')
   return carregarCanal({ siteId, now: observatoryNow(), channelId, acesso: acessoPrivado(siteId), meuCanalLembrado: lerMeuCanalLembrado() })
 }
@@ -112,7 +112,7 @@ export async function carregarCanal(a: {
   const [ds, acesso, ownRows, meuCanalLembrado] = await Promise.all([
     loadChannelDataset(siteId, channelId, now),
     a.acesso,
-    loadOwnMenuRows(siteId),
+    medirEtapa('menu_proprio', () => loadOwnMenuRows(siteId)),
     a.meuCanalLembrado,
   ])
   const obs = ds ? createObservatory(ds) : null

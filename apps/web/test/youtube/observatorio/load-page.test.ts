@@ -747,3 +747,34 @@ describe('loadChannelLiveRows — id da URL', () => {
     await expect(loadChannelLiveRows(client('XX000'), 'a', 'lixo', NOW)).rejects.toThrow()
   })
 })
+
+describe('L11: marcas de tempo da abertura do canal', () => {
+  const medir = async <T,>(f: () => Promise<T>) => {
+    // depois do setup: o mesmo grafo de módulos do carregador
+    const med = await import('@/lib/youtube/observatorio/medicao-abertura')
+    const m = med.novaMedicao('canal')
+    await med.comMedicao(m, f)
+    return m
+  }
+  const tabelas = () => buildTables({ siteId: 'a', now: NOW, channels: 3, videosPerChannel: 4 })
+
+  it('mede canal_vivas, canal_pacote e canal_montar; pacote montado na hora conta em frios.pacotes e o do cache não conta', async () => {
+    const { loadChannelDataset } = await setup(tabelas())
+    const frio = await medir(() => loadChannelDataset('a', ids.channel('a', 1), NOW))
+    expect(Object.keys(frio.etapas).sort()).toEqual(['canal_montar', 'canal_pacote', 'canal_vivas'])
+    expect(frio.frios).toEqual({ pacotes: 1 })
+    const quente = await medir(() => loadChannelDataset('a', ids.channel('a', 1), NOW))
+    expect(quente.frios).toEqual({})
+  })
+  it('leitura direta do banco (cache desligado) conta em frios.pacotes_diretos: não passa por cache', async () => {
+    const { loadChannelDataset } = await setup(tabelas())
+    vi.stubEnv('OBS_E2E', '1')
+    const m = await medir(() => loadChannelDataset('a', ids.channel('a', 1), NOW))
+    expect(m.frios).toEqual({ pacotes_diretos: 1 })
+  })
+  it('canal que não é do site: só canal_vivas', async () => {
+    const { loadChannelDataset } = await setup(tabelas())
+    const m = await medir(() => loadChannelDataset('a', '00000000-0000-4000-8000-000000000000', NOW))
+    expect(Object.keys(m.etapas)).toEqual(['canal_vivas'])
+  })
+})

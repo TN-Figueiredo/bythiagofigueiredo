@@ -167,6 +167,13 @@ describe('openChannelPage', () => {
     await expect(openChannelPage('c1')).rejects.toThrow('REDIRECT')
     expect(loadOwnMenuRows).toHaveBeenCalledTimes(0)
   })
+  it('L11: a abertura mede a guarda e o menu dos canais próprios no registro `obs-abertura`', async () => {
+    const { openChannelPage } = await setup()
+    const med = await import('@/lib/youtube/observatorio/medicao-abertura') // depois do setup: o mesmo grafo de módulos
+    const m = med.novaMedicao('canal')
+    await med.comMedicao(m, () => openChannelPage('matt-wolfe'))
+    expect(Object.keys(m.etapas).sort()).toEqual(['guarda', 'menu_proprio'])
+  })
   it('erro ao ler os canais próprios sobe (nunca uma lista vazia que esconderia o atalho em silêncio)', async () => {
     const { openChannelPage } = await setup({ ownError: new Error('observatório: falha ao ler youtube_channels: boom') })
     await expect(openChannelPage('matt-wolfe')).rejects.toThrow(/youtube_channels/)
