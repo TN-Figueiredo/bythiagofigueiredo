@@ -53,13 +53,14 @@ export async function POST(req: NextRequest) {
     const contentIds = blogPosts.map((p) => p.id as string)
     const { data: existingSocial } = await supabase
       .from('social_posts')
-      .select('source_content_id')
+      .select('site_id, source_content_id')
       .eq('source_content_type', 'blog')
       .in('source_content_id', contentIds)
       .in('status', ['draft', 'scheduled', 'publishing', 'completed'])
 
-    const existingContentIds = new Set(
-      (existingSocial ?? []).map((p) => p.source_content_id as string),
+    // Par site+conteúdo: post de outro site citando o id não conta.
+    const existingContent = new Set(
+      (existingSocial ?? []).map((p) => `${p.site_id as string}:${p.source_content_id as string}`),
     )
 
     // 3. Create draft social posts for new blog posts
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     for (const post of blogPosts) {
       const postId = post.id as string
-      if (existingContentIds.has(postId)) continue
+      if (existingContent.has(`${post.site_id as string}:${postId}`)) continue
 
       try {
         const translations = (post.blog_translations ?? []) as Array<{

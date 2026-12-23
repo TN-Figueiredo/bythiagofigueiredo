@@ -47,6 +47,10 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
           filters.push((r) => parts.some(([col, , value]) => r[col!] === value))
           return query
         },
+        gte: (col: string, value: string) => {
+          filters.push((r) => String(r[col]) >= value)
+          return query
+        },
         is: (col: string, value: unknown) => {
           filters.push((r) => (r[col] ?? null) === value)
           return query

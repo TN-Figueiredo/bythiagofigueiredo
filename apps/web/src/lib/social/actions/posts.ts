@@ -78,6 +78,28 @@ const platformsSchema = boundedArray(z.enum(PROVIDERS), PROVIDERS.length).refine
 })
 const MAX_QUEUE_UPDATES = 1000
 
+// O compositor manda campanha como 'blog'.
+const SOURCE_TABLES = {
+  blog: ['blog_posts', 'campaigns'],
+  newsletter: ['newsletter_editions'],
+  campaign: ['campaigns'],
+  video: ['youtube_videos'],
+} as const
+
+async function isSiteContent(
+  supabase: ReturnType<typeof getSupabaseServiceClient>,
+  siteId: string,
+  contentId: string,
+  tables: readonly string[],
+): Promise<boolean> {
+  const matches = await Promise.all(
+    tables.map((table) =>
+      supabase.from(table).select('id').eq('id', contentId).eq('site_id', siteId).maybeSingle(),
+    ),
+  )
+  return matches.some((m) => m.data)
+}
+
 const createPostSchema = z.object({
   type: z.enum(['link', 'video', 'image', 'text', 'poll', 'manual']),
   content: boundedPostContentSchema,
@@ -110,6 +132,15 @@ export async function createSocialPost(data: {
     const { siteId, userId } = await requireEditAccess()
     const supabase = getSupabaseServiceClient()
     const ctx = await getSiteContext()
+
+    // sourceContentId vem do cliente: precisa ser conteúdo do site do contexto.
+    const { sourceContentId, sourceContentType } = parsed.data
+    if (sourceContentId) {
+      const tables = sourceContentType ? SOURCE_TABLES[sourceContentType] : Object.values(SOURCE_TABLES).flat()
+      if (!(await isSiteContent(supabase, siteId, sourceContentId, tables))) {
+        return { ok: false, error: 'Content not found' }
+      }
+    }
 
     const status: PostStatus = parsed.data.scheduledAt
       ? 'scheduled'
@@ -1342,12 +1373,10 @@ export async function createAutoDraft(
     const supabase = getSupabaseServiceClient()
 
     // contentId vem do cliente: precisa ser conteúdo do site do contexto.
-    const matches = await Promise.all(
-      (['blog_posts', 'newsletter_editions', 'campaigns'] as const).map((table) =>
-        supabase.from(table).select('id').eq('id', parsed.data.contentId).eq('site_id', siteId).maybeSingle(),
-      ),
-    )
-    if (!matches.some((m) => m.data)) return { ok: false, error: 'Content not found' }
+    const tables = ['blog_posts', 'newsletter_editions', 'campaigns'] as const
+    if (!(await isSiteContent(supabase, siteId, parsed.data.contentId, tables))) {
+      return { ok: false, error: 'Content not found' }
+    }
 
     const postRow = {
       site_id: siteId,

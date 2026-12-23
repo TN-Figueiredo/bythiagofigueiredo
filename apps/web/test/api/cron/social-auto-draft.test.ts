@@ -50,6 +50,7 @@ vi.mock('@sentry/nextjs', () => ({
 
 import { POST } from '../../../src/app/api/cron/social-auto-draft/route'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import { fakeSiteDb, type Row } from '../../helpers/fake-site-db'
 
 interface SocialCapture {
   blogSelectCols: string | null
@@ -71,7 +72,7 @@ interface SocialCapture {
  */
 function makeSocialSupabase(opts: {
   blogPosts?: Array<Record<string, unknown>>
-  existingSocial?: Array<{ source_content_id: string }>
+  existingSocial?: Array<{ site_id: string; source_content_id: string }>
   blogError?: { message: string } | null
   insertErrorByKey?: Record<string, { code?: string; message: string }>
 } = {}) {
@@ -316,7 +317,7 @@ describe('POST /api/cron/social-auto-draft — over-generation guards', () => {
         { id: 'p1', site_id: 's1', blog_translations: [{ title: 'First', slug: 'first' }] },
         { id: 'p2', site_id: 's2', blog_translations: [{ title: 'Second', slug: 'second' }] },
       ],
-      existingSocial: [{ source_content_id: 'p1' }],
+      existingSocial: [{ site_id: 's1', source_content_id: 'p1' }],
     })
     vi.mocked(getSupabaseServiceClient).mockReturnValue(supabase as never)
 
@@ -411,5 +412,36 @@ describe('POST /api/cron/social-auto-draft — error handling', () => {
 
     const res = await POST(req(CRON_SECRET) as never)
     expect(res.status).toBe(500)
+  })
+})
+
+describe('POST /api/cron/social-auto-draft — separação por site', () => {
+  const recent = new Date().toISOString()
+  const blog = (id: string, site: string) => ({
+    id,
+    site_id: site,
+    status: 'published',
+    published_at: recent,
+    blog_translations: [{ title: id, slug: id }],
+  })
+
+  it('post social de outro site citando o blog não suprime o rascunho do dono', async () => {
+    const tables: Record<string, Row[]> = {
+      blog_posts: [blog('blog-a', 'site-a'), blog('blog-b', 'site-b')],
+      social_posts: [
+        // site A cita o blog do site B
+        { id: 'x', site_id: 'site-a', source_content_type: 'blog', source_content_id: 'blog-b', status: 'draft' },
+        { id: 'y', site_id: 'site-a', source_content_type: 'blog', source_content_id: 'blog-a', status: 'completed' },
+      ],
+    }
+    vi.mocked(getSupabaseServiceClient).mockReturnValue({
+      ...fakeSiteDb(tables),
+      rpc: vi.fn(async () => ({ data: null, error: null })),
+    } as never)
+
+    const res = await POST(req(CRON_SECRET) as never)
+
+    expect((await res.json()).draftsCreated).toBe(1)
+    expect(tables.social_posts!.slice(2)).toMatchObject([{ site_id: 'site-b', source_content_id: 'blog-b' }])
   })
 })

@@ -28,7 +28,7 @@ vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))
 
 import { recordFanInteraction } from '@/lib/social/actions/fans'
-import { createAutoDraft } from '@/lib/social/actions/posts'
+import { createAutoDraft, createSocialPost } from '@/lib/social/actions/posts'
 
 let tables: Record<string, Row[]>
 
@@ -96,5 +96,35 @@ describe('createAutoDraft — separação por site', () => {
     await createAutoDraft(contentId, ['facebook'])
 
     expect(tables.social_posts!.at(-1)).toMatchObject({ site_id: SITE_A, source_content_id: contentId })
+  })
+})
+
+describe('createSocialPost — separação por site', () => {
+  const create = (sourceContentId: string, sourceContentType?: 'blog' | 'newsletter' | 'campaign' | 'video') =>
+    createSocialPost({
+      type: 'text',
+      content: { title: 't' },
+      platforms: ['bluesky'],
+      sourceContentId,
+      sourceContentType,
+    })
+
+  it.each(['blog', undefined] as const)('recusa conteúdo de outro site (tipo %s) sem gravar', async (tipo) => {
+    const antes = tables.social_posts!.length
+
+    expect(await create(BLOG_B, tipo)).toEqual({ ok: false, error: 'Content not found' })
+
+    expect(tables.social_posts).toHaveLength(antes)
+  })
+
+  // O compositor manda campanha como 'blog'.
+  it.each([
+    ['blog', BLOG_A],
+    ['blog', CAMPAIGN_A],
+    ['campaign', CAMPAIGN_A],
+    ['newsletter', NEWS_A],
+  ] as const)('aceita %s do próprio site', async (tipo, id) => {
+    expect(await create(id, tipo)).toMatchObject({ ok: true })
+    expect(tables.social_posts!.at(-1)).toMatchObject({ site_id: SITE_A, source_content_id: id })
   })
 })
