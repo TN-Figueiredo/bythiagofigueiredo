@@ -81,7 +81,7 @@ export async function markAsPosted(postId: string): Promise<ActionResult> {
 
     const now = new Date().toISOString()
 
-    const { error: postError } = await supabase
+    const { data: posted, error: postError } = await supabase
       .from('social_posts')
       .update({
         status: 'completed',
@@ -91,6 +91,8 @@ export async function markAsPosted(postId: string): Promise<ActionResult> {
       .eq('id', parsed.data)
       .eq('site_id', siteId)
       .in('status', ['publishing', 'scheduled', 'draft'])
+      .select('id')
+      .maybeSingle()
 
     if (postError) {
       Sentry.captureException(postError, {
@@ -98,6 +100,9 @@ export async function markAsPosted(postId: string): Promise<ActionResult> {
       })
       return { ok: false, error: 'Failed to mark post as posted' }
     }
+
+    // social_deliveries não tem site_id: sem linha do site do contexto, não tocar.
+    if (!posted) return { ok: false, error: 'Post not found' }
 
     // Mark pending deliveries as completed
     const { error: deliveryError } = await supabase
