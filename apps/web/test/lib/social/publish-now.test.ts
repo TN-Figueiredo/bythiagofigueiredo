@@ -63,7 +63,7 @@ vi.mock('@/lib/logger', () => ({
 
 import { NextRequest } from 'next/server'
 import { publishStoryNow } from '@/lib/social/actions/story-publish'
-import { createSocialPost, publishDraftPost } from '@/lib/social/actions/posts'
+import { createSocialPost, publishDraftPost, retrySocialDelivery } from '@/lib/social/actions/posts'
 import { publishSocialPost } from '@/lib/social/workflows'
 import { POST as cronPost } from '@/app/api/cron/social-publish/route'
 
@@ -300,5 +300,40 @@ describe('no "publicar agora", erro ambíguo não republica', () => {
     expect(await publishDraftPost(POST)).toEqual({ ok: false, error: `Falha ao publicar: Auth failed: token expired${WARN}` })
     expect(h.publish).toHaveBeenCalledTimes(1)
     expect(tables.social_connections![0]).toMatchObject({ access_token_enc: 'enc' })
+  })
+})
+
+describe('reenvio de publicação imediata', () => {
+  const DELIVERY = '00000000-0000-4000-a000-0000000000d1'
+
+  // Filtro de social_publish_fair_batch (20260519000005): status scheduled e scheduled_at <= window_end.
+  const sqlBatch = () => {
+    const db = fakeSiteDb(tables)
+    h.client.mockImplementation(() => ({
+      from: (table: string) => db.from(table),
+      rpc: async (_fn: string, args: { window_end: string }) => ({
+        data: tables.social_posts!.filter(
+          (p) => p.status === 'scheduled' && p.scheduled_at != null && String(p.scheduled_at) <= args.window_end,
+        ),
+        error: null,
+      }),
+    }))
+  }
+
+  it.each([
+    ['o filtro da função SQL', sqlBatch],
+    ['a consulta de reserva da rota', () => {}],
+  ])('o cron pega o post com %s e publica', async (_name, setup) => {
+    setup()
+    deliveries()[0]!.id = DELIVERY
+    h.publish.mockRejectedValueOnce(new Error('network timeout'))
+    expect(await publishDraftPost(POST)).toMatchObject({ ok: false })
+    expect(post().scheduled_at ?? null).toBeNull()
+
+    expect(await retrySocialDelivery(DELIVERY)).toEqual({ ok: true, data: undefined })
+    await runCron()
+
+    expect(h.publish).toHaveBeenCalledTimes(2)
+    expect(post()).toMatchObject({ status: 'completed' })
   })
 })

@@ -686,9 +686,11 @@ export async function retrySocialDelivery(
       return { ok: false, error: error.message }
     }
 
+    // Sem scheduled_at o cron nunca pega o post que era de publicação imediata.
+    const now = new Date().toISOString()
     await supabase
       .from('social_posts')
-      .update({ status: 'scheduled', updated_at: new Date().toISOString() })
+      .update({ status: 'scheduled', scheduled_at: now, updated_at: now })
       .eq('id', delivery.post_id as string)
       .eq('site_id', siteId)
       .in('status', ['failed', 'partial_failure'])
