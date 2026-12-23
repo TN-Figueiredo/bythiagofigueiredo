@@ -390,12 +390,20 @@ async function prepareStoryDelivery(
 
 export interface PublishOptions {
   ogData?: OGTags
+  /** A ação de "publicar agora" já reservou o post em 'publishing'; pula a guarda. O cron nunca passa isto. */
+  alreadyClaimed?: boolean
+}
+
+export interface PublishOutcome {
+  status: PostStatus
+  /** Primeiro erro de entrega, quando houve. */
+  error?: string
 }
 
 export async function publishSocialPost(
   post: SocialPostWithSlides,
   options?: PublishOptions,
-): Promise<void> {
+): Promise<PublishOutcome | null> {
   const supabase = getSupabaseServiceClient()
 
   try {
@@ -403,15 +411,17 @@ export async function publishSocialPost(
     // Only transition if status is still 'draft' or 'scheduled'.
     // If a concurrent call already moved it to 'publishing', maybeSingle() returns
     // null and we return early — idempotent, no double-publish.
-    const { data: locked } = await supabase
-      .from('social_posts')
-      .update({ status: 'publishing' as PostStatus, updated_at: new Date().toISOString() })
-      .eq('id', post.id)
-      .or('status.eq.draft,status.eq.scheduled')
-      .select('id')
-      .maybeSingle()
+    if (!options?.alreadyClaimed) {
+      const { data: locked } = await supabase
+        .from('social_posts')
+        .update({ status: 'publishing' as PostStatus, updated_at: new Date().toISOString() })
+        .eq('id', post.id)
+        .or('status.eq.draft,status.eq.scheduled')
+        .select('id')
+        .maybeSingle()
 
-    if (!locked) return
+      if (!locked) return null
+    }
 
     // Step 2: Get pending deliveries
     let { data: deliveries, error: delError } = await supabase
@@ -468,7 +478,7 @@ export async function publishSocialPost(
           level: 'error',
           tags: { ...SENTRY_TAG, action: 'publishSocialPost:noDeliveries', postId: post.id },
         })
-        return
+        return { status: 'failed', error: 'Nenhuma entrega para publicar' }
       }
     }
 
@@ -622,12 +632,14 @@ export async function publishSocialPost(
     let publishedCount = 0
     let failedCount = 0
     const mergedMediaUrls: string[] = []
+    let firstError: string | undefined
 
     for (let i = 0; i < results.length; i++) {
       const settledResult = results[i]!
 
       if (settledResult.status === 'rejected') {
         failedCount++
+        firstError ??= settledResult.reason instanceof Error ? settledResult.reason.message : String(settledResult.reason)
         const rejectedDelivery = typedDeliveries[i]
         if (rejectedDelivery) {
           const reason = settledResult.reason
@@ -650,7 +662,10 @@ export async function publishSocialPost(
 
       if ('platformPostId' in result && result.platformPostId) update.platform_post_id = result.platformPostId
       if ('platformUrl' in result && result.platformUrl) update.platform_url = result.platformUrl
-      if (result.error) update.last_error = result.error
+      if (result.error) {
+        update.last_error = result.error
+        firstError ??= result.error
+      }
       if (result.errorType) update.error_type = result.errorType
       if (result.status === 'published') {
         update.published_at = new Date().toISOString()
@@ -738,6 +753,8 @@ export async function publishSocialPost(
         })
       })
     }
+
+    return { status: postStatus, error: firstError }
   } catch (err) {
     Sentry.captureException(err, {
       tags: { ...SENTRY_TAG, action: 'publishSocialPost', postId: post.id },
@@ -747,5 +764,7 @@ export async function publishSocialPost(
       .from('social_posts')
       .update({ status: 'failed' as PostStatus, updated_at: new Date().toISOString() })
       .eq('id', post.id)
+
+    return { status: 'failed', error: err instanceof Error ? err.message : String(err) }
   }
 }

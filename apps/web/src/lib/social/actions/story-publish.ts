@@ -7,8 +7,8 @@ import { requireEditAccess, type ActionResult, SENTRY_TAG, revalidateSocialPaths
 import { StorySlidesSchema } from '@/lib/social/story-types'
 import { limitedZodMessage } from '../../../../lib/validation/bounded-array'
 import { extractSlideMetadata } from '@/lib/social/slide-metadata'
-import { after } from 'next/server'
 import { publishSocialPost } from '@/lib/social/workflows'
+import { failClaimedPost, publishFailure } from '@/lib/social/publish-now'
 import type { SocialPostWithSlides } from '@/lib/social/workflows'
 
 const UNIQUE_VIOLATION = '23505'
@@ -304,45 +304,48 @@ export async function publishStoryNow(
       finalData = inserted
     }
 
-    await ensureStoryDelivery(supabase, postIdParsed.data, authorizedSiteId)
+    // Daqui em diante o post está reservado: qualquer saída precisa tirá-lo de 'publishing'.
+    let failure: string | null
+    try {
+      await ensureStoryDelivery(supabase, postIdParsed.data, authorizedSiteId)
 
-    const postFields = z.object({
-      user_timezone: z.string().nullable().default(null),
-      template_id: z.string().nullable().default(null),
-      idempotency_key: z.string().nullable().default(null),
-      created_at: z.string().nullable().default(null),
-    }).parse(finalData)
+      const postFields = z.object({
+        user_timezone: z.string().nullable().default(null),
+        template_id: z.string().nullable().default(null),
+        idempotency_key: z.string().nullable().default(null),
+        created_at: z.string().nullable().default(null),
+      }).parse(finalData)
 
-    const now = new Date().toISOString()
-    const socialPost: SocialPostWithSlides = {
-      id: postIdParsed.data,
-      site_id: authorizedSiteId,
-      created_by: userId,
-      type: 'image',
-      status: 'publishing',
-      content: storyContent,
-      scheduled_at: null,
-      user_timezone: postFields.user_timezone ?? 'America/Sao_Paulo',
-      published_at: null,
-      template_id: postFields.template_id,
-      idempotency_key: postFields.idempotency_key ?? crypto.randomUUID(),
-      created_at: postFields.created_at ?? now,
-      updated_at: now,
-      story_slides: slidesParsed.data as unknown[],
+      const now = new Date().toISOString()
+      const socialPost: SocialPostWithSlides = {
+        id: postIdParsed.data,
+        site_id: authorizedSiteId,
+        created_by: userId,
+        type: 'image',
+        status: 'publishing',
+        content: storyContent,
+        scheduled_at: null,
+        user_timezone: postFields.user_timezone ?? 'America/Sao_Paulo',
+        published_at: null,
+        template_id: postFields.template_id,
+        idempotency_key: postFields.idempotency_key ?? crypto.randomUUID(),
+        created_at: postFields.created_at ?? now,
+        updated_at: now,
+        story_slides: slidesParsed.data as unknown[],
+      }
+
+      // Espera o resultado para a falha do provedor chegar a quem clicou.
+      failure = publishFailure(await publishSocialPost(socialPost, { alreadyClaimed: true }))
+    } catch (err) {
+      await failClaimedPost(supabase, postIdParsed.data, authorizedSiteId)
+      Sentry.captureException(err, {
+        tags: { ...SENTRY_TAG, action: 'publishStoryNow:workflow', postId: postIdParsed.data },
+      })
+      failure = err instanceof Error ? err.message : String(err)
     }
 
-    // Schedule publish workflow to run after the response is sent.
-    // `after()` tells Vercel to keep the function alive until the promise resolves,
-    // preventing the workflow from being killed mid-execution.
-    after(
-      publishSocialPost(socialPost).catch((err: unknown) => {
-        Sentry.captureException(err, {
-          tags: { ...SENTRY_TAG, action: 'publishStoryNow:workflow', postId: postIdParsed.data },
-        })
-      }),
-    )
-
     revalidateSocialPaths()
+    if (failure) return { ok: false, error: failure }
     return { ok: true, data: { id: postIdParsed.data } }
   } catch (err) {
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'publishStoryNow' } })

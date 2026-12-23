@@ -413,6 +413,9 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
                     } else {
                       router.push('/cms/social')
                     }
+                  } else if ('id' in result) {
+                    // O post já existe: ir ao detalhe (erro e reenvio) evita criar e publicar de novo.
+                    router.push(`/cms/social/${result.id}`)
                   } else {
                     alert('Erro ao publicar')
                   }

@@ -3,7 +3,6 @@
 import { z } from 'zod'
 import { boundedArray, boundedRecord } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
-import { after } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
 import {
@@ -33,6 +32,7 @@ import {
 } from '../row-parsers'
 import { getEditRules } from '../types'
 import { publishSocialPost } from '../workflows'
+import { failClaimedPost, publishFailure } from '../publish-now'
 import type { SocialPostWithSlides } from '../workflows'
 
 type ExtendedPostType = PostType | 'poll' | 'manual'
@@ -124,9 +124,12 @@ export async function createSocialPost(data: {
   publishNow?: boolean
   sourceContentId?: string
   sourceContentType?: 'blog' | 'newsletter' | 'campaign' | 'video'
-}): Promise<ActionResult<{ id: string }>> {
+}): Promise<ActionResult<{ id: string }> | { ok: false; error: string; id: string }> {
   const parsed = createPostSchema.safeParse(data)
   if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
+
+  // Post criado já em 'publishing' e ainda não entregue ao workflow.
+  let claimed: { id: string; siteId: string } | null = null
 
   try {
     const { siteId, userId } = await requireEditAccess()
@@ -201,6 +204,15 @@ export async function createSocialPost(data: {
     }
 
     const postId = post.id as string
+    if (status === 'publishing') claimed = { id: postId, siteId }
+
+    /** Sai com erro sem deixar para trás um post preso em 'publishing'. */
+    const abort = async (error: string) => {
+      if (!claimed) return { ok: false as const, error }
+      await failClaimedPost(supabase, postId, siteId)
+      revalidateSocialPaths()
+      return { ok: false as const, error, id: postId }
+    }
 
     // Find active connections matching the requested platforms
     const { data: connections, error: connError } = await supabase
@@ -212,7 +224,7 @@ export async function createSocialPost(data: {
 
     if (connError) {
       Sentry.captureException(connError, { tags: { ...SENTRY_TAG, action: 'createSocialPost' } })
-      return { ok: false, error: connError.message }
+      return await abort(connError.message)
     }
 
     if (connections && connections.length > 0) {
@@ -247,7 +259,7 @@ export async function createSocialPost(data: {
 
       if (deliveryError) {
         Sentry.captureException(deliveryError, { tags: { ...SENTRY_TAG, action: 'createSocialPost' } })
-        return { ok: false, error: deliveryError.message }
+        return await abort(deliveryError.message)
       }
     }
 
@@ -278,7 +290,7 @@ export async function createSocialPost(data: {
     }
 
     // Trigger publish workflow when publishNow is set (and not scheduled)
-    if (parsed.data.publishNow && !parsed.data.scheduledAt) {
+    if (claimed) {
       // Re-fetch the full post row to build SocialPostWithSlides
       const { data: fullPost } = await supabase
         .from('social_posts')
@@ -286,38 +298,39 @@ export async function createSocialPost(data: {
         .eq('id', postId)
         .single()
 
-      if (fullPost) {
-        const now = new Date().toISOString()
-        const row = fullPost as Record<string, unknown>
-        const socialPost: SocialPostWithSlides = {
-          id: postId,
-          site_id: siteId,
-          created_by: userId,
-          type: (row.type as PostType) ?? parsed.data.type,
-          status: 'publishing',
-          content: parsed.data.content,
-          scheduled_at: null,
-          user_timezone: (row.user_timezone as string) ?? parsed.data.userTimezone ?? 'America/Sao_Paulo',
-          published_at: null,
-          template_id: (row.template_id as string) ?? null,
-          idempotency_key: (row.idempotency_key as string) ?? idempotencyKey,
-          created_at: (row.created_at as string) ?? now,
-          updated_at: now,
-        }
+      if (!fullPost) return await abort('Falha ao ler o post para publicar')
 
-        after(
-          publishSocialPost(socialPost).catch((err: unknown) => {
-            Sentry.captureException(err, {
-              tags: { ...SENTRY_TAG, action: 'createSocialPost:workflow', postId },
-            })
-          }),
-        )
+      const now = new Date().toISOString()
+      const row = fullPost as Record<string, unknown>
+      const socialPost: SocialPostWithSlides = {
+        id: postId,
+        site_id: siteId,
+        created_by: userId,
+        type: (row.type as PostType) ?? parsed.data.type,
+        status: 'publishing',
+        content: parsed.data.content,
+        scheduled_at: null,
+        user_timezone: (row.user_timezone as string) ?? parsed.data.userTimezone ?? 'America/Sao_Paulo',
+        published_at: null,
+        template_id: (row.template_id as string) ?? null,
+        idempotency_key: (row.idempotency_key as string) ?? idempotencyKey,
+        created_at: (row.created_at as string) ?? now,
+        updated_at: now,
+      }
+
+      // Espera o resultado para a falha do provedor chegar a quem clicou.
+      const failure = publishFailure(await publishSocialPost(socialPost, { alreadyClaimed: true }))
+      claimed = null
+      if (failure) {
+        revalidateSocialPaths()
+        return { ok: false, error: failure, id: postId }
       }
     }
 
     revalidateSocialPaths()
     return { ok: true, data: { id: postId } }
   } catch (err) {
+    if (claimed) await failClaimedPost(getSupabaseServiceClient(), claimed.id, claimed.siteId)
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'createSocialPost' } })
     throw err
   }
@@ -609,15 +622,11 @@ export async function publishDraftPost(postId: string): Promise<ActionResult> {
 
     if (!locked) return { ok: true, data: undefined }
 
-    after(
-      publishSocialPost(socialPost).catch((err: unknown) => {
-        Sentry.captureException(err, {
-          tags: { ...SENTRY_TAG, action: 'publishDraftPost:workflow', postId: parsed.data },
-        })
-      }),
-    )
+    // Espera o resultado para a falha do provedor chegar a quem clicou.
+    const failure = publishFailure(await publishSocialPost(socialPost, { alreadyClaimed: true }))
 
     revalidateSocialPaths()
+    if (failure) return { ok: false, error: failure }
     return { ok: true, data: undefined }
   } catch (err) {
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'publishDraftPost' } })

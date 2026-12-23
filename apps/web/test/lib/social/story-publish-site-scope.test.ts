@@ -53,7 +53,7 @@ beforeEach(() => {
   }
   ctx.siteId = SITE_A
   ctx.client.mockImplementation(() => fakeSiteDb(tables))
-  ctx.publish.mockResolvedValue(undefined)
+  ctx.publish.mockResolvedValue({ status: 'completed' })
 })
 
 const actions = [
