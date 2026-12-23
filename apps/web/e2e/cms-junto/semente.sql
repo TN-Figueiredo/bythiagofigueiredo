@@ -2,7 +2,11 @@
 --   docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 < apps/web/e2e/cms-junto/semente.sql
 begin;
 -- há migrations que agendam net.http_post: nada de cron chamando para fora durante o teste
-select cron.unschedule(jobid) from cron.job where command ilike '%http%';
+do $$ begin
+  if to_regclass('cron.job') is not null then
+    execute $q$ select cron.unschedule(jobid) from cron.job where command ilike '%http%' $q$;
+  end if;
+end $$;
 delete from public.tracked_links where code like 'val-%';
 insert into public.tracked_links (site_id, code, title, destination_url, redirect_type, source_type, password_hash, activates_at, expires_at, active, click_limit)
 select s.id, v.code, v.title, 'http://localhost:3997/pt?de=' || v.code, 307, 'manual', v.pw, v.ativa, v.expira, true, v.lim

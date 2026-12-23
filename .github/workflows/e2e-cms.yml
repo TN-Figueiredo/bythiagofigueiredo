@@ -77,7 +77,7 @@ jobs:
       - run: npx --yes supabase@2.98.2 start --exclude realtime,imgproxy --ignore-health-check
       - run: npx --yes supabase@2.98.2 db reset --local
       - run: bash apps/web/e2e/cms-junto/env-ci.sh
-      - run: docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "select cron.unschedule(jobid) from cron.job where command ilike '%http%'"
+      - run: docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 < apps/web/e2e/cms-junto/sem-cron.sql
       - run: H4_REPETICOES=3 bash apps/web/e2e/h4-home/rodar.sh start
       - if: failure()
         uses: actions/upload-artifact@v4
