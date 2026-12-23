@@ -97,7 +97,11 @@ async function isSiteContent(
       supabase.from(table).select('id').eq('id', contentId).eq('site_id', siteId).maybeSingle(),
     ),
   )
-  return matches.some((m) => m.data)
+  if (matches.some((m) => m.data)) return true
+  // Consulta que falhou não prova que o conteúdo não existe.
+  const failed = matches.find((m) => m.error)
+  if (failed) throw failed.error
+  return false
 }
 
 const createPostSchema = z.object({

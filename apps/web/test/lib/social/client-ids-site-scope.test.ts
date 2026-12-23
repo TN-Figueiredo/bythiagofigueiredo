@@ -29,6 +29,7 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi
 
 import { recordFanInteraction } from '@/lib/social/actions/fans'
 import { createAutoDraft, createSocialPost } from '@/lib/social/actions/posts'
+import * as Sentry from '@sentry/nextjs'
 
 let tables: Record<string, Row[]>
 
@@ -126,5 +127,56 @@ describe('createSocialPost — separação por site', () => {
   ] as const)('aceita %s do próprio site', async (tipo, id) => {
     expect(await create(id, tipo)).toMatchObject({ ok: true })
     expect(tables.social_posts!.at(-1)).toMatchObject({ site_id: SITE_A, source_content_id: id })
+  })
+})
+
+describe('isSiteContent — erro de consulta', () => {
+  const dbError = { code: '57014', message: 'statement timeout' }
+
+  // Só a tabela indicada responde erro; as outras seguem no banco falso.
+  const failOn = (broken: string) => {
+    const db = fakeSiteDb(tables)
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: null, error: dbError }) }
+    ctx.client.mockImplementation(() => ({ from: (t: string) => (t === broken ? q : db.from(t)) }))
+  }
+
+  it('createSocialPost lança o erro em vez de dizer que o conteúdo não existe', async () => {
+    failOn('blog_posts')
+    const antes = tables.social_posts!.length
+
+    await expect(
+      createSocialPost({
+        type: 'text',
+        content: { title: 't' },
+        platforms: ['bluesky'],
+        sourceContentId: BLOG_A,
+        sourceContentType: 'blog',
+      }),
+    ).rejects.toBe(dbError)
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(dbError, expect.anything())
+    expect(tables.social_posts).toHaveLength(antes)
+  })
+
+  it('createAutoDraft devolve falha e reporta, sem "Content not found"', async () => {
+    failOn('blog_posts')
+
+    expect(await createAutoDraft(BLOG_A, ['facebook'])).toEqual({ ok: false, error: 'Failed to create auto draft' })
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(dbError, expect.anything())
+  })
+
+  it('erro numa tabela não atrapalha quando outra confirma o conteúdo', async () => {
+    failOn('blog_posts')
+
+    expect(
+      await createSocialPost({
+        type: 'text',
+        content: { title: 't' },
+        platforms: ['bluesky'],
+        sourceContentId: CAMPAIGN_A,
+        sourceContentType: 'blog',
+      }),
+    ).toMatchObject({ ok: true })
   })
 })
