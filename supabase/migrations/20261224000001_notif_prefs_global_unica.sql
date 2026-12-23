@@ -30,32 +30,34 @@
 --   create index idx_deliveries_pending on public.notification_deliveries (next_retry_at) where status = 'pending';
 -- =============================================================================
 
-set local lock_timeout = '5s';
-
--- Um save no meio faria o add constraint falhar.
-lock table public.notification_preferences in share row exclusive mode;
-
--- Copia pre-dedupe (se ja existir, nao acrescenta dado novo).
-create table if not exists public.notification_preferences_bkp_o1 as
-  select * from public.notification_preferences where category is null;
-
-alter table public.notification_preferences_bkp_o1 enable row level security;
-revoke all on public.notification_preferences_bkp_o1 from anon, authenticated;
-comment on table public.notification_preferences_bkp_o1 is
-  'O1: copia pre-dedupe; DROP 30 dias apos o db:push:prod (check no ACOMPANHAMENTO)';
-
--- Fica a mais recente por (updated_at, id).
-delete from public.notification_preferences p
-  using public.notification_preferences q
- where p.category is null and q.category is null
-   and p.user_id = q.user_id and p.site_id = q.site_id
-   and (p.updated_at, p.id) < (q.updated_at, q.id);
-
-alter table public.notification_preferences
-  drop constraint if exists notification_preferences_user_id_site_id_category_key;
-
+-- Lock, copia, dedupe e troca da constraint no MESMO bloco: o `db push` manda o arquivo sem BEGIN, e
+-- `lock table` solto e recusado (25P01). Assim o lock vale ate a troca.
 do $$
 begin
+  set local lock_timeout = '5s';
+
+  -- Um save no meio faria o add constraint falhar.
+  lock table public.notification_preferences in share row exclusive mode;
+
+  -- Copia pre-dedupe (se ja existir, nao acrescenta dado novo).
+  create table if not exists public.notification_preferences_bkp_o1 as
+    select * from public.notification_preferences where category is null;
+
+  alter table public.notification_preferences_bkp_o1 enable row level security;
+  revoke all on public.notification_preferences_bkp_o1 from anon, authenticated;
+  comment on table public.notification_preferences_bkp_o1 is
+    'O1: copia pre-dedupe; DROP 30 dias apos o db:push:prod (check no ACOMPANHAMENTO)';
+
+  -- Fica a mais recente por (updated_at, id).
+  delete from public.notification_preferences p
+    using public.notification_preferences q
+   where p.category is null and q.category is null
+     and p.user_id = q.user_id and p.site_id = q.site_id
+     and (p.updated_at, p.id) < (q.updated_at, q.id);
+
+  alter table public.notification_preferences
+    drop constraint if exists notification_preferences_user_id_site_id_category_key;
+
   if not exists (select 1 from pg_constraint where conname = 'notification_preferences_user_site_cat_key') then
     alter table public.notification_preferences
       add constraint notification_preferences_user_site_cat_key
