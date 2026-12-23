@@ -79,8 +79,9 @@ export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
       utm_content: data.utm_content || undefined,
       utm_id: data.utm_id || undefined,
       tags: data.tags.length > 0 ? data.tags : undefined,
-      expires_at: data.expires_at || null,
-      activates_at: data.activates_at || null,
+      // O banco devolve "+00:00" e a action só aceita "Z".
+      expires_at: data.expires_at ? new Date(data.expires_at).toISOString() : null,
+      activates_at: data.activates_at ? new Date(data.activates_at).toISOString() : null,
       pass_click_ids: data.pass_click_ids,
       redirect_type: String(data.redirect_type) as '301' | '302' | '307' | '308',
     })
