@@ -162,6 +162,8 @@ function cabecalho(r: ResultadoDaConsulta): Tabela {
   const eleg = r.blocos.reduce((s, b) => s + b.agregado.elegiveis, 0), sel = r.blocos.reduce((s, b) => s + b.linhas.length, 0), cort = r.blocos.reduce((s, b) => s + b.cortadasPorLimite, 0)
   const tam = r.blocos.reduce((s, b) => s + (b.cortadasPorTamanho ?? 0), 0)
   L.push(['Elegíveis', `${eleg}; selecionados pelo limite: ${sel + tam}; cortados por limite: ${cort}${tam > 0 ? `; cortados por tamanho: ${tam}` : ''}`])
+  const fora = r.blocos.reduce((s, b) => s + b.agregado.foraDoAr, 0), incerto = r.blocos.reduce((s, b) => s + b.agregado.foraDoArIncerto, 0)
+  if (fora > 0 || incerto > 0) L.push(['Fora do ar entre os contados', `${fora} de ${eleg} (apagados ou privados)${incerto > 0 ? `; não se sabe de ${incerto}` : ''}; entram nas medianas, contagens e ordem com a última leitura`])
   L.push(['Linhas por bloco', r.blocos.map((b) => `${b.formato === 'shorts' ? 'Shorts' : 'longos'}: ${b.linhas.length} de ${b.agregado.elegiveis}`).join('; ')])
 
   const todas = r.blocos.flatMap((b) => b.linhas)
