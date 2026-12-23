@@ -84,6 +84,8 @@ export function ReadyToPost({
       } else {
         setMarkFailed(true)
       }
+    } catch {
+      setMarkFailed(true)
     } finally {
       setMarking(false)
     }
