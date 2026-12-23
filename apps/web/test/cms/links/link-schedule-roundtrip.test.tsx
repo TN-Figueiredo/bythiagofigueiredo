@@ -8,6 +8,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 
 const db = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
+  list: null as Record<string, unknown>[] | null,
   inserted: null as Record<string, unknown> | null,
   updated: null as Record<string, unknown> | null,
 }))
@@ -30,10 +31,12 @@ vi.mock('@/lib/supabase/service', () => ({
       const chain = {
         select: () => chain,
         eq: () => chain,
+        is: () => chain,
+        order: () => chain,
         single: async () => ({ data: db.inserted ? { id: 'new-1' } : db.row, error: null }),
         insert: (v: Record<string, unknown>) => { db.inserted = v; return chain },
         update: (v: Record<string, unknown>) => { db.updated = v; return chain },
-        then: (resolve: (v: unknown) => void) => resolve({ data: null, error: null }),
+        then: (resolve: (v: unknown) => void) => resolve({ data: db.list, error: null }),
       }
       return chain
     },
@@ -45,7 +48,8 @@ import EditLinkPage from '@/app/cms/(authed)/links/[id]/edit/page'
 import { NewLinkFormWrapper } from '@/app/cms/(authed)/links/new/_form'
 import { CreateLinkModal } from '@/app/cms/(authed)/links/_components/create-link-modal'
 import { toSourceId } from '@/app/cms/(authed)/links/_components/to-source-id'
-import { createLink, updateLink } from '@/app/cms/(authed)/links/actions'
+import { LinkDetail } from '@/app/cms/(authed)/links/[id]/_detail'
+import { createLink, exportAnalyticsCsv, updateLink } from '@/app/cms/(authed)/links/actions'
 
 // Como o PostgREST devolve timestamptz: offset "+00:00", sem "Z".
 const ROW = {
@@ -77,6 +81,7 @@ const originalTz = process.env.TZ
 beforeEach(() => {
   process.env.TZ = 'America/Sao_Paulo'
   db.row = { ...ROW }
+  db.list = null
   db.inserted = null
   db.updated = null
 })
@@ -131,8 +136,8 @@ describe('editar link', () => {
 
     const { updated_at: _updatedAt, ...written } = updated
     const { id: _id, site_id: _site, code: _code, deleted_at: _deleted, ...expected } = ROW
-    // `active` só vai quando a pessoa mexe no controle.
-    const { active: _active, ...ficam } = expected
+    // `active` e `click_limit` só vão quando a pessoa mexe no campo.
+    const { active: _active, click_limit: _limit, ...ficam } = expected
     expect(written).toEqual({
       ...ficam,
       title: 'Novo',
@@ -190,7 +195,7 @@ describe('Active e Click Limit', () => {
     db.row = { ...ROW, click_limit: 0 }
     await openEdit()
     expect(input('click_limit').value).toBe('')
-    expect(await save()).toMatchObject({ click_limit: null })
+    expect(await save()).not.toHaveProperty('click_limit')
   })
 
   it.each([0, -1, 1.5, 2_147_483_648])('recusa limite %s', async (click_limit) => {
@@ -215,6 +220,65 @@ describe('aba velha não religa link pausado', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /save changes/i })).toHaveProperty('disabled', false))
     db.updated = null
     expect(await save()).not.toHaveProperty('active')
+  })
+})
+
+describe('aba velha não regrava o limite de cliques', () => {
+  it('salvar sem mexer no campo não envia `click_limit`', async () => {
+    await openEdit()
+    type('title', 'Novo')
+    expect(await save()).not.toHaveProperty('click_limit')
+  })
+
+  it('depois de salvar uma mudança, o próximo salvar não a repete', async () => {
+    await openEdit()
+    type('click_limit', '80')
+    expect(await save()).toMatchObject({ click_limit: 80 })
+    await waitFor(() => expect(screen.getByRole('button', { name: /save changes/i })).toHaveProperty('disabled', false))
+    db.updated = null
+    expect(await save()).not.toHaveProperty('click_limit')
+  })
+})
+
+describe('origem `print`', () => {
+  it('o selo da edição mostra "QR / impresso"', async () => {
+    db.row = { ...ROW, source_type: 'print' }
+    await openEdit()
+    expect(screen.getByText('QR / impresso', { selector: 'span.mono' })).toBeTruthy()
+    expect(screen.queryByText('print')).toBeNull()
+  })
+
+  it('o detalhe mostra "QR / impresso" no selo e na linha Origem', () => {
+    render(
+      <LinkDetail
+        link={{
+          id: 'link-1', code: 'abc', slug: null, title: 'T', destination_url: 'https://example.com/a',
+          source_type: 'print', tags: [], active: true, redirect_type: 302, expires_at: null,
+          total_clicks: 0, unique_visitors: 0, last_clicked_at: null,
+          created_at: '2025-01-15T13:00:00+00:00', utm_id: null, pass_click_ids: true,
+          activates_at: null, health_checked_at: null, launched_at: null,
+          health_status: null,
+        }}
+        dailyClicks={[]}
+        topCountry={null}
+        linkId="link-1"
+        shortUrl="https://go.example.com/abc"
+        qrCards={[]}
+      />,
+    )
+    expect(screen.getAllByText('QR / impresso')).toHaveLength(2)
+    expect(screen.queryByText('print')).toBeNull()
+  })
+
+  it('o CSV exporta a origem como QR, não como Manual', async () => {
+    db.list = [{ ...ROW, source_type: 'print', created_at: '2025-01-15T13:00:00+00:00' }]
+    const result = await exportAnalyticsCsv()
+    if (!result.ok) throw new Error(result.error)
+    const [header, row] = result.csv.trim().split(/\r?\n/)
+    const coluna = header!.split(',').indexOf('Origem')
+    expect(coluna).toBeGreaterThan(-1)
+    expect(row!.split(',')[coluna]).toContain('QR')
+    expect(row).not.toContain('Manual')
   })
 })
 

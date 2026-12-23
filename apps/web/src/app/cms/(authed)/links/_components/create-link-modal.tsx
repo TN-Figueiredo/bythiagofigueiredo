@@ -3,12 +3,13 @@
 import { useState, useCallback } from 'react'
 import { X, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { type SourceId } from '@tn-figueiredo/links-admin'
+import { PRINT_LABEL } from './to-source-id'
 
 const SOURCES: Array<{ id: SourceId; label: string }> = [
   { id: 'newsletter', label: 'Newsletter' },
   { id: 'social', label: 'Social' },
   { id: 'blog', label: 'Blog' },
-  { id: 'qr', label: 'QR / impresso' },
+  { id: 'qr', label: PRINT_LABEL },
 ]
 
 function generateSlug(): string {

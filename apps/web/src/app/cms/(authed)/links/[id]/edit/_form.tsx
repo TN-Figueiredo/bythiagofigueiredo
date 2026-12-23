@@ -7,6 +7,7 @@ import { Link2, ChevronRight } from 'lucide-react'
 import { LinkForm } from '@tn-figueiredo/links-admin/client'
 import type { LinkFormData } from '@tn-figueiredo/links-admin/client'
 import { handleUpdate } from './actions'
+import { sourceText } from '../../_components/to-source-id'
 
 const SOURCE_BADGE: Record<string, { bg: string; color: string }> = {
   newsletter: { bg: 'rgba(167, 124, 232, 0.133)', color: '#A77CE8' },
@@ -46,9 +47,10 @@ interface EditLinkFormProps {
 
 export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
   const router = useRouter()
-  // Último `active` carregado ou salvo: só vai no pedido se a pessoa mexeu no controle,
-  // para uma aba velha não religar um link pausado por fora.
+  // Últimos `active` e `click_limit` carregados ou salvos: só vão no pedido se a pessoa mexeu,
+  // para uma aba velha não religar um link pausado nem regravar o limite mudado por fora.
   const savedActive = useRef(initial.active)
+  const savedClickLimit = useRef(initial.click_limit)
 
   const linkData: LinkFormData & { id: string } = {
     id: linkId,
@@ -90,11 +92,12 @@ export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
       activates_at: data.activates_at ? new Date(data.activates_at).toISOString() : null,
       pass_click_ids: data.pass_click_ids,
       active: data.active === savedActive.current ? undefined : data.active,
-      click_limit: data.click_limit,
+      click_limit: data.click_limit === savedClickLimit.current ? undefined : data.click_limit,
       redirect_type: String(data.redirect_type) as '301' | '302' | '307' | '308',
     })
     if (!result.ok) return { ok: false, error: result.error }
     savedActive.current = data.active
+    savedClickLimit.current = data.click_limit
     router.push(`/cms/links/${linkId}`)
     return { ok: true }
   }
@@ -135,7 +138,7 @@ export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
           background: sourceBadge.bg, color: sourceBadge.color,
           marginLeft: 4,
         }}>
-          {initial.source_type}
+          {sourceText(initial.source_type)}
         </span>
 
         {/* Slug */}

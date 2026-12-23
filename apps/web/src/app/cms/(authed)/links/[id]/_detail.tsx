@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { deleteLink, toggleLinkActive } from '../actions'
+import { sourceText } from '../_components/to-source-id'
 import { QrCardsStrip } from './_components/qr-cards-strip'
 import type { QrCardSummary } from './qr/card-actions'
 
@@ -468,7 +469,7 @@ export function LinkDetail({ link, dailyClicks, topCountry, linkId, shortUrl, qr
 
         {/* Source badge */}
         <span style={badge(sourceStyle.bg, sourceStyle.color)}>
-          {link.source_type}
+          {sourceText(link.source_type)}
         </span>
 
         {/* Slug */}
@@ -582,7 +583,7 @@ export function LinkDetail({ link, dailyClicks, topCountry, linkId, shortUrl, qr
 
         <DetailRow label="Origem" icon={<Tag size={15} strokeWidth={1.7} />}>
           <span style={badge(sourceStyle.bg, sourceStyle.color)}>
-            {link.source_type}
+            {sourceText(link.source_type)}
           </span>
         </DetailRow>
 
