@@ -112,10 +112,11 @@ export async function executeWithRetry(
   connection: SocialConnection,
   post: SocialPost,
   publishFn: ISocialProvider,
-  options?: { ogData?: OGTags },
+  options?: { ogData?: OGTags; singleAttempt?: boolean },
 ): Promise<{ status: DeliveryStatus; platformPostId?: string; platformUrl?: string; error?: string; errorType?: ErrorType }> {
   const supabase = getSupabaseServiceClient()
-  const maxAttempts = Math.min(delivery.max_attempts, RETRY_DELAYS.length + 1)
+  const limit = Math.min(delivery.max_attempts, RETRY_DELAYS.length + 1)
+  const maxAttempts = options?.singleAttempt ? Math.min(limit, delivery.attempt + 1) : limit
 
   for (let attempt = delivery.attempt; attempt < maxAttempts; attempt++) {
     try {
@@ -160,7 +161,8 @@ export async function executeWithRetry(
 
               // Update in-memory connection for retry
               connection = { ...connection, access_token_enc: newTokenEnc }
-              continue
+              // Com tentativa única o token fica salvo para o próximo clique.
+              if (!options?.singleAttempt) continue
             }
           } catch {
             // Refresh failed
@@ -390,7 +392,10 @@ async function prepareStoryDelivery(
 
 export interface PublishOptions {
   ogData?: OGTags
-  /** A ação de "publicar agora" já reservou o post em 'publishing'; pula a guarda. O cron nunca passa isto. */
+  /**
+   * A ação de "publicar agora" já reservou o post em 'publishing': pula a guarda e tenta cada entrega
+   * uma vez só (a resposta perdida pode ter publicado; quem decide repetir é a pessoa). O cron nunca passa isto.
+   */
   alreadyClaimed?: boolean
 }
 
@@ -567,7 +572,8 @@ export async function publishSocialPost(
             const metaMod = await import('@tn-figueiredo/social/providers/meta')
             const token = createDecryptor()(pageToken)
 
-            const MAX_MULTI_RETRIES = 3
+            // Repetir recomeça da primeira tela.
+            const MAX_MULTI_RETRIES = options?.alreadyClaimed ? 1 : 3
             for (let attempt = 0; attempt < MAX_MULTI_RETRIES; attempt++) {
               try {
                 const multiResults = await metaMod.publishMultiSlideStory(igUserId, token, mediaUrls, 100)
@@ -602,9 +608,10 @@ export async function publishSocialPost(
 
           const provider = await getProvider(delivery.provider)
 
-          const providerOptions = delivery.provider === 'bluesky' && options?.ogData
-            ? { ogData: options.ogData }
-            : undefined
+          const providerOptions = {
+            ogData: delivery.provider === 'bluesky' ? options?.ogData : undefined,
+            singleAttempt: options?.alreadyClaimed,
+          }
 
           const result = await executeWithRetry(
             delivery,

@@ -7,7 +7,7 @@ import type { PublishOutcome } from './workflows'
 export function publishFailure(outcome: PublishOutcome | null): string | null {
   if (outcome?.status === 'completed') return null
   const prefix = outcome?.status === 'partial_failure' ? 'Publicado só em parte' : 'Falha ao publicar'
-  return `${prefix}: ${outcome?.error ?? 'sem detalhe'}`
+  return `${prefix}: ${outcome?.error ?? 'sem detalhe'}. Confira na rede antes de tentar de novo: parte pode ter saído`
 }
 
 /** Marca como `failed` o post que a ação reservou e não conseguiu entregar ao workflow. */

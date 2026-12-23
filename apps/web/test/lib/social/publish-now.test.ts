@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
   client: vi.fn(),
   publish: vi.fn(),
   multi: vi.fn(),
+  refresh: vi.fn(),
+  link: vi.fn(),
   tasks: [] as unknown[],
 }))
 
@@ -30,6 +32,10 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi
 vi.mock('@tn-figueiredo/social/providers/meta', () => ({
   InstagramProvider: class {
     publish = h.publish
+    refreshToken = h.refresh
+  },
+  FacebookProvider: class {
+    publish = h.publish
   },
   publishMultiSlideStory: h.multi,
 }))
@@ -38,6 +44,8 @@ vi.mock('@tn-figueiredo/social/vault', () => ({
   encrypt: () => 'enc',
   getMasterKey: () => 'key',
 }))
+vi.mock('@/lib/links/auto-link', () => ({ ensureTrackedLink: h.link }))
+vi.mock('@/lib/links/short-url', () => ({ buildShortUrl: (code: string) => `https://go.test/${code}` }))
 vi.mock('@/lib/social/config', () => ({ getSocialConfig: () => ({ meta: { appId: 'a', appSecret: 's' } }) }))
 vi.mock('@/lib/social/template-renderer', () => ({
   renderMultiSlide: vi.fn(async (slides: unknown[]) => slides.map((_, index) => ({ index, buffer: Buffer.from('x') }))),
@@ -72,6 +80,8 @@ beforeEach(() => {
   h.tasks.length = 0
   h.publish.mockReset().mockResolvedValue({ id: 'ig-1', url: 'https://ig.test/1' })
   h.multi.mockReset().mockResolvedValue([{ id: 'ig-m1', url: 'https://ig.test/m1' }])
+  h.refresh.mockReset().mockResolvedValue(null)
+  h.link.mockReset().mockResolvedValue(null)
   vi.stubGlobal('fetch', vi.fn(() => {
     throw new Error('rede proibida no teste')
   }))
@@ -98,6 +108,11 @@ afterEach(() => {
 
 const post = (id = POST) => tables.social_posts!.find((p) => p.id === id)!
 const deliveries = (id = POST) => tables.social_deliveries!.filter((d) => d.post_id === id)
+const WARN = '. Confira na rede antes de tentar de novo: parte pode ter saído'
+const runCron = () => {
+  process.env.CRON_SECRET = 's'
+  return cronPost(new NextRequest('https://x.test/api/cron/social-publish', { method: 'POST', headers: { authorization: 'Bearer s' } }))
+}
 const textPost = () =>
   createSocialPost({ type: 'text', content: { title: 't' }, platforms: ['instagram'], publishNow: true })
 
@@ -159,19 +174,19 @@ describe('falha chega à ação como erro', () => {
   }
 
   it('publishStoryNow', async () => {
-    expect(await publishStoryNow(SITE, POST, [SLIDE])).toEqual({ ok: false, error: 'Falha ao publicar: Bad request (400)' })
+    expect(await publishStoryNow(SITE, POST, [SLIDE])).toEqual({ ok: false, error: `Falha ao publicar: Bad request (400)${WARN}` })
     expectFailed()
   })
 
   it('publishDraftPost', async () => {
-    expect(await publishDraftPost(POST)).toEqual({ ok: false, error: 'Falha ao publicar: Bad request (400)' })
+    expect(await publishDraftPost(POST)).toEqual({ ok: false, error: `Falha ao publicar: Bad request (400)${WARN}` })
     expectFailed()
   })
 
   it('createSocialPost devolve o erro e o id do post já criado', async () => {
     const result = await textPost()
 
-    expect(result).toMatchObject({ ok: false, error: 'Falha ao publicar: Bad request (400)' })
+    expect(result).toMatchObject({ ok: false, error: `Falha ao publicar: Bad request (400)${WARN}` })
     expectFailed((result as { id: string }).id)
   })
 
@@ -179,7 +194,7 @@ describe('falha chega à ação como erro', () => {
     tables.social_deliveries!.push({ id: 'd2', post_id: POST, connection_id: 'sumiu', provider: 'facebook', format: 'link_share', status: 'pending' })
     h.publish.mockResolvedValue({ id: 'ig-1' })
 
-    expect(await publishDraftPost(POST)).toEqual({ ok: false, error: 'Publicado só em parte: Connection not found' })
+    expect(await publishDraftPost(POST)).toEqual({ ok: false, error: `Publicado só em parte: Connection not found${WARN}` })
     expect(post()).toMatchObject({ status: 'partial_failure' })
   })
 
@@ -217,11 +232,6 @@ describe('falha chega à ação como erro', () => {
 })
 
 describe('cron e recuperação continuam na guarda', () => {
-  const runCron = () => {
-    process.env.CRON_SECRET = 's'
-    return cronPost(new NextRequest('https://x.test/api/cron/social-publish', { method: 'POST', headers: { authorization: 'Bearer s' } }))
-  }
-
   it('o agendado vencido é publicado 1 vez e termina completed', async () => {
     Object.assign(post(), { status: 'scheduled', scheduled_at: new Date(Date.now() - 60_000).toISOString(), story_slides: [SLIDE] })
 
@@ -246,5 +256,49 @@ describe('cron e recuperação continuam na guarda', () => {
 
     expect(await publishSocialPost(post() as never)).toBeNull()
     expect(h.publish).not.toHaveBeenCalled()
+  })
+})
+
+describe('no "publicar agora", erro ambíguo não republica', () => {
+  it.each(['network timeout', 'Request failed (503)', 'fetch failed'])(
+    'resposta perdida (%s): a rede publicou, o provedor é chamado 1 vez e o usuário é avisado',
+    async (message) => {
+      let onNetwork = 0
+      h.publish.mockImplementation(async () => {
+        onNetwork++
+        throw new Error(message)
+      })
+
+      expect(await publishDraftPost(POST)).toEqual({ ok: false, error: `Falha ao publicar: ${message}${WARN}` })
+      await runCron()
+
+      expect(onNetwork).toBe(1)
+      expect(post()).toMatchObject({ status: 'failed' })
+      expect(deliveries()).toMatchObject([{ status: 'failed', last_error: message }])
+    },
+  )
+
+  it('story de várias telas com falha no meio não recomeça da primeira', async () => {
+    const sent: number[] = []
+    h.multi.mockImplementation(async () => {
+      sent.push(1, 2, 3)
+      throw new Error('IG publish failed (503)')
+    })
+
+    const result = await publishStoryNow(SITE, POST, [SLIDE, SLIDE, SLIDE, SLIDE])
+
+    expect(result).toEqual({ ok: false, error: `Falha ao publicar: IG publish failed (503)${WARN}` })
+    expect(h.multi).toHaveBeenCalledTimes(1)
+    expect(sent).toEqual([1, 2, 3])
+    expect(post()).toMatchObject({ status: 'failed' })
+  })
+
+  it('erro de autenticação renova o token e não chama o provedor de novo', async () => {
+    h.publish.mockRejectedValue(new Error('token expired'))
+    h.refresh.mockResolvedValue({ access_token: 'novo' })
+
+    expect(await publishDraftPost(POST)).toEqual({ ok: false, error: `Falha ao publicar: Auth failed: token expired${WARN}` })
+    expect(h.publish).toHaveBeenCalledTimes(1)
+    expect(tables.social_connections![0]).toMatchObject({ access_token_enc: 'enc' })
   })
 })
