@@ -46,7 +46,10 @@ export default async function EditLinkPage({ params }: Props) {
         utm_campaign: (link.utm_campaign as string) ?? '',
         utm_term: (link.utm_term as string) ?? '',
         utm_content: (link.utm_content as string) ?? '',
+        utm_id: (link.utm_id as string) ?? '',
         expires_at: (link.expires_at as string) ?? '',
+        activates_at: (link.activates_at as string) ?? '',
+        pass_click_ids: (link.pass_click_ids as boolean) ?? true,
         tags: (link.tags as string[]) ?? [],
         code: (link.code as string) ?? '',
       }}
