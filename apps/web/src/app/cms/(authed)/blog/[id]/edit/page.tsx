@@ -5,6 +5,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getPipelineItemForPost } from '@/lib/pipeline/blog-link'
 import { buildInitialState } from './reducer'
 import type { ServerSibling } from './reducer'
+import { BLOG_CATEGORY_META } from '@/lib/blog/categories'
 import type { PostStatus, CategoryInfo, SeoAudit } from './types'
 import { EditorClient } from './editor-client'
 
@@ -222,14 +223,7 @@ export default async function BlogEditorPage({ params }: Props) {
   }
 
   // 5. Blog categories (content_collections was dropped — hardcoded from design handoff)
-  const categories: CategoryInfo[] = [
-    { id: 'bts',      labelPt: 'Behind the Scenes', labelEn: 'Behind the Scenes', color: '#c14513', colorDark: '#FF8240' },
-    { id: 'stories',  labelPt: 'Histórias',         labelEn: 'Stories',            color: '#22b8d6', colorDark: '#3fcdea' },
-    { id: 'building', labelPt: 'Construindo',        labelEn: 'Building',           color: '#22c55e', colorDark: '#3ad675' },
-    { id: 'money',    labelPt: 'Dinheiro',           labelEn: 'Money',              color: '#a855f7', colorDark: '#c084fc' },
-    { id: 'ai',       labelPt: 'AI Empire',          labelEn: 'AI Empire',          color: '#f59e0b', colorDark: '#ffb02e' },
-    { id: 'control',  labelPt: 'Controle',           labelEn: 'Control',            color: '#a855f7', colorDark: '#c084fc' },
-  ]
+  const categories: CategoryInfo[] = BLOG_CATEGORY_META
 
   // 6. Resolve title/excerpt with pipeline fallbacks
   const resolvedTitle = tx.title

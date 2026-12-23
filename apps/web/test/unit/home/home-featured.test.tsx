@@ -34,13 +34,17 @@ describe('HomeFeatured', () => {
     expect(container.querySelector('a[href="/pt/blog/meu-post"]')).not.toBeNull()
     expect(container.textContent).toContain('10 dez. 2026')
   })
-  it('tag: nunca "Texto"; categoria quando existe', () => {
+  it('etiqueta: nome da tag; sem ela, rótulo no idioma; nunca "Texto" nem o código', () => {
     const a = render(<HomeFeatured post={post} video={null} locale="pt-BR" t={t} />)
     expect(a.container.textContent).not.toContain('Texto')
     expect(a.container.querySelector('.hm-tag')).toBeNull()
     a.unmount()
-    const b = render(<HomeFeatured post={{ ...post, category: 'BTS' }} video={null} locale="pt-BR" t={t} />)
-    expect(b.container.querySelector('.hm-tag')?.textContent).toBe('BTS')
+    const b = render(<HomeFeatured post={{ ...post, category: 'bts', tagName: 'Behind the Scenes' }} video={null} locale="pt-BR" t={t} />)
+    expect(b.container.querySelector('.hm-tag')?.textContent).toBe('Behind the Scenes')
+    expect(b.container.textContent).not.toContain('bts')
+    b.unmount()
+    const c = render(<HomeFeatured post={{ ...post, category: 'money', tagName: null }} video={null} locale="pt-BR" t={t} />)
+    expect(c.container.querySelector('.hm-tag')?.textContent).toBe('Dinheiro')
   })
   it('post + vídeo: dois cartões, etiqueta YouTube e título longo com classe de quebra', () => {
     const { container } = render(<HomeFeatured post={post} video={video} locale="pt-BR" t={t} />)

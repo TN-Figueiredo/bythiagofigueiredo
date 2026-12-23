@@ -36,12 +36,26 @@ describe('HomeBlog', () => {
     expect(container.querySelectorAll('a.hm-card')).toHaveLength(3)
     expect(container.querySelector('a[href="/blog"]')).not.toBeNull()
   })
-  it('tag: nunca "Texto" (tagName genérico); categoria quando existe', () => {
-    const a = render(<HomeBlog posts={[mk(1, { tagName: 'Texto', category: null })]} locale="en" t={t} />)
-    expect(a.container.querySelector('.hm-tag')).toBeNull()
-    expect(a.container.textContent).not.toContain('Texto')
+  it('etiqueta: nome da tag, nunca o código da categoria', () => {
+    const { container } = render(<HomeBlog posts={[mk(1, { category: 'bts', tagName: 'Behind the Scenes' })]} locale="pt-BR" t={t} />)
+    expect(container.querySelector('.hm-tag')?.textContent).toBe('Behind the Scenes')
+    expect(container.textContent).not.toContain('bts')
+  })
+  it('sem tag: rótulo da categoria no idioma da página', () => {
+    const a = render(<HomeBlog posts={[mk(1, { category: 'stories' })]} locale="pt-BR" t={t} />)
+    expect(a.container.querySelector('.hm-tag')?.textContent).toBe('Histórias')
     a.unmount()
-    const b = render(<HomeBlog posts={[mk(1, { tagName: 'Texto', category: 'BTS' })]} locale="en" t={t} />)
-    expect(b.container.querySelector('.hm-tag')?.textContent).toBe('BTS')
+    const b = render(<HomeBlog posts={[mk(1, { category: 'stories' })]} locale="en" t={t} />)
+    expect(b.container.querySelector('.hm-tag')?.textContent).toBe('Stories')
+  })
+  it('tagName genérico "Texto" é ignorado; sem rótulo conhecido, sem etiqueta', () => {
+    const a = render(<HomeBlog posts={[mk(1, { tagName: 'Texto', category: 'ai' })]} locale="en" t={t} />)
+    expect(a.container.querySelector('.hm-tag')?.textContent).toBe('AI Empire')
+    a.unmount()
+    for (const category of [null, 'xyz', 'toString']) {
+      const b = render(<HomeBlog posts={[mk(1, { tagName: 'Texto', category })]} locale="en" t={t} />)
+      expect(b.container.querySelector('.hm-tag')).toBeNull()
+      b.unmount()
+    }
   })
 })
