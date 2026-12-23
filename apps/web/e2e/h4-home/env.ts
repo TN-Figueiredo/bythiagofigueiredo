@@ -46,4 +46,8 @@ export const ENV_SERVIDOR: Record<string, string> = {
   YOUTUBE_API_KEY: '',
   META_APP_SECRET: '',
   BLOB_READ_WRITE_TOKEN: '',
+  ALLOW_LOCAL_NEWSLETTER_SEND: '',
+  LGPD_CRON_SWEEP_ENABLED: '',
+  SOCIAL_MASTER_KEY: '',
+  NEXT_PUBLIC_API_URL: 'http://127.0.0.1:9',
 }

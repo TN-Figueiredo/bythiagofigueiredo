@@ -3,8 +3,10 @@
  * DEPENDE do ramo fix/h4-portao para os testes "ordem": sem ele o leitor ordena pela linha embutida
  * (achado I1) e o post antigo pode ir para o destaque. Vermelho antes do merge é o esperado.
  */
+import { createHash } from 'node:crypto'
 import { test, expect } from '@playwright/test'
 import { getSeedSiteId } from '../fixtures/seed-helpers'
+import { ratioText } from './contraste'
 import { APP_URL, SES_PORT } from './env'
 import { subirSesFalso } from './ses-falso'
 import { cliente, donoId, limpar, ok, semearCanalPt, semearPar, EMAIL_PREFIX } from './semente'
@@ -22,6 +24,14 @@ test.beforeAll(async () => {
   ses = await subirSesFalso(SES_PORT)
   siteId = await getSeedSiteId(sb)
   await limpar(sb, siteId)
+  const recentes = ok(
+    await sb.from('blog_posts').select('id').eq('site_id', siteId).eq('status', 'published')
+      .gte('published_at', new Date(Date.now() - 3 * 24 * 3600_000).toISOString()),
+    'posts recentes',
+  )
+  if (recentes?.length) {
+    throw new Error(`há ${recentes.length} post(s) publicado(s) nos últimos 3 dias no banco local: os testes de ordem ficariam ambíguos`)
+  }
   const dono = await donoId(sb)
   // PT grava o novo antes do antigo; EN, o contrário
   par = {
@@ -42,9 +52,10 @@ for (const lang of ['pt', 'en'] as const) {
   test(`ordem: o post mais novo está em "Em destaque" (${lang}) [depende de fix/h4-portao]`, async ({ page }) => {
     expect((await page.goto(HOME[lang]))?.status()).toBe(200)
     const destaque = page.locator('#destaque a.hm-card[href*="/blog/"]')
-    await expect(destaque).toHaveAttribute('href', new RegExp(`/blog/${par[lang].novo}$`))
+    const prefixo = lang === 'pt' ? '/pt' : ''
+    await expect(destaque).toHaveAttribute('href', `${prefixo}/blog/${par[lang].novo}`)
     const lista = page.locator('#posts a.hm-card')
-    await expect(lista.first()).toHaveAttribute('href', new RegExp(`/blog/${par[lang].antigo}$`))
+    await expect(lista.first()).toHaveAttribute('href', `${prefixo}/blog/${par[lang].antigo}`)
     await expect(page.locator(`#posts a[href$="/blog/${par[lang].novo}"]`)).toHaveCount(0)
   })
 }
@@ -57,6 +68,26 @@ test('YouTube: o mais novo no destaque e os 3 seguintes na faixa (pt)', async ({
   for (const [i, id] of videos.slice(1).entries()) {
     await expect(faixa.nth(i)).toHaveAttribute('href', `https://www.youtube.com/watch?v=${id}`)
   }
+})
+
+for (const tema of ['light', 'dark'] as const) {
+  test(`(b) contraste do título do YouTube sobre a faixa, tema ${tema}`, async ({ page }) => {
+    await page.goto(HOME.pt)
+    await page.evaluate((th) => {
+      document.documentElement.dataset.theme = th
+      document.documentElement.classList.toggle('dark', th === 'dark')
+    }, tema)
+    await expect(page.locator('.hm-yt-h2')).toBeVisible()
+    const r = await ratioText(page, '.hm-yt-h2')
+    expect(r, 'título da faixa do YouTube').not.toBeNull()
+    expect(r!.ratio, `fg ${r!.fg} / bg ${r!.bg}`).toBeGreaterThanOrEqual(4.5)
+  })
+}
+
+test('sem anúncio na home', async ({ page }) => {
+  await page.goto(HOME.pt)
+  await expect(page.locator('#destaque')).toBeVisible()
+  await expect(page.locator('[data-ad-slot]')).toHaveCount(0)
 })
 
 for (const lang of ['pt', 'en'] as const) {
@@ -80,13 +111,19 @@ for (const lang of ['pt', 'en'] as const) {
     await expect(form.getByRole('alert')).toHaveCount(0)
 
     const linhas = ok(
-      await sb.from('newsletter_subscriptions').select('status, newsletter_id, locale').eq('email', email),
+      await sb.from('newsletter_subscriptions').select('status, newsletter_id, locale, confirmation_token_hash').eq('email', email),
       'inscrição',
     )
-    expect(linhas).toEqual([{ status: 'pending_confirmation', newsletter_id: tipo!.id, locale }])
+    expect(linhas).toEqual([
+      { status: 'pending_confirmation', newsletter_id: tipo!.id, locale, confirmation_token_hash: expect.any(String) },
+    ])
 
     const meus = ses.enviados.slice(antes)
     expect(meus.map((m) => m.to)).toEqual([[email]])
-    expect(meus[0]!.html).toContain(`${APP_URL}/newsletter/confirm/`)
+    // o token do link tem de ser o que foi gravado, senão a confirmação responde "Link não encontrado"
+    const links = [...meus[0]!.html.matchAll(new RegExp(`${APP_URL}/newsletter/confirm/([^"'<\\s?#]+)`, 'g'))]
+    const tokens = [...new Set(links.map((m) => m[1]!))]
+    expect(tokens, 'um único token de confirmação no e-mail').toHaveLength(1)
+    expect(createHash('sha256').update(tokens[0]!).digest('hex')).toBe(linhas![0]!.confirmation_token_hash)
   })
 }

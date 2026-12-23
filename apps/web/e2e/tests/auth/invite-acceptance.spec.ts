@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures'
 import { E2E_PASSWORDS } from '../../fixtures/global-setup'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const TEST_INVITE_EMAIL = 'e2e-invite-target@test.example'

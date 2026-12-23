@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('LGPD / Cookie Banner', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
