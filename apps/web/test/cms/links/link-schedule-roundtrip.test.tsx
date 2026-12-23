@@ -43,6 +43,8 @@ vi.mock('@/lib/supabase/service', () => ({
 import { Constants } from '@/types/database.types'
 import EditLinkPage from '@/app/cms/(authed)/links/[id]/edit/page'
 import { NewLinkFormWrapper } from '@/app/cms/(authed)/links/new/_form'
+import { CreateLinkModal } from '@/app/cms/(authed)/links/_components/create-link-modal'
+import { toSourceId } from '@/app/cms/(authed)/links/_components/to-source-id'
 import { createLink, updateLink } from '@/app/cms/(authed)/links/actions'
 
 // Como o PostgREST devolve timestamptz: offset "+00:00", sem "Z".
@@ -62,8 +64,8 @@ const ROW = {
   utm_content: 'banner',
   utm_id: 'gcamp-1',
   tags: ['a', 'b'],
-  expires_at: '2027-07-15T15:30:00+00:00',
-  activates_at: '2027-01-15T13:00:00+00:00',
+  expires_at: '2025-07-15T15:30:00+00:00',
+  activates_at: '2025-01-15T13:00:00+00:00',
   pass_click_ids: false,
   active: false,
   click_limit: 50,
@@ -101,14 +103,14 @@ describe('criar link com data', () => {
   it('grava o instante da hora local digitada', async () => {
     render(<NewLinkFormWrapper siteId="site-1" />)
     type('destination_url', 'https://example.com/b')
-    type('activates_at', '2027-01-15T10:00')
-    type('expires_at', '2027-07-15T12:30')
+    type('activates_at', '2025-01-15T10:00')
+    type('expires_at', '2025-07-15T12:30')
     fireEvent.click(screen.getByRole('button', { name: /create link/i }))
 
     await waitFor(() => expect(db.inserted).not.toBeNull())
     expect(db.inserted).toMatchObject({
-      activates_at: '2027-01-15T13:00:00.000Z',
-      expires_at: '2027-07-15T15:30:00.000Z',
+      activates_at: '2025-01-15T13:00:00.000Z',
+      expires_at: '2025-07-15T15:30:00.000Z',
     })
   })
 })
@@ -116,8 +118,8 @@ describe('criar link com data', () => {
 describe('editar link', () => {
   it('reabre com a hora local e todos os campos', async () => {
     await openEdit()
-    expect(input('activates_at').value).toBe('2027-01-15T10:00')
-    expect(input('expires_at').value).toBe('2027-07-15T12:30')
+    expect(input('activates_at').value).toBe('2025-01-15T10:00')
+    expect(input('expires_at').value).toBe('2025-07-15T12:30')
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
     expect(input('utm_id').value).toBe('gcamp-1')
   })
@@ -129,11 +131,13 @@ describe('editar link', () => {
 
     const { updated_at: _updatedAt, ...written } = updated
     const { id: _id, site_id: _site, code: _code, deleted_at: _deleted, ...expected } = ROW
+    // `active` só vai quando a pessoa mexe no controle.
+    const { active: _active, ...ficam } = expected
     expect(written).toEqual({
-      ...expected,
+      ...ficam,
       title: 'Novo',
-      expires_at: '2027-07-15T15:30:00.000Z',
-      activates_at: '2027-01-15T13:00:00.000Z',
+      expires_at: '2025-07-15T15:30:00.000Z',
+      activates_at: '2025-01-15T13:00:00.000Z',
     })
   })
 
@@ -193,6 +197,45 @@ describe('Active e Click Limit', () => {
     const result = await createLink({ destination_url: 'https://example.com/b', click_limit })
     expect(result.ok).toBe(false)
     expect(db.inserted).toBeNull()
+  })
+})
+
+describe('aba velha não religa link pausado', () => {
+  it('salvar sem mexer no controle não envia `active`', async () => {
+    db.row = { ...ROW, active: true }
+    await openEdit()
+    type('title', 'Novo')
+    expect(await save()).not.toHaveProperty('active')
+  })
+
+  it('depois de salvar uma mudança, o próximo salvar não a repete', async () => {
+    await openEdit()
+    fireEvent.click(toggle())
+    expect(await save()).toMatchObject({ active: true })
+    await waitFor(() => expect(screen.getByRole('button', { name: /save changes/i })).toHaveProperty('disabled', false))
+    db.updated = null
+    expect(await save()).not.toHaveProperty('active')
+  })
+})
+
+describe('modal "Novo link"', () => {
+  const noModal = async (source: string) => {
+    render(<CreateLinkModal open onClose={vi.fn()} onSubmit={createLink} />)
+    fireEvent.change(screen.getByPlaceholderText(/https:/i), { target: { value: 'https://example.com/m' } })
+    fireEvent.click(screen.getByRole('button', { name: source }))
+    fireEvent.click(screen.getByRole('button', { name: /criar/i }))
+    await waitFor(() => expect(db.inserted).not.toBeNull())
+    return db.inserted as Record<string, unknown>
+  }
+
+  it('sem `active` nem `click_limit` no pedido, grava ativo e sem limite', async () => {
+    expect(await noModal('Social')).toMatchObject({ source_type: 'social', active: true, click_limit: null })
+  })
+
+  it('"QR / impresso" grava `print` e volta a aparecer como `qr`', async () => {
+    expect(await noModal('QR / impresso')).toMatchObject({ source_type: 'print' })
+    expect(toSourceId('print')).toBe('qr')
+    expect(toSourceId('ab_test')).toBe('manual')
   })
 })
 

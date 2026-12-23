@@ -24,7 +24,7 @@ interface CreateLinkModalProps {
   onSubmit: (data: {
     destination_url: string
     title?: string
-    source_type?: SourceId
+    source_type?: Exclude<SourceId, 'qr'> | 'print'
     code?: string
   }) => Promise<{ ok: true; linkId: string } | { ok: false; error: string }>
 }
@@ -48,7 +48,8 @@ export function CreateLinkModal({ open, onClose, onSubmit }: CreateLinkModalProp
       const result = await onSubmit({
         destination_url: url.trim(),
         title: title.trim() || undefined,
-        source_type: source,
+        // O banco não tem `qr`; `print` volta a ser lido como "QR / impresso".
+        source_type: source === 'qr' ? 'print' : source,
         code: slug.trim() || undefined,
       })
       if (!result.ok) {

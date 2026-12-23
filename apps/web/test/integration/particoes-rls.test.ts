@@ -26,11 +26,11 @@ describe.skipIf(skipIfNoLocalDb())('partições de cliques e de linktree nascem 
   })
 
   it.each([
-    ['create_link_clicks_partition', 'link_clicks_2099_01'],
-    ['create_linktree_events_partition', 'linktree_events_2099_01'],
+    ['create_link_clicks_partition', 'link_clicks_2000_01'],
+    ['create_linktree_events_partition', 'linktree_events_2000_01'],
   ])('%s cria com RLS', async (funcao, tabela) => {
     await desfeito(async () => {
-      await pg.query(`select public.${funcao}($1, '2099-01-01', '2099-02-01')`, [tabela])
+      await pg.query(`select public.${funcao}($1, '2000-01-01', '2000-02-01')`, [tabela])
       expect(await rls(tabela)).toBe(true)
     })
   })
