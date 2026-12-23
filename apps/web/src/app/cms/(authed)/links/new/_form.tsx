@@ -29,6 +29,8 @@ export function NewLinkFormWrapper({ siteId }: Props) {
       expires_at: data.expires_at || undefined,
       activates_at: data.activates_at || undefined,
       pass_click_ids: data.pass_click_ids,
+      active: data.active,
+      click_limit: data.click_limit,
     })
 
     if (!result.ok) return { ok: false, error: result.error }

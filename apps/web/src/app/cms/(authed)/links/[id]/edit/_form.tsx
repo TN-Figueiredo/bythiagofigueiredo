@@ -35,6 +35,8 @@ interface EditLinkFormProps {
     expires_at: string
     activates_at?: string
     pass_click_ids?: boolean
+    active: boolean
+    click_limit: number | null
     tags: string[]
     code?: string
     domain?: string
@@ -51,7 +53,7 @@ export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
     slug: initial.slug,
     source_type: initial.source_type as LinkFormData['source_type'],
     redirect_type: initial.redirect_type as 301 | 302 | 307 | 308,
-    active: true,
+    active: initial.active,
     tags: initial.tags,
     utm_source: initial.utm_source,
     utm_medium: initial.utm_medium,
@@ -62,27 +64,29 @@ export function EditLinkForm({ linkId, siteId, initial }: EditLinkFormProps) {
     expires_at: initial.expires_at,
     activates_at: initial.activates_at ?? '',
     pass_click_ids: initial.pass_click_ids ?? true,
-    click_limit: null,
+    click_limit: initial.click_limit,
     password: '',
   }
 
   async function handleSubmit(data: LinkFormData): Promise<{ ok: boolean; error?: string }> {
     const result = await handleUpdate(linkId, {
       destination_url: data.destination_url,
-      title: data.title || undefined,
+      title: data.title,
       slug: data.slug || null,
       source_type: data.source_type,
-      utm_source: data.utm_source || undefined,
-      utm_medium: data.utm_medium || undefined,
-      utm_campaign: data.utm_campaign || undefined,
-      utm_term: data.utm_term || undefined,
-      utm_content: data.utm_content || undefined,
-      utm_id: data.utm_id || undefined,
-      tags: data.tags.length > 0 ? data.tags : undefined,
+      utm_source: data.utm_source,
+      utm_medium: data.utm_medium,
+      utm_campaign: data.utm_campaign,
+      utm_term: data.utm_term,
+      utm_content: data.utm_content,
+      utm_id: data.utm_id,
+      tags: data.tags,
       // O banco devolve "+00:00" e a action só aceita "Z".
       expires_at: data.expires_at ? new Date(data.expires_at).toISOString() : null,
       activates_at: data.activates_at ? new Date(data.activates_at).toISOString() : null,
       pass_click_ids: data.pass_click_ids,
+      active: data.active,
+      click_limit: data.click_limit,
       redirect_type: String(data.redirect_type) as '301' | '302' | '307' | '308',
     })
     if (!result.ok) return { ok: false, error: result.error }

@@ -51,6 +51,9 @@ export default async function EditLinkPage({ params }: Props) {
         activates_at: (link.activates_at as string) ?? '',
         pass_click_ids: (link.pass_click_ids as boolean) ?? true,
         tags: (link.tags as string[]) ?? [],
+        active: (link.active as boolean) ?? true,
+        // 0 vale como "sem limite" na rota /go; o campo fica vazio.
+        click_limit: (link.click_limit as number) || null,
         code: (link.code as string) ?? '',
       }}
     />
