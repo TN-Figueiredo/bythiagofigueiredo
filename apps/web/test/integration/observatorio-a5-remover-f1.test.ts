@@ -315,12 +315,12 @@ describe.skipIf(skipIfNoLocalDb())('F1 §B: remoção pedida e Desfazer', () => 
       }
       const r = await pedir(c, c.canalA)
       expect(Number(r.retido_ate_exportar)).toBeGreaterThanOrEqual(1)
-      await pg.query(`select public.yt_watch_poda(now() + interval '31 days', 1000)`)
+      await pg.query(`select public.yt_watch_poda(now() + interval '91 days', 1000)`)
       const n = (yt: string) => escalar<number>(pg, `select count(*)::int from public.yt_watch_readings where site_id = $1 and youtube_video_id = $2`, [c.site, yt])
       expect(await n(ytA)).toBe(2)
       expect(await n(ytB)).toBe(0) // controle: podado
       await cancelar(c, c.canalA)
-      await pg.query(`select public.yt_watch_poda(now() + interval '31 days', 1000)`)
+      await pg.query(`select public.yt_watch_poda(now() + interval '91 days', 1000)`)
       expect(await n(ytA)).toBe(0)
     })
   })
@@ -332,8 +332,8 @@ describe.skipIf(skipIfNoLocalDb())('F1 §B: remoção pedida e Desfazer', () => 
       const ytA2 = await ytDe(c.videoA2)
       await semearWatchDoVideo(pg, c.site, ytA, { leituras: 5, miniaturas: 0, alvo: true })
       await semearWatchDoVideo(pg, c.site, ytA2, { leituras: 1, miniaturas: 0, alvo: true })
-      await pg.query(`update public.yt_watch_alvos set saiu_em = now() - interval '40 days', saiu_por = 'janela', reter_ate = now() + interval '100 days' where site_id = $1 and youtube_video_id = $2`, [c.site, ytA])
-      await pg.query(`update public.yt_watch_alvos set saiu_em = now() - interval '40 days', saiu_por = 'janela' where site_id = $1 and youtube_video_id = $2`, [c.site, ytA2])
+      await pg.query(`update public.yt_watch_alvos set saiu_em = now() - interval '100 days', saiu_por = 'janela', reter_ate = now() + interval '100 days' where site_id = $1 and youtube_video_id = $2`, [c.site, ytA])
+      await pg.query(`update public.yt_watch_alvos set saiu_em = now() - interval '100 days', saiu_por = 'janela' where site_id = $1 and youtube_video_id = $2`, [c.site, ytA2])
       const antes = (await q1(pg, `select reter_ate::text as r from public.yt_watch_alvos where site_id = $1 and youtube_video_id = $2`, [c.site, ytA])).r as string
       await pedir(c, c.canalA)
       expect(await escalar<string>(pg, `select reter_ate::text from public.yt_watch_alvos where site_id = $1 and youtube_video_id = $2`, [c.site, ytA])).toBe('infinity')
@@ -612,7 +612,7 @@ describe.skipIf(skipIfNoLocalDb())('F1 §E: E9 x watch (prova da decisão P6, se
   afterAll(async () => { try { await pg.query('rollback') } catch { /* nada aberto */ } await pg.end() })
 
   it('B7 vídeo apagado pela E9: a M9 (D-M9-25) leva junto o alvo e as leituras da watch; conciliar e podar depois não acham nada', async () => {
-    // Antes da M9 a E9 não tocava na watch: a conciliação marcava o alvo "removido" e a poda levava as leituras 31 dias depois (prova da decisão P6).
+    // Antes da M9 a E9 não tocava na watch: a conciliação marcava o alvo "removido" e a poda levava as leituras 91 dias depois (prova da decisão P6).
     // Com a M9 instalada (CI e produção) a própria E9 apaga alvo, leituras e miniaturas do vídeo na mesma transação; a conciliação e a poda ficam inertes.
     await emTransacao(pg, async () => {
       const c = await semearCena(pg, { semWatch: true })
@@ -625,7 +625,7 @@ describe.skipIf(skipIfNoLocalDb())('F1 §E: E9 x watch (prova da decisão P6, se
       expect(await contar('yt_watch_alvos')).toBe(0)
       expect(await contar('yt_watch_readings')).toBe(0)
       await pg.query(`select public.yt_watch_conciliar(now(), '[]'::jsonb)`)
-      await pg.query(`select public.yt_watch_poda(now() + interval '31 days', 1000)`)
+      await pg.query(`select public.yt_watch_poda(now() + interval '91 days', 1000)`)
       expect(await contar('yt_watch_alvos')).toBe(0)
       expect(await contar('yt_watch_readings')).toBe(0)
     })
