@@ -28,11 +28,13 @@ function safeDecode(value: string): string {
 
 // Código de vídeo do YouTube: diferencia caixa e pode ter hífen nas pontas ou duplo.
 const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
+// Mesmo limite do SQL (20261225000001): acima disso a regra do código não é tentada.
+const YOUTUBE_VIDEO_ID_MAX_INPUT = 1024
 
 export function normalizeUtmValue(field: UtmField, value: string | null | undefined): string | null {
   if (value == null) return null
   let v = safeDecode(value)
-  if (field === 'utm_content' && YOUTUBE_VIDEO_ID.test(v.trim())) return v.trim()
+  if (field === 'utm_content' && value.length <= YOUTUBE_VIDEO_ID_MAX_INPUT && YOUTUBE_VIDEO_ID.test(v.trim())) return v.trim()
   if (field === 'utm_term') {
     v = v.trim().toLowerCase()
     return v.length === 0 ? null : v

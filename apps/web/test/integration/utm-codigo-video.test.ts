@@ -2,7 +2,7 @@
  * DB-gated: normalize_utm_value e os gatilhos de tracked_links e link_utm_presets
  * (migration 20261225000001).
  *
- *   npm run db:start && npm run db:reset && HAS_LOCAL_DB=1 npx vitest run test/integration/utm-codigo-video.test.ts
+ *   npm run db:start && npx supabase migration up --local && HAS_LOCAL_DB=1 npx vitest run test/integration/utm-codigo-video.test.ts
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'

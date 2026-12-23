@@ -24,9 +24,11 @@ function trecho(re: RegExp): string {
 const tokens = new RegExp(trecho(/regexp_matches\(v, '([^']+)', 'g'\)/), 'gs')
 // literal E'...': a barra dobrada do SQL vira uma só
 const apara = new RegExp(trecho(/regexp_replace\(d, E'([^']+)'/).replace(/\\\\/g, '\\'), 'g')
+const limite = Number(trecho(/IF length\(v\) <= (\d+) THEN/))
 const codigo = new RegExp(trecho(/IF d ~ '([^']+)' THEN RETURN d/))
 
 function regraDoSql(valor: string): string | null {
+  if (valor.length > limite) return null
   const d = (valor.match(tokens) ?? [])
     .map(t => (/^%[0-7]/.test(t) ? String.fromCharCode(parseInt(t.slice(1), 16)) : t.length > 1 ? ' ' : t))
     .join('')
@@ -34,7 +36,7 @@ function regraDoSql(valor: string): string | null {
   return codigo.test(d) ? d : null
 }
 
-describe('normalize_utm_value (SQL) x normalizeUtmValue (TS): código de vídeo', () => {
+describe('padrões da migration x normalizeUtmValue (TS): código de vídeo', () => {
   it.each(CODIGOS_PRESERVADOS)('os dois preservam %j', (entrada, saida) => {
     expect(regraDoSql(entrada)).toBe(saida)
     expect(normalizeUtmValue('utm_content', entrada)).toBe(saida)
