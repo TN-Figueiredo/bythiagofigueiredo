@@ -28,7 +28,8 @@ export default defineConfig({
   timeout: 90_000,
   retries: 0,
   reporter: [['list'], ['./h4-home/reporter-pulados.ts']],
-  outputDir: `../test-results/h4-${fase}-${modo}`,
+  // uma pasta por volta: a repetição seguinte não apaga o trace da que reprovou
+  outputDir: `../test-results/h4-${fase}-${modo}-${process.env.H4_VOLTA ?? '1'}`,
   use: { ...devices['Desktop Chrome'], baseURL: APP_URL, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   globalSetup: './h4-home/global-setup.ts',
   globalTeardown: './h4-home/global-teardown.ts',

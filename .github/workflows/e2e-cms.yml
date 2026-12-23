@@ -1,0 +1,87 @@
+name: E2E CMS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/e2e-**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-cms-${{ github.ref }}
+  cancel-in-progress: true
+
+# Repositório público: o único segredo é o NPM_TOKEN (o mesmo do ci.yml). As chaves do Supabase são as do
+# banco local que cada job sobe.
+env:
+  SUPABASE_INTERNAL_IMAGE_REGISTRY: docker.io
+
+jobs:
+  cms:
+    name: CMS logado
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TRAVA_LOG: /tmp/cms-junto-rede.log
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm run build:packages
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      # com gotrue (o login precisa dele), diferente do job de integração do ci.yml
+      - run: npx --yes supabase@2.98.2 start --exclude realtime,imgproxy --ignore-health-check
+      - run: npx --yes supabase@2.98.2 db reset --local
+      - run: bash apps/web/e2e/cms-junto/env-ci.sh
+      - run: docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 < apps/web/e2e/cms-junto/semente.sql
+      - name: next build
+        working-directory: apps/web
+        # sem a trava no build (next/font baixa fontes); o ambiente é o mesmo do servidor
+        run: |
+          source e2e/cms-junto/ambiente.sh
+          NODE_OPTIONS=--max-old-space-size=6144 npx next build
+      - name: Playwright (next start + API)
+        working-directory: apps/web
+        run: |
+          source e2e/cms-junto/ambiente.sh
+          npx playwright test -c e2e/cms-junto.config.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-cms
+          retention-days: 3
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+            /tmp/cms-junto-rede.log
+
+  home:
+    name: Home, 3 vezes seguidas
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm run build:packages
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npx --yes supabase@2.98.2 start --exclude realtime,imgproxy --ignore-health-check
+      - run: npx --yes supabase@2.98.2 db reset --local
+      - run: bash apps/web/e2e/cms-junto/env-ci.sh
+      - run: docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "select cron.unschedule(jobid) from cron.job where command ilike '%http%'"
+      - run: H4_REPETICOES=3 bash apps/web/e2e/h4-home/rodar.sh start
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-home
+          retention-days: 3
+          path: apps/web/test-results/

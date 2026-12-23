@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Roda o e2e da home (H4). Pré-requisito: Supabase local DESTE repo de pé (54321/54322) e apps/web/.env.test.
 # Uso: bash apps/web/e2e/h4-home/rodar.sh [dev|start|tudo]   (padrão: tudo)
+# H4_REPETICOES=N repete as fases do modo start N vezes, com um build só.
 # Portas: app 3097, SES falso 3098. Não mata processo nenhum.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -39,6 +40,9 @@ fi
 if [ "$MODO" = start ] || [ "$MODO" = tudo ]; then
   # NEXT_PUBLIC_* entra no pacote no build: o ambiente do build é o mesmo do servidor de teste
   npx tsx e2e/h4-home/build.ts
-  for f in base ads dados vazio; do roda start $f; done
+  for volta in $(seq 1 "${H4_REPETICOES:-1}"); do
+    echo "== start, volta $volta"
+    for f in base ads dados vazio; do H4_VOLTA="$volta" roda start $f; done
+  done
 fi
 exit $falhou
