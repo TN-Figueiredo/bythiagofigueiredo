@@ -13,11 +13,16 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
       let inserted: Row | null = null
       let insertError: { code: string; message: string } | null = null
 
+      let selected = false
+
       const run = () => {
         if (insertError) return { data: null, error: insertError }
+        // Como no PostgREST: escrita sem .select() não devolve linhas.
+        if (inserted && !selected) return { data: null, error: null }
         if (inserted) return { data: [{ ...inserted }], error: null }
         const rows = all.filter((r) => filters.every((f) => f(r)))
         if (patch) for (const r of rows) Object.assign(r, patch)
+        if (patch && !selected) return { data: null, error: null }
         return { data: rows.map((r) => ({ ...r })), error: null, count: rows.length }
       }
       const one = async () => {
@@ -26,7 +31,10 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
       }
 
       const query = {
-        select: () => query,
+        select: () => {
+          selected = true
+          return query
+        },
         order: () => query,
         limit: () => query,
         eq: (col: string, value: unknown) => {

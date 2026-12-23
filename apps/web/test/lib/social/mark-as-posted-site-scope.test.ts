@@ -52,6 +52,8 @@ describe('markAsPosted — separação por site', () => {
     expect(await markAsPosted(POST_A)).toEqual({ ok: true, data: undefined })
 
     expect(tables.social_posts![0]).toMatchObject({ status: 'completed' })
+    // Só quem escreveu a linha segue para as entregas (a releitura de estado não).
+    expect(tables.social_deliveries![0]!.status).not.toBe('pending')
     expect(tables.social_posts![1]).toMatchObject({ status: 'scheduled' })
     expect(tables.social_deliveries![1]).toMatchObject({ status: 'pending' })
   })
