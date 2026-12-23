@@ -186,8 +186,29 @@ describe('GET /go/[code]', () => {
     expect(res.status).toBe(301)
     expect(mockRecordClick).not.toHaveBeenCalled()
     expect(afterTasks).toHaveLength(1)
-    await afterTasks[0]!()
+    const pending = afterTasks[0]!()
+    expect(pending).toBeInstanceOf(Promise)
+    await pending
     expect(mockRecordClick).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['without password', null],
+    ['with password', '$2b$10$somehash'],
+  ])('answers a scheduled link %s as unavailable, without a rewrite', async (_name, hash) => {
+    mockResolve.mockResolvedValue({
+      ...mockLink,
+      password_hash: hash,
+      activates_at: new Date(Date.now() + 60_000).toISOString(),
+    })
+    const { GET } = await import('../../../src/app/go/[code]/route')
+    const req = new Request('http://go.example.com/abc', { headers: { host: 'go.example.com' } })
+    const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
+    // Next recusa NextResponse.rewrite() em route handler e responde 500.
+    expect(res.headers.has('x-middleware-rewrite')).toBe(false)
+    expect(res.status).toBe(410)
+    expect(await res.text()).toBe('Gone — this link has expired.')
+    expect(afterTasks).toHaveLength(0)
   })
 
   it('sends a failed click recording to Sentry', async () => {
