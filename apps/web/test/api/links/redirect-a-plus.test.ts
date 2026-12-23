@@ -51,6 +51,11 @@ vi.mock('next/cache', () => ({
   unstable_cache: (fn: Function) => fn,
 }))
 
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { void task() },
+}))
+
 describe('GET /go/[code] — A++ features', () => {
   beforeEach(() => {
     vi.resetModules()
