@@ -18,7 +18,7 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
         if (inserted) return { data: [{ ...inserted }], error: null }
         const rows = all.filter((r) => filters.every((f) => f(r)))
         if (patch) for (const r of rows) Object.assign(r, patch)
-        return { data: rows.map((r) => ({ ...r })), error: null }
+        return { data: rows.map((r) => ({ ...r })), error: null, count: rows.length }
       }
       const one = async () => {
         const { data, error } = run()
@@ -31,6 +31,12 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
         limit: () => query,
         eq: (col: string, value: unknown) => {
           filters.push((r) => r[col] === value)
+          return query
+        },
+        or: (expr: string) => {
+          const parts = expr.split(',').map((p) => p.split('.'))
+          if (parts.some(([, op]) => op !== 'eq')) throw new Error(`fake: or(${expr}) não suportado`)
+          filters.push((r) => parts.some(([col, , value]) => r[col!] === value))
           return query
         },
         is: (col: string, value: unknown) => {
@@ -51,11 +57,15 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
           patch = values
           return query
         },
-        insert: (values: Row) => {
+        insert: (values: Row | Row[]) => {
+          if (Array.isArray(values)) {
+            all.push(...values.map((v) => ({ id: crypto.randomUUID(), ...v })))
+            return query
+          }
           if (values.id !== undefined && all.some((r) => r.id === values.id)) {
             insertError = { code: '23505', message: 'duplicate key value violates unique constraint' }
           } else {
-            inserted = { ...values }
+            inserted = { id: crypto.randomUUID(), ...values }
             all.push(inserted)
           }
           return query
