@@ -312,7 +312,8 @@ export async function createSocialPost(data: {
         created_by: userId,
         type: (row.type as PostType) ?? parsed.data.type,
         status: 'publishing',
-        content: parsed.data.content,
+        // Do banco: traz o link curto gravado depois do insert.
+        content: (row.content as SocialPost['content']) ?? parsed.data.content,
         scheduled_at: null,
         user_timezone: (row.user_timezone as string) ?? parsed.data.userTimezone ?? 'America/Sao_Paulo',
         published_at: null,

@@ -337,3 +337,21 @@ describe('reenvio de publicação imediata', () => {
     expect(post()).toMatchObject({ status: 'completed' })
   })
 })
+
+describe('link curto em URL digitada à mão', () => {
+  it('o provedor recebe o link curto e o banco não volta à URL original', async () => {
+    h.link.mockResolvedValue({ linkId: 'l1', code: 'abc' })
+    tables.social_connections![0]!.provider = 'facebook'
+
+    const result = await createSocialPost({
+      type: 'link',
+      content: { title: 't', url: 'https://exemplo.test/artigo' },
+      platforms: ['facebook'],
+      publishNow: true,
+    })
+
+    expect(result).toMatchObject({ ok: true })
+    expect(h.publish.mock.calls[0]![0].content.url).toBe('https://go.test/abc')
+    expect(post((result as { data: { id: string } }).data.id).content).toMatchObject({ url: 'https://go.test/abc' })
+  })
+})
