@@ -11,6 +11,7 @@ type Linha = Record<string, unknown>
 const AGORA = Date.parse('2026-12-23T15:00:00Z')
 const SITE = 'site-1'
 const PROJETO = 'https://novkqtvcnsiwhkxihurk.supabase.co'
+const SH = '/repo/apps/web/scripts/bancada-chave.sh'
 const linha = (id: string, extra: Linha = {}): Linha => ({
   id, site_id: SITE, name: `cowork-${id}`, permissions: ['read', 'write'], expires_at: null, revoked_at: null,
   user_id: null, created_by: null, created_at: '2026-01-01T00:00:00+00:00', last_used_at: null, key_hash: `hash-${id}`, ...extra,
@@ -21,7 +22,9 @@ interface Ganchos {
   releituraFalha?: boolean
   depoisDeGravar?: (linhas: Linha[]) => void
   semExpiresAt?: boolean
-  updateFalha?: boolean
+  updateFalha?: 'gravou' | 'nao-gravou' | 'erro'
+  fotoDepoisFalha?: boolean
+  contagemErrada?: boolean
 }
 
 function bancoDeMentira(linhas: Linha[], sites: Linha[] = [{ id: SITE, domains: ['bythiagofigueiredo.com'] }], g: Ganchos = {}) {
@@ -48,17 +51,22 @@ function bancoDeMentira(linhas: Linha[], sites: Linha[] = [{ id: SITE, domains: 
       }
       if (op === 'update') {
         escritas.push({ op, valores, filtros })
+        if (g.updateFalha === 'erro') return { data: null, error: { code: '57014' } }
+        if (g.updateFalha !== 'nao-gravou') {
+          linhas.filter(casa).forEach((l) => Object.assign(l, valores))
+          g.depoisDeGravar?.(linhas)
+        }
         if (g.updateFalha) throw new Error('timeout')
-        linhas.filter(casa).forEach((l) => Object.assign(l, valores))
-        g.depoisDeGravar?.(linhas)
         return { data: null, error: null }
       }
       selects.push(colunas)
       if (g.semExpiresAt && colunas.includes('expires_at')) return { data: null, error: { code: '42703' }, count: null }
       if (g.releituraFalha && filtros.some(([, c]) => c === 'key_hash')) return { data: null, error: { code: '57014' }, count: null }
+      const foto = colunas.includes('expires_at')
+      if (g.fotoDepoisFalha && foto && escritas.length) return { data: null, error: { code: '57P01' }, count: null }
       const achadas = base.filter(casa)
       const data = achadas.map((l) => Object.fromEntries(colunas.split(',').map((c) => [c.trim(), structuredClone(l[c.trim()] ?? null)])))
-      return { data, error: null, count: achadas.length }
+      return { data, error: null, count: achadas.length + (g.contagemErrada && foto ? 1 : 0) }
     }
     const q = {
       select(c: string) { colunas = c; return q },
@@ -91,7 +99,8 @@ beforeEach(() => {
 afterEach(() => rmSync(pasta, { recursive: true, force: true }))
 
 async function rodar(args: string[], banco: ReturnType<typeof bancoDeMentira>, extra: Partial<Deps> = {}) {
-  return executar(args, {
+  const codigo = await executar(args, {
+    comando: SH,
     db: banco.db,
     projetoUrl: PROJETO,
     destino,
@@ -101,6 +110,9 @@ async function rodar(args: string[], banco: ReturnType<typeof bancoDeMentira>, e
     dizer: (t) => { saida.push(t) },
     ...extra,
   })
+  // Nenhum PAROU (fora o de uso) pode mandar colar `<id>`: o zsh não aceita.
+  if (codigo !== 2) for (const t of saida) if (t.startsWith('PAROU')) expect(t).not.toMatch(/<|>/)
+  return codigo
 }
 const texto = () => saida.join('\n')
 const chaveDoArquivo = () => /^CMS_CHAVE=(.+)$/m.exec(readFileSync(destino, 'utf8'))![1]!
@@ -175,9 +187,12 @@ describe('criação', () => {
     }
   })
 
-  it('a ativa que impede é dita pelo id', async () => {
-    await rodar([], bancoDeMentira([linha('velha', { name: 'bancada-leitura-20260101' })]))
-    expect(texto()).toContain('velha')
+  it('cada ativa que impede vem com o comando pronto de revogar', async () => {
+    await rodar([], bancoDeMentira([
+      linha('velha', { name: 'bancada-leitura-20260101' }), linha('outra', { name: 'bancada-leitura-20260201' }),
+    ]))
+    expect(texto()).toContain(`bash ${SH} --revogar velha`)
+    expect(texto()).toContain(`bash ${SH} --revogar outra`)
   })
 
   it('vencida ou revogada do mesmo prefixo não impede', async () => {
@@ -211,7 +226,9 @@ describe('criação', () => {
     expect(await rodar(['--criar'], b)).toBe(1)
     expect(esperas).toEqual([5000])
     expect(existsSync(destino)).toBe(false)
-    expect(texto()).toContain('PAROU')
+    expect(texto()).toContain('não achei a chave bancada-leitura-20261223 após 5 s')
+    expect(texto()).toContain(`bash ${SH}`)
+    expect(texto()).not.toContain('nada foi criado')
     semSegredo()
   })
 
@@ -220,6 +237,8 @@ describe('criação', () => {
     expect(await rodar(['--criar'], b)).toBe(1)
     expect(existsSync(destino)).toBe(true)
     expect(texto()).toMatch(/PAROU.*bancada-leitura-20261223/)
+    expect(texto()).toContain(`bash ${SH}`)
+    expect(texto()).toContain(`apague ${destino}`)
     semSegredo()
   })
 
@@ -227,6 +246,7 @@ describe('criação', () => {
     const b = bancoDeMentira([linha('a')], undefined, { depoisDeGravar: (l) => { l[0]!.expires_at = '2030-01-01T00:00:00+00:00' } })
     expect(await rodar(['--criar'], b)).toBe(1)
     expect(texto()).toMatch(/PAROU.*a.*expires_at/)
+    expect(texto()).toContain(`bash ${SH} --revogar nova`)
     expect(b.escritas).toHaveLength(1)
     semSegredo()
   })
@@ -241,10 +261,39 @@ describe('criação', () => {
     ['site_id', (l: Linha) => { l.site_id = 'outro' }],
     ['revoked_at', (l: Linha) => { l.revoked_at = '2026-12-23T15:00:00+00:00' }],
     ['expires_at', (l: Linha) => { l.expires_at = '2030-01-01T00:00:00+00:00' }],
+    ['expires_at', (l: Linha) => { l.expires_at = new Date(Date.parse(l.expires_at as string) + 3_600_000).toISOString() }],
   ])('linha nova com %s errado dá PAROU', async (campo, estragar) => {
     const b = bancoDeMentira([], undefined, { depoisDeGravar: (l) => estragar(l[l.length - 1]!) })
     expect(await rodar(['--criar'], b)).toBe(1)
     expect(texto()).toMatch(new RegExp(`PAROU.*nova.*${campo}`))
+  })
+
+  it.each(['user_id', 'created_by'])('%s alterado em outra linha dá PAROU', async (campo) => {
+    const b = bancoDeMentira([linha('a')], undefined, { depoisDeGravar: (l) => { l[0]![campo] = 'alguem' } })
+    expect(await rodar(['--criar'], b)).toBe(1)
+    expect(texto()).toMatch(new RegExp(`PAROU.*a.*mudou ${campo}`))
+  })
+
+  it('linha que sumiu dá PAROU', async () => {
+    const b = bancoDeMentira([linha('a')], undefined, { depoisDeGravar: (l) => { l.shift() } })
+    expect(await rodar(['--criar'], b)).toBe(1)
+    expect(texto()).toMatch(/PAROU.*id a: a linha sumiu/)
+  })
+
+  it('foto de depois que falha: mantém o arquivo e traz id e comando', async () => {
+    const b = bancoDeMentira([linha('a')], undefined, { fotoDepoisFalha: true })
+    expect(await rodar(['--criar'], b)).toBe(1)
+    expect(existsSync(destino)).toBe(true)
+    expect(texto()).toContain('57P01')
+    expect(texto()).toContain(`bash ${SH} --revogar nova`)
+    semSegredo()
+  })
+
+  it('foto incompleta para antes de gravar', async () => {
+    const b = bancoDeMentira([linha('a')], undefined, { contagemErrada: true })
+    expect(await rodar(['--criar'], b)).toBe(1)
+    expect(b.escritas).toEqual([])
+    expect(texto()).toContain('incompleta')
   })
 
   it('total diferente de antes + 1 dá PAROU', async () => {
@@ -293,11 +342,53 @@ describe('--revogar', () => {
     expect(texto()).toMatch(/PAROU.*a.*name/)
   })
 
-  it('update sem resposta que não gravou: espera 5 s, relê e diz PAROU', async () => {
-    const b = bancoDeMentira([alvo()], undefined, { updateFalha: true })
+  it.each([['nao-gravou', 'sem resposta'], ['erro', '57014']] as const)('update %s: diz que CONTINUA ATIVA e traz o comando', async (updateFalha, motivo) => {
+    const b = bancoDeMentira([alvo()], undefined, { updateFalha })
     expect(await rodar(['--revogar', 'k1'], b)).toBe(1)
     expect(esperas).toEqual([5000])
-    expect(texto()).toMatch(/PAROU.*k1.*revoked_at/)
+    expect(texto()).toMatch(/PAROU: a chave k1 CONTINUA ATIVA/)
+    expect(texto()).toContain(motivo)
+    expect(texto()).toContain(`bash ${SH} --revogar k1`)
+  })
+
+  it('update sem resposta com a linha já gravada: espera 5 s e confirma a revogação', async () => {
+    const b = bancoDeMentira([alvo()], undefined, { updateFalha: 'gravou' })
+    expect(await rodar(['--revogar', 'k1'], b)).toBe(0)
+    expect(esperas).toEqual([5000])
+    expect(texto()).toContain('REVOGADA: id k1')
+  })
+
+  it('outra linha alterada junto com revogação que não valeu: CONTINUA ATIVA e a diferença', async () => {
+    const b = bancoDeMentira([alvo(), linha('a')])
+    const original = b.db.from.bind(b.db)
+    b.db.from = ((t: string) => {
+      const q = original(t) as unknown as { update: (v: Linha) => unknown }
+      q.update = () => { b.linhas[1]!.name = 'mudou'; return q }
+      return q
+    }) as unknown as Deps['db']['from']
+    expect(await rodar(['--revogar', 'k1'], b)).toBe(1)
+    expect(texto()).toMatch(/CONTINUA ATIVA.*nenhuma linha mudou.*id a: mudou name/)
+  })
+
+  it('outra linha alterada com a revogação valendo diz que ficou revogada', async () => {
+    const b = bancoDeMentira([alvo(), linha('a')], undefined, { depoisDeGravar: (l) => { l[1]!.name = 'mudou' } })
+    expect(await rodar(['--revogar', 'k1'], b)).toBe(1)
+    expect(texto()).toContain('A chave k1 ficou revogada')
+  })
+
+  it('foto de depois que falha: não sabe, e traz o comando para conferir', async () => {
+    const b = bancoDeMentira([alvo()], undefined, { fotoDepoisFalha: true })
+    expect(await rodar(['--revogar', 'k1'], b)).toBe(1)
+    expect(texto()).toContain(`bash ${SH} --revogar k1 --seco`)
+  })
+
+  it('dois sites para sem gravar', async () => {
+    const b = bancoDeMentira([alvo()], [
+      { id: 's1', domains: ['bythiagofigueiredo.com'] }, { id: 's2', domains: ['bythiagofigueiredo.com'] },
+    ])
+    expect(await rodar(['--revogar', 'k1'], b)).toBe(1)
+    expect(b.escritas).toEqual([])
+    expect(texto()).toContain('2 sites')
   })
 })
 

@@ -19,14 +19,17 @@ const DOMINIO = 'bythiagofigueiredo.com'
 const PREFIXO = 'bancada-leitura-'
 const DIAS = 180
 const ESPERA_MS = 5000
-// Nunca key_hash. last_used_at fica de fora: o CMS o muda a cada pedido.
-const COLUNAS = 'id, site_id, name, permissions, expires_at, revoked_at'
-const CAMPOS = ['site_id', 'name', 'permissions', 'expires_at', 'revoked_at'] as const
+// key_hash fica fora de propósito (nunca sai do banco): a troca do hash de outra linha não é vista por esta foto.
+// last_used_at também fica fora: o CMS o muda a cada pedido.
+const COLUNAS = 'id, site_id, name, permissions, expires_at, revoked_at, user_id, created_by'
+const CAMPOS = ['site_id', 'name', 'permissions', 'expires_at', 'revoked_at', 'user_id', 'created_by'] as const
 
 export interface Deps {
   db: Pick<SupabaseClient, 'from'>
   projetoUrl: string
   destino: string
+  /** Caminho absoluto do .sh, para os comandos prontos dos avisos. */
+  comando: string
   agora: () => number
   aleatorio: (n: number) => Buffer
   dormir: (ms: number) => Promise<unknown>
@@ -40,6 +43,8 @@ interface Linha {
   permissions: string[]
   expires_at: string | null
   revoked_at: string | null
+  user_id: string | null
+  created_by: string | null
 }
 
 class Parou extends Error {}
@@ -63,6 +68,12 @@ export function lerArgumentos(args: string[]): Pedido | null {
   if (criar && id !== null) return null
   if (id !== null) return { acao: 'revogar', id, seco }
   return { acao: 'criar', seco: seco || !criar }
+}
+
+/** Linha pronta para colar no zsh. */
+function rodarSh(d: Deps, ...args: string[]): string {
+  const caminho = /^[\w./-]+$/.test(d.comando) ? d.comando : `'${d.comando.replaceAll("'", "'\\''")}'`
+  return ['bash', caminho, ...args].join(' ')
 }
 
 const sha256 = (t: string) => createHash('sha256').update(t).digest('hex')
@@ -163,7 +174,8 @@ async function criar(d: Deps, seco: boolean): Promise<void> {
   mostrarFoto(d, antes)
   const impede = antes.filter((l) => l.name.startsWith(PREFIXO) && ativa(l, d.agora()))
   if (impede.length) {
-    throw new Parou(`já há chave ativa da Bancada: id ${impede.map((l) => l.id).join(', ')}. Para trocar, rode --revogar <id> primeiro.`)
+    const linhas = impede.map((l) => `id ${l.id}: ${rodarSh(d, '--revogar', l.id)}`)
+    throw new Parou(`já há chave ativa da Bancada. Para trocar, revogue primeiro. ${linhas.join(' ; ')}`)
   }
   const nome = PREFIXO + diaDeSaoPaulo(d.agora()).replaceAll('-', '')
   const venceEm = d.agora() + DIAS * 86_400_000
@@ -177,7 +189,8 @@ async function criar(d: Deps, seco: boolean): Promise<void> {
   const hash = sha256(chave)
   gravarArquivo(d.destino, chave)
 
-  const conferir = `O arquivo ${d.destino} foi mantido; confira a chave ${nome} no banco antes de qualquer outra coisa.`
+  const conferir = `O arquivo ${d.destino} foi mantido. Rode ${rodarSh(d)} (sem opção, lista as chaves): se ${nome} aparecer ativa, `
+    + `rode o comando de revogar que ele mostra, apague ${d.destino} e crie de novo; se não aparecer, só apague ${d.destino}`
   const insert = await consultar(d.db.from('pipeline_api_keys').insert({
     site_id: site, name: nome, key_hash: hash, permissions: ['read'], expires_at: new Date(venceEm).toISOString(),
   }))
@@ -195,7 +208,7 @@ async function criar(d: Deps, seco: boolean): Promise<void> {
   const achadas = (releitura.data ?? []) as { id: string }[]
   if (achadas.length === 0 && insert.falha) {
     unlinkSync(d.destino)
-    throw new Parou(`o banco não gravou a chave ${nome} (${insert.falha}). Apaguei o arquivo; nada foi criado.`)
+    throw new Parou(`não achei a chave ${nome} após 5 s (${insert.falha}). Apaguei o arquivo. Daqui a 1 minuto, rode sem opção para confirmar: ${rodarSh(d)}`)
   }
   if (achadas.length !== 1) throw new Parou(`a releitura achou ${achadas.length} linhas para ${nome}. ${conferir}`)
   const id = achadas[0]!.id
@@ -205,7 +218,7 @@ async function criar(d: Deps, seco: boolean): Promise<void> {
     depois = await fotografar(d)
   } catch (e) {
     if (!(e instanceof Parou)) throw e
-    throw new Parou(`${e.message} A chave ${nome} (id ${id}) foi gravada. ${conferir}`)
+    throw new Parou(`${e.message} A chave ${nome} (id ${id}) foi gravada e o arquivo ${d.destino} mantido. Para desfazer: ${rodarSh(d, '--revogar', id)}`)
   }
   const erros = diferencas(antes, depois, [id])
   if (depois.length !== antes.length + 1) erros.push(`total ${depois.length}, esperava ${antes.length + 1}`)
@@ -216,10 +229,13 @@ async function criar(d: Deps, seco: boolean): Promise<void> {
     if (JSON.stringify(nova.permissions) !== '["read"]') erros.push(`id ${id}: errado permissions`)
     if (nova.site_id !== site) erros.push(`id ${id}: errado site_id`)
     if (nova.revoked_at !== null) erros.push(`id ${id}: errado revoked_at`)
-    if (!nova.expires_at || diaDeSaoPaulo(Date.parse(nova.expires_at)) !== diaDeSaoPaulo(venceEm)) erros.push(`id ${id}: errado expires_at`)
+    if (!nova.expires_at || Date.parse(nova.expires_at) !== venceEm) erros.push(`id ${id}: errado expires_at`)
   }
   if ((statSync(d.destino).mode & 0o777) !== 0o600) erros.push(`${d.destino}: modo diferente de 0600`)
-  if (erros.length) throw new Parou(`${erros.join('; ')}. Chave nova: id ${id}. Nada foi consertado sozinho. ${conferir}`)
+  if (erros.length) {
+    throw new Parou(`${erros.join('; ')}. Nada foi consertado sozinho. A chave nova (id ${id}) e o arquivo ${d.destino} foram mantidos. `
+      + `Para desfazer: ${rodarSh(d, '--revogar', id)}`)
+  }
 
   d.dizer(`CRIADA: id ${id} | nome ${nome} | vence em ${diaDeSaoPaulo(venceEm)} | arquivo ${d.destino} (0600)`)
   d.dizer(`Conferido: ${antes.length} outras chaves iguais à foto, total ${depois.length}.`)
@@ -250,7 +266,7 @@ async function revogar(d: Deps, id: string, seco: boolean): Promise<void> {
     depois = await fotografar(d)
   } catch (e) {
     if (!(e instanceof Parou)) throw e
-    throw new Parou(`${e.message} Não sei se a chave ${id} foi revogada: rode --revogar ${id} --seco para conferir.`)
+    throw new Parou(`${e.message} Não sei se a chave ${id} foi revogada. Para conferir: ${rodarSh(d, '--revogar', id, '--seco')}`)
   }
   const erros = diferencas(antes.filter((l) => l.id !== id), depois, [id])
   const lida = depois.find((l) => l.id === id)
@@ -261,7 +277,12 @@ async function revogar(d: Deps, id: string, seco: boolean): Promise<void> {
       if (c !== 'revoked_at' && JSON.stringify(lida[c]) !== JSON.stringify(alvo[c])) erros.push(`id ${id}: mudou ${c}`)
     }
   }
-  if (erros.length) throw new Parou(`${erros.join('; ')}. Nada foi consertado sozinho.`)
+  const outras = erros.length ? ` ${erros.join('; ')}. Nada foi consertado sozinho.` : ''
+  if (lida && lida.revoked_at === null) {
+    throw new Parou(`a chave ${id} CONTINUA ATIVA: o banco não gravou a revogação (${update.falha ?? 'nenhuma linha mudou'}). `
+      + `Rode de novo: ${rodarSh(d, '--revogar', id)}${outras ? ` |${outras}` : ''}`)
+  }
+  if (outras) throw new Parou(`${lida ? `A chave ${id} ficou revogada.` : ''}${outras}`)
 
   d.dizer(`REVOGADA: id ${id} (${alvo.name}). Vale no próximo pedido. Conferido: as outras chaves iguais à foto.`)
   d.dizer(`Apague você o arquivo ${d.destino} (se for o desta chave).`)
@@ -280,13 +301,14 @@ export async function executar(args: string[], d: Deps): Promise<number> {
   } catch (e) {
     const texto = e instanceof Parou
       ? e.message
-      : `erro inesperado (${e instanceof Error ? e.name : 'desconhecido'}); confira as chaves no banco e o arquivo ${d.destino}.`
+      : `erro inesperado (${e instanceof Error ? e.name : 'desconhecido'}); confira o arquivo ${d.destino} e liste as chaves: ${rodarSh(d)}`
     d.dizer(`PAROU: ${texto}`)
     return 1
   }
 }
 
 async function main(): Promise<number> {
+  const comando = process.env.BANCADA_SH || resolve('apps/web/scripts/bancada-chave.sh')
   const arquivo = resolve(process.env.BANCADA_ENV_FILE || 'apps/web/.env.local')
   let env: Record<string, string>
   try {
@@ -308,6 +330,7 @@ async function main(): Promise<number> {
   })
   return executar(process.argv.slice(2), {
     db,
+    comando,
     projetoUrl: url,
     destino: join(homedir(), '.config/media-production/cms.env'),
     agora: Date.now,
@@ -320,7 +343,7 @@ async function main(): Promise<number> {
 // Só roda quando chamado como script: o teste importa `executar` sem tocar em banco nenhum.
 if (process.argv[1]?.endsWith('provision-bancada-read-key.ts')) {
   main().then((c) => { process.exitCode = c }, () => {
-    console.log('PAROU: falha inesperada; confira as chaves no banco.')
+    console.log('PAROU: falha inesperada; rode o mesmo .sh sem opção para listar as chaves.')
     process.exitCode = 1
   })
 }
