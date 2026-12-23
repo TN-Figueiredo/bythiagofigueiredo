@@ -40,8 +40,10 @@ vi.mock('@/lib/supabase/service', () => ({
   }),
 }))
 
+import { Constants } from '@/types/database.types'
 import EditLinkPage from '@/app/cms/(authed)/links/[id]/edit/page'
 import { NewLinkFormWrapper } from '@/app/cms/(authed)/links/new/_form'
+import { createLink, updateLink } from '@/app/cms/(authed)/links/actions'
 
 // Como o PostgREST devolve timestamptz: offset "+00:00", sem "Z".
 const ROW = {
@@ -63,6 +65,8 @@ const ROW = {
   expires_at: '2027-07-15T15:30:00+00:00',
   activates_at: '2027-01-15T13:00:00+00:00',
   pass_click_ids: false,
+  active: false,
+  click_limit: 50,
   deleted_at: null,
 }
 
@@ -140,5 +144,85 @@ describe('editar link', () => {
     expect(updated).toMatchObject({
       expires_at: null, activates_at: null, pass_click_ids: true, utm_id: null,
     })
+  })
+})
+
+async function create() {
+  fireEvent.click(screen.getByRole('button', { name: /create link/i }))
+  await waitFor(() => expect(db.inserted).not.toBeNull())
+  return db.inserted as Record<string, unknown>
+}
+const toggle = () => screen.getByRole('checkbox', { name: 'Active' }) as HTMLInputElement
+
+describe('Active e Click Limit', () => {
+  it('criar grava o link pausado e com limite', async () => {
+    render(<NewLinkFormWrapper siteId="site-1" />)
+    type('destination_url', 'https://example.com/b')
+    type('click_limit', '25')
+    fireEvent.click(toggle())
+    expect(await create()).toMatchObject({ active: false, click_limit: 25 })
+  })
+
+  it('criar sem mexer grava ativo e sem limite', async () => {
+    render(<NewLinkFormWrapper siteId="site-1" />)
+    type('destination_url', 'https://example.com/b')
+    expect(await create()).toMatchObject({ active: true, click_limit: null })
+  })
+
+  it('editar reabre com o que está gravado', async () => {
+    await openEdit()
+    expect(toggle().checked).toBe(false)
+    expect(input('click_limit').value).toBe('50')
+  })
+
+  it('editar grava a mudança, e limite vazio vira sem limite', async () => {
+    await openEdit()
+    fireEvent.click(toggle())
+    type('click_limit', '')
+    expect(await save()).toMatchObject({ active: true, click_limit: null })
+  })
+
+  it('limite 0 no banco (a rota /go trata como sem limite) não trava o salvar', async () => {
+    db.row = { ...ROW, click_limit: 0 }
+    await openEdit()
+    expect(input('click_limit').value).toBe('')
+    expect(await save()).toMatchObject({ click_limit: null })
+  })
+
+  it.each([0, -1, 1.5, 2_147_483_648])('recusa limite %s', async (click_limit) => {
+    const result = await createLink({ destination_url: 'https://example.com/b', click_limit })
+    expect(result.ok).toBe(false)
+    expect(db.inserted).toBeNull()
+  })
+})
+
+describe('esvaziar campos', () => {
+  it('título, tags e UTM apagados gravam vazio', async () => {
+    await openEdit()
+    type('title', '')
+    for (const id of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id']) {
+      type(id, '')
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag a' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag b' }))
+    expect(await save()).toMatchObject({
+      title: null, tags: [],
+      utm_source: null, utm_medium: null, utm_campaign: null,
+      utm_term: null, utm_content: null, utm_id: null,
+    })
+  })
+
+  it('campo que não veio no pedido fica intocado', async () => {
+    await updateLink('link-1', { destination_url: 'https://example.com/c' })
+    expect(Object.keys(db.updated as object).sort()).toEqual(['destination_url', 'updated_at'])
+  })
+})
+
+describe('tipo de origem', () => {
+  // Valores do enum link_source_type, direto dos tipos gerados do banco.
+  it.each([...Constants.public.Enums.link_source_type])('salva %s sem mudar o tipo', async (source_type) => {
+    db.row = { ...ROW, source_type }
+    await openEdit()
+    expect(await save()).toMatchObject({ source_type })
   })
 })
