@@ -391,6 +391,8 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
               onClick={async () => {
                 if (!canPublish || publishing) return
                 setPublishing(true)
+                // Ao sair para o detalhe de um post que falhou, o botão fica travado até a navegação.
+                let leavingFailedPost = false
                 try {
                   const scheduledAt = schedMode === 'schedule' && selectedDate && selectedTime
                     ? new Date(`${selectedDate.toISOString().split('T')[0]}T${selectedTime}:00`).toISOString()
@@ -415,12 +417,13 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
                     }
                   } else if ('id' in result) {
                     // O post já existe: ir ao detalhe (erro e reenvio) evita criar e publicar de novo.
+                    leavingFailedPost = true
                     router.push(`/cms/social/${result.id}`)
                   } else {
                     alert('Erro ao publicar')
                   }
                 } finally {
-                  setPublishing(false)
+                  if (!leavingFailedPost) setPublishing(false)
                 }
               }}
               className="inline-flex items-center gap-[7px] rounded-[9px] border px-[15px] py-[9px] text-[13.5px] font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none"
