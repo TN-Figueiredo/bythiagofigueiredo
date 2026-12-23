@@ -183,5 +183,8 @@ export interface NewsletterHubStrings {
     recipientLabel: string
     recipientPlaceholder: string
     invalidEmail: string
+    errorBounced: string
+    errorSuppressed: string
+    errorRecipientCheck: string
   }
 }

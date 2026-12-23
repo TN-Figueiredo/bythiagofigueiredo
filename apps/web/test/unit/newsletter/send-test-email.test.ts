@@ -56,12 +56,19 @@ vi.mock('@tn-figueiredo/auth-nextjs', () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'user-1', email: 'me@example.com' } } }) },
   }),
 }))
+vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
+  createServerClient: () => ({
+    auth: { getUser: async () => ({ data: { user: { id: 'user-1', email: 'me@example.com' } } }) },
+  }),
+  requireSiteScope: async () => ({ ok: true, user: { id: 'user-1' } }),
+}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn() }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: vi.fn() }) }))
 const mockSend = vi.fn()
 vi.mock('@/lib/email/service', () => ({ getEmailService: () => ({ send: mockSend }) }))
 
 import { sendTestEmail } from '@/app/cms/(authed)/newsletters/actions'
+import { sendTestTemplate } from '@/app/cms/(authed)/newsletters/actions-test-center'
 import { resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -109,7 +116,7 @@ describe('sendTestEmail: destinatario', () => {
     expect(serviceCalls).toEqual([])
   })
 
-  it.each(['bounced', 'complained', 'unsubscribed'])('recusa endereco %s', async (status) => {
+  it.each(['complained', 'unsubscribed'])('recusa endereco %s', async (status) => {
     subs = [sub('other@example.com', status)]
     expect(await sendTestEmail('ed-1', 'Other@example.com')).toEqual({ ok: false, error: 'recipient_suppressed' })
     expect(mockSend).not.toHaveBeenCalled()
@@ -161,5 +168,66 @@ describe('sendTestEmail: montagem', () => {
     expect(html).not.toContain('alert(')
     expect(html).not.toContain('onerror')
     expect(html).toContain('Resumo')
+  })
+})
+
+const paths = [
+  ['sendTestEmail', (to?: string) => sendTestEmail('ed-1', to)],
+  ['sendTestTemplate', (to?: string) => sendTestTemplate('confirm', 'en', { toEmail: to })],
+] as const
+
+describe.each(paths)('%s: limite e supressao', (_name, send) => {
+  it('20 pedidos em paralelo mandam um so', async () => {
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => send(`p${i}@example.com`)))
+    expect(mockSend).toHaveBeenCalledTimes(1)
+    expect(results.filter((r) => !r.ok && r.error === 'rate_limited')).toHaveLength(19)
+  })
+
+  it.each(['me@example.com', 'ME@example.com', undefined])(
+    'o proprio endereco (%j) recebe mesmo descadastrado',
+    async (to) => {
+      subs = [sub(sha('me@example.com'), 'unsubscribed'), sub('me@example.com', 'unsubscribed', 'type-2')]
+      expect((await send(to)).ok).toBe(true)
+      expect(mockSend).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('o proprio endereco com bounce permanente e recusado, com o motivo', async () => {
+    subs = [sub('me@example.com', 'bounced')]
+    expect(await send()).toEqual({ ok: false, error: 'recipient_bounced' })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  it('o proprio endereco com reclamacao de spam e recusado', async () => {
+    subs = [sub('me@example.com', 'complained')]
+    expect(await send()).toEqual({ ok: false, error: 'recipient_suppressed' })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['bounced', 'recipient_bounced'],
+    ['complained', 'recipient_suppressed'],
+    ['unsubscribed', 'recipient_suppressed'],
+  ])('terceiro %s e recusado', async (status, error) => {
+    subs = [sub('other@example.com', status, 'type-2')]
+    expect(await send('other@example.com')).toEqual({ ok: false, error })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  it('acha o hash do endereco como foi digitado', async () => {
+    subs = [sub(sha('Other@Example.com'), 'unsubscribed', 'type-2')]
+    expect(await send('Other@Example.com')).toEqual({ ok: false, error: 'recipient_suppressed' })
+  })
+
+  it('falha fechado se a consulta de assinatura falha', async () => {
+    subsError = { message: 'boom' }
+    expect(await send('other@example.com')).toEqual({ ok: false, error: 'recipient_check_failed' })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  it('recusa nao gasta a vaga', async () => {
+    subs = [sub('other@example.com', 'bounced')]
+    await send('other@example.com')
+    expect((await send('free@example.com')).ok).toBe(true)
   })
 })

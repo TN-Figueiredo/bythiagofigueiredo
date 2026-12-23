@@ -8,7 +8,7 @@ const COOLDOWN_MS = 60_000
 const HOURLY_CAP = 10
 const HOUR_MS = 60 * 60 * 1000
 
-export function checkTestSendLimit(userId: string): 'rate_limited' | 'hourly_limit_exceeded' | null {
+function checkTestSendLimit(userId: string): 'rate_limited' | 'hourly_limit_exceeded' | null {
   const now = Date.now()
 
   // 60s cooldown
@@ -31,7 +31,7 @@ export function checkTestSendLimit(userId: string): 'rate_limited' | 'hourly_lim
   return null
 }
 
-export function recordTestSend(userId: string): void {
+function recordTestSend(userId: string): void {
   const now = Date.now()
   lastSendMap.set(userId, now)
 
@@ -41,6 +41,13 @@ export function recordTestSend(userId: string): void {
   } else {
     hourly.count += 1
   }
+}
+
+/** Checks and takes the slot in one synchronous step, so parallel calls cannot all pass. */
+export function takeTestSendSlot(userId: string): 'rate_limited' | 'hourly_limit_exceeded' | null {
+  const error = checkTestSendLimit(userId)
+  if (!error) recordTestSend(userId)
+  return error
 }
 
 export function resetTestSendLimits(): void {

@@ -8,7 +8,8 @@ import { WelcomeEmail } from '@/emails/welcome'
 import { Newsletter } from '@/emails/newsletter'
 import { getEmailService } from '@/lib/email/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { checkTestSendLimit, recordTestSend, resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
+import { takeTestSendSlot, resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
+import { testRecipientRefusal } from '@/lib/newsletter/test-recipient'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -224,10 +225,26 @@ export async function sendTestTemplate(
   const toEmail = customEmail || user.email
   if (!toEmail) return { ok: false, error: 'no_user_email' }
 
-  // Rate limit check
-  const userId = user.id
-  const limitError = checkTestSendLimit(userId)
-  if (limitError) return { ok: false, error: limitError }
+  // The edition gives the subject and the type for the suppression rule.
+  let edition: { subject: string | null; newsletter_type_id: string | null } | null = null
+  if (template === 'edition' && opts?.editionId) {
+    const { getSupabaseServiceClient } = await import('@/lib/supabase/service')
+    const { data } = await getSupabaseServiceClient()
+      .from('newsletter_editions')
+      .select('subject, newsletter_type_id')
+      .eq('id', opts.editionId)
+      .eq('site_id', ctx.siteId)
+      .single()
+    edition = data
+  }
+
+  const refusal = await testRecipientRefusal({
+    email: toEmail,
+    userEmail: user.email,
+    siteId: ctx.siteId,
+    typeId: edition?.newsletter_type_id ?? null,
+  })
+  if (refusal) return { ok: false, error: refusal }
 
   // Render
   const renderResult = await renderTestTemplate(template, locale, opts)
@@ -242,25 +259,16 @@ export async function sendTestTemplate(
     case 'welcome':
       subject = `[TEST] ${WELCOME_SUBJECTS[locale] ?? WELCOME_SUBJECTS.en}`
       break
-    case 'edition': {
-      if (opts?.editionId) {
-        const { getSupabaseServiceClient } = await import('@/lib/supabase/service')
-        const supabase = getSupabaseServiceClient()
-        const { data: edition } = await supabase
-          .from('newsletter_editions')
-          .select('subject')
-          .eq('id', opts.editionId)
-          .eq('site_id', ctx.siteId)
-          .single()
-        subject = `[TEST] ${edition?.subject ?? 'Newsletter'}`
-      } else {
-        subject = '[TEST] Newsletter'
-      }
+    case 'edition':
+      subject = `[TEST] ${edition?.subject ?? 'Newsletter'}`
       break
-    }
     default:
       subject = '[TEST] Newsletter'
   }
+
+  // No await between the check and the record: a failed send still spends the slot.
+  const limitError = takeTestSendSlot(user.id)
+  if (limitError) return { ok: false, error: limitError }
 
   // Send
   try {
@@ -278,9 +286,6 @@ export async function sendTestTemplate(
     console.error('[test-center] email send failed:', err instanceof Error ? err.message : 'unknown')
     return { ok: false, error: 'email_send_failed' }
   }
-
-  // Record send for rate limiting
-  recordTestSend(userId)
 
   return { ok: true }
 }

@@ -1,6 +1,5 @@
 'use server'
 
-import { createHash } from 'node:crypto'
 import * as Sentry from '@sentry/nextjs'
 import { z } from 'zod'
 import { revalidatePath, revalidateTag } from 'next/cache'
@@ -18,7 +17,8 @@ import { generateCadenceSlots, describePattern, computeScheduledAt } from '@/lib
 import { trackMediaUsage } from '@/lib/media/track-usage'
 import { todayInSiteTz } from '@/lib/cms/format-site-datetime'
 import { buildNewsletterContentHtml, DEFAULT_TYPE_COLOR } from '@/lib/newsletter/email-content'
-import { checkTestSendLimit, recordTestSend } from '@/lib/newsletter/test-send-limit'
+import { takeTestSendSlot } from '@/lib/newsletter/test-send-limit'
+import { testRecipientRefusal } from '@/lib/newsletter/test-recipient'
 import type { CadencePattern } from '@/lib/newsletter/cadence-pattern'
 
 type ActionResult =
@@ -522,29 +522,6 @@ export async function revertToDraft(editionId: string): Promise<ActionResult> {
 // ─── Testing & Preview ──────────────────────────────────────────────────────
 
 const testRecipientSchema = z.string().trim().max(254).email()
-const SUPPRESSED_STATUSES = ['unsubscribed', 'bounced', 'complained']
-
-/**
- * The real send only mails confirmed subscriptions, so an address that bounced,
- * complained or unsubscribed gets no test either. Unsubscribed addresses are
- * stored as their SHA-256. A failed lookup refuses the send.
- */
-async function testRecipientRefusal(
-  email: string,
-  siteId: string,
-  typeId: string | null,
-): Promise<'recipient_suppressed' | 'recipient_check_failed' | null> {
-  const hash = createHash('sha256').update(email.toLowerCase()).digest('hex')
-  const { data, error } = await getSupabaseServiceClient()
-    .from('newsletter_subscriptions')
-    .select('status, newsletter_id')
-    .eq('site_id', siteId)
-    .in('email', [email, hash])
-  if (error || !data) return 'recipient_check_failed'
-  if (data.some((s) => s.status === 'confirmed' && s.newsletter_id === typeId)) return null
-  return data.some((s) => SUPPRESSED_STATUSES.includes(s.status as string)) ? 'recipient_suppressed' : null
-}
-
 export async function sendTestEmail(
   editionId: string,
   to?: string,
@@ -594,11 +571,17 @@ export async function sendTestEmail(
   const toEmail = requested || user.email
   if (!toEmail) return { ok: false, error: 'no_user_email' }
 
-  const limitError = checkTestSendLimit(user.id)
-  if (limitError) return { ok: false, error: limitError }
-
-  const refusal = await testRecipientRefusal(toEmail, edition.site_id, edition.newsletter_type_id)
+  const refusal = await testRecipientRefusal({
+    email: toEmail,
+    userEmail: user.email,
+    siteId: edition.site_id,
+    typeId: edition.newsletter_type_id,
+  })
   if (refusal) return { ok: false, error: refusal }
+
+  // No await between the check and the record: a failed send still spends the slot.
+  const limitError = takeTestSendSlot(user.id)
+  if (limitError) return { ok: false, error: limitError }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 
@@ -624,8 +607,6 @@ export async function sendTestEmail(
     const message = err instanceof Error ? err.message : 'email_send_failed'
     return { ok: false, error: message }
   }
-
-  recordTestSend(user.id)
 
   try {
     await supabase
