@@ -13,7 +13,9 @@ interface Props {
 export default async function ComingSoonPage({ searchParams }: Props) {
   const params = await searchParams
   const title = params.title ?? 'Este link'
-  const activatesAt = params.activates ? new Date(params.activates) : null
+  const parsed = params.activates ? new Date(params.activates) : null
+  // Data inválida na URL faria `toISOString()` lançar.
+  const activatesAt = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-4">

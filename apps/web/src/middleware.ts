@@ -287,7 +287,8 @@ async function handle(ctx: RequestContext): Promise<NextResponse> {
 
       // Rotas do app que o navegador chama no próprio host go.*: não são código
       // curto. Lista exata de propósito (nunca todo `/api/`, nunca `/cms`).
-      if (pathname === '/api/go/linktree/track') {
+      // `/go/coming-soon` é o destino do link ainda não ativado.
+      if (pathname === '/api/go/linktree/track' || pathname === '/go/coming-soon') {
         return ctx.next()
       }
       if (/^\/go\/[^/]+\/unlock$/.test(pathname)) {
