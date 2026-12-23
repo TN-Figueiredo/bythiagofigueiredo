@@ -1341,6 +1341,14 @@ export async function createAutoDraft(
     const { siteId, userId } = await requireEditAccess()
     const supabase = getSupabaseServiceClient()
 
+    // contentId vem do cliente: precisa ser conteúdo do site do contexto.
+    const matches = await Promise.all(
+      (['blog_posts', 'newsletter_editions', 'campaigns'] as const).map((table) =>
+        supabase.from(table).select('id').eq('id', parsed.data.contentId).eq('site_id', siteId).maybeSingle(),
+      ),
+    )
+    if (!matches.some((m) => m.data)) return { ok: false, error: 'Content not found' }
+
     const postRow = {
       site_id: siteId,
       created_by: userId,
