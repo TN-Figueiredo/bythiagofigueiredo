@@ -71,7 +71,8 @@ export async function getLatestPost(siteId: string, locale: string): Promise<Lat
     .eq('blog_posts.site_id', siteId)
     .eq('blog_posts.status', 'published')
     .eq('locale', locale)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(1)
     .maybeSingle()
   if (!data) return null

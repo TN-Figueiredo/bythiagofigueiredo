@@ -232,7 +232,8 @@ async function fetchPostsByTag(locale: string, tagId: string, limit = 2): Promis
     .eq('blog_posts.status', 'published')
     .eq('blog_posts.tag_id', tagId)
     .lte('blog_posts.published_at', now)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(limit)
 
   if (error) throw new Error(`blog_translations: ${error.message}`)
@@ -259,7 +260,7 @@ const getTagGroupsCore = unstable_cache(
     )
     return groups.filter((g) => g.posts.length > 0)
   },
-  ['home-tag-groups'],
+  ['home-tag-groups-v2'],
   { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, ...HOME_TAG_TAGS] },
 )
 
@@ -324,13 +325,14 @@ export const getMostReadPosts = unstable_cache(
       .eq('blog_posts.site_id', siteId)
       .eq('blog_posts.status', 'published')
       .lte('blog_posts.published_at', now)
-      .order('view_count', { referencedTable: 'blog_posts', ascending: false })
+      .order('blog_posts(view_count)', { ascending: false })
+      .order('post_id', { ascending: false })
       .limit(limit)
 
     if (error) throw error
     return (data ?? []).map(mapRowToHomePost)
   },
-  ['home-most-read-v2'],
+  ['home-most-read-v3'],
   // `most-read`: o cron aggregate-content-metrics recalcula view_count e purga.
   { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, 'most-read'] },
 )

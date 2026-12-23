@@ -96,7 +96,8 @@ async function fetchAllPosts(siteId: string, locale: string): Promise<DbRow[]> {
     .eq('blog_posts.site_id', siteId)
     .eq('blog_posts.status', 'published')
     .lte('blog_posts.published_at', now)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
 
   if (error) {
     console.error('[blog/page] fetchAllPosts error:', error.message)
