@@ -1,22 +1,37 @@
 import { recordClick, type RecordClickInput } from './click-recorder'
 import type { ResolvedLink } from './resolver'
 
+const NO_STORE = { 'Cache-Control': 'no-store' }
+
+function linkOff(link: ResolvedLink): boolean {
+  return Boolean(
+    !link.active ||
+    link.deleted_at ||
+    (link.expires_at && new Date(link.expires_at) < new Date()),
+  )
+}
+
+function notStarted(link: ResolvedLink): boolean {
+  return Boolean(link.activates_at && new Date(link.activates_at) > new Date())
+}
+
+/** Ligado e válido, só falta chegar a hora de ativação. */
+export function linkScheduled(link: ResolvedLink): boolean {
+  return !linkOff(link) && notStarted(link)
+}
+
 /**
  * Regra única de "este link entrega o destino?", usada pela rota /go/[code] e
  * pela página de senha. Devolve a resposta da recusa, ou null se está disponível.
+ * `no-store`: a recusa pode deixar de valer e o navegador não deve guardá-la.
  */
 export function linkUnavailable(link: ResolvedLink): Response | null {
-  if (
-    !link.active ||
-    link.deleted_at ||
-    (link.expires_at && new Date(link.expires_at) < new Date()) ||
-    (link.activates_at && new Date(link.activates_at) > new Date())
-  ) {
-    return new Response('Gone — this link has expired.', { status: 410 })
+  if (linkOff(link) || notStarted(link)) {
+    return new Response('Gone — this link has expired.', { status: 410, headers: NO_STORE })
   }
 
   if (link.click_limit && link.total_clicks >= link.click_limit) {
-    return new Response('Gone — this link has reached its click limit.', { status: 410 })
+    return new Response('Gone — this link has reached its click limit.', { status: 410, headers: NO_STORE })
   }
 
   return null

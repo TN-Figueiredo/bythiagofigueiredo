@@ -1,7 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import * as Sentry from '@sentry/nextjs'
 import { resolveLink } from '@/lib/links/resolver'
-import { linkUnavailable, recordLinkClick } from '@/lib/links/link-access'
+import { linkScheduled, linkUnavailable, recordLinkClick } from '@/lib/links/link-access'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { safePassthrough } from '@tn-figueiredo/links'
 
@@ -48,7 +48,20 @@ export async function GET(
     const link = await resolveLink(siteId, code)
 
     if (!link) {
-      return NextResponse.json({ error: 'not_found' }, { status: 404 })
+      return NextResponse.json(
+        { error: 'not_found' },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+
+    // Antes da ativação (com ou sem senha) o visitante vê a página de espera.
+    if (linkScheduled(link)) {
+      const comingSoon = new URL('/go/coming-soon', request.url)
+      comingSoon.searchParams.set('title', link.title ?? code)
+      comingSoon.searchParams.set('activates', link.activates_at!)
+      const response = NextResponse.redirect(comingSoon, 302)
+      response.headers.set('Cache-Control', 'no-store')
+      return response
     }
 
     const unavailable = linkUnavailable(link)

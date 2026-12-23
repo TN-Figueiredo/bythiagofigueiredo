@@ -193,22 +193,55 @@ describe('GET /go/[code]', () => {
   })
 
   it.each([
-    ['without password', null],
-    ['with password', '$2b$10$somehash'],
-  ])('answers a scheduled link %s as unavailable, without a rewrite', async (_name, hash) => {
+    ['go.example.com', 'without password', null, 'Promo', 'Promo'],
+    ['go.example.com', 'with password', '$2b$10$somehash', null, 'abc'],
+    ['example.com', 'without password', null, null, 'abc'],
+    ['example.com', 'with password', '$2b$10$somehash', 'Promo', 'Promo'],
+  ])('on %s sends a scheduled link %s to coming-soon', async (host, _name, hash, title, shown) => {
+    const activates = new Date(Date.now() + 60_000).toISOString()
+    mockResolve.mockResolvedValue({ ...mockLink, title, password_hash: hash, activates_at: activates })
+    const { GET } = await import('../../../src/app/go/[code]/route')
+    const req = new Request(`http://${host}/go/abc`, { headers: { host } })
+    const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
+    // Next recusa NextResponse.rewrite() em route handler e responde 500.
+    expect(res.headers.has('x-middleware-rewrite')).toBe(false)
+    expect(res.status).toBe(302)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const location = new URL(res.headers.get('location')!)
+    expect(location.host).toBe(host)
+    expect(location.pathname).toBe('/go/coming-soon')
+    expect(location.searchParams.get('title')).toBe(shown)
+    expect(location.searchParams.get('activates')).toBe(activates)
+    expect(afterTasks).toHaveLength(0)
+  })
+
+  it.each([
+    ['inactive', { active: false }],
+    ['deleted', { deleted_at: '2020-01-01T00:00:00Z' }],
+    ['expired', { expires_at: new Date(Date.now() - 60_000).toISOString() }],
+  ])('keeps a %s link with a future activation as gone', async (_name, patch) => {
     mockResolve.mockResolvedValue({
       ...mockLink,
-      password_hash: hash,
+      ...patch,
       activates_at: new Date(Date.now() + 60_000).toISOString(),
     })
     const { GET } = await import('../../../src/app/go/[code]/route')
     const req = new Request('http://go.example.com/abc', { headers: { host: 'go.example.com' } })
     const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
-    // Next recusa NextResponse.rewrite() em route handler e responde 500.
-    expect(res.headers.has('x-middleware-rewrite')).toBe(false)
     expect(res.status).toBe(410)
-    expect(await res.text()).toBe('Gone — this link has expired.')
-    expect(afterTasks).toHaveLength(0)
+  })
+
+  it.each([
+    ['unknown', null, 404],
+    ['inactive', { ...mockLink, active: false }, 410],
+    ['over the click limit', { ...mockLink, click_limit: 5 }, 410],
+  ])('forbids caching the answer for an %s link', async (_name, link, status) => {
+    mockResolve.mockResolvedValue(link)
+    const { GET } = await import('../../../src/app/go/[code]/route')
+    const req = new Request('http://go.example.com/abc', { headers: { host: 'go.example.com' } })
+    const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
+    expect(res.status).toBe(status)
+    expect(res.headers.get('cache-control')).toBe('no-store')
   })
 
   it('sends a failed click recording to Sentry', async () => {
