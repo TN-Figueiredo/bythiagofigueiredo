@@ -90,7 +90,11 @@ const post = (content: Record<string, unknown>, platforms = list(1, () => 'faceb
 
 const media = (n: number) => list(n, (i) => `https://example.com/${i}.jpg`)
 
-type Case = [name: string, max: number, run: (n: number) => Promise<{ ok: boolean }>]
+type Case = [name: string, max: number, run: (n: number) => Promise<{ ok: boolean; error?: string }>]
+
+// Só a guarda do `boundedArray`/`boundedRecord` usa esta frase; o `.max()` do zod diz
+// "Array must contain at most", e ele percorre os elementos antes de recusar.
+const sizeGuard = (max: number) => new RegExp(`Expected an (array|object) with at most ${max} `)
 
 const dbCases: Case[] = [
   ['connectSocial scopes', 50, (n) => connect({ scopes: list(n, String) })],
@@ -130,6 +134,7 @@ describe.each(dbCases)('%s (teto %i)', (_name, max, run) => {
   it('recusa acima do teto sem tocar no banco', async () => {
     const result = await run(max + 1)
     expect(result.ok).toBe(false)
+    expect(result.error).toMatch(sizeGuard(max))
     expect(db.client).not.toHaveBeenCalled()
   })
 
@@ -143,6 +148,7 @@ describe.each(contentCases)('createFromContentAction %s (teto %i)', (_name, max,
   it('recusa acima do teto', async () => {
     const result = await run(max + 1)
     expect(result.ok).toBe(false)
+    expect(result.error).toMatch(sizeGuard(max))
     expect(createSocialPostFromContent).not.toHaveBeenCalled()
   })
 
