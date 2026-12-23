@@ -8,6 +8,12 @@ const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@12
 const SEM_RLS = `select c.relname from pg_inherits i join pg_class c on c.oid = i.inhrelid
   where i.inhparent in ('public.link_clicks'::regclass, 'public.linktree_events'::regclass) and not c.relrowsecurity`
 
+// Mês de teste 50 anos à frente, longe de qualquer partição real; o nome sai do mesmo cálculo.
+const ANO = new Date().getUTCFullYear() + 50
+const DE = new Date(Date.UTC(ANO, 0, 1)).toISOString().slice(0, 10)
+const ATE = new Date(Date.UTC(ANO, 1, 1)).toISOString().slice(0, 10)
+const SUFIXO = DE.slice(0, 7).replace('-', '_')
+
 describe.skipIf(skipIfNoLocalDb())('partições de cliques e de linktree nascem com RLS', () => {
   let pg: Client
   beforeAll(async () => { pg = new Client({ connectionString: PG_URL }); await pg.connect() })
@@ -26,11 +32,11 @@ describe.skipIf(skipIfNoLocalDb())('partições de cliques e de linktree nascem 
   })
 
   it.each([
-    ['create_link_clicks_partition', 'link_clicks_2099_01'],
-    ['create_linktree_events_partition', 'linktree_events_2099_01'],
+    ['create_link_clicks_partition', `link_clicks_${SUFIXO}`],
+    ['create_linktree_events_partition', `linktree_events_${SUFIXO}`],
   ])('%s cria com RLS', async (funcao, tabela) => {
     await desfeito(async () => {
-      await pg.query(`select public.${funcao}($1, '2099-01-01', '2099-02-01')`, [tabela])
+      await pg.query(`select public.${funcao}($1, $2, $3)`, [tabela, DE, ATE])
       expect(await rls(tabela)).toBe(true)
     })
   })
