@@ -156,6 +156,8 @@ describe('montarConjunto', () => {
     const r = montarConjunto(p, { ...entrada, saidos: { canais: new Set(['luke-damant']), videos: { lido: false, causa: 'erro_do_banco' } } })
     const frase = 'não se sabe se o vídeo saiu do YouTube (leitura falhou)'
     expect(achar(r, 'luke-damant-l1').motivos).toContain(frase)
+    expect(achar(r, 'luke-damant-l1').estado).toBe('nao_se_sabe')
+    expect(todas(r).filter(l => l.canalId !== 'luke-damant').every(l => l.estado === 'ativo')).toBe(true)
     expect(todas(r).filter(l => l.canalId !== 'luke-damant').some(l => l.motivos.includes(frase))).toBe(false)
   })
 

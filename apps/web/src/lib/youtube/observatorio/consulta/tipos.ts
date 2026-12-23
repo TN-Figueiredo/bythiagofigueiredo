@@ -34,7 +34,7 @@ export interface CelulaDaConsulta {
 export interface LinhaDaConsulta {
   id: string; ytId: string; titulo: string; canal: string; canalId: string; publicadoEm: string; idadeDias: number
   formato: 'longos' | 'shorts'; formatoConfirmado: boolean
-  estado: 'ativo' | 'leitura_mensal' | 'so_no_arquivo' | 'removido'
+  estado: 'ativo' | 'leitura_mensal' | 'so_no_arquivo' | 'removido' | 'nao_se_sabe'
   medidoEm: string | null; lugares: string[] | null
   celulas: Partial<Record<MetricaDaConsulta, CelulaDaConsulta>>
   multN: number | null; multMetodo: string | null; baseFraca: boolean; motivos: string[]

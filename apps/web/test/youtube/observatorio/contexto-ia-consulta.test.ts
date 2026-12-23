@@ -31,6 +31,17 @@ const texto = (m: PacoteModelo): string => montarTexto(segmentar(m, CONTEXTO), '
 const tab = (m: PacoteModelo, id: string): Tabela => m.tabelas.find((t) => t.id === id)!
 
 describe('empacotarConsulta', () => {
+  it('acessoir-35: cada estado da linha tem o seu rótulo', () => {
+    const r = resultado()
+    const l = r.blocos[0]!.linhas[0]!
+    const rotulos = { ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'removido do YouTube', nao_se_sabe: 'não se sabe' } as const
+    for (const [estado, texto] of Object.entries(rotulos)) {
+      const blocos = [{ ...r.blocos[0]!, linhas: [{ ...l, estado: estado as keyof typeof rotulos }] }]
+      const t = tab(empacotarConsulta({ ...r, blocos }), 'consulta-longos')
+      expect(t.linhas[0]![t.chaves.indexOf('estado')], estado).toMatchObject({ texto })
+    }
+  })
+
   it('(a, §7 teste 11) nenhuma frase contém "gravado em"; a frase do lugar diz "marcado com"', () => {
     const m = empacotarConsulta(resultado({ lugar: 'local:vn-hanoi' }, undefined, {}, { lugar: { estado: 'marcado', calculadoEm: '2026-10-24T10:00:00Z', atrasado: false, emRecalculo: false, semLugarCalculado: 0, maisDeUmLugar: 2, maisDeUmLugarSobre: 'marcados' } }))
     const t = texto(m)

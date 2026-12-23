@@ -104,7 +104,7 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     const linha: LinhaDaConsulta = {
       id: v.id, ytId: v.ytId, titulo: v.title, canal: ch.name, canalId: ch.id, publicadoEm: dia, idadeDias: v.ageDays,
       formato: v.fmt === 'short' ? 'shorts' : 'longos', formatoConfirmado: v.isShort !== null,
-      estado: saiuEm != null ? 'removido' : v.arquivo ? (v.arquivo.estado === 'leitura_mensal' ? 'leitura_mensal' : 'so_no_arquivo') : 'ativo',
+      estado: saiuEm != null ? 'removido' : faltaSaida && !faltaSaida.lido ? 'nao_se_sabe' : v.arquivo ? (v.arquivo.estado === 'leitura_mensal' ? 'leitura_mensal' : 'so_no_arquivo') : 'ativo',
       medidoEm: v.viewsAt != null ? new Date(v.viewsAt).toISOString() : null, lugares: null,
       celulas, multN: mult ? mult.n : null, multMetodo: mult ? mult.method : null, baseFraca: !!mult?.weak, motivos,
     }

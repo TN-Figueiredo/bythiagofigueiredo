@@ -34,7 +34,7 @@ const ESTADO_OK = { calculado: true, velho: false, computado_em: CALCULADO }
 interface Linha { video_id: string; chaves: string[]; semente_versao: number }
 
 /** Cliente falso: `video_lugares` pagina por range; `lugares` responde por slug (a leitura de `lugares` pode falhar). */
-function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boolean; slugs?: string[]; saidos?: Array<{ id: string; missing_since: string }> } = {}) {
+function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boolean; slugs?: string[]; saidos?: Array<{ id: string; missing_since: string }>; saidosErro?: 'resposta' | 'lanca' | 'forma' } = {}) {
   const eqs: Array<[string, string, unknown]> = []
   const leituras = { video_lugares: 0, lugares: 0, competitor_videos: 0 }
   const db = {
@@ -46,7 +46,12 @@ function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boo
         q.in = (c: string, v: unknown) => { eqs.push([tabela, c, v]); return q }
         q.not = () => q
         q.order = () => q
-        q.range = async () => { leituras.competitor_videos++; return { data: opc.saidos ?? [], error: null } }
+        q.range = async () => {
+          leituras.competitor_videos++
+          if (opc.saidosErro === 'lanca') throw new Error('rede')
+          if (opc.saidosErro === 'resposta') return { data: [], error: { message: 'boom' } }
+          return { data: opc.saidosErro === 'forma' ? null : opc.saidos ?? [], error: null }
+        }
         return q
       }
       q.eq = (c: string, v: unknown) => { eqs.push([tabela, c, v]); return q }
@@ -411,6 +416,20 @@ describe('montarConsulta: vídeos removidos de canal sem medidas (acessoir-35)',
     const eqs = c.b.eqs.filter((e) => e[0] === 'competitor_videos')
     expect(eqs).toContainEqual(['competitor_videos', 'competitor_channels.site_id', SITE])
     expect(eqs).toContainEqual(['competitor_videos', 'competitor_channel_id', ['luke-damant']])
+  })
+
+  it.each(['resposta', 'lanca', 'forma'] as const)('leitura extra que falha (%s): a linha sai "não se sabe", e o Sentry sabe', async (saidosErro) => {
+    const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidosErro } })
+    expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('nao_se_sabe')
+    expect(m.captureMessage).toHaveBeenCalledWith(expect.stringContaining('erro_do_banco'), expect.anything())
+  })
+
+  it('canal carregado cuja leitura dos vídeos falhou também faz a leitura extra', async () => {
+    const c = await preparar({ ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20T12:00:00Z' }] } })
+    const antes = m.medidas.getMockImplementation()!
+    m.medidas.mockImplementation(async (...a: unknown[]) => ({ ...(await antes(...a)) as object, videos: new Map(), falhas: [{ canal: 'luke-damant', medida: 'videos', causa: 'erro_do_banco' }] }))
+    expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('removido')
+    expect(c.b.leituras.competitor_videos).toBe(1)
   })
 
   it('com as medidas de todos os canais, não há leitura extra', async () => {

@@ -50,6 +50,9 @@ const ausente = (c: CelulaDaConsulta | undefined, origem: string): Celula => {
 const celulaNumerica = (c: CelulaDaConsulta | undefined, origem: string, sufixo = ''): Celula =>
   c && c.x !== null && (c.estado === 'medido' || c.estado === 'zero_medido') ? numero(c.x, origem, sufixo) : ausente(c, origem)
 
+const ROTULO_ESTADO: Record<LinhaDaConsulta['estado'], string> = {
+  ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'removido do YouTube', nao_se_sabe: 'não se sabe',
+}
 const BASE_VPD: Record<string, string> = { '7d': '7 dias', desde_publicacao: 'desde a publicação' }
 const BASE_ENG: Record<string, string> = { idade_30: 'primeiros 30 dias', total_de_hoje: 'total de hoje' }
 
@@ -60,7 +63,7 @@ function linhaDaTabela(l: LinhaDaConsulta, p: string): Celula[] {
   return [
     terceiros(l.titulo, `${p}.titulo`), terceiros(l.canal, `${p}.canal`), base(l.ytId, `${p}.ytId`), base(l.publicadoEm, `${p}.publicadoEm`),
     numero(l.idadeDias, `${p}.idadeDias`), rotulo(l.formato === 'shorts' ? 'Short' : 'longo', `${p}.formato`),
-    rotulo(l.estado === 'removido' ? 'removido do YouTube' : l.estado === 'ativo' ? 'ativo' : l.estado === 'leitura_mensal' ? 'leitura mensal' : 'só no arquivo', `${p}.estado`),
+    rotulo(ROTULO_ESTADO[l.estado], `${p}.estado`),
     { ...base(dh(l.medidoEm), `${p}.medidoEm`), ...(l.medidoEm !== null && !Number.isNaN(Date.parse(l.medidoEm)) ? { maquina: l.medidoEm } : {}) }, base(l.lugares === null ? 'não lido' : l.lugares.length ? l.lugares.join(', ') : 'nenhum', `${p}.lugares`),
     celulaNumerica(c.views, `${p}.celulas.views`), celulaNumerica(c.likes, `${p}.celulas.likes`), celulaNumerica(c.comentarios, `${p}.celulas.comentarios`),
     celulaNumerica(c.vpd7, `${p}.celulas.vpd7`), rotulo(c.vpd7?.vpdBase ? BASE_VPD[c.vpd7.vpdBase]! : 'não medido', `${p}.celulas.vpd7.vpdBase`),
