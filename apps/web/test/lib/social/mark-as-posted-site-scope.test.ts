@@ -55,4 +55,34 @@ describe('markAsPosted — separação por site', () => {
     expect(tables.social_posts![1]).toMatchObject({ status: 'scheduled' })
     expect(tables.social_deliveries![1]).toMatchObject({ status: 'pending' })
   })
+
+  it('post próprio já completed responde ok sem tocar as entregas', async () => {
+    tables.social_posts![0]!.status = 'completed'
+    const before = structuredClone(tables)
+
+    expect(await markAsPosted(POST_A)).toEqual({ ok: true, data: undefined })
+
+    expect(tables).toEqual(before)
+  })
+
+  it.each(['failed', 'partial_failure', 'cancelled'])(
+    'post próprio %s devolve erro com o estado, sem tocar nada',
+    async (status) => {
+      tables.social_posts![0]!.status = status
+      const before = structuredClone(tables)
+
+      expect(await markAsPosted(POST_A)).toEqual({
+        ok: false,
+        error: `Failed to mark post as posted: status is ${status}`,
+      })
+
+      expect(tables).toEqual(before)
+    },
+  )
+
+  it('post completed de outro site continua não encontrado', async () => {
+    tables.social_posts![1]!.status = 'completed'
+
+    expect(await markAsPosted(POST_B)).toEqual({ ok: false, error: 'Post not found' })
+  })
 })
