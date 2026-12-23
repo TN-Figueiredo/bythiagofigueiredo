@@ -51,7 +51,7 @@ const celulaNumerica = (c: CelulaDaConsulta | undefined, origem: string, sufixo 
   c && c.x !== null && (c.estado === 'medido' || c.estado === 'zero_medido') ? numero(c.x, origem, sufixo) : ausente(c, origem)
 
 const ROTULO_ESTADO: Record<LinhaDaConsulta['estado'], string> = {
-  ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'removido do YouTube', nao_se_sabe: 'não se sabe',
+  ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'fora do ar (apagado ou privado)', nao_se_sabe: 'não se sabe',
 }
 const BASE_VPD: Record<string, string> = { '7d': '7 dias', desde_publicacao: 'desde a publicação' }
 const BASE_ENG: Record<string, string> = { idade_30: 'primeiros 30 dias', total_de_hoje: 'total de hoje' }

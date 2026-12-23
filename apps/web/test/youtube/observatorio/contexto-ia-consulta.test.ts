@@ -34,7 +34,7 @@ describe('empacotarConsulta', () => {
   it('acessoir-35: cada estado da linha tem o seu rótulo', () => {
     const r = resultado()
     const l = r.blocos[0]!.linhas[0]!
-    const rotulos = { ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'removido do YouTube', nao_se_sabe: 'não se sabe' } as const
+    const rotulos = { ativo: 'ativo', leitura_mensal: 'leitura mensal', so_no_arquivo: 'só no arquivo', removido: 'fora do ar (apagado ou privado)', nao_se_sabe: 'não se sabe' } as const
     for (const [estado, texto] of Object.entries(rotulos)) {
       const blocos = [{ ...r.blocos[0]!, linhas: [{ ...l, estado: estado as keyof typeof rotulos }] }]
       const t = tab(empacotarConsulta({ ...r, blocos }), 'consulta-longos')
