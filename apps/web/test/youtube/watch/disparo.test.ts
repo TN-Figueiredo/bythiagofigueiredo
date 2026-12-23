@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import type { AlvoAtivo } from '@/lib/youtube/watch/alvos'
 import { atualizacoesDosAlvos, estadoDoDisparo, lerPassadas, type Passadas } from '@/lib/youtube/watch/disparo'
+import { periodoMin, RODADA } from '@/lib/youtube/watch/rodada'
 import type { OpcoesLeitor, ResultadoLeitor } from '@/lib/youtube/watch/leitor'
 import { RENDERERS_TITULO } from '@/lib/youtube/teste-youtube/tipos'
 
@@ -228,10 +229,20 @@ describe('A8 estadoDoDisparo', () => {
     expect(estadoDoDisparo(boa, { ...extra, sobraram: 2 })).toMatchObject({ estado: 'parcial', motivo: 'sobrou', deixadas: null })
     expect(estadoDoDisparo(boa, extra)).toMatchObject({ estado: 'ok', feitas: 6 })
   })
+  it('r2-M1: saidasPorShortOuSumido entra no detalhe', () => {
+    expect(estadoDoDisparo(passadas(2, 3, null), { ...extra, saidasPorShortOuSumido: 5 }).detalhe).toMatchObject({ saidas_por_short_ou_sumido: 5 })
+  })
   it('detalhe leva só números', () => {
     const d = estadoDoDisparo(passadas(2, 3, null), { ...extra, devidos: 2, inicioMs: 4000 }).detalhe
     expect(Object.keys(d ?? {}).sort()).toEqual(['alvos_ativos', 'candidatos_esperados', 'com_erro', 'devidos', 'fora_do_formato', 'inicio_ms', 'jogador_bloqueado', 'lidas', 'sem_titulo', 'sobrou_algum'])
     for (const v of Object.values(d ?? {})) expect(typeof v).toBe('number')
+  })
+})
+
+describe('M4 acoplamento SQL/TS', () => {
+  it('RODADA.leiturasPorRodada === 3: a migration de yt_watch_prova usa count(*) = 3; mude as duas juntas', () => {
+    // Se este teste falhar: atualize `having count(*) = 3` em yt_watch_prova (nova migration via npm run db:new).
+    expect(RODADA.leiturasPorRodada).toBe(3)
   })
 })
 
@@ -250,6 +261,43 @@ describe('A8 atualizacoesDosAlvos e indisponivel', () => {
     const [u] = atualizacoesDosAlvos([a], p, AGORA, () => 0.5)
     expect(u).toEqual({ id: 1, proxima_rodada_em: u!.proxima_rodada_em })
     expect(Date.parse(u!.proxima_rodada_em ?? '')).toBeGreaterThan(AGORA)
+  })
+  const parcial = (a: AlvoAtivo, erros: Array<string | null>): Passadas => ({ resultados: new Map([[a.id, erros.map(e => res(a.ytId, e))]]), disjuntor: false, tentativas: erros.length })
+  const longo = (a: AlvoAtivo) => (periodoMin(a.rodadasPorDia) / 2) * 60_000
+  it('M1: parcial toda indisponivel soma, NUNCA sai (nem na 4ª seguida) e recua longo', () => {
+    let a = alvo(1, { indisponivelSeguidas: 0 })
+    for (let i = 1; i <= 5; i++) {
+      const [u] = atualizacoesDosAlvos([a], parcial(a, i % 2 ? ['indisponivel'] : ['indisponivel', 'indisponivel']), AGORA, () => 0.5)
+      expect(u).toMatchObject({ id: 1, indisponivel_seguidas: i })
+      expect(u!.saiu_em).toBeUndefined()
+      expect(u!.saiu_por).toBeUndefined()
+      expect(u!.rodadas_mais).toBeUndefined()
+      expect(Date.parse(u!.proxima_rodada_em ?? '') - AGORA).toBeGreaterThanOrEqual(longo(a))
+      a = alvo(1, { indisponivelSeguidas: i })
+    }
+  })
+  it('M1: parcial com título zera o contador; parcial [indisponivel, ok] também (mata every->some)', () => {
+    const a = alvo(1, { indisponivelSeguidas: 3 })
+    expect(atualizacoesDosAlvos([a], parcial(a, [null]), AGORA, () => 0.5)[0]).toMatchObject({ indisponivel_seguidas: 0 })
+    const [u] = atualizacoesDosAlvos([a], parcial(a, ['indisponivel', null]), AGORA, () => 0.5)
+    expect(u!.indisponivel_seguidas).toBe(0)
+    expect(u!.saiu_em).toBeUndefined()
+    const b = alvo(2, { indisponivelSeguidas: 3 })
+    expect(atualizacoesDosAlvos([b], parcial(b, ['indisponivel', 'timeout']), AGORA, () => 0.5)[0]!.indisponivel_seguidas).toBeUndefined()
+  })
+  it('M1: parcial sem bloqueio nem indisponivel segue no recuo curto (~30 min)', () => {
+    const a = alvo(1)
+    const d = Date.parse(atualizacoesDosAlvos([a], parcial(a, [null]), AGORA, () => 0.5)[0]!.proxima_rodada_em ?? '') - AGORA
+    expect(d).toBeGreaterThanOrEqual(20 * 60_000)
+    expect(d).toBeLessThanOrEqual(40 * 60_000)
+  })
+  it('completa toda indisponivel na 4ª seguida sai; com teste nosso não (mata a remoção da guarda)', () => {
+    const a = alvo(1, { indisponivelSeguidas: 3 })
+    expect(atualizacoesDosAlvos([a], fecha(a, 'indisponivel'), AGORA, () => 0.5)[0]).toMatchObject({ indisponivel_seguidas: 4, saiu_por: 'indisponivel' })
+    const b = alvo(2, { indisponivelSeguidas: 3, temTesteNosso: true })
+    const [u] = atualizacoesDosAlvos([b], fecha(b, 'indisponivel'), AGORA, () => 0.5)
+    expect(u).toMatchObject({ indisponivel_seguidas: 4 })
+    expect(u!.saiu_em).toBeUndefined()
   })
   it('alvo sem leitura neste disparo (ausente ou vazio, nunca zero) não entra no payload', () => {
     const a = alvo(1)

@@ -93,7 +93,7 @@ export function estadoDoDisparo(
   p: Passadas,
   extra: {
     sobraram: number; extensaoFalhou: number; gravou: boolean; candidatosEsperados: number; alvosAtivos: number
-    foraDoFormato?: number; devidos?: number; inicioMs?: number; idsDescartados?: number
+    foraDoFormato?: number; devidos?: number; inicioMs?: number; idsDescartados?: number; saidasPorShortOuSumido?: number
   },
 ): ResultadoTarefa {
   const todas = [...p.resultados.values()].flat()
@@ -108,6 +108,7 @@ export function estadoDoDisparo(
     candidatos_esperados: extra.candidatosEsperados, inicio_ms: extra.inicioMs ?? 0,
   }
   if (extra.idsDescartados !== undefined) detalhe.ids_descartados = extra.idsDescartados
+  if (extra.saidasPorShortOuSumido !== undefined) detalhe.saidas_por_short_ou_sumido = extra.saidasPorShortOuSumido
   // `sobraram` é 0 ou 1 (o pedido é K + 1): só se sabe que sobrou, não quantos. Contagem falsa nunca vai ao dono.
   const base = { feitas, deixadas: extra.sobraram > 0 ? null : 0, detalhe }
 
@@ -142,10 +143,15 @@ export function atualizacoesDosAlvos(alvos: readonly AlvoAtivo[], p: Passadas, a
     // Toda leitura do alvo barrada: nada foi colhido, não fecha rodada (falha em verde); só recua.
     if (rs.length < PASSADAS || rs.every(r => ehBloqueio(r.leitura.erro))) {
       // Barrado recua para a próxima vaga; cortado por prazo ou disjuntor sem bloqueio volta em ~30 min.
-      const quando = barrado
+      const todaIndisp = rs.every(x => x.leitura.erro === 'indisponivel')
+      const quando = (barrado || todaIndisp)
         ? proximaRodada(agoraMs, a.horaBaseMin, a.rodadasPorDia, rng)
         : Math.round(agoraMs + RECUO_CURTO_MS + (rng() * 2 - 1) * JITTER_RECUO_MS)
-      out.push({ id: a.id, proxima_rodada_em: new Date(quando).toISOString() })
+      const r: AtualizacaoAlvo = { id: a.id, proxima_rodada_em: new Date(quando).toISOString() }
+      // M1: parcial toda indisponivel soma (recuo longo), mas a saída só vale em rodada completa; parcial com título zera.
+      if (todaIndisp) r.indisponivel_seguidas = a.indisponivelSeguidas + 1
+      else if (rs.some(temTitulo) && a.indisponivelSeguidas !== 0) r.indisponivel_seguidas = 0
+      out.push(r)
       continue
     }
     const u: AtualizacaoAlvo = {
