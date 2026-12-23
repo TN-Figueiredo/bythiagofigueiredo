@@ -7,6 +7,8 @@
 --   drop table public.telegram_links;
 --   (se quiser, recriar a policy telegram_tokens_select_own e devolver o select a authenticated)
 
+set local lock_timeout = '5s';
+
 create table if not exists public.telegram_links (
   user_id           uuid primary key references auth.users(id) on delete cascade,
   chat_id           text not null unique check (chat_id ~ '^[0-9]{1,20}$'),
