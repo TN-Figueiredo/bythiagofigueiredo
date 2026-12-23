@@ -26,9 +26,13 @@ function safeDecode(value: string): string {
   }
 }
 
+// Código de vídeo do YouTube: diferencia caixa e pode ter hífen nas pontas ou duplo.
+const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
+
 export function normalizeUtmValue(field: UtmField, value: string | null | undefined): string | null {
   if (value == null) return null
   let v = safeDecode(value)
+  if (field === 'utm_content' && YOUTUBE_VIDEO_ID.test(v.trim())) return v.trim()
   if (field === 'utm_term') {
     v = v.trim().toLowerCase()
     return v.length === 0 ? null : v
