@@ -35,11 +35,11 @@ export async function recordFanInteraction(
     raw?: Record<string, unknown>
   },
 ): Promise<void> {
+  const { siteId: authorizedSiteId } = await requireEditAccess()
   const validated = FanInteractionSchema.parse({
     site_id: siteId,
     ...interaction,
   })
-  const { siteId: authorizedSiteId } = await requireEditAccess()
   if (validated.site_id !== authorizedSiteId) throw new Error('forbidden')
   const supabase = getSupabaseServiceClient()
 

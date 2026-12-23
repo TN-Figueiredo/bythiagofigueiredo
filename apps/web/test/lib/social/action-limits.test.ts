@@ -31,10 +31,21 @@ vi.mock('@tn-figueiredo/social/vault', () => ({
 vi.mock('@/lib/social/create-from-content', () => ({
   createSocialPostFromContent: vi.fn(async () => ({ postId: 'p', shortLinkId: null })),
 }))
+vi.mock('@/lib/media/upload', () => ({
+  uploadMediaAsset: vi.fn(async () => ({ ok: true, asset: { id: 'm' }, deduplicated: false })),
+}))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn(), setTag: vi.fn() }))
 
 import { connectSocial } from '@/lib/social/actions/connections'
-import { createFromContentAction } from '@/lib/social/actions/content'
+import {
+  checkDuplicatesAction,
+  createFromContentAction,
+  getBestTimes,
+} from '@/lib/social/actions/content'
+import { recordFanInteraction } from '@/lib/social/actions/fans'
+import { uploadMediaAction } from '@/app/cms/(authed)/media/actions'
+import { uploadMediaAsset } from '@/lib/media/upload'
+import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import {
   createAutoDraft,
   createSocialPost,
@@ -90,6 +101,26 @@ const post = (content: Record<string, unknown>, platforms = list(1, () => 'faceb
 
 const media = (n: number) => list(n, (i) => `https://example.com/${i}.jpg`)
 
+const duplicates = (n: number) => checkDuplicatesAction('blog', UUID, list(n, () => 'facebook'))
+const bestTimesFor = (n: number) => getBestTimes(list(n, () => UUID))
+/** recordFanInteraction lança em vez de devolver `{ ok }`. */
+const fan = (n: number) =>
+  recordFanInteraction(SITE_ID, {
+    visitor_hash: 'v',
+    platform: 'instagram',
+    interaction_type: 'like',
+    raw: record(n, String),
+  }).then(
+    () => ({ ok: true }),
+    (e: Error) => ({ ok: false, error: e.message }),
+  )
+const upload = (tags: string[]) => {
+  const form = new FormData()
+  form.set('file', new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
+  form.set('tags', tags.join(','))
+  return uploadMediaAction(form)
+}
+
 type Case = [name: string, max: number, run: (n: number) => Promise<{ ok: boolean; error?: string }>]
 
 // Só a guarda do `boundedArray`/`boundedRecord` usa esta frase; o `.max()` do zod diz
@@ -115,6 +146,9 @@ const dbCases: Case[] = [
       }),
   ],
   ['saveQueueSlotConfig horas', 24, (n) => saveQueueSlotConfig(SITE_ID, { monday: list(n, (i) => i % 24) })],
+  ['checkDuplicatesAction targetPlatforms', 4, duplicates],
+  ['getBestTimes connectionIds', 50, bestTimesFor],
+  ['recordFanInteraction raw', 20, fan],
 ]
 
 const contentCases: Case[] = [
@@ -155,5 +189,36 @@ describe.each(contentCases)('createFromContentAction %s (teto %i)', (_name, max,
   it('aceita o teto exato', async () => {
     await run(max)
     expect(createSocialPostFromContent).toHaveBeenCalled()
+  })
+})
+
+describe('uploadMediaAction tags (teto 20 de 50 caracteres, o mesmo da edição)', () => {
+  it.each([
+    ['21 tags', list(21, String)],
+    ['tag de 51 caracteres', ['x'.repeat(51)]],
+  ])('recusa %s sem subir o arquivo', async (_name, tags) => {
+    expect(await upload(tags)).toEqual({ ok: false, error: 'invalid_tags' })
+    expect(uploadMediaAsset).not.toHaveBeenCalled()
+  })
+
+  it('aceita o teto exato', async () => {
+    const tags = list(20, (i) => String(i).padEnd(50, 'x'))
+    await upload(tags)
+    expect(uploadMediaAsset).toHaveBeenCalledWith(expect.objectContaining({ tags }))
+  })
+})
+
+describe('sem permissão recusa pela autorização, não pela validação', () => {
+  it.each([
+    ['checkDuplicatesAction', () => duplicates(5)],
+    ['getBestTimes', () => bestTimesFor(51)],
+    ['recordFanInteraction', () => fan(21)],
+    ['uploadMediaAction', () => upload(list(21, String))],
+  ])('%s', async (_name, run) => {
+    vi.mocked(requireSiteScope).mockResolvedValueOnce({ ok: false, reason: 'unauthenticated' })
+    const result = await run()
+    expect(result.ok).toBe(false)
+    expect(result.ok ? '' : result.error).toMatch(/unauthenticated|Failed to get best times/)
+    expect(db.client).not.toHaveBeenCalled()
   })
 })

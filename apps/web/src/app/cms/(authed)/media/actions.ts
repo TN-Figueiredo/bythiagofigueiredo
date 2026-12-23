@@ -181,6 +181,8 @@ export async function uploadMediaAction(
 
     const folderParsed = z.enum(MEDIA_FOLDERS).safeParse(folder)
     if (!folderParsed.success) return { ok: false, error: 'invalid_folder' }
+    // Mesmo teto da edição (20 tags de 50 caracteres).
+    if (!UpdateAssetSchema.shape.tags.safeParse(tags).success) return { ok: false, error: 'invalid_tags' }
 
     const { uploadMediaAsset } = await import('@/lib/media/upload')
     const result = await uploadMediaAsset({
