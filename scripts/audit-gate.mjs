@@ -18,6 +18,41 @@ const ALLOWLIST = {
     reason:
       'zod <4.6.6: DoS por acúmulo de issues em z.array. cms@0.2.0 prende zod 3.23.8; mitigado em código (boundedArray, auth antes do parse).',
   },
+  'GHSA-42h4-gpjh-8xhf': {
+    expires: '2027-04-30',
+    reason:
+      'domutils 3.2.2 via cheerio/css-select (juice, render): CPU em removeSubsets. HTML escrito pela equipe. Sair quando cheerio/css-select aceitarem domutils >= 4.1.0.',
+  },
+  'GHSA-qx47-vpjg-465w': {
+    expires: '2027-04-30',
+    reason:
+      'domutils 3.2.2 via cheerio/css-select (juice, render): CPU em find/findAll. HTML escrito pela equipe. Sair quando cheerio/css-select aceitarem domutils >= 4.1.0.',
+  },
+  'GHSA-f3vc-4w2g-4762': {
+    expires: '2027-04-30',
+    reason:
+      'domutils 3.2.2 via cheerio/css-select (juice, render): estouro de pilha em getText/textContent. HTML escrito pela equipe. Sair quando cheerio/css-select aceitarem domutils >= 4.1.0.',
+  },
+  'GHSA-5pwf-qwq7-cwxj': {
+    expires: '2027-04-30',
+    reason:
+      'domutils 3.2.2 via cheerio/css-select (juice, render): estouro de pilha em findOne/existsOne. HTML escrito pela equipe. Sair quando cheerio/css-select aceitarem domutils >= 4.1.0.',
+  },
+  'GHSA-pvqx-4ghw-x6gp': {
+    expires: '2027-04-30',
+    reason:
+      'domutils 3.2.2 via cheerio/css-select (juice, render): CPU em compareDocumentPosition/uniqueSort. HTML escrito pela equipe. Sair quando cheerio/css-select aceitarem domutils >= 4.1.0.',
+  },
+  'GHSA-67qx-9g9r-35qr': {
+    expires: '2027-04-30',
+    reason:
+      'domutils 3.2.2 via cheerio/css-select (juice, render): memória em getFeed. HTML escrito pela equipe. Sair quando cheerio/css-select aceitarem domutils >= 4.1.0.',
+  },
+  'GHSA-wp8c-jm64-5g84': {
+    expires: '2027-04-30',
+    reason:
+      'parse5 7.3.0 via jsdom e cheerio. parse5 8 é só ESM e o jsdom o carrega por require(). Sair quando houver prova de require(esm) no Node do Vercel.',
+  },
 }
 
 const today = process.env.AUDIT_GATE_TODAY ?? new Date().toISOString().slice(0, 10)
