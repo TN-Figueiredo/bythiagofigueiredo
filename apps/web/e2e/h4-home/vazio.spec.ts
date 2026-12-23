@@ -3,36 +3,20 @@
  * Esconde o que há (status/active/is_hidden) e devolve no fim. O que foi mexido fica em
  * e2e/.auth/h4-vazio-restaurar.json até ser devolvido; execução morta é restaurada na seguinte.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { getSeedSiteId } from '../fixtures/seed-helpers'
 import './env'
+import { ALVOS, DIARIO, restaurar } from './restaurar'
 import { cliente, limpar, ok } from './semente'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
 const sb = cliente()
-const DIARIO = resolve(__dirname, '../.auth/h4-vazio-restaurar.json')
-const ALVOS = [
-  { tabela: 'blog_posts', coluna: 'status', ligado: 'published', desligado: 'draft' },
-  { tabela: 'newsletter_types', coluna: 'active', ligado: true, desligado: false },
-  { tabela: 'youtube_videos', coluna: 'is_hidden', ligado: false, desligado: true },
-] as const
-
-async function restaurar() {
-  if (!existsSync(DIARIO)) return
-  const feito = JSON.parse(readFileSync(DIARIO, 'utf-8')) as Record<string, string[]>
-  for (const a of ALVOS) {
-    const ids = feito[a.tabela] ?? []
-    if (ids.length) ok(await sb.from(a.tabela).update({ [a.coluna]: a.ligado }).in('id', ids), `restaurar ${a.tabela}`)
-  }
-  rmSync(DIARIO)
-}
-
 test.beforeAll(async () => {
   const siteId = await getSeedSiteId(sb)
-  await restaurar()
+  await restaurar(sb)
   await limpar(sb, siteId)
   const ig = ok(await sb.from('instagram_accounts').select('id').eq('site_id', siteId), 'instagram')
   if (ig?.length) throw new Error('o banco local tem conta do Instagram neste site: a fase vazio exige nenhuma')
@@ -49,7 +33,7 @@ test.beforeAll(async () => {
   }
 })
 
-test.afterAll(restaurar)
+test.afterAll(() => restaurar(sb))
 
 for (const [lang, url] of [['pt', '/pt'], ['en', '/']] as const) {
   test(`home vazia responde 200, sem seções e com inscrições pausadas (${lang})`, async ({ page }) => {
@@ -57,7 +41,7 @@ for (const [lang, url] of [['pt', '/pt'], ['en', '/']] as const) {
     page.on('pageerror', (e) => erros.push(e.message))
     expect((await page.goto(url))?.status()).toBe(200)
     await expect(page.locator('h1')).toBeVisible()
-    for (const sel of ['#destaque', '#posts', '#youtube', '#instagram', '.hm-close']) {
+    for (const sel of ['#destaque', '#posts', '#youtube', '#instagram', '.hm-close', '[data-ad-slot]']) {
       await expect(page.locator(sel), sel).toHaveCount(0)
     }
     const form = page.locator('.hm-form--hero')

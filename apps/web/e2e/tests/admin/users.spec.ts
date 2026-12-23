@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures'
 import { AdminShellPage } from '../../pages/AdminShellPage'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('Admin / Usuários', () => {
   test.use({ storageState: 'e2e/.auth/admin.json' })

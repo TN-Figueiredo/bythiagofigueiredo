@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures'
 import { CampaignEditorPage } from '../../pages/CampaignEditorPage'
 import { seedCampaign } from '../../fixtures/seed-helpers'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 import path from 'node:path'
 
 const PDF_PATH = path.resolve(__dirname, '../../fixtures/assets/test.pdf')

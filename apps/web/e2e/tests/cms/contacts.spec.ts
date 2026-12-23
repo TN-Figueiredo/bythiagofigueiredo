@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('CMS / Contatos', () => {
   test.use({ storageState: 'e2e/.auth/editor.json' })

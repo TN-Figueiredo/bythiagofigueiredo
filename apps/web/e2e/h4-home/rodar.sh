@@ -9,17 +9,18 @@ MODO="${1:-tudo}"
 for p in 3097 3098; do
   if lsof -nP -iTCP:$p -sTCP:LISTEN >/dev/null 2>&1; then echo "PAREI: porta $p em uso" >&2; exit 1; fi
 done
+bash e2e/h4-home/confere-banco.sh   # antes de qualquer gravação
 curl -s -o /dev/null --max-time 5 http://127.0.0.1:54321/rest/v1/ || { echo "PAREI: Supabase local fora do ar (54321)" >&2; exit 1; }
 # data cache do Next: sem apagar, uma fase vê o dado da anterior
 limpa_cache() { rm -rf .next/cache/fetch-cache .next/dev/cache/fetch-cache; }
 falhou=0
 roda() { limpa_cache; H4_SERVIDOR="$1" H4_FASE="$2" npx playwright test -c e2e/h4-home.config.ts || falhou=1; }
 if [ "$MODO" = dev ] || [ "$MODO" = tudo ]; then
-  for f in base dados vazio; do roda dev $f; done
+  for f in base ads dados vazio; do roda dev $f; done
 fi
 if [ "$MODO" = start ] || [ "$MODO" = tudo ]; then
   # NEXT_PUBLIC_* entra no pacote no build: o ambiente do build é o mesmo do servidor de teste
   npx tsx e2e/h4-home/build.ts
-  for f in base dados vazio; do roda start $f; done
+  for f in base ads dados vazio; do roda start $f; done
 fi
 exit $falhou
