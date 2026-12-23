@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { CompositorNew } from './_components/compositor-new'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60 // "publicar agora" espera o provedor dentro da ação desta página
 
 interface Props {
   searchParams: Promise<{

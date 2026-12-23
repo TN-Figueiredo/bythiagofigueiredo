@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { boundedArray, boundedRecord } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import {
@@ -31,7 +32,8 @@ const socialDefaultsEntrySchema = z.object({
 })
 
 const updateSocialDefaultsSchema = z.object({
-  entries: z.array(socialDefaultsEntrySchema),
+  // GHSA-mrhx-c7xc-m3w5: a tela manda no máximo uma entrada por par tipo × rede.
+  entries: boundedArray(socialDefaultsEntrySchema, CONTENT_TYPES.length * PLATFORMS.length),
 })
 
 // ---------------------------------------------------------------------------
@@ -141,9 +143,10 @@ export async function updateSocialDefaults(
 const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 type DayKey = (typeof DAY_KEYS)[number]
 
-const queueSlotConfigSchema = z.record(
+const queueSlotConfigSchema = boundedRecord(
   z.enum(DAY_KEYS),
-  z.array(z.number().int().min(0).max(23)),
+  boundedArray(z.number().int().min(0).max(23), 24), // um slot por hora do dia
+  DAY_KEYS.length,
 )
 
 export async function getQueueSlotConfig(

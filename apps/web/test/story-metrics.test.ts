@@ -29,6 +29,8 @@ function buildChain(result: QueryResult) {
     chain[m] = vi.fn(() => chain)
   }
   chain.then = (resolve: (v: QueryResult) => unknown) => Promise.resolve(result).then(resolve)
+  // Prova de posse do post em social_posts (a separação por site tem teste próprio).
+  chain.maybeSingle = vi.fn(() => Promise.resolve({ data: { id: 'post' }, error: null }))
   return chain
 }
 

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CardCompositionSchema } from '@tn-figueiredo/links/qr'
 import type { TemplateContext } from './types'
+import { boundedArray, boundedRecord } from '../../../lib/validation/bounded-array'
 
 // ---------------------------------------------------------------------------
 // Story slide — a CardComposition with story-specific constraints
@@ -8,7 +9,9 @@ import type { TemplateContext } from './types'
 
 export const StorySlideSchema = CardCompositionSchema
 
-export const StorySlidesSchema = z.array(StorySlideSchema).min(1).max(10)
+export const StorySlidesSchema = boundedArray(StorySlideSchema, 10).refine((slides) => slides.length > 0, {
+  message: 'Expected at least 1 slide',
+})
 
 export type StorySlide = z.infer<typeof StorySlideSchema>
 
@@ -26,7 +29,7 @@ export const FanInteractionSchema = z.object({
   ]),
   post_id: z.string().uuid().optional(),
   link_id: z.string().uuid().optional(),
-  raw: z.record(z.unknown()).optional(),
+  raw: boundedRecord(z.string(), z.unknown(), 20).optional(), // hoje: 2 chaves
 })
 
 export type FanInteraction = z.infer<typeof FanInteractionSchema>

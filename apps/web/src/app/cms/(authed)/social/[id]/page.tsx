@@ -18,6 +18,7 @@ import type { PipelineSnapshot, PipelineStep } from '@/lib/social/types'
 import { notFound } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60 // "publicar agora" espera o provedor dentro da ação desta página
 
 interface Props {
   params: Promise<{ id: string }>

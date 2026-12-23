@@ -1,8 +1,8 @@
 'use server'
 
 import { z } from 'zod'
+import { boundedArray, boundedRecord } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
-import { after } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
 import {
@@ -32,6 +32,7 @@ import {
 } from '../row-parsers'
 import { getEditRules } from '../types'
 import { publishSocialPost } from '../workflows'
+import { failClaimedPost, publishFailure } from '../publish-now'
 import type { SocialPostWithSlides } from '../workflows'
 
 type ExtendedPostType = PostType | 'poll' | 'manual'
@@ -63,10 +64,50 @@ const CONNECTION_COLS =
 // Post management
 // ---------------------------------------------------------------------------
 
+// GHSA-mrhx-c7xc-m3w5: tetos acima do uso real. Hashtags: a Meta publica 30; mídia: carrossel
+// do Instagram são 10; legendas: uma por rede. Fila: a tela carrega no máximo 1000 posts
+// (max_rows do PostgREST).
+const boundedPostContentSchema = SocialPostContentSchema.extend({
+  hashtags: boundedArray(z.string(), 100).optional(),
+  media_urls: boundedArray(z.string().url(), 50).optional(),
+  captions: boundedRecord(z.string(), z.string(), 10).optional(),
+})
+const PROVIDERS = ['youtube', 'facebook', 'instagram', 'bluesky'] as const
+const platformsSchema = boundedArray(z.enum(PROVIDERS), PROVIDERS.length).refine((p) => p.length > 0, {
+  message: 'Expected at least one platform',
+})
+const MAX_QUEUE_UPDATES = 1000
+
+// O compositor manda campanha como 'blog'.
+const SOURCE_TABLES = {
+  blog: ['blog_posts', 'campaigns'],
+  newsletter: ['newsletter_editions'],
+  campaign: ['campaigns'],
+  video: ['youtube_videos'],
+} as const
+
+async function isSiteContent(
+  supabase: ReturnType<typeof getSupabaseServiceClient>,
+  siteId: string,
+  contentId: string,
+  tables: readonly string[],
+): Promise<boolean> {
+  const matches = await Promise.all(
+    tables.map((table) =>
+      supabase.from(table).select('id').eq('id', contentId).eq('site_id', siteId).maybeSingle(),
+    ),
+  )
+  if (matches.some((m) => m.data)) return true
+  // Consulta que falhou não prova que o conteúdo não existe.
+  const failed = matches.find((m) => m.error)
+  if (failed) throw failed.error
+  return false
+}
+
 const createPostSchema = z.object({
   type: z.enum(['link', 'video', 'image', 'text', 'poll', 'manual']),
-  content: SocialPostContentSchema,
-  platforms: z.array(z.enum(['youtube', 'facebook', 'instagram', 'bluesky'])).min(1),
+  content: boundedPostContentSchema,
+  platforms: platformsSchema,
   scheduledAt: z.string().datetime().optional(),
   userTimezone: z.string().optional(),
   templateId: z.string().optional(),
@@ -87,14 +128,26 @@ export async function createSocialPost(data: {
   publishNow?: boolean
   sourceContentId?: string
   sourceContentType?: 'blog' | 'newsletter' | 'campaign' | 'video'
-}): Promise<ActionResult<{ id: string }>> {
+}): Promise<ActionResult<{ id: string }> | { ok: false; error: string; id: string }> {
   const parsed = createPostSchema.safeParse(data)
   if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
+
+  // Post criado já em 'publishing' e ainda não entregue ao workflow.
+  let claimed: { id: string; siteId: string } | null = null
 
   try {
     const { siteId, userId } = await requireEditAccess()
     const supabase = getSupabaseServiceClient()
     const ctx = await getSiteContext()
+
+    // sourceContentId vem do cliente: precisa ser conteúdo do site do contexto.
+    const { sourceContentId, sourceContentType } = parsed.data
+    if (sourceContentId) {
+      const tables = sourceContentType ? SOURCE_TABLES[sourceContentType] : Object.values(SOURCE_TABLES).flat()
+      if (!(await isSiteContent(supabase, siteId, sourceContentId, tables))) {
+        return { ok: false, error: 'Content not found' }
+      }
+    }
 
     const status: PostStatus = parsed.data.scheduledAt
       ? 'scheduled'
@@ -155,6 +208,15 @@ export async function createSocialPost(data: {
     }
 
     const postId = post.id as string
+    if (status === 'publishing') claimed = { id: postId, siteId }
+
+    /** Sai com erro sem deixar para trás um post preso em 'publishing'. */
+    const abort = async (error: string) => {
+      if (!claimed) return { ok: false as const, error }
+      await failClaimedPost(supabase, postId, siteId)
+      revalidateSocialPaths()
+      return { ok: false as const, error, id: postId }
+    }
 
     // Find active connections matching the requested platforms
     const { data: connections, error: connError } = await supabase
@@ -166,7 +228,7 @@ export async function createSocialPost(data: {
 
     if (connError) {
       Sentry.captureException(connError, { tags: { ...SENTRY_TAG, action: 'createSocialPost' } })
-      return { ok: false, error: connError.message }
+      return await abort(connError.message)
     }
 
     if (connections && connections.length > 0) {
@@ -201,7 +263,7 @@ export async function createSocialPost(data: {
 
       if (deliveryError) {
         Sentry.captureException(deliveryError, { tags: { ...SENTRY_TAG, action: 'createSocialPost' } })
-        return { ok: false, error: deliveryError.message }
+        return await abort(deliveryError.message)
       }
     }
 
@@ -232,7 +294,7 @@ export async function createSocialPost(data: {
     }
 
     // Trigger publish workflow when publishNow is set (and not scheduled)
-    if (parsed.data.publishNow && !parsed.data.scheduledAt) {
+    if (claimed) {
       // Re-fetch the full post row to build SocialPostWithSlides
       const { data: fullPost } = await supabase
         .from('social_posts')
@@ -240,38 +302,40 @@ export async function createSocialPost(data: {
         .eq('id', postId)
         .single()
 
-      if (fullPost) {
-        const now = new Date().toISOString()
-        const row = fullPost as Record<string, unknown>
-        const socialPost: SocialPostWithSlides = {
-          id: postId,
-          site_id: siteId,
-          created_by: userId,
-          type: (row.type as PostType) ?? parsed.data.type,
-          status: 'publishing',
-          content: parsed.data.content,
-          scheduled_at: null,
-          user_timezone: (row.user_timezone as string) ?? parsed.data.userTimezone ?? 'America/Sao_Paulo',
-          published_at: null,
-          template_id: (row.template_id as string) ?? null,
-          idempotency_key: (row.idempotency_key as string) ?? idempotencyKey,
-          created_at: (row.created_at as string) ?? now,
-          updated_at: now,
-        }
+      if (!fullPost) return await abort('Falha ao ler o post para publicar')
 
-        after(
-          publishSocialPost(socialPost).catch((err: unknown) => {
-            Sentry.captureException(err, {
-              tags: { ...SENTRY_TAG, action: 'createSocialPost:workflow', postId },
-            })
-          }),
-        )
+      const now = new Date().toISOString()
+      const row = fullPost as Record<string, unknown>
+      const socialPost: SocialPostWithSlides = {
+        id: postId,
+        site_id: siteId,
+        created_by: userId,
+        type: (row.type as PostType) ?? parsed.data.type,
+        status: 'publishing',
+        // Do banco: traz o link curto gravado depois do insert.
+        content: (row.content as SocialPost['content']) ?? parsed.data.content,
+        scheduled_at: null,
+        user_timezone: (row.user_timezone as string) ?? parsed.data.userTimezone ?? 'America/Sao_Paulo',
+        published_at: null,
+        template_id: (row.template_id as string) ?? null,
+        idempotency_key: (row.idempotency_key as string) ?? idempotencyKey,
+        created_at: (row.created_at as string) ?? now,
+        updated_at: now,
+      }
+
+      // Espera o resultado para a falha do provedor chegar a quem clicou.
+      const failure = publishFailure(await publishSocialPost(socialPost, { alreadyClaimed: true }))
+      claimed = null
+      if (failure) {
+        revalidateSocialPaths()
+        return { ok: false, error: failure, id: postId }
       }
     }
 
     revalidateSocialPaths()
     return { ok: true, data: { id: postId } }
   } catch (err) {
+    if (claimed) await failClaimedPost(getSupabaseServiceClient(), claimed.id, claimed.siteId)
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'createSocialPost' } })
     throw err
   }
@@ -279,7 +343,7 @@ export async function createSocialPost(data: {
 
 const updatePostSchema = z.object({
   type: z.enum(['link', 'video', 'image', 'text', 'poll', 'manual']).optional(),
-  content: SocialPostContentSchema.optional(),
+  content: boundedPostContentSchema.optional(),
   scheduledAt: z.string().datetime().nullable().optional(),
   userTimezone: z.string().optional(),
   templateId: z.string().nullable().optional(),
@@ -563,15 +627,11 @@ export async function publishDraftPost(postId: string): Promise<ActionResult> {
 
     if (!locked) return { ok: true, data: undefined }
 
-    after(
-      publishSocialPost(socialPost).catch((err: unknown) => {
-        Sentry.captureException(err, {
-          tags: { ...SENTRY_TAG, action: 'publishDraftPost:workflow', postId: parsed.data },
-        })
-      }),
-    )
+    // Espera o resultado para a falha do provedor chegar a quem clicou.
+    const failure = publishFailure(await publishSocialPost(socialPost, { alreadyClaimed: true }))
 
     revalidateSocialPaths()
+    if (failure) return { ok: false, error: failure }
     return { ok: true, data: undefined }
   } catch (err) {
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'publishDraftPost' } })
@@ -627,9 +687,11 @@ export async function retrySocialDelivery(
       return { ok: false, error: error.message }
     }
 
+    // Sem scheduled_at o cron nunca pega o post que era de publicação imediata.
+    const now = new Date().toISOString()
     await supabase
       .from('social_posts')
-      .update({ status: 'scheduled', updated_at: new Date().toISOString() })
+      .update({ status: 'scheduled', scheduled_at: now, updated_at: now })
       .eq('id', delivery.post_id as string)
       .eq('site_id', siteId)
       .in('status', ['failed', 'partial_failure'])
@@ -745,9 +807,12 @@ export async function listSocialPosts(
 export async function reorderQueuePosts(
   updates: Array<{ postId: string; scheduledAt: string }>,
 ): Promise<ActionResult<void>> {
-  const schemaParsed = z.array(
+  const schemaParsed = boundedArray(
     z.object({ postId: z.string().uuid(), scheduledAt: z.string().datetime() }),
-  ).min(1).safeParse(updates)
+    MAX_QUEUE_UPDATES,
+  )
+    .refine((u) => u.length > 0, { message: 'Expected at least one update' })
+    .safeParse(updates)
   if (!schemaParsed.success) return { ok: false, error: zodError(schemaParsed.error) }
 
   try {
@@ -1309,7 +1374,7 @@ export async function duplicatePost(
 
 const createAutoDraftSchema = z.object({
   contentId: z.string().min(1),
-  platforms: z.array(z.enum(['youtube', 'facebook', 'instagram', 'bluesky'])).min(1),
+  platforms: platformsSchema,
 })
 
 export async function createAutoDraft(
@@ -1322,6 +1387,12 @@ export async function createAutoDraft(
   try {
     const { siteId, userId } = await requireEditAccess()
     const supabase = getSupabaseServiceClient()
+
+    // contentId vem do cliente: precisa ser conteúdo do site do contexto.
+    const tables = ['blog_posts', 'newsletter_editions', 'campaigns'] as const
+    if (!(await isSiteContent(supabase, siteId, parsed.data.contentId, tables))) {
+      return { ok: false, error: 'Content not found' }
+    }
 
     const postRow = {
       site_id: siteId,
