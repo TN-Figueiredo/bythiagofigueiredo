@@ -32,7 +32,9 @@ vi.mock('@sentry/nextjs', () => ({
 }))
 
 vi.mock('@react-email/render', () => ({
-  render: vi.fn().mockResolvedValue('<html><body>rendered</body></html>'),
+  render: vi.fn().mockResolvedValue(
+    '<html><body>rendered <a href="__UNSUB_URL__">unsubscribe</a></body></html>',
+  ),
 }))
 
 vi.mock('../../../../src/emails/newsletter', () => ({
@@ -41,7 +43,7 @@ vi.mock('../../../../src/emails/newsletter', () => ({
 
 vi.mock('../../../lib/newsletter/link-tracking', () => ({
   rewriteLinksForTracking: vi.fn().mockImplementation((html: string) => html),
-  rewriteLinksUnified: vi.fn().mockResolvedValue({ html: '<html>rewritten</html>' }),
+  rewriteLinksUnified: vi.fn().mockImplementation(({ html }: { html: string }) => Promise.resolve({ html })),
 }))
 
 vi.mock('../../../lib/newsletter/email-sanitizer', () => ({

@@ -21,6 +21,21 @@ const SUBSCRIBER_PAGE_SIZE = 500
 // before completion is the last chance for that subscriber to get the edition.
 const MAX_RETRY_PASSES = 2
 
+/**
+ * Last check before any message leaves: returns why this rendered message must
+ * not be sent, or null. Only our own markers count in running text, so an edition
+ * may mention other __NAMES__; a link pointing at any marker is never legitimate.
+ * The reason carries no address or token.
+ */
+function unsendableReason(html: string, text: string, unsubscribeUrl: string): string | null {
+  const leftover = /__(?:UNSUB|ARCHIVE)_URL__|href="[^"]*__[A-Z][A-Z_]*_URL__/
+  if (leftover.test(html) || leftover.test(text)) return 'unreplaced_marker'
+  if (!/^https?:\/\//i.test(unsubscribeUrl) || !html.includes(`href="${unsubscribeUrl}"`)) {
+    return 'no_working_unsubscribe_link'
+  }
+  return null
+}
+
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
 }
@@ -459,30 +474,48 @@ async function sendEdition(
   let sentCount = 0
   let errorCount = 0
 
+  // Per-subscriber message: fast string replacement instead of a full render.
+  const buildMessage = (send: { id: string; subscriber_email: string }) => {
+    const unsubToken = tokenMap.get(send.subscriber_email) ?? ''
+    const unsubscribeUrl = `${appUrl}/api/newsletters/unsubscribe?token=${unsubToken}`
+    const subscriberLocale = subscriberLocaleMap.get(send.subscriber_email) ?? null
+    const localePrefix = subscriberLocale === 'pt-BR' ? '/pt' : ''
+    const archiveUrl = `${appUrl}${localePrefix}/newsletter/archive/${edition.id}`
+    const personalize = (template: string) =>
+      template.replace(/__UNSUB_URL__/g, unsubscribeUrl).replace(/__ARCHIVE_URL__/g, archiveUrl)
+
+    let html = personalize(preRenderedHtml)
+    // Legacy path: per-subscriber click-tracking rewrite (only when no shortDomain).
+    if (!shortDomain) {
+      html = rewriteLinksForTracking(html, send.id, appUrl)
+    }
+    return { html, text: personalize(preRenderedText), unsubscribeUrl }
+  }
+
+  // The template is shared, so one recipient's message answers for all of them.
+  const sample = buildMessage(eligible[0]!)
+  const blockedBy = unsendableReason(sample.html, sample.text, sample.unsubscribeUrl)
+  if (blockedBy) {
+    // 'failed' keeps it visible in the CMS, where it can be retried after the fix.
+    await supabase
+      .from('newsletter_editions')
+      .update({ status: 'failed', error_message: blockedBy })
+      .eq('id', edition.id)
+    Sentry.captureMessage(`Newsletter edition ${edition.id} not sent: ${blockedBy}`, {
+      level: 'error',
+      tags: { component: 'cron', job: JOB, phase: 'send_guard', editionId: edition.id },
+      extra: { editionId: edition.id, reason: blockedBy },
+    })
+    return 0
+  }
+
   // Single send attempt for one queued row. Returns true when SES accepted the
   // message (row stamped with provider_message_id), false when the send threw
   // (row left retryable: status 'queued', provider_message_id NULL,
   // last_attempt_at cleared). Used by the main loop AND the in-run retry passes.
   const attemptSend = async (send: { id: string; subscriber_email: string }): Promise<boolean> => {
     try {
-      const unsubToken = tokenMap.get(send.subscriber_email) ?? ''
-      const unsubscribeUrl = `${appUrl}/api/newsletters/unsubscribe?token=${unsubToken}`
-      const subscriberLocale = subscriberLocaleMap.get(send.subscriber_email) ?? null
-      const localePrefix = subscriberLocale === 'pt-BR' ? '/pt' : ''
-      const archiveUrl = `${appUrl}${localePrefix}/newsletter/archive/${edition.id}`
-
-      // Fast per-subscriber string replacement instead of full render.
-      let html = preRenderedHtml
-        .replace(/__UNSUB_URL__/g, unsubscribeUrl)
-        .replace(/__ARCHIVE_URL__/g, archiveUrl)
-      const text = preRenderedText
-        .replace(/__UNSUB_URL__/g, unsubscribeUrl)
-        .replace(/__ARCHIVE_URL__/g, archiveUrl)
-
-      // Legacy path: per-subscriber click-tracking rewrite (only when no shortDomain).
-      if (!shortDomain) {
-        html = rewriteLinksForTracking(html, send.id, appUrl)
-      }
+      const { html, text, unsubscribeUrl } = buildMessage(send)
 
       // Claim the row before handing off to SES (at-least-once delivery):
       // if SES accepts but the post-send DB update is lost, this timestamp

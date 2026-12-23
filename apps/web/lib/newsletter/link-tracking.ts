@@ -1,8 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+// Never tracked nor shortened, in either mode.
 const SKIP_PATTERNS = [
   /^mailto:/i,
+  /^tel:/i,
   /^#/,
+  // Per-recipient markers (__UNSUB_URL__, ...) are replaced after this step.
+  /__[A-Z][A-Z_]*_URL__/,
+  /\/newsletter\/archive\//i,
   /\/newsletter\/unsubscribe/i,
   /\/newsletter\/preferences/i,
   /\/api\/newsletters\/unsubscribe/i,
