@@ -35,13 +35,33 @@ export async function recordFanInteraction(
     raw?: Record<string, unknown>
   },
 ): Promise<void> {
+  const { siteId: authorizedSiteId } = await requireEditAccess()
   const validated = FanInteractionSchema.parse({
     site_id: siteId,
     ...interaction,
   })
-  const { siteId: authorizedSiteId } = await requireEditAccess()
   if (validated.site_id !== authorizedSiteId) throw new Error('forbidden')
   const supabase = getSupabaseServiceClient()
+
+  // Ids vindos do cliente: só valem os do site do contexto.
+  if (validated.post_id) {
+    const { data: post } = await supabase
+      .from('social_posts')
+      .select('id')
+      .eq('id', validated.post_id)
+      .eq('site_id', authorizedSiteId)
+      .maybeSingle()
+    if (!post) throw new Error('Post not found')
+  }
+  if (validated.link_id) {
+    const { data: link } = await supabase
+      .from('tracked_links')
+      .select('id')
+      .eq('id', validated.link_id)
+      .eq('site_id', authorizedSiteId)
+      .maybeSingle()
+    if (!link) throw new Error('Link not found')
+  }
 
   const { error } = await supabase
     .from('fan_interactions')

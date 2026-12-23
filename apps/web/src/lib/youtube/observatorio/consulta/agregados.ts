@@ -14,6 +14,8 @@ export interface AgregadoDoBloco {
   /** `grupo`: 'componente' quando o grupo vencedor é só curtidas ou só comentários; 'base' quando mistura os dois componentes (a base, `idade_30` ou `total_de_hoje`, vem nas notas do resultado). */
   engajamento?: { resultado: ReturnType<typeof engajamentoDoCanal>; grupo: 'base' | 'componente'; agendadosFora: number; falhou: number }
   baseFraca: number; sincAtrasado: number
+  /** Dos contados (todas as elegíveis): quantos estão fora do ar e de quantos não se sabe. Os números acima não os excluem. */
+  foraDoAr: number; foraDoArIncerto: number
 }
 
 function resumo(xs: number[], semOsVideos: string[], semOsCanais: string[]): PorMetrica {
@@ -69,5 +71,6 @@ export function agregar(todas: LinhaDaConsulta[], p: PedidoDaConsulta, e: Entrad
   }
 
   const atrasados = new Set(todas.filter((l) => { const s = e.obs.channel(l.canalId)?.sync.state; return s === 'atrasado' || s === 'erro' }).map((l) => l.canalId))
-  return { n: todas.length, elegiveis: todas.length, porMetrica, ...(engajamento ? { engajamento } : {}), baseFraca: todas.filter((l) => l.baseFraca).length, sincAtrasado: atrasados.size }
+  return { n: todas.length, elegiveis: todas.length, porMetrica, ...(engajamento ? { engajamento } : {}), baseFraca: todas.filter((l) => l.baseFraca).length, sincAtrasado: atrasados.size,
+    foraDoAr: todas.filter((l) => l.estado === 'removido').length, foraDoArIncerto: todas.filter((l) => l.estado === 'nao_se_sabe').length }
 }

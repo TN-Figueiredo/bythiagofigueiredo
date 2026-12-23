@@ -84,3 +84,11 @@ describe('A4 T3: InfoDoVideo e lidoEmMaisAntigo', () => {
     expect(r.lidoEmMaisAntigo).toBe(iso(T0))
   })
 })
+
+describe('acessoir-35: missing_since é coluna date', () => {
+  it('videos.get(id).missingSince é o começo do dia em São Paulo, não meia-noite UTC', async () => {
+    const { abrir } = await montar(tabelas([video('v1', 'a', { missing_since: '2026-10-09' })]))
+    const r = await abrir(['a'], T0)
+    expect(r.videos!.get('v1')!.missingSince).toBe(Date.UTC(2026, 9, 9, 3))
+  })
+})

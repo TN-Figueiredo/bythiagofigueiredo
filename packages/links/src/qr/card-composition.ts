@@ -95,6 +95,16 @@ const ImageBackgroundSchema = z.object({
   endTime: z.number().min(0).nullable().optional(),
 })
 
+// GHSA-mrhx-c7xc-m3w5: o `.max()` do zod 3 anota a issue e continua percorrendo os elementos.
+// A guarda confere o tamanho antes (mesma forma de apps/web/lib/validation/bounded-array.ts).
+function capped<T extends z.ZodTypeAny>(item: T, max: number, min = 0) {
+  return z
+    .custom<unknown[]>((v) => Array.isArray(v) && v.length <= max, {
+      message: `Expected an array with at most ${max} items`,
+    })
+    .pipe(z.array(item).min(min).max(max))
+}
+
 const GradientStopSchema = z.object({
   color: HexColor,
   position: z.number().min(0).max(1),
@@ -103,7 +113,7 @@ const GradientStopSchema = z.object({
 const GradientBackgroundSchema = z.object({
   type: z.literal('gradient'),
   angle: z.number().min(0).max(360),
-  stops: z.array(GradientStopSchema).min(2),
+  stops: capped(GradientStopSchema, 32, 2),
 })
 
 const BackgroundSchema = z.discriminatedUnion('type', [
@@ -122,7 +132,7 @@ export const CardCompositionSchema = z.object({
   version: z.literal(1),
   canvas: CanvasSchema,
   background: BackgroundSchema,
-  elements: z.array(CardElementSchema).max(20),
+  elements: capped(CardElementSchema, 20),
 })
 
 export type CardComposition = z.infer<typeof CardCompositionSchema>

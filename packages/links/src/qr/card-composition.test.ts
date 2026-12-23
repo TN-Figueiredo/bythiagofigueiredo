@@ -693,3 +693,28 @@ describe('createQrElement for non-square canvas', () => {
     }
   })
 })
+
+describe('CardCompositionSchema tetos de lista (GHSA-mrhx-c7xc-m3w5)', () => {
+  const canvas = { width: 1080, height: 1080, aspectRatio: '1:1' }
+  const solid = { type: 'solid', color: '#ffffff' }
+  const stop = { color: '#000000', position: 0 }
+  const gradient = (stops: unknown[]) => ({
+    version: 1, canvas, background: { type: 'gradient', angle: 180, stops }, elements: [],
+  })
+
+  it.each([
+    ['elements', 20, { version: 1, canvas, background: solid, elements: Array(21).fill(0) }],
+    ['background.stops', 32, gradient(Array(33).fill(0))],
+  ])('%s acima de %i gera 1 issue, sem percorrer os elementos', (_campo, max, comp) => {
+    const r = CardCompositionSchema.safeParse(comp)
+    expect(r.success).toBe(false)
+    if (!r.success) {
+      expect(r.error.issues.map((i) => i.message)).toEqual([`Expected an array with at most ${max} items`])
+    }
+  })
+
+  it('aceita 32 stops e continua exigindo 2', () => {
+    expect(CardCompositionSchema.safeParse(gradient(Array(32).fill(stop))).success).toBe(true)
+    expect(CardCompositionSchema.safeParse(gradient([stop])).success).toBe(false)
+  })
+})

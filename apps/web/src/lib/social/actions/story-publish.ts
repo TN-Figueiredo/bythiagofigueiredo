@@ -5,10 +5,22 @@ import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { requireEditAccess, type ActionResult, SENTRY_TAG, revalidateSocialPaths } from './_shared'
 import { StorySlidesSchema } from '@/lib/social/story-types'
+import { limitedZodMessage } from '../../../../lib/validation/bounded-array'
 import { extractSlideMetadata } from '@/lib/social/slide-metadata'
-import { after } from 'next/server'
 import { publishSocialPost } from '@/lib/social/workflows'
+import { failClaimedPost, publishFailure } from '@/lib/social/publish-now'
 import type { SocialPostWithSlides } from '@/lib/social/workflows'
+
+const UNIQUE_VIOLATION = '23505'
+
+/** Id já usado fora do site (ou chamada repetida): responde como inexistente, deixando rastro. */
+function duplicatedId(action: string) {
+  Sentry.captureMessage('story: id de post já usado fora do site', {
+    level: 'warning',
+    tags: { ...SENTRY_TAG, action },
+  })
+  return { ok: false as const, error: 'Post não encontrado' }
+}
 
 // ---------------------------------------------------------------------------
 // Shared content schema for story publish actions
@@ -108,25 +120,25 @@ export async function saveStoryDraft(
   slides: unknown[],
   content?: StoryContent,
 ): Promise<ActionResult<{ id: string }>> {
-  const idParsed = z.string().uuid().safeParse(siteId)
-  if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
-
-  const postIdParsed = z.string().uuid().safeParse(postId)
-  if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
-
-  const slidesParsed = StorySlidesSchema.safeParse(slides)
-  if (!slidesParsed.success) {
-    return { ok: false, error: `Invalid slides: ${slidesParsed.error.issues.map((i) => i.message).join(', ')}` }
-  }
-
   try {
     const { siteId: authorizedSiteId, userId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(siteId)
+    if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
+
+    const postIdParsed = z.string().uuid().safeParse(postId)
+    if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
+
+    const slidesParsed = StorySlidesSchema.safeParse(slides)
+    if (!slidesParsed.success) {
+      return { ok: false, error: `Invalid slides: ${limitedZodMessage(slidesParsed.error)}` }
+    }
+
     if (idParsed.data !== authorizedSiteId) return { ok: false, error: 'Sem permissão' }
 
     const supabase = getSupabaseServiceClient()
 
     const patch = {
-      site_id: authorizedSiteId,
       created_by: userId,
       type: 'image' as const,
       status: 'draft' as const,
@@ -140,6 +152,7 @@ export async function saveStoryDraft(
       .from('social_posts')
       .update(patch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('id')
       .maybeSingle()
@@ -159,6 +172,7 @@ export async function saveStoryDraft(
       .from('social_posts')
       .select('status')
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .maybeSingle()
 
     if (existing) {
@@ -174,11 +188,14 @@ export async function saveStoryDraft(
     // Post doesn't exist yet — INSERT
     const { data: inserted, error: insertError } = await supabase
       .from('social_posts')
-      .insert({ id: postIdParsed.data, ...patch })
+      .insert({ id: postIdParsed.data, site_id: authorizedSiteId, ...patch })
       .select('id')
       .single()
 
     if (insertError) {
+      // Id já usado e invisível neste site: o post é de outro site.
+      if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('saveStoryDraft')
+
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'saveStoryDraft' } })
       return { ok: false, error: insertError.message }
     }
@@ -204,19 +221,20 @@ export async function publishStoryNow(
   slides: unknown[],
   content?: StoryContent,
 ): Promise<ActionResult<{ id: string }>> {
-  const idParsed = z.string().uuid().safeParse(siteId)
-  if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
-
-  const postIdParsed = z.string().uuid().safeParse(postId)
-  if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
-
-  const slidesParsed = StorySlidesSchema.safeParse(slides)
-  if (!slidesParsed.success) {
-    return { ok: false, error: `Invalid slides: ${slidesParsed.error.issues.map((i) => i.message).join(', ')}` }
-  }
-
   try {
     const { siteId: authorizedSiteId, userId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(siteId)
+    if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
+
+    const postIdParsed = z.string().uuid().safeParse(postId)
+    if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
+
+    const slidesParsed = StorySlidesSchema.safeParse(slides)
+    if (!slidesParsed.success) {
+      return { ok: false, error: `Invalid slides: ${limitedZodMessage(slidesParsed.error)}` }
+    }
+
     if (idParsed.data !== authorizedSiteId) return { ok: false, error: 'Sem permissão' }
 
     const supabase = getSupabaseServiceClient()
@@ -224,7 +242,6 @@ export async function publishStoryNow(
     const storyContent = buildStoryContent(slidesParsed.data, content?.caption)
 
     const publishPatch = {
-      site_id: authorizedSiteId,
       created_by: userId,
       type: 'image' as const,
       status: 'publishing' as const,
@@ -238,6 +255,7 @@ export async function publishStoryNow(
       .from('social_posts')
       .update(publishPatch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('*')
       .maybeSingle()
@@ -255,6 +273,7 @@ export async function publishStoryNow(
         .from('social_posts')
         .select('status')
         .eq('id', postIdParsed.data)
+        .eq('site_id', authorizedSiteId)
         .maybeSingle()
 
       if (existing) {
@@ -270,11 +289,14 @@ export async function publishStoryNow(
       // Post doesn't exist yet — INSERT for new posts
       const { data: inserted, error: insertError } = await supabase
         .from('social_posts')
-        .insert({ id: postIdParsed.data, ...publishPatch })
+        .insert({ id: postIdParsed.data, site_id: authorizedSiteId, ...publishPatch })
         .select('*')
         .single()
 
       if (insertError) {
+        // Id já usado e invisível neste site: o post é de outro site.
+        if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('publishStoryNow')
+
         Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'publishStoryNow' } })
         return { ok: false, error: insertError.message }
       }
@@ -282,45 +304,48 @@ export async function publishStoryNow(
       finalData = inserted
     }
 
-    await ensureStoryDelivery(supabase, postIdParsed.data, authorizedSiteId)
+    // Daqui em diante o post está reservado: qualquer saída precisa tirá-lo de 'publishing'.
+    let failure: string | null
+    try {
+      await ensureStoryDelivery(supabase, postIdParsed.data, authorizedSiteId)
 
-    const postFields = z.object({
-      user_timezone: z.string().nullable().default(null),
-      template_id: z.string().nullable().default(null),
-      idempotency_key: z.string().nullable().default(null),
-      created_at: z.string().nullable().default(null),
-    }).parse(finalData)
+      const postFields = z.object({
+        user_timezone: z.string().nullable().default(null),
+        template_id: z.string().nullable().default(null),
+        idempotency_key: z.string().nullable().default(null),
+        created_at: z.string().nullable().default(null),
+      }).parse(finalData)
 
-    const now = new Date().toISOString()
-    const socialPost: SocialPostWithSlides = {
-      id: postIdParsed.data,
-      site_id: authorizedSiteId,
-      created_by: userId,
-      type: 'image',
-      status: 'publishing',
-      content: storyContent,
-      scheduled_at: null,
-      user_timezone: postFields.user_timezone ?? 'America/Sao_Paulo',
-      published_at: null,
-      template_id: postFields.template_id,
-      idempotency_key: postFields.idempotency_key ?? crypto.randomUUID(),
-      created_at: postFields.created_at ?? now,
-      updated_at: now,
-      story_slides: slidesParsed.data as unknown[],
+      const now = new Date().toISOString()
+      const socialPost: SocialPostWithSlides = {
+        id: postIdParsed.data,
+        site_id: authorizedSiteId,
+        created_by: userId,
+        type: 'image',
+        status: 'publishing',
+        content: storyContent,
+        scheduled_at: null,
+        user_timezone: postFields.user_timezone ?? 'America/Sao_Paulo',
+        published_at: null,
+        template_id: postFields.template_id,
+        idempotency_key: postFields.idempotency_key ?? crypto.randomUUID(),
+        created_at: postFields.created_at ?? now,
+        updated_at: now,
+        story_slides: slidesParsed.data as unknown[],
+      }
+
+      // Espera o resultado para a falha do provedor chegar a quem clicou.
+      failure = publishFailure(await publishSocialPost(socialPost, { alreadyClaimed: true }))
+    } catch (err) {
+      await failClaimedPost(supabase, postIdParsed.data, authorizedSiteId)
+      Sentry.captureException(err, {
+        tags: { ...SENTRY_TAG, action: 'publishStoryNow:workflow', postId: postIdParsed.data },
+      })
+      failure = err instanceof Error ? err.message : String(err)
     }
 
-    // Schedule publish workflow to run after the response is sent.
-    // `after()` tells Vercel to keep the function alive until the promise resolves,
-    // preventing the workflow from being killed mid-execution.
-    after(
-      publishSocialPost(socialPost).catch((err: unknown) => {
-        Sentry.captureException(err, {
-          tags: { ...SENTRY_TAG, action: 'publishStoryNow:workflow', postId: postIdParsed.data },
-        })
-      }),
-    )
-
     revalidateSocialPaths()
+    if (failure) return { ok: false, error: failure }
     return { ok: true, data: { id: postIdParsed.data } }
   } catch (err) {
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'publishStoryNow' } })
@@ -342,34 +367,34 @@ export async function scheduleStory(
   scheduledAt: string,
   content?: StoryContent,
 ): Promise<ActionResult<{ id: string }>> {
-  const idParsed = z.string().uuid().safeParse(siteId)
-  if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
-
-  const postIdParsed = z.string().uuid().safeParse(postId)
-  if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
-
-  const scheduledDate = new Date(scheduledAt)
-  if (isNaN(scheduledDate.getTime())) {
-    return { ok: false, error: 'Data/hora de agendamento inválida.' }
-  }
-  if (scheduledDate <= new Date()) {
-    return { ok: false, error: 'O horário agendado deve ser no futuro.' }
-  }
-  const isoDate = scheduledDate.toISOString()
-
-  const slidesParsed = StorySlidesSchema.safeParse(slides)
-  if (!slidesParsed.success) {
-    return { ok: false, error: `Invalid slides: ${slidesParsed.error.issues.map((i) => i.message).join(', ')}` }
-  }
-
   try {
     const { siteId: authorizedSiteId, userId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(siteId)
+    if (!idParsed.success) return { ok: false, error: 'ID do site inválido' }
+
+    const postIdParsed = z.string().uuid().safeParse(postId)
+    if (!postIdParsed.success) return { ok: false, error: 'ID do post inválido' }
+
+    const scheduledDate = new Date(scheduledAt)
+    if (isNaN(scheduledDate.getTime())) {
+      return { ok: false, error: 'Data/hora de agendamento inválida.' }
+    }
+    if (scheduledDate <= new Date()) {
+      return { ok: false, error: 'O horário agendado deve ser no futuro.' }
+    }
+    const isoDate = scheduledDate.toISOString()
+
+    const slidesParsed = StorySlidesSchema.safeParse(slides)
+    if (!slidesParsed.success) {
+      return { ok: false, error: `Invalid slides: ${limitedZodMessage(slidesParsed.error)}` }
+    }
+
     if (idParsed.data !== authorizedSiteId) return { ok: false, error: 'Sem permissão' }
 
     const supabase = getSupabaseServiceClient()
 
     const patch = {
-      site_id: authorizedSiteId,
       created_by: userId,
       type: 'image' as const,
       status: 'scheduled' as const,
@@ -384,6 +409,7 @@ export async function scheduleStory(
       .from('social_posts')
       .update(patch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('id')
       .maybeSingle()
@@ -404,6 +430,7 @@ export async function scheduleStory(
       .from('social_posts')
       .select('status')
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .maybeSingle()
 
     if (existing) {
@@ -419,11 +446,14 @@ export async function scheduleStory(
     // Post doesn't exist yet — INSERT
     const { data: inserted, error: insertError } = await supabase
       .from('social_posts')
-      .insert({ id: postIdParsed.data, ...patch })
+      .insert({ id: postIdParsed.data, site_id: authorizedSiteId, ...patch })
       .select('id')
       .single()
 
     if (insertError) {
+      // Id já usado e invisível neste site: o post é de outro site.
+      if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('scheduleStory')
+
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'scheduleStory' } })
       return { ok: false, error: insertError.message }
     }

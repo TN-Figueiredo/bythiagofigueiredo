@@ -126,6 +126,30 @@ describe('ReadyToPost', () => {
     })
   })
 
+  it('mostra o erro quando a ação rejeita (sem rede) e mantém o botão', async () => {
+    mockMarkAsPosted.mockRejectedValueOnce(new Error('offline'))
+    render(<ReadyToPost {...defaultProps} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar como publicado' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Erro ao atualizar post')
+    expect(screen.getByRole('button', { name: 'Marcar como publicado' })).toBeTruthy()
+  })
+
+  it('mostra o erro quando a ação recusa e mantém o botão', async () => {
+    mockMarkAsPosted.mockResolvedValueOnce({ ok: false, error: 'x' })
+    render(<ReadyToPost {...defaultProps} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar como publicado' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Erro ao atualizar post')
+    expect(screen.getByRole('button', { name: 'Marcar como publicado' })).toBeTruthy()
+
+    // Nova tentativa que dá certo limpa o erro
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar como publicado' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
   it('shows download button when imageUrl is provided', () => {
     const { container } = render(<ReadyToPost {...defaultProps} />)
     const downloadBtn = container.querySelector('button[aria-label="Baixar todas as imagens"]')

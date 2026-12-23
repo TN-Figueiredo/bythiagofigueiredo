@@ -14,6 +14,15 @@ export async function getStoryInsights(siteId: string, postId: string): Promise<
 
   const supabase = getSupabaseServiceClient()
 
+  // post_metrics não tem site_id: provar antes que o post é do site do contexto.
+  const { data: post } = await supabase
+    .from('social_posts')
+    .select('id')
+    .eq('id', validPostId)
+    .eq('site_id', authorizedSiteId)
+    .maybeSingle()
+  if (!post) return null
+
   const { data: metrics, error } = await supabase
     .from('post_metrics')
     .select('slide_index, impressions, reach, likes, comments, shares, link_clicks')

@@ -1,24 +1,33 @@
 import { pipelineLog } from '@/lib/pipeline/logger'
+import { PERFIL } from '@/lib/pipeline/chave'
+import { ACOES } from '@/lib/youtube/observatorio/acesso-ia/acoes'
 
 // Uma linha por chamada da rota /api/mcp (acessoir-19, K-2 do plano A4): ferramenta, ms, instância fria e cliente. Procurar por `mcp-chamada`.
 // Sem argumentos da chamada, sem corpo, sem credencial, sem pessoa: só o nome da ferramenta (ou do método), o tempo e o produto do User-Agent.
+// Na ferramenta do Observatório entra também `acao`, só um nome da lista fechada `ACOES` (fora dela: `desconhecida`).
+// Lote JSON-RPC: `ferramenta` e `acao` descrevem só o 1º item, o `ms` é o do lote inteiro, e `lote` diz quantos itens eram.
 
 let jaChamou = false
 /** Só para teste: volta a instância ao estado "fria". */
 export function _reiniciarFrio(): void { jaChamou = false }
 
-/** O nome da ferramenta (`tools/call`) ou o método JSON-RPC; qualquer outra coisa vira `desconhecido`. Nunca lança. */
-export async function ferramentaDe(req: Request): Promise<string> {
+/** O nome da ferramenta (`tools/call`) ou o método JSON-RPC (outra coisa vira `desconhecido`) e, no Observatório, a ação pedida. Nunca lança. */
+export async function ferramentaDe(req: Request): Promise<{ ferramenta: string; acao?: string; lote?: number }> {
   try {
-    if (req.method !== 'POST') return req.method.toLowerCase()
-    if (Number(req.headers.get('content-length') ?? '0') > 65_536) return 'grande'
+    if (req.method !== 'POST') return { ferramenta: req.method.toLowerCase() }
+    if (Number(req.headers.get('content-length') ?? '0') > 65_536) return { ferramenta: 'grande' }
     const corpo: unknown = JSON.parse(await req.clone().text())
     const um = Array.isArray(corpo) ? corpo[0] : corpo
-    const o = (typeof um === 'object' && um !== null ? um : {}) as { method?: unknown; params?: { name?: unknown } }
+    const o = (typeof um === 'object' && um !== null ? um : {}) as { method?: unknown; params?: { name?: unknown; arguments?: { acao?: unknown } | null } }
     const nome = o.method === 'tools/call' ? o.params?.name : o.method
-    return typeof nome === 'string' && /^[A-Za-z0-9_./:-]{1,64}$/.test(nome) ? nome : 'desconhecido'
+    const ferramenta = typeof nome === 'string' && /^[A-Za-z0-9_./:-]{1,64}$/.test(nome) ? nome : 'desconhecido'
+    const pedida = ferramenta === PERFIL ? o.params?.arguments?.acao : undefined
+    const lote = Array.isArray(corpo) && corpo.length > 1 ? { lote: corpo.length } : {}
+    if (pedida === undefined) return { ferramenta, ...lote }
+    // o que vai para o log é o item da lista, nunca o texto que veio no pedido
+    return { ferramenta, acao: ACOES.find((a) => a === pedida) ?? 'desconhecida', ...lote }
   } catch {
-    return 'desconhecido'
+    return { ferramenta: 'desconhecido' }
   }
 }
 
@@ -38,13 +47,13 @@ export async function medirChamada(req: Request, corre: () => Promise<Response>)
   const t0 = performance.now()
   const frio = !jaChamou
   jaChamou = true
-  const ferramenta = await ferramentaDe(req)
+  const qual = await ferramentaDe(req)
   const cliente = clienteDe(req)
   const desdeInicio = frio ? { desde_inicio_ms: Math.round(t0) } : {}
   let status = 500
   let gravarNoFim = true
   const grava = (extra: Record<string, unknown>) =>
-    pipelineLog('info', 'mcp/chamada', 'mcp-chamada', { evento: 'mcp-chamada', ferramenta, ms: Math.round(performance.now() - t0), frio, cliente, status, ...desdeInicio, ...extra })
+    pipelineLog('info', 'mcp/chamada', 'mcp-chamada', { evento: 'mcp-chamada', ...qual, ms: Math.round(performance.now() - t0), frio, cliente, status, ...desdeInicio, ...extra })
   try {
     const r = await corre()
     status = r.status
