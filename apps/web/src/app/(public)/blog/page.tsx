@@ -129,7 +129,8 @@ function toArchivePost(row: DbRow, locale: string): ArchivePost {
     categoryColorDark: useTagAsCategory ? (post.blog_tags!.color_dark ?? post.blog_tags!.color) : DEFAULT_COLOR_DARK,
     categoryLabel: useTagAsCategory ? (tagName ?? post.blog_tags!.name) : getCategoryLabel(post.category, locale),
     date: formatDate(post.published_at),
-    isoDate: post.published_at?.split('T')[0] || '',
+    // instante completo num formato único (a ordem no cliente compara o texto); a tela usa `date`
+    isoDate: post.published_at ? new Date(post.published_at).toISOString() : '',
     readingTime: row.reading_time_min || 5,
     tags: hashtags.length > 0 ? hashtags : (tagName ? [tagName] : []),
     tagBadge: post.blog_tags?.badge ?? null,
