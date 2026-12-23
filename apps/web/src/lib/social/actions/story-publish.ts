@@ -11,6 +11,8 @@ import { after } from 'next/server'
 import { publishSocialPost } from '@/lib/social/workflows'
 import type { SocialPostWithSlides } from '@/lib/social/workflows'
 
+const UNIQUE_VIOLATION = '23505'
+
 // ---------------------------------------------------------------------------
 // Shared content schema for story publish actions
 // ---------------------------------------------------------------------------
@@ -128,7 +130,6 @@ export async function saveStoryDraft(
     const supabase = getSupabaseServiceClient()
 
     const patch = {
-      site_id: authorizedSiteId,
       created_by: userId,
       type: 'image' as const,
       status: 'draft' as const,
@@ -142,6 +143,7 @@ export async function saveStoryDraft(
       .from('social_posts')
       .update(patch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('id')
       .maybeSingle()
@@ -161,6 +163,7 @@ export async function saveStoryDraft(
       .from('social_posts')
       .select('status')
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .maybeSingle()
 
     if (existing) {
@@ -176,11 +179,14 @@ export async function saveStoryDraft(
     // Post doesn't exist yet — INSERT
     const { data: inserted, error: insertError } = await supabase
       .from('social_posts')
-      .insert({ id: postIdParsed.data, ...patch })
+      .insert({ id: postIdParsed.data, site_id: authorizedSiteId, ...patch })
       .select('id')
       .single()
 
     if (insertError) {
+      // Id já usado e invisível neste site: o post é de outro site.
+      if (insertError.code === UNIQUE_VIOLATION) return { ok: false, error: 'Post não encontrado' }
+
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'saveStoryDraft' } })
       return { ok: false, error: insertError.message }
     }
@@ -227,7 +233,6 @@ export async function publishStoryNow(
     const storyContent = buildStoryContent(slidesParsed.data, content?.caption)
 
     const publishPatch = {
-      site_id: authorizedSiteId,
       created_by: userId,
       type: 'image' as const,
       status: 'publishing' as const,
@@ -241,6 +246,7 @@ export async function publishStoryNow(
       .from('social_posts')
       .update(publishPatch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('*')
       .maybeSingle()
@@ -258,6 +264,7 @@ export async function publishStoryNow(
         .from('social_posts')
         .select('status')
         .eq('id', postIdParsed.data)
+        .eq('site_id', authorizedSiteId)
         .maybeSingle()
 
       if (existing) {
@@ -273,11 +280,14 @@ export async function publishStoryNow(
       // Post doesn't exist yet — INSERT for new posts
       const { data: inserted, error: insertError } = await supabase
         .from('social_posts')
-        .insert({ id: postIdParsed.data, ...publishPatch })
+        .insert({ id: postIdParsed.data, site_id: authorizedSiteId, ...publishPatch })
         .select('*')
         .single()
 
       if (insertError) {
+        // Id já usado e invisível neste site: o post é de outro site.
+        if (insertError.code === UNIQUE_VIOLATION) return { ok: false, error: 'Post não encontrado' }
+
         Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'publishStoryNow' } })
         return { ok: false, error: insertError.message }
       }
@@ -373,7 +383,6 @@ export async function scheduleStory(
     const supabase = getSupabaseServiceClient()
 
     const patch = {
-      site_id: authorizedSiteId,
       created_by: userId,
       type: 'image' as const,
       status: 'scheduled' as const,
@@ -388,6 +397,7 @@ export async function scheduleStory(
       .from('social_posts')
       .update(patch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('id')
       .maybeSingle()
@@ -408,6 +418,7 @@ export async function scheduleStory(
       .from('social_posts')
       .select('status')
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .maybeSingle()
 
     if (existing) {
@@ -423,11 +434,14 @@ export async function scheduleStory(
     // Post doesn't exist yet — INSERT
     const { data: inserted, error: insertError } = await supabase
       .from('social_posts')
-      .insert({ id: postIdParsed.data, ...patch })
+      .insert({ id: postIdParsed.data, site_id: authorizedSiteId, ...patch })
       .select('id')
       .single()
 
     if (insertError) {
+      // Id já usado e invisível neste site: o post é de outro site.
+      if (insertError.code === UNIQUE_VIOLATION) return { ok: false, error: 'Post não encontrado' }
+
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'scheduleStory' } })
       return { ok: false, error: insertError.message }
     }

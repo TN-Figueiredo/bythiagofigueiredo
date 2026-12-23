@@ -1,0 +1,70 @@
+/**
+ * Cliente Supabase em memória que aplica de verdade os filtros sobre as linhas,
+ * para provar a separação entre sites nas ações que usam o cliente de serviço.
+ */
+export type Row = Record<string, unknown>
+
+export function fakeSiteDb(tables: Record<string, Row[]>) {
+  return {
+    from(table: string) {
+      const all = (tables[table] ??= [])
+      const filters: Array<(r: Row) => boolean> = []
+      let patch: Row | null = null
+      let inserted: Row | null = null
+      let insertError: { code: string; message: string } | null = null
+
+      const run = () => {
+        if (insertError) return { data: null, error: insertError }
+        if (inserted) return { data: [{ ...inserted }], error: null }
+        const rows = all.filter((r) => filters.every((f) => f(r)))
+        if (patch) for (const r of rows) Object.assign(r, patch)
+        return { data: rows.map((r) => ({ ...r })), error: null }
+      }
+      const one = async () => {
+        const { data, error } = run()
+        return { data: data?.[0] ?? null, error }
+      }
+
+      const query = {
+        select: () => query,
+        order: () => query,
+        limit: () => query,
+        eq: (col: string, value: unknown) => {
+          filters.push((r) => r[col] === value)
+          return query
+        },
+        is: (col: string, value: unknown) => {
+          filters.push((r) => (r[col] ?? null) === value)
+          return query
+        },
+        in: (col: string, values: unknown[]) => {
+          filters.push((r) => values.includes(r[col]))
+          return query
+        },
+        not: (col: string, op: string, list: string) => {
+          if (op !== 'in') throw new Error(`fake: not.${op} não suportado`)
+          const values = list.replace(/[()"]/g, '').split(',')
+          filters.push((r) => !values.includes(r[col] as string))
+          return query
+        },
+        update: (values: Row) => {
+          patch = values
+          return query
+        },
+        insert: (values: Row) => {
+          if (values.id !== undefined && all.some((r) => r.id === values.id)) {
+            insertError = { code: '23505', message: 'duplicate key value violates unique constraint' }
+          } else {
+            inserted = { ...values }
+            all.push(inserted)
+          }
+          return query
+        },
+        maybeSingle: one,
+        single: one,
+        then: (resolve: (v: unknown) => unknown) => Promise.resolve(run()).then(resolve),
+      }
+      return query
+    },
+  }
+}
