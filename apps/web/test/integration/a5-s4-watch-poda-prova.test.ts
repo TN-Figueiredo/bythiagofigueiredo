@@ -115,9 +115,9 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
   const nAlvo = (i: number): Promise<number> => n(`select count(*)::int as n from public.yt_watch_alvos where site_id = $1 and youtube_video_id = '${ytId(i)}'`)
 
   describe('B4: poda', () => {
-    it('alvo saído há 31 d perde leituras, miniaturas e o próprio alvo; há 29 d, não perde nada', async () => {
-      await alvo(1, { saiuHa: 31 }); await leituras(1, 3, { haHoras: 800 })
-      await alvo(2, { saiuHa: 29 }); await leituras(2, 3, { haHoras: 800 })
+    it('alvo saído há 91 d perde leituras, miniaturas e o próprio alvo; há 89 d, não perde nada', async () => {
+      await alvo(1, { saiuHa: 91 }); await leituras(1, 3, { haHoras: 800 })
+      await alvo(2, { saiuHa: 89 }); await leituras(2, 3, { haHoras: 800 })
       const r = await poda(50000)
       expect(r).toMatchObject({ leituras: 3, miniaturas: 1, alvos: 1, sobrou: false })
       expect([await nLeituras(1), await nThumbs(1), await nAlvo(1)]).toEqual([0, 0, 0])
@@ -125,8 +125,8 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
     })
 
     it('reter_ate no futuro protege; reter_ate vencido não protege; alvo ativo nunca é podado', async () => {
-      await alvo(1, { saiuHa: 31, reterAte: AGORA + HORA }); await leituras(1, 2, { haHoras: 800 })
-      await alvo(2, { saiuHa: 31, reterAte: AGORA - HORA }); await leituras(2, 2, { haHoras: 800 })
+      await alvo(1, { saiuHa: 91, reterAte: AGORA + HORA }); await leituras(1, 2, { haHoras: 800 })
+      await alvo(2, { saiuHa: 91, reterAte: AGORA - HORA }); await leituras(2, 2, { haHoras: 800 })
       await alvo(3); await leituras(3, 2, { haHoras: 800 })
       await poda(50000)
       expect(await nLeituras(1)).toBe(2)
@@ -135,14 +135,14 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
       expect(await nLeituras(3)).toBe(2)
     })
 
-    it('alvo saído há 31 d com reter_ate da extensão (futuro) não perde leituras, e a segunda poda o preserva também', async () => {
-      await alvo(1, { saiuHa: 31, reterAte: AGORA + 2 * DIA }); await leituras(1, 4, { haHoras: 800 })
+    it('alvo saído há 91 d com reter_ate da extensão (futuro) não perde leituras, e a segunda poda o preserva também', async () => {
+      await alvo(1, { saiuHa: 91, reterAte: AGORA + 2 * DIA }); await leituras(1, 4, { haHoras: 800 })
       await poda(50000); await poda(50000)
       expect([await nLeituras(1), await nThumbs(1), await nAlvo(1)]).toEqual([4, 1, 1])
     })
 
     it('lote 2 com 3 leituras: apaga 2, sobrou true, e miniaturas e alvo ficam para a próxima', async () => {
-      await alvo(1, { saiuHa: 31 }); await leituras(1, 3, { haHoras: 800 })
+      await alvo(1, { saiuHa: 91 }); await leituras(1, 3, { haHoras: 800 })
       const r = await poda(2)
       expect(r).toMatchObject({ leituras: 2, miniaturas: 0, alvos: 0, sobrou: true })
       expect(await nLeituras(1)).toBe(1)
