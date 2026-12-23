@@ -16,6 +16,9 @@ import { revalidateNewsletterTypeSeo } from '@/lib/seo/cache-invalidation'
 import { generateCadenceSlots, describePattern, computeScheduledAt } from '@/lib/newsletter/cadence-slots'
 import { trackMediaUsage } from '@/lib/media/track-usage'
 import { todayInSiteTz } from '@/lib/cms/format-site-datetime'
+import { buildNewsletterContentHtml, DEFAULT_TYPE_COLOR } from '@/lib/newsletter/email-content'
+import { takeTestSendSlot } from '@/lib/newsletter/test-send-limit'
+import { testRecipientRefusal } from '@/lib/newsletter/test-recipient'
 import type { CadencePattern } from '@/lib/newsletter/cadence-pattern'
 
 type ActionResult =
@@ -518,13 +521,17 @@ export async function revertToDraft(editionId: string): Promise<ActionResult> {
 
 // ─── Testing & Preview ──────────────────────────────────────────────────────
 
-export async function sendTestEmail(editionId: string): Promise<ActionResult> {
+const testRecipientSchema = z.string().trim().max(254).email()
+export async function sendTestEmail(
+  editionId: string,
+  to?: string,
+): Promise<{ ok: true; sentTo: string } | { ok: false; error: string }> {
   await requireSiteAdminForRow('newsletter_editions', editionId)
   const supabase = getSupabaseServiceClient()
 
   const { data: edition } = await supabase
     .from('newsletter_editions')
-    .select('subject, content_html, content_mdx, newsletter_type_id, status, test_sent_at')
+    .select('subject, preheader, content_html, content_mdx, newsletter_type_id, site_id, status, test_sent_at')
     .eq('id', editionId)
     .single()
   if (!edition) return { ok: false, error: 'not_found' }
@@ -549,29 +556,39 @@ export async function sendTestEmail(editionId: string): Promise<ActionResult> {
 
   const senderName = type?.sender_name ?? 'Thiago Figueiredo'
   const senderEmail = type?.sender_email ?? 'newsletter@bythiagofigueiredo.com'
-  const typeColor = type?.color ?? '#ea580c'
+  const typeColor = type?.color ?? DEFAULT_TYPE_COLOR
   const locale = (type?.locale as string) ?? 'en'
   const localePrefix = locale === 'pt-BR' ? '/pt' : ''
 
   const userClient = await getUserClient()
   const { data: { user } } = await userClient.auth.getUser()
-  const toEmail = user?.email
+  if (!user?.id) return { ok: false, error: 'no_user_email' }
+
+  const requested = to?.trim()
+  if (requested && !testRecipientSchema.safeParse(requested).success) {
+    return { ok: false, error: 'invalid_email' }
+  }
+  const toEmail = requested || user.email
   if (!toEmail) return { ok: false, error: 'no_user_email' }
+
+  const refusal = await testRecipientRefusal({
+    email: toEmail,
+    userEmail: user.email,
+    siteId: edition.site_id,
+    typeId: edition.newsletter_type_id,
+  })
+  if (refusal) return { ok: false, error: refusal }
+
+  // No await between the check and the record: a failed send still spends the slot.
+  const limitError = takeTestSendSlot(user.id)
+  if (limitError) return { ok: false, error: limitError }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 
-  let contentHtml = edition.content_html
-  if (contentHtml) {
-    const { sanitizeForEmail } = await import('@/lib/newsletter/email-sanitizer')
-    contentHtml = sanitizeForEmail(contentHtml, typeColor)
-  } else {
-    contentHtml = `<p>${edition.content_mdx ?? ''}</p>`
-  }
-
   const html = await render(Newsletter({
     subject: edition.subject,
-    preheader: undefined,
-    contentHtml,
+    preheader: edition.preheader ?? undefined,
+    contentHtml: buildNewsletterContentHtml(edition, typeColor),
     typeName: type?.name ?? 'Newsletter',
     typeColor,
     unsubscribeUrl: `${appUrl}/newsletter/unsubscribe`,
@@ -600,7 +617,7 @@ export async function sendTestEmail(editionId: string): Promise<ActionResult> {
     // Non-critical: test email was sent successfully, timestamp update failure is acceptable
   }
 
-  return { ok: true }
+  return { ok: true, sentTo: toEmail }
 }
 
 export async function renderEmailPreview(
@@ -611,14 +628,14 @@ export async function renderEmailPreview(
 
   const { data: edition } = await supabase
     .from('newsletter_editions')
-    .select('subject, preheader, content_html, newsletter_type_id, site_id')
+    .select('subject, preheader, content_html, content_mdx, newsletter_type_id, site_id')
     .eq('id', editionId)
     .single()
   if (!edition) return { ok: false, error: 'not_found' }
   if (!edition.content_html) return { ok: false, error: 'no_content' }
 
   let typeName = 'Newsletter'
-  let typeColor = '#7c3aed'
+  let typeColor: string = DEFAULT_TYPE_COLOR
 
   let locale = 'en'
 
@@ -630,7 +647,7 @@ export async function renderEmailPreview(
       .single()
     if (type) {
       typeName = type.name as string
-      typeColor = (type.color ?? '#7c3aed') as string
+      typeColor = (type.color ?? DEFAULT_TYPE_COLOR) as string
       locale = (type.locale as string) ?? 'en'
     }
   }
@@ -638,13 +655,10 @@ export async function renderEmailPreview(
   const localePrefix = locale === 'pt-BR' ? '/pt' : ''
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 
-  const { sanitizeForEmail } = await import('@/lib/newsletter/email-sanitizer')
-  const sanitizedHtml = sanitizeForEmail(edition.content_html, typeColor)
-
   const html = await render(Newsletter({
     subject: edition.subject,
     preheader: edition.preheader ?? undefined,
-    contentHtml: sanitizedHtml,
+    contentHtml: buildNewsletterContentHtml(edition, typeColor),
     typeName,
     typeColor,
     unsubscribeUrl: `${appUrl}/newsletter/unsubscribe`,

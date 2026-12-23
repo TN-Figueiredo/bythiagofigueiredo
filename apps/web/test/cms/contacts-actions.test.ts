@@ -230,6 +230,19 @@ describe('sendReply', () => {
     expect(result.ok).toBe(true)
   })
 
+  it('escapes the reply body before putting it in HTML', async () => {
+    const { sendReply } = await import(
+      '@/app/cms/(authed)/contacts/actions'
+    )
+    await sendReply('sub-1', {
+      subject: 'Re:',
+      body: '<img src=x onerror="a()">\nA & B',
+    })
+    const html = mockSend.mock.calls[0]![0].html as string
+    expect(html).not.toContain('<img')
+    expect(html).toContain('&lt;img src=x onerror=&quot;a()&quot;&gt;<br>A &amp; B')
+  })
+
   it('rejects reply to anonymized submission', async () => {
     mockSingle.mockResolvedValueOnce({
       data: {

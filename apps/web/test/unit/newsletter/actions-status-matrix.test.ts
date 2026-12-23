@@ -121,12 +121,14 @@ import {
   moveEdition,
   swapSlotEdition,
 } from '@/app/cms/(authed)/newsletters/actions'
+import { resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 describe('Status transition matrix — actual server action behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetTestSendLimits()
   })
 
   // ── saveEdition ─────────────────────────────────────────────────────────

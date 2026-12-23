@@ -185,5 +185,8 @@ export const en: NewsletterHubStrings = {
     recipientLabel: 'Recipient',
     recipientPlaceholder: 'email@example.com',
     invalidEmail: 'Invalid email address',
+    errorBounced: 'This address bounced permanently and cannot receive email',
+    errorSuppressed: 'This address unsubscribed or marked our email as spam',
+    errorRecipientCheck: 'Could not check this address — nothing was sent',
   },
 }
