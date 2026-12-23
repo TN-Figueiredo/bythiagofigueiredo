@@ -27,7 +27,7 @@ export default defineConfig({
   // a 1ª compilação do `next dev` com o Mac carregado passa dos 30 s padrão
   timeout: 90_000,
   retries: 0,
-  reporter: [['list']],
+  reporter: [['list'], ['./h4-home/reporter-pulados.ts']],
   outputDir: `../test-results/h4-${fase}-${modo}`,
   use: { ...devices['Desktop Chrome'], baseURL: APP_URL, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   globalSetup: './h4-home/global-setup.ts',

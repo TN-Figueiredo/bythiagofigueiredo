@@ -26,11 +26,11 @@ test.beforeAll(async () => {
   await limpar(sb, siteId)
   const recentes = ok(
     await sb.from('blog_posts').select('id').eq('site_id', siteId).eq('status', 'published')
-      .gte('published_at', new Date(Date.now() - 3 * 24 * 3600_000).toISOString()),
+      .gte('published_at', new Date(Date.now() - 3600_000).toISOString()),
     'posts recentes',
   )
   if (recentes?.length) {
-    throw new Error(`há ${recentes.length} post(s) publicado(s) nos últimos 3 dias no banco local: os testes de ordem ficariam ambíguos`)
+    throw new Error(`há ${recentes.length} post(s) publicado(s) na última hora no banco local: os testes de ordem ficariam ambíguos`)
   }
   const dono = await donoId(sb)
   // PT grava o novo antes do antigo; EN, o contrário
@@ -84,10 +84,14 @@ for (const tema of ['light', 'dark'] as const) {
   })
 }
 
-test('sem anúncio na home', async ({ page }) => {
+// Marcas dos slots do blog e do AdSense. Os componentes de components/blog/ads não têm marca própria:
+// soltos fora de um .blog-ad-slot, este teste não os vê.
+const ANUNCIO = '[data-slot-key], .blog-ad-slot, ins.adsbygoogle'
+
+test('sem slot de anúncio do blog nem do AdSense na home', async ({ page }) => {
   await page.goto(HOME.pt)
   await expect(page.locator('#destaque')).toBeVisible()
-  await expect(page.locator('[data-ad-slot]')).toHaveCount(0)
+  await expect(page.locator(ANUNCIO)).toHaveCount(0)
 })
 
 for (const lang of ['pt', 'en'] as const) {

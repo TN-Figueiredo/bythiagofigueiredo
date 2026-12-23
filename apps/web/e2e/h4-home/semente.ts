@@ -44,7 +44,8 @@ export async function semearPar(
   locale: 'pt-BR' | 'en',
   ordemDeInsercao: Array<'novo' | 'antigo'>,
 ) {
-  const idade = { novo: 60_000, antigo: 3 * 24 * 3600_000 }
+  // os dois mais novos que o post do dev.sql (now() - 1 dia), senão banco recém-semeado não roda
+  const idade = { novo: 60_000, antigo: 3600_000 }
   const slug = (q: string) => `${POST_PREFIX}${q}-${locale.toLowerCase()}`
   for (const q of ordemDeInsercao) {
     await seedBlogPost(sb, siteId, dono, { locale, title: `Post ${q} ${locale}`, slug: slug(q) }, {
