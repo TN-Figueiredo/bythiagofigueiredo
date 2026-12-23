@@ -51,6 +51,7 @@ function mapRowToHomePost(row: Record<string, unknown>): HomePost {
 //   newsletter-hub        → CRUD de newsletter_types (cms/newsletters/actions.ts)
 // ORDEM: `order=blog_posts(published_at)` ordena as traduções. Com `referencedTable` o
 // PostgREST ordena só o embutido e o `limit` corta uma lista sem ordem definida.
+// `post_id` desempata instantes iguais (o cron publish-scheduled grava o mesmo `published_at` em lote).
 const HOME_TTL = 300
 const HOME_POST_TAGS = ['home-posts', 'blog-hub']
 const HOME_TAG_TAGS = ['home-tags', 'blog-hub']
@@ -76,6 +77,7 @@ const getFeaturedPostCore = unstable_cache(
       .eq('blog_posts.is_featured', true)
       .lte('blog_posts.published_at', now)
       .order('blog_posts(published_at)', { ascending: false })
+      .order('post_id', { ascending: false })
       .limit(1)
       .maybeSingle()
     if (featuredError) throw new ReaderError(featuredError.message, featuredError.code)
@@ -89,6 +91,7 @@ const getFeaturedPostCore = unstable_cache(
         .eq('blog_posts.status', 'published')
         .lte('blog_posts.published_at', now)
         .order('blog_posts(published_at)', { ascending: false })
+        .order('post_id', { ascending: false })
         .limit(1)
       if (error) throw new ReaderError(error.message, error.code)
       return data?.[0] ?? null
@@ -126,6 +129,7 @@ async function fetchLatestPosts(siteId: string, locale: string, limit: number): 
     .eq('blog_posts.status', 'published')
     .lte('blog_posts.published_at', now)
     .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(limit)
 
   if (error) throw new ReaderError(error.message, error.code)

@@ -729,7 +729,7 @@ describe('getFeaturedPost / getLatestPosts: ordenam a lista, não a tabela embut
     vi.doMock('@sentry/nextjs', () => Sentry)
   })
 
-  it('as três consultas pedem order=blog_posts(published_at) decrescente', async () => {
+  it('as três consultas pedem published_at decrescente, com post_id de desempate', async () => {
     mockMemoizingCache()
     const orders: unknown[][] = []
     vi.doMock('../../../lib/supabase/service', () => ({
@@ -748,6 +748,7 @@ describe('getFeaturedPost / getLatestPosts: ordenam a lista, não a tabela embut
     await getFeaturedPost('s1', 'pt-BR')
     await getLatestPosts('s1', 'pt-BR', 7)
     const byPostDate = ['blog_posts(published_at)', { ascending: false }]
-    expect(orders).toEqual([byPostDate, byPostDate, byPostDate])
+    const tieBreak = ['post_id', { ascending: false }]
+    expect(orders).toEqual([byPostDate, tieBreak, byPostDate, tieBreak, byPostDate, tieBreak])
   })
 })

@@ -40,7 +40,8 @@ describe.skipIf(skipIfNoLocalDb())('Home H4 I1: ordem por data de publicação',
     slug: string,
     daysAgo: number,
     isFeatured = false,
-  ): Promise<void> {
+    publishedAt = new Date(Date.now() - daysAgo * DAY).toISOString(),
+  ): Promise<string> {
     const db = getSupabaseServiceClient()
     const { data: post, error } = await db
       .from('blog_posts')
@@ -48,7 +49,7 @@ describe.skipIf(skipIfNoLocalDb())('Home H4 I1: ordem por data de publicação',
         site_id: siteId,
         author_id: authorId,
         status: 'published',
-        published_at: new Date(Date.now() - daysAgo * DAY).toISOString(),
+        published_at: publishedAt,
         is_featured: isFeatured,
       })
       .select('id')
@@ -59,6 +60,7 @@ describe.skipIf(skipIfNoLocalDb())('Home H4 I1: ordem por data de publicação',
       reading_time_min: 1, content_toc: [],
     })
     if (te) throw new Error(`blog_translations: ${te.message}`)
+    return post.id as string
   }
 
   afterAll(async () => {
@@ -92,5 +94,19 @@ describe.skipIf(skipIfNoLocalDb())('Home H4 I1: ordem por data de publicação',
     await seedPost(siteId, authorId, `comum-${tag}`, 1)
 
     expect((await getFeaturedPost(siteId, 'pt-BR'))?.slug).toBe(`destaque-novo-${tag}`)
+  })
+
+  it('com o mesmo published_at, o maior post_id vem primeiro', async () => {
+    const { siteId, authorId, tag } = await seedCena()
+    const instante = new Date(Date.now() - DAY).toISOString()
+    const posts: { id: string; slug: string }[] = []
+    for (const nome of ['um', 'dois', 'tres']) {
+      const slug = `${nome}-${tag}`
+      posts.push({ id: await seedPost(siteId, authorId, slug, 1, false, instante), slug })
+    }
+    const esperado = posts.sort((a, b) => (a.id < b.id ? 1 : -1)).map((p) => p.slug)
+
+    expect((await getFeaturedPost(siteId, 'pt-BR'))?.slug).toBe(esperado[0])
+    expect((await getLatestPosts(siteId, 'pt-BR', 7)).map((p) => p.slug)).toEqual(esperado)
   })
 })
