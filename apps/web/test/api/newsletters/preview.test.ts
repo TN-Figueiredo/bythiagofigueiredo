@@ -118,11 +118,15 @@ describe('newsletter preview route', () => {
     for (const [, src] of content.matchAll(/<img[^>]*\ssrc="([^"]*)"/g)) expect(body).toContain(src)
   })
 
-  it('escapes the subject in the plain-text fallback', async () => {
-    edition = { ...edition, content_html: null, content_mdx: '<b>m</b>', subject: '</title><script>alert(1)</script>' }
+  it.each([
+    ['content_mdx', '# m <img src=x onerror=alert(1)>', 'S'],
+    ['subject', null, '</title><script>alert(1)</script>Assunto'],
+  ])('without content_html shows what the send would embed (from %s)', async (_from, mdx, subject) => {
+    edition = { ...edition, content_html: null, content_mdx: mdx, subject }
     const body = await (await get()).text()
-    expect(body).not.toContain('<script')
-    expect(body).toContain('&lt;b&gt;m&lt;/b&gt;')
+    // Same expression as cron/send-scheduled-newsletters.
+    expect(body).toBe(sanitizeForEmail(`<p>${mdx ?? subject}</p>`, '#123456'))
+    expect(body).not.toMatch(/<script|onerror|<pre/i)
   })
 
   it('returns 403 without access to the edition site', async () => {
@@ -145,16 +149,32 @@ describe('middleware CSP for the preview path', () => {
     return res
   }
 
-  it.each(['false', 'true'])('serves the strict policy (nonce enforced=%s)', async (enforced) => {
+  it.each(
+    [
+      '/api/newsletters/ed-1/preview',
+      '/pt/api/newsletters/ed-1/preview',
+      '/api/newsletters/ed-1/preview/',
+      '/pt/api/newsletters/ed-1/preview/',
+      '/api/newsletters/ed-1/%70review',
+      '/pt/api/newsletters/ed-1/%70review',
+      '/api/%6Eewsletters/ed-1/preview',
+      '/pt/api/newsletters/a%2Fb/preview',
+    ].flatMap((path) => [[path, 'false'], [path, 'true']]),
+  )('serves the strict policy on %s (nonce enforced=%s)', async (path, enforced) => {
     vi.stubEnv('CSP_NONCE_ENABLED', enforced)
-    const res = await csp('/api/newsletters/ed-1/preview')
+    const res = await csp(path)
     expect(res.headers.get('content-security-policy')).toBe(NEWSLETTER_PREVIEW_CSP)
     vi.unstubAllEnvs()
   })
 
-  it('leaves every other path on the global policy', async () => {
+  it.each([
+    '/api/newsletters/unsubscribe',
+    '/api/newsletters/ed-1/previewx',
+    '/cms/newsletters/ed-1/preview',
+    '/pt/newsletters/ed-1/preview',
+  ])('leaves %s on the global policy', async (path) => {
     delete process.env.CSP_NONCE_ENABLED
-    const res = await csp('/api/newsletters/unsubscribe')
+    const res = await csp(path)
     expect(res.headers.get('content-security-policy')).toBe(buildLegacyCsp(true))
     vi.unstubAllEnvs()
   })

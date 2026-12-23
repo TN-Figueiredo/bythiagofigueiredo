@@ -145,6 +145,12 @@ export const NEWSLETTER_PREVIEW_CSP = [
   'sandbox allow-popups allow-popups-to-escape-sandbox',
 ].join('; ')
 
+/**
+ * Matches on the request path as received, so it must accept every spelling
+ * that lands on the route: locale prefix (`/pt/api/...` is rewritten) and
+ * percent-encoding. Matching too much only gives a stricter policy.
+ */
 export function isNewsletterPreviewPath(pathname: string): boolean {
-  return /^\/api\/newsletters\/[^/]+\/preview\/?$/.test(pathname)
+  const decoded = pathname.replace(/%([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+  return /^(?:\/pt)?\/api\/newsletters\/.+\/preview\/?$/.test(decoded)
 }

@@ -22,85 +22,93 @@ function escapeVmlAttr(s: string): string {
 }
 
 /** Compress juice-expanded inline styles: `color: red; margin: 0` → `color:red;margin:0` */
-function compressInlineStyles(html: string): string {
-  return html.replace(/style="([^"]*)"/gi, (_match, declarations: string) => {
-    const compressed = declarations
-      .split(';')
-      .map((decl) => {
-        const colonIdx = decl.indexOf(':')
-        if (colonIdx === -1) return decl.trim()
-        const prop = decl.slice(0, colonIdx).trim()
-        const val = decl.slice(colonIdx + 1).trim()
-        return prop && val ? `${prop}:${val}` : ''
-      })
-      .filter(Boolean)
-      .join(';')
-    return `style="${compressed}"`
-  })
+function compressDeclarations(declarations: string): string {
+  return declarations
+    .split(';')
+    .map((decl) => {
+      const colonIdx = decl.indexOf(':')
+      if (colonIdx === -1) return decl.trim()
+      const prop = decl.slice(0, colonIdx).trim()
+      const val = decl.slice(colonIdx + 1).trim()
+      return prop && val ? `${prop}:${val}` : ''
+    })
+    .filter(Boolean)
+    .join(';')
 }
 
-/** Restore empty-value alt attributes that HTML parsers collapse to boolean form */
-function restoreEmptyAlt(html: string): string {
-  return html.replace(/<img([^>]*)\balt(?:="")?(\s|\/?>)/gi, '<img$1alt=""$2')
+/**
+ * Markup of a button label for the inside of an Outlook conditional comment.
+ * Comment data is not escaped on serialization, so attribute values lose `<`
+ * and `>` there: nothing in them can close the comment.
+ */
+function commentSafeMarkup(anchor: Element): string {
+  const clone = anchor.cloneNode(true) as Element
+  for (const el of Array.from(clone.querySelectorAll('*'))) {
+    for (const attr of Array.from(el.attributes)) {
+      attr.value = attr.value.replace(/[<>]/g, '')
+    }
+  }
+  return clone.innerHTML
+}
+
+/** Wrap a CTA button with its Outlook VML twin, as comment nodes around it. */
+function wrapCtaForOutlook(anchor: Element, typeColor: string): void {
+  const doc = anchor.ownerDocument
+  const href = escapeVmlAttr(anchor.getAttribute('href') ?? '#')
+  const background = /background:([^;"]+)/.exec(anchor.getAttribute('style') ?? '')
+  const bg = escapeVmlAttr((background?.[1] ?? typeColor).trim())
+  const vml = [
+    `[if mso]>`,
+    `<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" strokecolor="${bg}" fillcolor="${bg}">`,
+    `<w:anchorlock/>`,
+    `<center style="color:#ffffff;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">${commentSafeMarkup(anchor)}</center>`,
+    `</v:roundrect>`,
+    `<![endif]`,
+  ].join('')
+  anchor.before(doc.createComment(vml), doc.createComment('[if !mso]><!'))
+  anchor.after(doc.createComment('<![endif]'))
+}
+
+const PURIFY_OPTIONS = {
+  ALLOWED_TAGS: EMAIL_ALLOWED_TAGS,
+  ALLOWED_ATTR: EMAIL_ALLOWED_ATTR,
+  // Keeps the `data-merge-tag` spans the templating relies on.
+  ALLOW_DATA_ATTR: true,
 }
 
 export function sanitizeForEmail(html: string, typeColor: string): string {
   if (!html) return ''
 
-  // 1. XSS prevention — DOMPurify on the INPUT (before juice / before the
-  //    MSO comment wrap in step 4, since DOMPurify strips comments). Removes
-  //    script/style tags, on* handlers and javascript: URIs structurally.
-  //    ALLOW_DATA_ATTR keeps `data-merge-tag` spans the templating relies on.
-  let sanitized = DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: EMAIL_ALLOWED_TAGS,
-    ALLOWED_ATTR: EMAIL_ALLOWED_ATTR,
-    ALLOW_DATA_ATTR: true,
-  })
-
-  // 2. Image safety — add alt="" to images missing alt attribute
-  sanitized = sanitized.replace(
-    /<img(?![^>]*\balt\b)([^>]*)>/gi,
-    '<img alt=""$1>',
-  )
-
-  // 3. CSS inlining via juice
-  const stylesheet = getEmailStylesheet(typeColor)
-  sanitized = juice.inlineContent(sanitized, stylesheet, {
-    applyStyleTags: false,
-    removeStyleTags: false,
-    preserveMediaQueries: false,
-    preserveFontFaces: false,
-  })
-
-  // 3a. Normalize juice output: compress `prop: value` → `prop:value` in style attrs
-  sanitized = compressInlineStyles(sanitized)
-
-  // 3b. juice/cheerio collapses alt="" to boolean `alt` — restore quoted form
-  sanitized = restoreEmptyAlt(sanitized)
-
-  // 4. CTA button Outlook VML wrap
-  sanitized = sanitized.replace(
-    /<a([^>]*class="[^"]*cta-button[^"]*"[^>]*)>([\s\S]*?)<\/a>/gi,
-    (_match, attrs: string, text: string) => {
-      const hrefMatch = attrs.match(/href="([^"]*)"/)
-      const href = hrefMatch?.[1] ?? '#'
-      const safeHref = escapeVmlAttr(href)
-      const bgMatch = attrs.match(/background:([^;"]+)/)
-      const bg = escapeVmlAttr((bgMatch?.[1] ?? typeColor).trim())
-      const fallbackLink = `<a${attrs}>${text}</a>`
-      return [
-        `<!--[if mso]>`,
-        `<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${safeHref}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" strokecolor="${bg}" fillcolor="${bg}">`,
-        `<w:anchorlock/>`,
-        `<center style="color:#ffffff;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">${text}</center>`,
-        `</v:roundrect>`,
-        `<![endif]-->`,
-        `<!--[if !mso]><!-->`,
-        fallbackLink,
-        `<!--<![endif]-->`,
-      ].join('')
+  // 1. CSS inlining via juice, over an already sanitized input.
+  const inlined = juice.inlineContent(
+    DOMPurify.sanitize(html, PURIFY_OPTIONS),
+    getEmailStylesheet(typeColor),
+    {
+      applyStyleTags: false,
+      removeStyleTags: false,
+      preserveMediaQueries: false,
+      preserveFontFaces: false,
     },
   )
 
-  return sanitized
+  // 2. Last cleaning, returning the tree. Everything below edits nodes and
+  //    attributes only: never rewrite the serialized HTML as text, a match
+  //    inside an attribute value turns that value into new markup.
+  const body = DOMPurify.sanitize(inlined, { ...PURIFY_OPTIONS, RETURN_DOM: true }) as unknown as Element
+
+  for (const el of Array.from(body.querySelectorAll('[style]'))) {
+    el.setAttribute('style', compressDeclarations(el.getAttribute('style') ?? ''))
+  }
+
+  // 3. Image safety: alt="" on images missing it
+  for (const img of Array.from(body.querySelectorAll('img:not([alt])'))) {
+    img.setAttribute('alt', '')
+  }
+
+  // 4. CTA button Outlook VML wrap
+  for (const anchor of Array.from(body.querySelectorAll('a[class*="cta-button"]'))) {
+    wrapCtaForOutlook(anchor, typeColor)
+  }
+
+  return body.innerHTML
 }

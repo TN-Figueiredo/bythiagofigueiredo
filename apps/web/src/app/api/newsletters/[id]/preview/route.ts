@@ -25,16 +25,14 @@ export async function GET(
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 
-  // Same sanitize + style inlining the send applies (cron/send-scheduled-newsletters).
-  let html: string
-  if (edition.content_html != null) {
-    const { data: type } = edition.newsletter_type_id
-      ? await supabase.from('newsletter_types').select('color').eq('id', edition.newsletter_type_id).maybeSingle()
-      : { data: null }
-    html = sanitizeForEmail(edition.content_html, type?.color ?? '#FF8240')
-  } else {
-    html = wrapBasicHtml(edition.content_mdx ?? '', edition.subject)
-  }
+  // Same content, sanitize and color the send uses (cron/send-scheduled-newsletters).
+  const { data: type } = edition.newsletter_type_id
+    ? await supabase.from('newsletter_types').select('color').eq('id', edition.newsletter_type_id).maybeSingle()
+    : { data: null }
+  const html = sanitizeForEmail(
+    edition.content_html ?? `<p>${edition.content_mdx ?? edition.subject}</p>`,
+    type?.color ?? '#FF8240',
+  )
 
   return new Response(html, {
     headers: {
@@ -43,15 +41,4 @@ export async function GET(
       'content-security-policy': NEWSLETTER_PREVIEW_CSP,
     },
   })
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function wrapBasicHtml(mdx: string, subject: string): string {
-  return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title>
-<style>body{font-family:system-ui;max-width:640px;margin:2rem auto;padding:0 1rem;}</style>
-</head><body><pre style="white-space:pre-wrap;">${escapeHtml(mdx)}</pre></body></html>`
 }

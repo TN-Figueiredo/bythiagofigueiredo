@@ -5,6 +5,7 @@
 // forbidden ones kept). In node it builds its own jsdom window — the same
 // thing the newsletter build does in production.
 import { describe, it, expect } from 'vitest'
+import { JSDOM } from 'jsdom'
 import { sanitizeForEmail } from '@/lib/newsletter/email-sanitizer'
 
 describe('sanitizeForEmail', () => {
@@ -50,6 +51,49 @@ describe('sanitizeForEmail', () => {
       const html = '<a href=javascript:alert(1)>Click</a>'
       const result = sanitizeForEmail(html, '#7c3aed')
       expect(result).not.toContain('javascript:')
+    })
+  })
+
+  describe('output parsed again has nothing executable', () => {
+    const HOSTILE: Array<[string, string]> = [
+      ['img alt injected into style', '<img src="https://bad.invalid/x" alt="a" style="x:<img onerror=alert(1) >">'],
+      ['img tag text inside a style', '<p style="x:<img onmouseover=alert(1) >">t</p>'],
+      ['bare alt inside a style', '<img src="https://bad.invalid/x" alt="a" style="x:<img alt onerror=alert(1) >">'],
+      ['missing alt', '<img src="https://bad.invalid/x" title="<img " style="x:<img onerror=alert(1) //">'],
+      ['single-quoted style with quotes', `<p style='font-family:"<img onerror=alert(1) >"'>t</p>`],
+      ['entities in style', '<p style="x:&lt;img alt onerror=alert(1) &gt;">t</p>'],
+      ['unquoted attributes', '<img src=x alt=<img onerror=alert(1)>'],
+      ['entity javascript URI', '<a class="cta-button" href="&#106;avascript&colon;alert(1)">x</a>'],
+      ['svg and math', '<svg><a href="javascript:alert(1)"><img src=x onerror=alert(2)></a></svg><math><mtext><img src=x onerror=alert(3)></mtext></math>'],
+      ['cta with anchor text in style', '<a class="cta-button" href="#" style="x:</a><img src=x onerror=alert(1)>">go</a>'],
+      ['cta closing the mso comment', '<a class="cta-button" href="#"><span title="--><img src=x onerror=alert(1)>">go</span></a>'],
+      ['cta attribute holding another anchor', '<p title="<a class=&quot;cta-button&quot;>">a<a class="cta-button" href="https://x.com/--><script>alert(1)</script>">go</a></p>'],
+    ]
+
+    // Walks comments too: Outlook renders the markup inside `<!--[if mso]>`.
+    function executable(html: string): string[] {
+      const { window } = new JSDOM(html)
+      const found: string[] = []
+      const walker = window.document.createTreeWalker(window.document, 0x1 | 0x80)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === 8) {
+          const data = (node as Comment).data
+          const inner = /^\[if mso\]>([\s\S]*)<!\[endif\]$/.exec(data)?.[1]
+          if (inner) found.push(...executable(inner))
+          continue
+        }
+        const el = node as Element
+        if (el.localName === 'script') found.push('script')
+        for (const { name, value } of Array.from(el.attributes)) {
+          if (name.startsWith('on')) found.push(`${el.localName}[${name}]`)
+          if (/^(href|src|background)$/.test(name) && /^\s*javascript:/i.test(value)) found.push(`${el.localName}[${name}=js]`)
+        }
+      }
+      return found
+    }
+
+    it.each(HOSTILE)('%s', (_name, html) => {
+      expect(executable(sanitizeForEmail(html, '#7c3aed'))).toEqual([])
     })
   })
 
@@ -115,6 +159,12 @@ describe('sanitizeForEmail', () => {
       const html = '<a class="cta-button" href="#" style="background:#ea580c">Go</a>'
       const result = sanitizeForEmail(html, '#ea580c')
       expect(result).toContain('fillcolor="#ea580c"')
+    })
+
+    it('escapes the VML href exactly once', () => {
+      const html = '<a class="cta-button" href="https://example.com/a?x=1&amp;y=2">Go</a>'
+      const result = sanitizeForEmail(html, '#7c3aed')
+      expect(result).toContain('href="https://example.com/a?x=1&amp;y=2" style="height:44px')
     })
   })
 
