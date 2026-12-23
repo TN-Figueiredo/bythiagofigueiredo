@@ -1,7 +1,10 @@
 import { redirect } from 'next/navigation'
 import { createHash } from 'node:crypto'
 import { headers } from 'next/headers'
-import { getSupabaseServiceClient } from '../../../../../lib/supabase/service'
+import { after } from 'next/server'
+import * as Sentry from '@sentry/nextjs'
+import { resolveLink } from '@/lib/links/resolver'
+import { linkUnavailable, recordLinkClick } from '@/lib/links/link-access'
 
 export const runtime = 'nodejs'
 
@@ -21,25 +24,23 @@ export default async function UnlockPage({ params, searchParams }: Props) {
 
     const h = await headers()
     const siteId = h.get('x-site-id') ?? ''
+    // A rota do link curto é quem responde por link inexistente ou indisponível.
+    const shortPath = h.get('host')?.startsWith('go.') ? `/${code}` : `/go/${code}`
+    if (!siteId) redirect(shortPath)
 
-    const supabase = getSupabaseServiceClient()
-    let query = supabase
-      .from('tracked_links')
-      .select('id, password_hash, destination_url, redirect_type')
-      .eq('code', code)
+    const link = await resolveLink(siteId, code)
 
-    if (siteId) {
-      query = query.eq('site_id', siteId)
-    }
-
-    const { data: link } = await query.maybeSingle()
-
-    if (!link?.password_hash) redirect(`/go/${code}`)
+    if (!link || linkUnavailable(link) || !link.password_hash) redirect(shortPath)
 
     const hash = createHash('sha256').update(password).digest('hex')
     if (hash !== link.password_hash) {
       redirect(`/go/${code}/unlock?error=wrong`)
     }
+
+    // O referer deste POST é a própria página de senha, por isso vai nulo.
+    after(() => recordLinkClick(link, siteId, new Headers(h), null, null).catch((err) => {
+      Sentry.captureException(err, { tags: { links: 'true', component: 'unlock' } })
+    }))
 
     redirect(link.destination_url)
   }

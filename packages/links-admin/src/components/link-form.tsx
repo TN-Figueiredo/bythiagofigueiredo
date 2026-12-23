@@ -1,5 +1,5 @@
 'use client'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useState, useSyncExternalStore } from 'react'
 import {
   Globe,
   Tag,
@@ -49,6 +49,27 @@ export interface LinkFormProps {
   onSubmit: (data: LinkFormData) => Promise<{ ok: boolean; error?: string }>
   onCancel: () => void
   siteId: string
+}
+
+// O estado guarda o instante (ISO); o campo mostra e recebe a hora local de quem usa.
+function toLocalInput(value: string): string {
+  const d = new Date(value)
+  if (!value || Number.isNaN(d.getTime())) return ''
+  const pad = (n: number, size = 2) => String(n).padStart(size, '0')
+  return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function fromLocalInput(value: string): string {
+  // O campo aceita ano de 5 ou 6 dígitos, que vira data inválida: toISOString lançaria.
+  const d = new Date(value)
+  return !value || Number.isNaN(d.getTime()) ? '' : d.toISOString()
+}
+
+const subscribeNever = () => () => {}
+
+// false no servidor e na hidratação: o servidor não sabe o fuso do navegador.
+function useIsClient(): boolean {
+  return useSyncExternalStore(subscribeNever, () => true, () => false)
 }
 
 function SectionHeader({
@@ -102,6 +123,7 @@ export function LinkForm({ link, onSubmit, onCancel, siteId: _siteId }: LinkForm
   )
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [tagInput, setTagInput] = useState('')
+  const isClient = useIsClient()
 
   const isEditMode = !!link
 
@@ -309,13 +331,8 @@ export function LinkForm({ link, onSubmit, onCancel, siteId: _siteId }: LinkForm
             <input
               id="expires_at"
               type="datetime-local"
-              value={form.expires_at ? form.expires_at.slice(0, 16) : ''}
-              onChange={(e) =>
-                setField(
-                  'expires_at',
-                  e.target.value ? new Date(e.target.value).toISOString() : '',
-                )
-              }
+              value={isClient ? toLocalInput(form.expires_at) : ''}
+              onChange={(e) => setField('expires_at', fromLocalInput(e.target.value))}
               className={inputClass}
             />
           </div>
@@ -341,8 +358,8 @@ export function LinkForm({ link, onSubmit, onCancel, siteId: _siteId }: LinkForm
           <input
             id="activates_at"
             type="datetime-local"
-            value={form.activates_at ? form.activates_at.slice(0, 16) : ''}
-            onChange={(e) => setField('activates_at', e.target.value)}
+            value={isClient ? toLocalInput(form.activates_at) : ''}
+            onChange={(e) => setField('activates_at', fromLocalInput(e.target.value))}
             className={inputClass}
           />
           <p className="mt-1 text-[10px] text-muted-foreground">Link mostra página "em breve" até esta data</p>

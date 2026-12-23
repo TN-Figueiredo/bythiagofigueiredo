@@ -39,6 +39,16 @@ function revalidateLinksHub(siteId?: string): void {
 
 const sourceTypes = ['manual', 'campaign', 'newsletter', 'blog', 'social', 'print'] as const
 
+// O banco aceita também `ab_test`, criado pelo A/B Lab: editar não pode recusar nem trocar.
+const storedSourceTypes = [...sourceTypes, 'ab_test'] as const
+
+// Sem `active`/`click_limit` no pedido nada muda; `click_limit: null` = sem limite (coluna int4).
+const clickLimit = z.number().int().positive().max(2_147_483_647).nullable().optional()
+
+// Na edição, campo que não veio continua ausente; o que veio vazio vira null.
+const utmPatch = (field: Parameters<typeof normalizeUtmValue>[0]) =>
+  z.string().max(255).optional().transform(v => (v === undefined ? undefined : normalizeUtmValue(field, v)))
+
 const CreateLinkSchema = z.object({
   destination_url: z.string().url('invalid_url'),
   title: z.string().optional(),
@@ -57,6 +67,8 @@ const CreateLinkSchema = z.object({
   expires_at: z.string().datetime().optional(),
   activates_at: z.string().datetime().optional(),
   pass_click_ids: z.boolean().optional(),
+  active: z.boolean().optional(),
+  click_limit: clickLimit,
 })
 
 const UpdateLinkSchema = z.object({
@@ -64,17 +76,19 @@ const UpdateLinkSchema = z.object({
   title: z.string().optional(),
   slug: z.string().max(255).nullable().optional(),
   redirect_type: z.enum(['301', '302', '307', '308']).optional(),
-  source_type: z.enum(sourceTypes).optional(),
-  utm_source: z.string().max(255).optional().transform(v => normalizeUtmValue('utm_source', v)),
-  utm_medium: z.string().max(255).optional().transform(v => normalizeUtmValue('utm_medium', v)),
-  utm_campaign: z.string().max(255).optional().transform(v => normalizeUtmValue('utm_campaign', v)),
-  utm_term: z.string().max(255).optional().transform(v => normalizeUtmValue('utm_term', v)),
-  utm_content: z.string().max(255).optional().transform(v => normalizeUtmValue('utm_content', v)),
-  utm_id: z.string().max(255).optional().transform(v => normalizeUtmValue('utm_id', v)),
+  source_type: z.enum(storedSourceTypes).optional(),
+  utm_source: utmPatch('utm_source'),
+  utm_medium: utmPatch('utm_medium'),
+  utm_campaign: utmPatch('utm_campaign'),
+  utm_term: utmPatch('utm_term'),
+  utm_content: utmPatch('utm_content'),
+  utm_id: utmPatch('utm_id'),
   tags: boundedArray(z.string(), 50).optional(),
   expires_at: z.string().datetime().nullable().optional(),
   activates_at: z.string().datetime().nullable().optional(),
   pass_click_ids: z.boolean().optional(),
+  active: z.boolean().optional(),
+  click_limit: clickLimit,
 })
 
 const AlertRuleSchema = z.object({
@@ -151,7 +165,8 @@ export async function createLink(
     utm_id: parsed.data.utm_id ?? null,
     tags: parsed.data.tags ?? [],
     expires_at: parsed.data.expires_at ?? null,
-    active: true,
+    active: parsed.data.active ?? true,
+    click_limit: parsed.data.click_limit ?? null,
     activates_at: parsed.data.activates_at ?? null,
     pass_click_ids: parsed.data.pass_click_ids ?? true,
   }
@@ -192,7 +207,7 @@ export async function updateLink(
   const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() }
   const d = parsed.data
   if (d.destination_url !== undefined) updateData.destination_url = d.destination_url
-  if (d.title !== undefined) updateData.title = d.title
+  if (d.title !== undefined) updateData.title = d.title || null
   if (d.slug !== undefined) updateData.slug = d.slug
   if (d.redirect_type !== undefined) updateData.redirect_type = Number(d.redirect_type)
   if (d.source_type !== undefined) updateData.source_type = d.source_type
@@ -206,6 +221,8 @@ export async function updateLink(
   if (d.expires_at !== undefined) updateData.expires_at = d.expires_at
   if (d.activates_at !== undefined) updateData.activates_at = d.activates_at
   if (d.pass_click_ids !== undefined) updateData.pass_click_ids = d.pass_click_ids
+  if (d.active !== undefined) updateData.active = d.active
+  if (d.click_limit !== undefined) updateData.click_limit = d.click_limit
 
   const { error } = await supabase
     .from('tracked_links')
@@ -1124,14 +1141,15 @@ export async function exportAnalyticsCsv(): Promise<ActionResult<{ csv: string }
   if (error) return { ok: false, error: error.message }
 
   const { buildLinksCsv } = await import('@/lib/links/csv-builder')
+  const { toSourceId } = await import('./_components/to-source-id')
   const { SOURCE_LABELS } = await import('@tn-figueiredo/links-admin')
 
   const links = (data ?? []).map((l) => ({
     id: l.id as string,
     title: (l.title as string) ?? (l.code as string),
     slug: `/${l.code as string}`,
-    source: (['newsletter', 'social', 'blog', 'qr', 'campaign'].includes(l.source_type as string) ? l.source_type : 'manual') as 'newsletter' | 'social' | 'blog' | 'qr' | 'campaign' | 'manual',
-    badge: SOURCE_LABELS[(['newsletter', 'social', 'blog', 'qr', 'campaign'].includes(l.source_type as string) ? l.source_type : 'manual') as keyof typeof SOURCE_LABELS] ?? 'Manual',
+    source: toSourceId((l.source_type as string) ?? 'manual'),
+    badge: SOURCE_LABELS[toSourceId((l.source_type as string) ?? 'manual')],
     dest: (l.destination_url as string) ?? '',
     status: (l.active as boolean) ? 'active' as const : 'paused' as const,
     clicks: (l.total_clicks as number) ?? 0,

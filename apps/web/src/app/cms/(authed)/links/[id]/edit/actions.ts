@@ -22,6 +22,8 @@ export async function handleUpdate(
     expires_at?: string | null
     activates_at?: string | null
     pass_click_ids?: boolean
+    active?: boolean
+    click_limit?: number | null
     redirect_type?: '301' | '302' | '307' | '308'
   },
 ): Promise<ActionResult> {

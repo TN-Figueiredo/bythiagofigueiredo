@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import * as Sentry from '@sentry/nextjs'
 import { z } from 'zod'
 import { recordLinktreeEvent } from '@/lib/linktree/event-recorder'
@@ -55,7 +55,8 @@ export async function POST(request: Request): Promise<Response> {
   const userAgent = request.headers.get('user-agent') ?? ''
   const referrer = request.headers.get('referer') ?? null
 
-  void recordLinktreeEvent({
+  // Depois do 204, sem congelar a função antes da escrita.
+  after(() => recordLinktreeEvent({
     siteId: parsed.siteId,
     eventType: parsed.type,
     linkKey: parsed.type === 'link_click' ? (parsed.key ?? null) : null,
@@ -66,7 +67,7 @@ export async function POST(request: Request): Promise<Response> {
     headers: request.headers,
   }).catch((err) => {
     Sentry.captureException(err, { tags: { component: 'linktree-track' } })
-  })
+  }))
 
   return new Response(null, { status: 204 })
 }

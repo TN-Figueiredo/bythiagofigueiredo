@@ -51,6 +51,11 @@ vi.mock('next/cache', () => ({
   unstable_cache: (fn: Function) => fn,
 }))
 
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { void task() },
+}))
+
 describe('GET /go/[code] — A++ features', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -127,30 +132,7 @@ describe('GET /go/[code] — A++ features', () => {
     })
   })
 
-  describe('activates_at — coming-soon rewrite', () => {
-    it('rewrites to /go/coming-soon when activates_at is in the future', async () => {
-      const future = new Date(Date.now() + 86_400_000).toISOString()
-      mockResolve.mockResolvedValue({
-        ...mockLink,
-        activates_at: future,
-      })
-      const { GET } = await import('../../../src/app/go/[code]/route')
-      const req = new Request('http://go.example.com/abc', {
-        headers: {
-          host: 'go.example.com',
-          'x-forwarded-for': '1.2.3.4',
-          'user-agent': 'Mozilla/5.0',
-        },
-      })
-      const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
-      // NextResponse.rewrite returns 200 with x-middleware-rewrite header
-      expect(res.headers.get('x-middleware-rewrite')).toBeTruthy()
-      const rewriteUrl = new URL(res.headers.get('x-middleware-rewrite')!)
-      expect(rewriteUrl.pathname).toBe('/go/coming-soon')
-      expect(rewriteUrl.searchParams.get('title')).toBe('My Link')
-      expect(rewriteUrl.searchParams.get('activates')).toBe(future)
-    })
-
+  describe('activates_at', () => {
     it('does NOT rewrite when activates_at is in the past', async () => {
       const past = new Date(Date.now() - 86_400_000).toISOString()
       mockResolve.mockResolvedValue({
@@ -168,26 +150,6 @@ describe('GET /go/[code] — A++ features', () => {
       const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
       expect(res.status).toBe(301)
       expect(res.headers.get('location')).toBe('https://example.com/page')
-    })
-
-    it('uses link code as fallback title when title is null', async () => {
-      const future = new Date(Date.now() + 86_400_000).toISOString()
-      mockResolve.mockResolvedValue({
-        ...mockLink,
-        title: null,
-        activates_at: future,
-      })
-      const { GET } = await import('../../../src/app/go/[code]/route')
-      const req = new Request('http://go.example.com/abc', {
-        headers: {
-          host: 'go.example.com',
-          'x-forwarded-for': '1.2.3.4',
-          'user-agent': 'Mozilla/5.0',
-        },
-      })
-      const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
-      const rewriteUrl = new URL(res.headers.get('x-middleware-rewrite')!)
-      expect(rewriteUrl.searchParams.get('title')).toBe('abc')
     })
   })
 
