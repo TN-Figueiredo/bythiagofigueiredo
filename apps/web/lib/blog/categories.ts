@@ -8,6 +8,13 @@ export const BLOG_CATEGORY_META = [
   { id: 'control',  labelPt: 'Controle',           labelEn: 'Control',            color: '#a855f7', colorDark: '#c084fc' },
 ]
 
+/** Rótulo da categoria no idioma da página; `null` para categoria desconhecida. */
+export function categoryLabel(category: string | null, locale: 'en' | 'pt-BR'): string | null {
+  const meta = BLOG_CATEGORY_META.find((c) => c.id === category)
+  if (!meta) return null
+  return locale === 'en' ? meta.labelEn : meta.labelPt
+}
+
 /**
  * Etiqueta do cartão de post: o nome da tag; sem ele (ou o genérico "Texto"), o rótulo da
  * categoria no idioma da página. Nunca o código cru: categoria desconhecida não tem etiqueta.
@@ -17,7 +24,5 @@ export function postTagLabel(
   locale: 'en' | 'pt-BR',
 ): string | null {
   if (post.tagName && post.tagName !== 'Texto') return post.tagName
-  const meta = BLOG_CATEGORY_META.find((c) => c.id === post.category)
-  if (!meta) return null
-  return locale === 'en' ? meta.labelEn : meta.labelPt
+  return categoryLabel(post.category, locale)
 }

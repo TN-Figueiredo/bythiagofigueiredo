@@ -9,6 +9,7 @@ import { buildBreadcrumbNode } from '@/lib/seo/jsonld/builders'
 import { composeGraph } from '@/lib/seo/jsonld/graph'
 import { JsonLdScript } from '@/lib/seo/jsonld/render'
 import { localePath } from '@/lib/i18n/locale-path'
+import { categoryLabel } from '@/lib/blog/categories'
 import { resolveTagName } from '@/app/cms/(authed)/blog/_hub/tag-locale'
 import { BlogArchiveClient } from './blog-archive-client'
 import type { ArchivePost } from './blog-archive-client'
@@ -18,30 +19,13 @@ export const revalidate = 3600
 // ---------------------------------------------------------------------------
 // Category helpers
 // ---------------------------------------------------------------------------
-const CATEGORY_MAP: Record<string, { pt: string; color: string; colorDark: string }> = {
-  code:    { pt: 'Codigo',      color: '#D65B1F', colorDark: '#E8752F' },
-  product: { pt: 'Produto',     color: '#2F6B22', colorDark: '#4A8E3C' },
-  essay:   { pt: 'Ensaios',     color: '#1E4D7A', colorDark: '#3A7AB5' },
-  diary:   { pt: 'Diario',      color: '#8A4A8F', colorDark: '#A96DAE' },
-  tools:   { pt: 'Ferramentas', color: '#B87333', colorDark: '#D4914D' },
-  career:  { pt: 'Carreira',    color: '#5B6E2B', colorDark: '#7A9340' },
-  tech:    { pt: 'Tech',        color: '#6366f1', colorDark: '#818cf8' },
-  vida:    { pt: 'Vida',        color: '#22c55e', colorDark: '#4ade80' },
-  viagem:  { pt: 'Viagem',      color: '#f59e0b', colorDark: '#fbbf24' },
-  crescimento: { pt: 'Crescimento', color: '#ec4899', colorDark: '#f472b6' },
-  negocio: { pt: 'Negocio',     color: '#14b8a6', colorDark: '#2dd4bf' },
-}
+const DEFAULT_COLOR = '#1E4D7A'
+const DEFAULT_COLOR_DARK = '#3A7AB5'
 
-function getCategoryColor(category: string | null, dark: boolean): string {
-  if (!category) return dark ? '#3A7AB5' : '#1E4D7A'
-  const entry = CATEGORY_MAP[category]
-  if (!entry) return dark ? '#3A7AB5' : '#1E4D7A'
-  return dark ? entry.colorDark : entry.color
-}
-
-function getCategoryLabel(category: string | null): string {
+/** Sem categoria: "Ensaios". Categoria fora do mapa: sem rótulo, nunca o código cru. */
+function getCategoryLabel(category: string | null, locale: string): string {
   if (!category) return 'Ensaios'
-  return CATEGORY_MAP[category]?.pt ?? category
+  return categoryLabel(category, locale === 'en' ? 'en' : 'pt-BR') ?? ''
 }
 
 // ---------------------------------------------------------------------------
@@ -140,9 +124,9 @@ function toArchivePost(row: DbRow, locale: string): ArchivePost {
     title: row.title,
     excerpt: row.excerpt || '',
     category: post.category || (post.blog_tags?.name.toLowerCase() ?? 'essay'),
-    categoryColor: useTagAsCategory ? (post.blog_tags!.color) : getCategoryColor(post.category, false),
-    categoryColorDark: useTagAsCategory ? (post.blog_tags!.color_dark ?? post.blog_tags!.color) : getCategoryColor(post.category, true),
-    categoryLabel: useTagAsCategory ? (tagName ?? post.blog_tags!.name) : getCategoryLabel(post.category),
+    categoryColor: useTagAsCategory ? (post.blog_tags!.color) : DEFAULT_COLOR,
+    categoryColorDark: useTagAsCategory ? (post.blog_tags!.color_dark ?? post.blog_tags!.color) : DEFAULT_COLOR_DARK,
+    categoryLabel: useTagAsCategory ? (tagName ?? post.blog_tags!.name) : getCategoryLabel(post.category, locale),
     date: formatDate(post.published_at),
     isoDate: post.published_at?.split('T')[0] || '',
     readingTime: row.reading_time_min || 5,
@@ -161,6 +145,7 @@ function toArchivePost(row: DbRow, locale: string): ArchivePost {
 function deriveCategories(posts: ArchivePost[]): Array<{ key: string; label: string; color: string; count: number }> {
   const map = new Map<string, { label: string; color: string; count: number }>()
   for (const p of posts) {
+    if (!p.categoryLabel) continue
     const existing = map.get(p.category)
     if (existing) {
       existing.count++
