@@ -455,6 +455,18 @@ describe('montarConsulta: vídeos removidos de canal sem medidas (acessoir-35)',
     expect(blocos.flat()).toEqual(canais)
   })
 
+  it('falha no 2º bloco: nada do 1º vale, a leitura sai não lida', async () => {
+    const c = await preparar()
+    const { lerSaidosDosVideos } = await import('@/lib/youtube/observatorio/medidas-telas/ler-saidos-dos-videos')
+    let n = 0
+    const q: Record<string, unknown> = {}
+    for (const k of ['select', 'eq', 'in', 'not', 'order']) q[k] = () => q
+    q.range = async () => (++n === 1 ? { data: [{ id: 'a', missing_since: '2026-10-20' }], error: null } : { data: null, error: { message: 'boom' } })
+    const canais = Array.from({ length: 151 }, (_, i) => 'c' + i)
+    expect(await lerSaidosDosVideos({ ...c.b.db, from: () => q } as never, { siteId: SITE, canais })).toEqual({ lido: false, causa: 'erro_do_banco' })
+    expect(n).toBe(2)
+  })
+
   it('canal carregado cuja leitura dos vídeos falhou também faz a leitura extra', async () => {
     const c = await preparar({ ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20' }] } })
     const antes = m.medidas.getMockImplementation()!
