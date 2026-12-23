@@ -375,6 +375,7 @@ export async function getBestTimes(
     const { data: connections } = await supabase
       .from('social_connections')
       .select('id, provider')
+      .eq('site_id', siteId)
       .in('id', connectionIds)
 
     const result: Record<string, string[]> = {}
