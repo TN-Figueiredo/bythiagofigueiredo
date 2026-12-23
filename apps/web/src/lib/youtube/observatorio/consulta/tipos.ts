@@ -43,5 +43,5 @@ export interface LinhaDaConsulta {
 export interface EntradaDoConjunto {
   obs: Observatory; medidas: MedidasDoSite; marcados: Set<string> | null; agoraMs: number
   /** Só quando algum canal do conjunto ficou sem as medidas dos vídeos: os removidos deles, lidos à parte. */
-  saidos?: { canais: ReadonlySet<string>; videos: Parte<Map<string, number>> }
+  saidos?: { canais: ReadonlySet<string>; videos: Parte<Map<string, number>> | { lido: false; causa: 'tempo_esgotado' } }
 }

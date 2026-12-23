@@ -13,7 +13,7 @@ import { montarConjunto } from '@/lib/youtube/observatorio/consulta/conjunto'
 import { ordenar } from '@/lib/youtube/observatorio/consulta/ordem'
 import { agregar } from '@/lib/youtube/observatorio/consulta/agregados'
 import type { EntradaDoConjunto, LinhaDaConsulta, PedidoDaConsulta } from '@/lib/youtube/observatorio/consulta/tipos'
-import { carregarMedidasDoSite, type MedidasDoSite } from '@/lib/youtube/observatorio/medidas-telas/carregar-do-site'
+import { carregarMedidasDoSite, comPrazo, type MedidasDoSite } from '@/lib/youtube/observatorio/medidas-telas/carregar-do-site'
 import { lerSaidosDosVideos } from '@/lib/youtube/observatorio/medidas-telas/ler-saidos-dos-videos'
 import { estadoDoLugar, lerMapaDeLugares, lugaresDe, marcadosDe, semLinha, situacaoDoSlug, type MapaDeLugares } from '@/lib/youtube/observatorio/lugar/leitura'
 import { calculoLigadoNoAmbiente, lerEstadoDaAba } from '@/lib/youtube/observatorio/sinais/leitura'
@@ -36,6 +36,8 @@ const SEM_MEDIDAS = (): MedidasDoSite => ({ porCanal: new Map(), extras: { lido:
 
 const iso = (ms: number): string => new Date(ms).toISOString()
 const dh = (isoStr: string): string => spDmHm(Date.parse(isoStr))
+
+const PRAZO_DOS_SAIDOS_MS = 3_000
 
 /** Casa o id pedido com um canal CONCORRENTE: pelo uuid (sem diferenciar caixa) ou pelo `UC…` do endereço do canal. O próprio nunca casa. */
 function acharCanal(obs: Observatory, pedido: string): string | null {
@@ -121,7 +123,12 @@ export async function montarConsulta(abrir: Abridor, p: PedidoDaConsulta, agoraM
     const c = medidas.porCanal.get(id)
     return !c || 'naoCarregou' in c || medidas.falhas.some((f) => f.canal === id && f.medida === 'videos')
   })
-  const saidos = semVideos.length > 0 ? { canais: new Set(semVideos), videos: await lerSaidosDosVideos(db, { siteId, canais: semVideos }) } : undefined
+  let saidos: EntradaDoConjunto['saidos']
+  if (semVideos.length > 0) {
+    // roda depois do prazo das medidas, justamente com o banco lento: tem teto próprio
+    const lido = await comPrazo(lerSaidosDosVideos(db, { siteId, canais: semVideos }), PRAZO_DOS_SAIDOS_MS)
+    saidos = { canais: new Set(semVideos), videos: lido === 'tempo_esgotado' ? { lido: false, causa: 'tempo_esgotado' } : lido }
+  }
   if (saidos && !saidos.videos.lido) Sentry.captureMessage('observatório: leitura dos vídeos removidos falhou (' + saidos.videos.causa + ')', { level: 'warning', tags: { component: 'observatorio', step: 'consultar-saidos' } })
   const entrada: EntradaDoConjunto = { obs, medidas, marcados, agoraMs, ...(saidos ? { saidos } : {}) }
   const conjunto = montarConjunto(pedido, entrada)

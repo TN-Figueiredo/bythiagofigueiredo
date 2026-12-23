@@ -34,7 +34,7 @@ const ESTADO_OK = { calculado: true, velho: false, computado_em: CALCULADO }
 interface Linha { video_id: string; chaves: string[]; semente_versao: number }
 
 /** Cliente falso: `video_lugares` pagina por range; `lugares` responde por slug (a leitura de `lugares` pode falhar). */
-function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boolean; slugs?: string[]; saidos?: Array<{ id: string; missing_since: string }>; saidosErro?: 'resposta' | 'lanca' | 'forma' } = {}) {
+function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boolean; slugs?: string[]; saidos?: Array<{ id: string; missing_since: string }>; saidosErro?: 'resposta' | 'lanca' | 'forma' | 'trava' | 'sem_fim' } = {}) {
   const eqs: Array<[string, string, unknown]> = []
   const leituras = { video_lugares: 0, lugares: 0, competitor_videos: 0 }
   const db = {
@@ -48,6 +48,8 @@ function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boo
         q.order = () => q
         q.range = async () => {
           leituras.competitor_videos++
+          if (opc.saidosErro === 'trava') return new Promise(() => {})
+          if (opc.saidosErro === 'sem_fim') return { data: Array.from({ length: 1000 }, (_, i) => ({ id: 'x' + i, missing_since: '2026-10-20' })), error: null }
           if (opc.saidosErro === 'lanca') throw new Error('rede')
           if (opc.saidosErro === 'resposta') return { data: [], error: { message: 'boom' } }
           return { data: opc.saidosErro === 'forma' ? null : opc.saidos ?? [], error: null }
@@ -424,6 +426,33 @@ describe('montarConsulta: vídeos removidos de canal sem medidas (acessoir-35)',
     const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidosErro } })
     expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('nao_se_sabe')
     expect(m.captureMessage).toHaveBeenCalledWith(expect.stringContaining('erro_do_banco'), expect.anything())
+  })
+
+  it('leitura extra que passa de 3 s não segura a consulta: "não se sabe"', async () => {
+    const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidosErro: 'trava' } })
+    vi.useFakeTimers()
+    try {
+      const r = c.rodar()
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(linhaDe(await r, 'luke-damant-l1').estado).toBe('nao_se_sabe')
+      expect(m.captureMessage).toHaveBeenCalledWith(expect.stringContaining('tempo_esgotado'), expect.anything())
+    } finally { vi.useRealTimers() }
+  })
+
+  it('leitura extra cortada no teto de páginas: "não se sabe", nunca "ativo"', async () => {
+    const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidosErro: 'sem_fim' } })
+    expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('nao_se_sabe')
+    expect(m.captureMessage).toHaveBeenCalledWith(expect.stringContaining('cortado'), expect.anything())
+  })
+
+  it('canais vão em blocos de 150 na leitura extra', async () => {
+    const c = await preparar()
+    const { lerSaidosDosVideos } = await import('@/lib/youtube/observatorio/medidas-telas/ler-saidos-dos-videos')
+    const canais = Array.from({ length: 301 }, (_, i) => 'c' + i)
+    expect(await lerSaidosDosVideos(c.b.db as never, { siteId: SITE, canais })).toMatchObject({ lido: true })
+    const blocos = c.b.eqs.filter((e) => e[0] === 'competitor_videos' && e[1] === 'competitor_channel_id').map((e) => e[2] as string[])
+    expect(blocos.map((b) => b.length)).toEqual([150, 150, 1])
+    expect(blocos.flat()).toEqual(canais)
   })
 
   it('canal carregado cuja leitura dos vídeos falhou também faz a leitura extra', async () => {
