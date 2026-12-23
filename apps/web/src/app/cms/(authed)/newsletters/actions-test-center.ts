@@ -8,6 +8,7 @@ import { WelcomeEmail } from '@/emails/welcome'
 import { Newsletter } from '@/emails/newsletter'
 import { getEmailService } from '@/lib/email/service'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { checkTestSendLimit, recordTestSend, resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -22,54 +23,9 @@ type SendResult =
   | { ok: true }
   | { ok: false; error: string }
 
-// ─── Rate limiting (in-memory, per-process) ────────────────────────────────
-
-const lastSendMap = new Map<string, number>()
-const hourlySendMap = new Map<string, { count: number; windowStart: number }>()
-
-const COOLDOWN_MS = 60_000
-const HOURLY_CAP = 10
-const HOUR_MS = 60 * 60 * 1000
-
-function checkRateLimit(userId: string): string | null {
-  const now = Date.now()
-
-  // 60s cooldown
-  const lastSend = lastSendMap.get(userId)
-  if (lastSend && now - lastSend < COOLDOWN_MS) {
-    return 'rate_limited'
-  }
-
-  // Hourly cap
-  const hourly = hourlySendMap.get(userId)
-  if (hourly) {
-    if (now - hourly.windowStart > HOUR_MS) {
-      // Reset window
-      hourlySendMap.set(userId, { count: 0, windowStart: now })
-    } else if (hourly.count >= HOURLY_CAP) {
-      return 'hourly_limit_exceeded'
-    }
-  }
-
-  return null
-}
-
-function recordSend(userId: string): void {
-  const now = Date.now()
-  lastSendMap.set(userId, now)
-
-  const hourly = hourlySendMap.get(userId)
-  if (!hourly || now - hourly.windowStart > HOUR_MS) {
-    hourlySendMap.set(userId, { count: 1, windowStart: now })
-  } else {
-    hourly.count += 1
-  }
-}
-
 // Exported for testing — allows tests to clear rate limit state between runs
 export async function _resetRateLimits(): Promise<void> {
-  lastSendMap.clear()
-  hourlySendMap.clear()
+  resetTestSendLimits()
 }
 
 // ─── Auth helper ───────────────────────────────────────────────────────────
@@ -270,7 +226,7 @@ export async function sendTestTemplate(
 
   // Rate limit check
   const userId = user.id
-  const limitError = checkRateLimit(userId)
+  const limitError = checkTestSendLimit(userId)
   if (limitError) return { ok: false, error: limitError }
 
   // Render
@@ -324,7 +280,7 @@ export async function sendTestTemplate(
   }
 
   // Record send for rate limiting
-  recordSend(userId)
+  recordTestSend(userId)
 
   return { ok: true }
 }

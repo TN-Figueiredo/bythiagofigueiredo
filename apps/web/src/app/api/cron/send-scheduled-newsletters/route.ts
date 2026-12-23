@@ -7,7 +7,7 @@ import { render } from '@react-email/render'
 import { Newsletter } from '../../../../emails/newsletter'
 import * as Sentry from '@sentry/nextjs'
 import { rewriteLinksForTracking, rewriteLinksUnified } from '../../../../../lib/newsletter/link-tracking'
-import { sanitizeForEmail } from '../../../../../lib/newsletter/email-sanitizer'
+import { buildNewsletterContentHtml } from '../../../../../lib/newsletter/email-content'
 
 export const maxDuration = 300
 
@@ -419,16 +419,13 @@ async function sendEdition(
   }
 
   // ── Pre-render template ONCE with placeholder tokens ──────────────────
-  // sanitizeForEmail + Newsletter + render produce identical output for every
+  // content build + Newsletter + render produce identical output for every
   // subscriber (only unsubscribeUrl and archiveUrl differ). Doing this once
   // changes O(n) renders to O(1), raising the ceiling from ~750 to ~5000+.
   const UNSUB_PLACEHOLDER = '__UNSUB_URL__'
   const ARCHIVE_PLACEHOLDER = '__ARCHIVE_URL__'
 
-  const sanitizedContent = sanitizeForEmail(
-    edition.content_html ?? `<p>${edition.content_mdx ?? edition.subject}</p>`,
-    typeColor,
-  )
+  const sanitizedContent = buildNewsletterContentHtml(edition, typeColor)
 
   const newsletterTemplate = Newsletter({
     subject: edition.subject,

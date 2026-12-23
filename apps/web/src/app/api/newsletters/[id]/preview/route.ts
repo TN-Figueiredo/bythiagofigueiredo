@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '../../../../../../lib/supabase/service'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
-import { sanitizeForEmail } from '../../../../../../lib/newsletter/email-sanitizer'
+import { buildNewsletterContentHtml } from '../../../../../../lib/newsletter/email-content'
 import { NEWSLETTER_PREVIEW_CSP } from '../../../../../lib/security/csp'
 
 export async function GET(
@@ -29,10 +29,7 @@ export async function GET(
   const { data: type } = edition.newsletter_type_id
     ? await supabase.from('newsletter_types').select('color').eq('id', edition.newsletter_type_id).maybeSingle()
     : { data: null }
-  const html = sanitizeForEmail(
-    edition.content_html ?? `<p>${edition.content_mdx ?? edition.subject}</p>`,
-    type?.color ?? '#FF8240',
-  )
+  const html = buildNewsletterContentHtml(edition, type?.color)
 
   return new Response(html, {
     headers: {

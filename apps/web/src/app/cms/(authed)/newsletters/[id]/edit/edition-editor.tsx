@@ -304,8 +304,8 @@ export function EditionEditor({
   // ── Actions ───────────────────────────────────────────────────────────────
   async function handleSendTest(email: string) {
     if (!editionId) return
-    const result = await sendTestEmail(editionId)
-    if (result.ok) toast.success(`Test email sent to ${email}`)
+    const result = await sendTestEmail(editionId, email)
+    if (result.ok) toast.success(`Test email sent to ${result.sentTo}`)
     else toast.error(`Test failed: ${result.error}`)
     setShowSendTestModal(false)
   }
