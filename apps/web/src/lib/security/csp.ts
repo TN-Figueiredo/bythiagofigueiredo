@@ -124,3 +124,27 @@ export function buildCsp({ nonce, isDev, frameAncestors = "'none'" }: { nonce: s
     : `script-src 'self' 'nonce-${nonce}' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://pagead2.googlesyndication.com`
   return ["default-src 'self'", scriptSrc, ...sharedDirectives(frameAncestors)].join('; ')
 }
+
+/**
+ * Newsletter edition preview (`/api/newsletters/[id]/preview`): a staff-written
+ * HTML document served on the CMS origin. Nothing may execute: no script source
+ * (`default-src 'none'`) and a sandbox without allow-scripts/allow-same-origin.
+ * Inline styles and remote images stay, so it looks like the sent email.
+ *
+ * Emitted by the route AND by the middleware: the middleware `set`s the global
+ * CSP on every response, which would otherwise win over the route's header.
+ */
+export const NEWSLETTER_PREVIEW_CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "font-src 'self' data: https:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  'sandbox allow-popups allow-popups-to-escape-sandbox',
+].join('; ')
+
+export function isNewsletterPreviewPath(pathname: string): boolean {
+  return /^\/api\/newsletters\/[^/]+\/preview\/?$/.test(pathname)
+}
