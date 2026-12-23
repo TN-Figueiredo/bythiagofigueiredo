@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import * as Sentry from '@sentry/nextjs'
+import { generateShortCode } from '../../src/lib/links/auto-link'
 
 // Never tracked nor shortened, in either mode.
 const SKIP_PATTERNS = [
@@ -29,6 +31,9 @@ function replaceAnchorHref(
   return html.replace(TAG, (tag) => tag.replace(ANCHOR_HREF, fn))
 }
 
+// An href read from the HTML still carries the entity; the address it names does not.
+const decodeHref = (href: string) => href.replace(/&amp;/g, '&')
+
 // ---------------------------------------------------------------------------
 // Legacy tracker — encodes the destination URL inline in the click-tracking
 // URL. Used when LINKS_NEWSLETTER_REWRITE_ENABLED is false.
@@ -43,7 +48,7 @@ export function rewriteLinksForTracking(html: string, sendId: string, baseUrl: s
         return match
       }
 
-      const encodedUrl = Buffer.from(href).toString('base64url')
+      const encodedUrl = Buffer.from(decodeHref(href)).toString('base64url')
       const trackingUrl = `${baseUrl}/api/newsletters/track/click?s=${sendId}&u=${encodedUrl}`
       return `<a${before} href="${trackingUrl}"${after}>`
     },
@@ -51,19 +56,108 @@ export function rewriteLinksForTracking(html: string, sendId: string, baseUrl: s
 }
 
 // ---------------------------------------------------------------------------
-// Unified rewriter — persists each unique destination as a `tracked_links` row
-// (source_type='newsletter', source_id=editionId) and rewrites every href to
-// the short-domain redirect URL with UTM params appended.
+// Unified rewriter — persists each destination as a `tracked_links` row
+// (source_type='newsletter') and rewrites every href to the short-domain
+// redirect URL with UTM params appended.
 //
 // Behaviour contract:
-//   - Idempotent: upserts on (site_id, destination_url) so crash recovery is
-//     safe — re-running produces the same short codes.
-//   - Skip patterns identical to the legacy rewriter.
-//   - Returns { html, linkCount } so the caller can log / assert.
+//   - A link is reused when destination and campaign match, so a re-run keeps
+//     the same code. No index makes that pair unique: two runs at once may each
+//     create one, and both codes work.
+//   - source_id stays null: (site_id, source_type, source_id) is unique, so an
+//     edition id there would allow a single link per edition.
+//   - The UTM values live on the row, which is what /go applies to the
+//     destination.
+//   - A destination without a code keeps its original href, and Sentry is told.
 // ---------------------------------------------------------------------------
 export interface RewriteResult {
   html: string
   linkCount: number
+}
+
+const CODE_ATTEMPTS = 3
+
+// /go builds the redirect with `new URL`, so only absolute web addresses.
+function isShortenable(href: string): boolean {
+  return !SKIP_PATTERNS.some((pat) => pat.test(href)) && /^https?:\/\//i.test(href) && URL.canParse(decodeHref(href))
+}
+
+function reportUncreated(editionId: string, count: number, errorCodes: string[]): void {
+  // No URL nor database message: both can carry personal data.
+  Sentry.captureMessage(`Newsletter edition ${editionId}: ${count} link(s) kept the original address`, {
+    level: 'warning',
+    tags: { component: 'newsletter', phase: 'link_tracking', editionId },
+    extra: { editionId, count, errorCodes },
+  })
+}
+
+async function ensureShortCodes(opts: {
+  supabase: SupabaseClient
+  siteId: string
+  editionId: string
+  campaign: string
+  destinations: string[]
+}): Promise<Map<string, string>> {
+  const { supabase, siteId, editionId, campaign, destinations } = opts
+  const utmFor = (destination: string) =>
+    destination.includes('utm_source')
+      ? { utm_source: null, utm_medium: null, utm_campaign: null }
+      : { utm_source: 'newsletter', utm_medium: 'email', utm_campaign: campaign }
+
+  // Only links that will still redirect when the reader clicks.
+  const { data: existing, error: lookupError } = await supabase
+    .from('tracked_links')
+    .select('destination_url, code, utm_campaign')
+    .eq('site_id', siteId)
+    .eq('source_type', 'newsletter')
+    .eq('active', true)
+    .is('deleted_at', null)
+    .is('password_hash', null)
+    .is('expires_at', null)
+    .is('click_limit', null)
+    .is('activates_at', null)
+    .in('destination_url', destinations)
+    .order('created_at', { ascending: false })
+
+  const codes = new Map<string, string>()
+  // Without the lookup there is no telling which links are missing.
+  if (lookupError) {
+    reportUncreated(editionId, destinations.length, [lookupError.code])
+    return codes
+  }
+
+  for (const link of existing ?? []) {
+    const destination = link.destination_url as string
+    if (link.utm_campaign === utmFor(destination).utm_campaign) codes.set(destination, link.code as string)
+  }
+
+  const errorCodes: string[] = []
+  for (const destination of destinations) {
+    if (codes.has(destination)) continue
+    for (let attempt = 1; attempt <= CODE_ATTEMPTS; attempt++) {
+      const code = generateShortCode()
+      const { error } = await supabase.from('tracked_links').insert({
+        site_id: siteId,
+        code,
+        destination_url: destination,
+        source_type: 'newsletter',
+        source_id: null,
+        ...utmFor(destination),
+      })
+      if (!error) {
+        codes.set(destination, code)
+        break
+      }
+      // 23505 = the code is taken.
+      if (error.code !== '23505' || attempt === CODE_ATTEMPTS) {
+        errorCodes.push(error.code)
+        break
+      }
+    }
+  }
+  if (errorCodes.length > 0) reportUncreated(editionId, errorCodes.length, errorCodes)
+
+  return codes
 }
 
 export async function rewriteLinksUnified(opts: {
@@ -77,57 +171,38 @@ export async function rewriteLinksUnified(opts: {
   const { html, supabase, siteId, editionId, shortDomain, campaignSlug } = opts
   if (!html) return { html: '', linkCount: 0 }
 
-  // 1. Collect every unique href that should be rewritten.
-  const hrefs = new Set<string>()
+  // 1. Collect every unique destination that should be shortened.
+  const destinations = new Set<string>()
   replaceAnchorHref(html, (match, _before, href) => {
-    if (!SKIP_PATTERNS.some((pat) => pat.test(href))) hrefs.add(href)
+    if (isShortenable(href)) destinations.add(decodeHref(href))
     return match
   })
 
-  if (hrefs.size === 0) return { html, linkCount: 0 }
+  if (destinations.size === 0) return { html, linkCount: 0 }
 
-  // 2. Upsert tracked_links rows for all unique hrefs.
-  //    ON CONFLICT (site_id, destination_url) DO NOTHING so re-runs are safe.
-  const rows = [...hrefs].map((destination_url) => ({
-    site_id: siteId,
-    destination_url,
-    source_type: 'newsletter' as const,
-    source_id: editionId,
-  }))
+  // The database trims and collapses hyphens on write; store it that way so the
+  // next lookup matches.
+  const campaign =
+    campaignSlug.replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '') || `newsletter-${editionId.slice(0, 8)}`
 
-  await supabase
-    .from('tracked_links')
-    .upsert(rows, { onConflict: 'site_id,destination_url', ignoreDuplicates: true })
+  // 2. Find or create the short links.
+  const codes = await ensureShortCodes({ supabase, siteId, editionId, campaign, destinations: [...destinations] })
 
-  // 3. Fetch the short codes for every href we just upserted.
-  const { data: links } = await supabase
-    .from('tracked_links')
-    .select('destination_url, code')
-    .eq('site_id', siteId)
-    .in('destination_url', [...hrefs])
-
-  const codeMap = new Map<string, string>()
-  for (const l of links ?? []) {
-    codeMap.set(l.destination_url as string, l.code as string)
-  }
-
-  // 4. Rewrite hrefs. Any href that didn't get a code (DB error) falls back
-  //    to the original URL so the email is never broken.
+  // 3. Rewrite the hrefs that got a code.
   let linkCount = 0
   const rewritten = replaceAnchorHref(
     html,
     (match, before, href, after) => {
-      if (SKIP_PATTERNS.some((pat) => pat.test(href))) return match
-      const code = codeMap.get(href)
-      if (!code) return match // graceful fallback
-      // Append UTM params if the destination doesn't already have utm_source.
-      const separator = href.includes('?') ? '&' : '?'
-      const utmSuffix = href.includes('utm_source')
+      if (!isShortenable(href)) return match
+      const destination = decodeHref(href)
+      const code = codes.get(destination)
+      if (!code) return match
+      // The query belongs to the short URL, which has none of its own.
+      const utmSuffix = destination.includes('utm_source')
         ? ''
-        : `${separator}utm_source=newsletter&utm_medium=email&utm_campaign=${encodeURIComponent(campaignSlug)}`
-      const shortUrl = `https://${shortDomain}/${code}${utmSuffix}`
+        : `?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=${encodeURIComponent(campaign)}`
       linkCount++
-      return `<a${before} href="${shortUrl}"${after}>`
+      return `<a${before} href="https://${shortDomain}/${code}${utmSuffix}"${after}>`
     },
   )
 

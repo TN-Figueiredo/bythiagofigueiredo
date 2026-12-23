@@ -21,16 +21,26 @@ const SUBSCRIBER_PAGE_SIZE = 500
 // before completion is the last chance for that subscriber to get the edition.
 const MAX_RETRY_PASSES = 2
 
+// Our own markers or the editor's unsubscribe tag, raw or percent-encoded, anywhere.
+const OWN_MARKER = /(?:_|%5F){2}(?:UNSUB|ARCHIVE)(?:_|%5F)URL(?:_|%5F){2}|\{\{\s*urls\.unsubscribe\s*\}\}/i
+// An address no reader can open: a marker or tag instead of one, a doubled
+// scheme (marker written after http://) or a relative unsubscribe path. Another
+// __NAME__ further inside a real address is left alone.
+const BROKEN_HREF =
+  /href="\s*(?:(?:https?:\/\/)?(?:_|%5F){2}[A-Z][A-Z_]*(?:_|%5F)URL(?:_|%5F){2}|https?:\/\/https?(?::|%3A)|\/(?!\/)(?:[^"?#]*\/)?unsubscribe(?=[/?#"])|[^"]*(?:\{\{|%7B%7B))/i
+
 /**
  * Last check before any message leaves: returns why this rendered message must
- * not be sent, or null. Only our own markers count in running text, so an edition
- * may mention other __NAMES__; a link pointing at any marker is never legitimate.
- * The reason carries no address or token.
+ * not be sent, or null. It runs on the message before links are shortened,
+ * which would hide a broken address. The reason carries no address or token.
  */
 function unsendableReason(html: string, text: string, unsubscribeUrl: string): string | null {
-  const leftover = /__(?:UNSUB|ARCHIVE)_URL__|href="[^"]*__[A-Z][A-Z_]*_URL__/
-  if (leftover.test(html) || leftover.test(text)) return 'unreplaced_marker'
-  if (!/^https?:\/\//i.test(unsubscribeUrl) || !html.includes(`href="${unsubscribeUrl}"`)) {
+  if (OWN_MARKER.test(html) || OWN_MARKER.test(text) || BROKEN_HREF.test(html)) return 'unreplaced_marker'
+  if (
+    !/^https?:\/\//i.test(unsubscribeUrl) ||
+    !html.includes(`href="${unsubscribeUrl}"`) ||
+    !text.includes(unsubscribeUrl)
+  ) {
     return 'no_working_unsubscribe_link'
   }
   return null
@@ -454,19 +464,6 @@ async function sendEdition(
   let preRenderedHtml = await render(newsletterTemplate)
   const preRenderedText = await render(newsletterTemplate, { plainText: true })
 
-  // Apply link rewriting ONCE on the pre-rendered HTML (with placeholder unsub URL).
-  if (shortDomain) {
-    const rewriteResult = await rewriteLinksUnified({
-      html: preRenderedHtml,
-      supabase,
-      siteId: edition.site_id,
-      editionId: edition.id,
-      shortDomain,
-      campaignSlug,
-    })
-    preRenderedHtml = rewriteResult.html
-  }
-
   const emailService = getEmailService()
   let sentCount = 0
   let errorCount = 0
@@ -481,12 +478,7 @@ async function sendEdition(
     const personalize = (template: string) =>
       template.replace(/__UNSUB_URL__/g, unsubscribeUrl).replace(/__ARCHIVE_URL__/g, archiveUrl)
 
-    let html = personalize(preRenderedHtml)
-    // Legacy path: per-subscriber click-tracking rewrite (only when no shortDomain).
-    if (!shortDomain) {
-      html = rewriteLinksForTracking(html, send.id, appUrl)
-    }
-    return { html, text: personalize(preRenderedText), unsubscribeUrl }
+    return { html: personalize(preRenderedHtml), text: personalize(preRenderedText), unsubscribeUrl }
   }
 
   // The template is shared, so one recipient's message answers for all of them.
@@ -506,13 +498,32 @@ async function sendEdition(
     return 0
   }
 
+  // Short links are created ONCE, on the shared template, and only for an
+  // edition that passed the guard.
+  let shortLinkCount = 0
+  if (shortDomain) {
+    const rewriteResult = await rewriteLinksUnified({
+      html: preRenderedHtml,
+      supabase,
+      siteId: edition.site_id,
+      editionId: edition.id,
+      shortDomain,
+      campaignSlug,
+    })
+    preRenderedHtml = rewriteResult.html
+    shortLinkCount = rewriteResult.linkCount
+  }
+
   // Single send attempt for one queued row. Returns true when SES accepted the
   // message (row stamped with provider_message_id), false when the send threw
   // (row left retryable: status 'queued', provider_message_id NULL,
   // last_attempt_at cleared). Used by the main loop AND the in-run retry passes.
   const attemptSend = async (send: { id: string; subscriber_email: string }): Promise<boolean> => {
     try {
-      const { html, text, unsubscribeUrl } = buildMessage(send)
+      const message = buildMessage(send)
+      const { text, unsubscribeUrl } = message
+      // Legacy path: per-subscriber click-tracking rewrite (only when no shortDomain).
+      const html = shortDomain ? message.html : rewriteLinksForTracking(message.html, send.id, appUrl)
 
       // Claim the row before handing off to SES (at-least-once delivery):
       // if SES accepts but the post-send DB update is lost, this timestamp
@@ -555,7 +566,7 @@ async function sendEdition(
           provider_message_id: result.messageId,
           status: 'sent',
           // Record which pipeline was used — the webhook handler reads this.
-          link_rewrite_enabled: shortDomain !== null,
+          link_rewrite_enabled: shortLinkCount > 0,
         } as Record<string, unknown>).eq('id', send.id)
         if (postSendErr) {
           Sentry.captureException(

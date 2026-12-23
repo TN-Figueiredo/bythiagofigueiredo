@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createHash } from 'node:crypto'
 import { setLogger, resetLogger } from '../../../lib/logger'
+import { fakeTrackedLinks, type FakeTrackedLinks } from '../../helpers/fake-tracked-links'
 
 process.env.CRON_SECRET = 'test-secret'
 
@@ -12,7 +13,8 @@ const state = vi.hoisted(() => ({
   content: '',
   unsubscribeOverride: null as string | null,
   editionUpdates: [] as Array<Record<string, unknown>>,
-  tracked: [] as string[],
+  tracked: null as unknown as FakeTrackedLinks,
+  sendUpdates: [] as Array<Record<string, unknown>>,
   tokenHashes: new Map<string, string>(),
 }))
 
@@ -41,6 +43,7 @@ function query(table: string) {
     if (table === 'newsletter_subscriptions') return { data: SUBSCRIBERS, error: null }
     if (table === 'newsletter_sends') {
       if (call.head) return { count: SUBSCRIBERS.length, error: null }
+      if (call.op === 'update') state.sendUpdates.push(call.payload as Record<string, unknown>)
       if (call.op !== 'select') return { data: null, error: null }
       return { data: SUBSCRIBERS.map((s, i) => ({ id: `send-${i}`, subscriber_email: s.email })), error: null }
     }
@@ -50,13 +53,6 @@ function query(table: string) {
     if (table === 'unsubscribe_tokens') {
       for (const row of call.payload as Array<{ email: string; token_hash: string }>) state.tokenHashes.set(row.email, row.token_hash)
       return { data: null, error: null }
-    }
-    if (table === 'tracked_links') {
-      if (call.op === 'upsert') {
-        state.tracked = (call.payload as Array<{ destination_url: string }>).map((r) => r.destination_url)
-        return { data: null, error: null }
-      }
-      return { data: state.tracked.map((destination_url, i) => ({ destination_url, code: `c${i}` })), error: null }
     }
     if (table === 'cron_health' || table === 'cron_runs') return { data: null, error: null }
     throw new Error(`unexpected table ${table}`)
@@ -75,7 +71,8 @@ function query(table: string) {
 }
 
 vi.mock('../../../lib/supabase/service', () => ({
-  getSupabaseServiceClient: () => ({ from: query, rpc: vi.fn().mockResolvedValue({ data: true, error: null }) }),
+  getSupabaseServiceClient: () => ({
+    from: (table: string) => (table === 'tracked_links' ? state.tracked.from() : query(table)), rpc: vi.fn().mockResolvedValue({ data: true, error: null }) }),
 }))
 
 const mockSend = vi.fn()
@@ -119,7 +116,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   setLogger({ info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never)
   mockSend.mockResolvedValue({ messageId: 'm', provider: 'ses' })
-  Object.assign(state, { content: CONTENT, unsubscribeOverride: null, editionUpdates: [], tracked: [] })
+  Object.assign(state, { content: CONTENT, unsubscribeOverride: null, editionUpdates: [], tracked: fakeTrackedLinks(), sendUpdates: [] })
   state.tokenHashes.clear()
   vi.stubEnv('NEXT_PUBLIC_APP_URL', APP)
   vi.stubEnv('ALLOW_LOCAL_NEWSLETTER_SEND', '1')
@@ -167,7 +164,11 @@ describe.each([
       expect(message.text).toContain(archive)
       expect(message.text).not.toMatch(/__(UNSUB|ARCHIVE)_URL__/)
     }
-    if (shortDomain) expect(state.tracked).toEqual(['https://site.invalid/post'])
+    if (shortDomain) {
+      expect(state.tracked.rows.map((r) => r.destination_url)).toEqual(['https://site.invalid/post'])
+    }
+    expect(state.sendUpdates.filter((u) => u.status === 'sent').map((u) => u.link_rewrite_enabled))
+      .toEqual(SUBSCRIBERS.map(() => shortDomain !== undefined))
     expect(state.editionUpdates.at(-1)).toMatchObject({ status: 'sent' })
   })
 
@@ -184,5 +185,45 @@ describe.each([
     const reported = JSON.stringify(captureMessage.mock.calls)
     expect(reported).toContain('ed-1')
     expect(reported).not.toContain('@example.com')
+  })
+
+  it.each([
+    ['percent-encoded marker', '<a href="%5F%5FUNSUB_URL%5F%5F">x</a>'],
+    ['lowercase marker', '<a href="__unsub_url__">x</a>'],
+    ['marker after http://', '<a href="http://__UNSUB_URL__">x</a>'],
+    ['relative unsubscribe address', '<a href="/api/newsletters/unsubscribe">x</a>'],
+    ['editor tag as address', '<a href="{{urls.unsubscribe}}">x</a>'],
+    ['another tag as address', '<a href="https://a.test/{{subscriber.name}}">x</a>'],
+    ['editor tag in the text', '<p>Leave: {{urls.unsubscribe}}</p>'],
+  ])('blocks a %s before creating any short link', async (_case, broken) => {
+    state.content = `<p><a href="https://site.invalid/post">post</a></p>${broken}`
+    await run()
+    expect(mockSend).not.toHaveBeenCalled()
+    expect(state.editionUpdates).toEqual([expect.objectContaining({ status: 'failed', error_message: 'unreplaced_marker' })])
+    expect(state.tracked.rows).toHaveLength(0)
+  })
+
+  it.each([
+    ['another marker inside a real address', '<a href="https://docs.test/a/__BASE_URL__">x</a>'],
+    ['markers and tags cited as code', '<p><code>__BASE_URL__</code> and <code>{{name}}</code></p>'],
+    ['an article about unsubscribing', '<a href="https://a.test/how-to-unsubscribe">how to unsubscribe</a>'],
+    ['a relative address', '<a href="/blog/unsubscribed-readers">x</a>'],
+  ])('still sends an edition with %s', async (_case, legit) => {
+    state.content = legit
+    await run()
+    expect(mockSend).toHaveBeenCalledTimes(SUBSCRIBERS.length)
+  })
+
+  it('sends the original link and records no rewrite when the short link cannot be created', async () => {
+    state.content = '<p><a href="https://site.invalid/post">post</a></p>'
+    state.tracked.selectError = { code: '57014', message: 'timeout' }
+    await run()
+    const sent = mockSend.mock.calls[0]![0] as Sent
+    if (shortDomain) {
+      expect(hrefs(sent.html)).toContain('https://site.invalid/post')
+      expect(sent.html).not.toContain(shortDomain)
+    }
+    expect(state.sendUpdates.filter((u) => u.status === 'sent').map((u) => u.link_rewrite_enabled))
+      .toEqual(SUBSCRIBERS.map(() => false))
   })
 })

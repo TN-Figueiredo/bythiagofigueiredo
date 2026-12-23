@@ -5,25 +5,9 @@ import { describe, it, expect } from 'vitest'
 import { JSDOM } from 'jsdom'
 import { rewriteLinksForTracking, rewriteLinksUnified } from '@/lib/newsletter/link-tracking'
 import { sanitizeForEmail } from '@/lib/newsletter/email-sanitizer'
+import { fakeTrackedLinks } from '../../helpers/fake-tracked-links'
 
 const BASE = 'https://app.test'
-
-const supabase = () => {
-  let urls: string[] = []
-  return {
-    from: () => ({
-      upsert: async (rows: Array<{ destination_url: string }>) => {
-        urls = rows.map((r) => r.destination_url)
-        return { error: null }
-      },
-      select: () => ({
-        eq: () => ({
-          in: async () => ({ data: urls.map((u, i) => ({ destination_url: u, code: `c${i}` })) }),
-        }),
-      }),
-    }),
-  } as never
-}
 
 const MODES: Array<[string, (html: string) => Promise<string>]> = [
   ['legacy', async (html) => rewriteLinksForTracking(html, 'send-1', BASE)],
@@ -33,7 +17,7 @@ const MODES: Array<[string, (html: string) => Promise<string>]> = [
       (
         await rewriteLinksUnified({
           html,
-          supabase: supabase(),
+          supabase: fakeTrackedLinks() as never,
           siteId: 's',
           editionId: 'e',
           shortDomain: 'go.test',
