@@ -120,4 +120,11 @@ describe('mcp-chamada: a ação do Observatório', () => {
       expect(await linhaDe(req)).not.toHaveProperty('acao')
     }
   })
+  it('lote JSON-RPC: a linha diz quantos itens eram (só o 1º é descrito); pedido sozinho não tem o campo', async () => {
+    const um = (acao: string) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'observatorio_leitura', arguments: { acao } } })
+    const lote = (itens: unknown[]) => new Request('http://localhost/api/mcp', { method: 'POST', body: JSON.stringify(itens) })
+    expect(await linhaDe(lote([um(ACOES[0]), um(ACOES[1]), um(ACOES[1])]))).toMatchObject({ acao: ACOES[0], lote: 3 })
+    expect(await linhaDe(pedido({ acao: ACOES[0] }))).not.toHaveProperty('lote')
+    expect(await linhaDe(lote([um(ACOES[0])]))).not.toHaveProperty('lote')
+  })
 })

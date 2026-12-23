@@ -5,13 +5,14 @@ import { ACOES } from '@/lib/youtube/observatorio/acesso-ia/acoes'
 // Uma linha por chamada da rota /api/mcp (acessoir-19, K-2 do plano A4): ferramenta, ms, instância fria e cliente. Procurar por `mcp-chamada`.
 // Sem argumentos da chamada, sem corpo, sem credencial, sem pessoa: só o nome da ferramenta (ou do método), o tempo e o produto do User-Agent.
 // Na ferramenta do Observatório entra também `acao`, só um nome da lista fechada `ACOES` (fora dela: `desconhecida`).
+// Lote JSON-RPC: `ferramenta` e `acao` descrevem só o 1º item, o `ms` é o do lote inteiro, e `lote` diz quantos itens eram.
 
 let jaChamou = false
 /** Só para teste: volta a instância ao estado "fria". */
 export function _reiniciarFrio(): void { jaChamou = false }
 
 /** O nome da ferramenta (`tools/call`) ou o método JSON-RPC (outra coisa vira `desconhecido`) e, no Observatório, a ação pedida. Nunca lança. */
-export async function ferramentaDe(req: Request): Promise<{ ferramenta: string; acao?: string }> {
+export async function ferramentaDe(req: Request): Promise<{ ferramenta: string; acao?: string; lote?: number }> {
   try {
     if (req.method !== 'POST') return { ferramenta: req.method.toLowerCase() }
     if (Number(req.headers.get('content-length') ?? '0') > 65_536) return { ferramenta: 'grande' }
@@ -21,9 +22,10 @@ export async function ferramentaDe(req: Request): Promise<{ ferramenta: string; 
     const nome = o.method === 'tools/call' ? o.params?.name : o.method
     const ferramenta = typeof nome === 'string' && /^[A-Za-z0-9_./:-]{1,64}$/.test(nome) ? nome : 'desconhecido'
     const pedida = ferramenta === PERFIL ? o.params?.arguments?.acao : undefined
-    if (pedida === undefined) return { ferramenta }
+    const lote = Array.isArray(corpo) && corpo.length > 1 ? { lote: corpo.length } : {}
+    if (pedida === undefined) return { ferramenta, ...lote }
     // o que vai para o log é o item da lista, nunca o texto que veio no pedido
-    return { ferramenta, acao: ACOES.find((a) => a === pedida) ?? 'desconhecida' }
+    return { ferramenta, acao: ACOES.find((a) => a === pedida) ?? 'desconhecida', ...lote }
   } catch {
     return { ferramenta: 'desconhecido' }
   }
