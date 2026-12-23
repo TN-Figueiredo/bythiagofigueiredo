@@ -168,7 +168,8 @@ export async function executeWithRetry(
             // Refresh failed
           }
         }
-        return { status: 'skipped', error: `Auth failed: ${errorMessage}`, errorType }
+        // No "publicar agora" (post já reservado) precisa ser 'failed': só ele mostra o reenvio.
+        return { status: options?.singleAttempt ? 'failed' : 'skipped', error: `Auth failed: ${errorMessage}`, errorType }
       }
 
       // Transient: retry with backoff if not last attempt
@@ -572,37 +573,24 @@ export async function publishSocialPost(
             const metaMod = await import('@tn-figueiredo/social/providers/meta')
             const token = createDecryptor()(pageToken)
 
-            // Repetir recomeça da primeira tela.
-            const MAX_MULTI_RETRIES = options?.alreadyClaimed ? 1 : 3
-            for (let attempt = 0; attempt < MAX_MULTI_RETRIES; attempt++) {
-              try {
-                const multiResults = await metaMod.publishMultiSlideStory(igUserId, token, mediaUrls, 100)
-                const firstResult = multiResults[0]
-                return {
-                  deliveryId: delivery.id,
-                  mediaUrls,
-                  status: 'published' as DeliveryStatus,
-                  platformPostId: firstResult?.id,
-                  platformUrl: firstResult?.url,
-                }
-              } catch (retryErr) {
-                const errorType = classifyError(retryErr)
-                if (errorType === 'permanent' || attempt === MAX_MULTI_RETRIES - 1) {
-                  return {
-                    deliveryId: delivery.id,
-                    status: 'failed' as DeliveryStatus,
-                    error: retryErr instanceof Error ? retryErr.message : String(retryErr),
-                    errorType,
-                  }
-                }
-                await sleep(RETRY_DELAYS[attempt] ?? 5000)
+            // Uma tentativa só: repetir recomeça da primeira tela e solta cópias.
+            try {
+              const multiResults = await metaMod.publishMultiSlideStory(igUserId, token, mediaUrls, 100)
+              const firstResult = multiResults[0]
+              return {
+                deliveryId: delivery.id,
+                mediaUrls,
+                status: 'published' as DeliveryStatus,
+                platformPostId: firstResult?.id,
+                platformUrl: firstResult?.url,
               }
-            }
-            return {
-              deliveryId: delivery.id,
-              status: 'failed' as DeliveryStatus,
-              error: 'Max multi-slide retry attempts exceeded',
-              errorType: 'transient' as ErrorType,
+            } catch (multiErr) {
+              return {
+                deliveryId: delivery.id,
+                status: 'failed' as DeliveryStatus,
+                error: multiErr instanceof Error ? multiErr.message : String(multiErr),
+                errorType: classifyError(multiErr),
+              }
             }
           }
 

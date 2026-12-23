@@ -300,6 +300,36 @@ describe('no "publicar agora", erro ambíguo não republica', () => {
     expect(await publishDraftPost(POST)).toEqual({ ok: false, error: `Falha ao publicar: Auth failed: token expired${WARN}` })
     expect(h.publish).toHaveBeenCalledTimes(1)
     expect(tables.social_connections![0]).toMatchObject({ access_token_enc: 'enc' })
+    // 'failed' (e não 'skipped'): é o que mostra o botão de reenvio no detalhe.
+    expect(deliveries()).toMatchObject([{ status: 'failed', error_type: 'auth' }])
+  })
+})
+
+describe('agendado de várias telas: uma tentativa só', () => {
+  const schedule = () => {
+    Object.assign(post(), { status: 'scheduled', scheduled_at: new Date(Date.now() - 60_000).toISOString(), story_slides: [SLIDE, SLIDE] })
+    h.multi.mockRejectedValue(new Error('network timeout'))
+  }
+
+  it('o cron não recomeça da primeira tela e o post termina failed', async () => {
+    schedule()
+
+    await runCron()
+    await runCron()
+
+    expect(h.multi).toHaveBeenCalledTimes(1)
+    expect(post()).toMatchObject({ status: 'failed' })
+    expect(deliveries()).toMatchObject([{ status: 'failed', last_error: 'network timeout' }])
+  })
+
+  it('com outra entrega publicada, termina partial_failure', async () => {
+    schedule()
+    tables.social_deliveries!.push({ id: 'd2', post_id: POST, connection_id: 'conn-a', provider: 'facebook', format: 'link_share', status: 'pending', attempt: 0, max_attempts: 3 })
+
+    await runCron()
+
+    expect(h.multi).toHaveBeenCalledTimes(1)
+    expect(post()).toMatchObject({ status: 'partial_failure' })
   })
 })
 
