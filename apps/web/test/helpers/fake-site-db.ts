@@ -82,7 +82,9 @@ export function fakeSiteDb(tables: Record<string, Row[]>) {
             all.push(...values.map((v) => ({ id: crypto.randomUUID(), ...v })))
             return query
           }
-          if (values.id !== undefined && all.some((r) => r.id === values.id)) {
+          // id e social_posts.idempotency_key são únicos, como no banco.
+          const taken = (col: string) => values[col] !== undefined && all.some((r) => r[col] === values[col])
+          if (taken('id') || taken('idempotency_key')) {
             insertError = { code: '23505', message: 'duplicate key value violates unique constraint' }
           } else {
             inserted = { id: crypto.randomUUID(), ...values }

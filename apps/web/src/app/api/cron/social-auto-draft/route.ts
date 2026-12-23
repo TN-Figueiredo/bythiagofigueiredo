@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
           },
         }
 
-        const { error: insertError } = await supabase
+        const insertDraft = (idempotencyKey: string) => supabase
           .from('social_posts')
           .insert({
             site_id: post.site_id as string,
@@ -111,10 +111,35 @@ export async function POST(req: NextRequest) {
             origin: 'auto',
             source_content_type: 'blog',
             source_content_id: postId,
-            idempotency_key: `auto-blog-${postId}`,
+            idempotency_key: idempotencyKey,
             user_timezone: 'America/Sao_Paulo',
             pipeline_steps: pipelineSteps,
           })
+
+        const key = `auto-blog-${postId}`
+        let { error: insertError } = await insertDraft(key)
+
+        // A chave é única no banco todo: ocupada por outro site, não pode
+        // calar o rascunho do dono do blog.
+        if (insertError?.code === '23505') {
+          const { data: owner, error: ownerError } = await supabase
+            .from('social_posts')
+            .select('site_id')
+            .eq('idempotency_key', key)
+            .maybeSingle()
+          if (ownerError) {
+            errors.push(`post ${postId}: ${ownerError.message}`)
+            continue
+          }
+          if (owner && owner.site_id !== post.site_id) {
+            Sentry.captureMessage('social-auto-draft: idempotency_key de outro site', {
+              level: 'warning',
+              tags: { component: 'social-auto-draft-cron' },
+              extra: { postId },
+            })
+            ;({ error: insertError } = await insertDraft(`auto-blog-${post.site_id as string}-${postId}`))
+          }
+        }
 
         // Unique index violation = already exists, skip silently
         if (insertError?.code === '23505') continue
