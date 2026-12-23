@@ -246,10 +246,12 @@ export function MediaLibraryPage({ locale, siteId }: Props) {
     setIsDeleting(true)
     setDeleteError(null)
     try {
-      if (deleteModal.ids.length === 1) {
-        await softDeleteMediaAssetAction(deleteModal.ids[0]!)
-      } else {
-        await bulkDeleteMediaAssetsAction(deleteModal.ids)
+      const result = deleteModal.ids.length === 1
+        ? await softDeleteMediaAssetAction(deleteModal.ids[0]!)
+        : await bulkDeleteMediaAssetsAction(deleteModal.ids)
+      if (!result.ok) {
+        setDeleteError(t.delete.deleteFailed)
+        return
       }
       const deletedIds = deleteModal.ids
       setDeleteModal(null)
