@@ -1,10 +1,15 @@
-export const runtime = 'edge'
+import { denyUnlessLinkViewer } from '@/lib/links/route-auth'
+
+export const runtime = 'nodejs'
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
+
+  const denied = await denyUnlessLinkViewer(id)
+  if (denied) return denied
 
   const encoder = new TextEncoder()
   const stream = new ReadableStream({

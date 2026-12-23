@@ -1,50 +1,45 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { linksAuth, resetLinksAuth } from '../helpers/links-auth-mocks'
+
+vi.mock('@tn-figueiredo/auth-nextjs/server', async () => (await import('../helpers/links-auth-mocks')).authModuleMock)
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: () => {} }) }))
+vi.mock('../../lib/supabase/service', () => ({
+  getSupabaseServiceClient: () => ({ from: linksAuth.from }),
+}))
+
+import { GET } from '../../src/app/api/links/[id]/pulse/route'
+
+const call = (id = 'link-1') =>
+  GET(new Request(`http://localhost/api/links/${id}/pulse`), { params: Promise.resolve({ id }) })
 
 describe('links pulse SSE route', () => {
-  beforeEach(() => {
-    vi.resetModules()
+  beforeEach(() => resetLinksAuth())
+
+  it('404 para quem não pode ver o site do link', async () => {
+    linksAuth.signedIn = true
+    const res = await call()
+    expect(res.status).toBe(404)
   })
 
-  it('returns SSE stream when enabled (default)', async () => {
-    const { GET } = await import('../../src/app/api/links/[id]/pulse/route')
-    const req = new Request('http://localhost/api/links/test-id/pulse')
-    const res = await GET(req, { params: Promise.resolve({ id: 'test-id' }) })
+  it('entrega o evento SSE inicial a quem pode ver', async () => {
+    linksAuth.signedIn = true
+    linksAuth.allowedSites = new Set(['site-1'])
+    const res = await call()
 
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toBe('text/event-stream')
     expect(res.headers.get('Cache-Control')).toBe('no-cache, no-transform')
     expect(res.headers.get('X-Accel-Buffering')).toBe('no')
 
-    // Read the initial data event from the stream
     const reader = res.body!.getReader()
     const { value } = await reader.read()
     const text = new TextDecoder().decode(value)
-    expect(text).toContain('data: ')
-    expect(text).toContain('"linkId":"test-id"')
-    expect(text).toContain('"clicks":0')
-    reader.cancel()
-  })
-
-  it('emits correctly formatted SSE data event', async () => {
-    const { GET } = await import('../../src/app/api/links/[id]/pulse/route')
-    const req = new Request('http://localhost/api/links/link-123/pulse')
-    const res = await GET(req, { params: Promise.resolve({ id: 'link-123' }) })
-
-    const reader = res.body!.getReader()
-    const { value } = await reader.read()
-    const text = new TextDecoder().decode(value)
-
-    // SSE format: "data: {json}\n\n"
     expect(text.startsWith('data: ')).toBe(true)
     expect(text.endsWith('\n\n')).toBe(true)
-
-    const jsonStr = text.replace('data: ', '').trim()
-    const parsed = JSON.parse(jsonStr)
-    expect(parsed).toHaveProperty('linkId', 'link-123')
-    expect(parsed).toHaveProperty('clicks', 0)
-    expect(parsed).toHaveProperty('ts')
+    const parsed = JSON.parse(text.replace('data: ', '').trim())
+    expect(parsed).toMatchObject({ linkId: 'link-1', clicks: 0 })
     expect(typeof parsed.ts).toBe('number')
-
-    reader.cancel()
+    await reader.cancel()
   })
 })
