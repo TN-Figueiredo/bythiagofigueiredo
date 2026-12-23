@@ -13,6 +13,15 @@ import type { SocialPostWithSlides } from '@/lib/social/workflows'
 
 const UNIQUE_VIOLATION = '23505'
 
+/** Id já usado fora do site (ou chamada repetida): responde como inexistente, deixando rastro. */
+function duplicatedId(action: string) {
+  Sentry.captureMessage('story: id de post já usado fora do site', {
+    level: 'warning',
+    tags: { ...SENTRY_TAG, action },
+  })
+  return { ok: false as const, error: 'Post não encontrado' }
+}
+
 // ---------------------------------------------------------------------------
 // Shared content schema for story publish actions
 // ---------------------------------------------------------------------------
@@ -185,7 +194,7 @@ export async function saveStoryDraft(
 
     if (insertError) {
       // Id já usado e invisível neste site: o post é de outro site.
-      if (insertError.code === UNIQUE_VIOLATION) return { ok: false, error: 'Post não encontrado' }
+      if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('saveStoryDraft')
 
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'saveStoryDraft' } })
       return { ok: false, error: insertError.message }
@@ -286,7 +295,7 @@ export async function publishStoryNow(
 
       if (insertError) {
         // Id já usado e invisível neste site: o post é de outro site.
-        if (insertError.code === UNIQUE_VIOLATION) return { ok: false, error: 'Post não encontrado' }
+        if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('publishStoryNow')
 
         Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'publishStoryNow' } })
         return { ok: false, error: insertError.message }
@@ -440,7 +449,7 @@ export async function scheduleStory(
 
     if (insertError) {
       // Id já usado e invisível neste site: o post é de outro site.
-      if (insertError.code === UNIQUE_VIOLATION) return { ok: false, error: 'Post não encontrado' }
+      if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('scheduleStory')
 
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'scheduleStory' } })
       return { ok: false, error: insertError.message }

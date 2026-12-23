@@ -20,9 +20,10 @@ vi.mock('@/lib/cms/site-context', () => ({
 vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
   requireSiteScope: vi.fn().mockResolvedValue({ ok: true, user: { id: 'user-a' } }),
 }))
-vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))
 vi.mock('@/lib/social/workflows', () => ({ publishSocialPost: ctx.publish }))
 
+import * as Sentry from '@sentry/nextjs'
 import { saveStoryDraft, publishStoryNow, scheduleStory } from '@/lib/social/actions/story-publish'
 
 const SLIDE = {
@@ -61,7 +62,7 @@ const actions = [
   ['scheduleStory', (id: string) => scheduleStory(ctx.siteId, id, [SLIDE], future()), 'scheduled', 1],
 ] as const
 
-describe.each(actions)('%s — separação por site', (_name, run, status, deliveries) => {
+describe.each(actions)('%s — separação por site', (name, run, status, deliveries) => {
   it.each(['draft', 'completed'])('não altera nem lê post %s de outro site', async (otherStatus) => {
     post(POST_B).status = otherStatus
     const before = { ...post(POST_B) }
@@ -73,6 +74,14 @@ describe.each(actions)('%s — separação por site', (_name, run, status, deliv
     expect(tables.social_deliveries).toEqual([])
     expect(ctx.after).not.toHaveBeenCalled()
     expect(ctx.publish).not.toHaveBeenCalled()
+  })
+
+  it('a violação 23505 deixa rastro no Sentry sem id nem conteúdo', async () => {
+    await run(POST_B)
+
+    expect(vi.mocked(Sentry.captureMessage).mock.calls).toEqual([
+      ['story: id de post já usado fora do site', { level: 'warning', tags: { component: expect.any(String), action: name } }],
+    ])
   })
 
   it('atualiza o post do próprio site sem regravar site_id', async () => {
