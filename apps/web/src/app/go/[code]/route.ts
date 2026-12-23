@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import * as Sentry from '@sentry/nextjs'
 import { resolveLink } from '@/lib/links/resolver'
 import { recordClick } from '@/lib/links/click-recorder'
@@ -145,8 +145,9 @@ export async function GET(
       }
     }
 
-    // Fire-and-forget click recording (non-blocking)
-    void recordClick({
+    // Grava depois da resposta sem atrasar o redirecionamento; `after()` impede
+    // a função de congelar antes da escrita.
+    after(() => recordClick({
       linkId: link.id,
       siteId,
       ip,
@@ -168,7 +169,7 @@ export async function GET(
       adClickIds: clickIds,
     }).catch((err) => {
       Sentry.captureException(err, { tags: { links: 'true', component: 'redirect' } })
-    })
+    }))
 
     const response = NextResponse.redirect(destination.toString(), link.redirect_type)
     if (link.redirect_type === 301 && clickIds) {

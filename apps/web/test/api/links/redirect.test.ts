@@ -46,14 +46,23 @@ vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({ from: mockFrom }),
 }))
 
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }))
+
 vi.mock('next/cache', () => ({
   updateTag: vi.fn(),
   unstable_cache: (fn: Function) => fn,
 }))
 
+const afterTasks: Array<() => unknown> = []
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { afterTasks.push(task) },
+}))
+
 describe('GET /go/[code]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    afterTasks.length = 0
   })
 
   it('returns 301 redirect for active link', async () => {
@@ -147,6 +156,7 @@ describe('GET /go/[code]', () => {
     })
     await GET(req, { params: Promise.resolve({ code: 'abc' }) })
     // recordClick is called but non-blocking (fire-and-forget)
+    await Promise.all(afterTasks.map((task) => task()))
     expect(mockRecordClick).toHaveBeenCalledWith(
       expect.objectContaining({
         linkId: 'link-1',
@@ -166,5 +176,30 @@ describe('GET /go/[code]', () => {
     expect(res.status).toBe(400)
     const body = await res.json()
     expect(body.error).toBe('site_not_resolved')
+  })
+
+  it('records the click in after(), not before answering', async () => {
+    mockResolve.mockResolvedValue(mockLink)
+    const { GET } = await import('../../../src/app/go/[code]/route')
+    const req = new Request('http://go.example.com/abc', { headers: { host: 'go.example.com' } })
+    const res = await GET(req, { params: Promise.resolve({ code: 'abc' }) })
+    expect(res.status).toBe(301)
+    expect(mockRecordClick).not.toHaveBeenCalled()
+    expect(afterTasks).toHaveLength(1)
+    await afterTasks[0]!()
+    expect(mockRecordClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends a failed click recording to Sentry', async () => {
+    const Sentry = await import('@sentry/nextjs')
+    const spy = vi.mocked(Sentry.captureException)
+    mockResolve.mockResolvedValue(mockLink)
+    const boom = new Error('insert failed')
+    mockRecordClick.mockRejectedValueOnce(boom)
+    const { GET } = await import('../../../src/app/go/[code]/route')
+    const req = new Request('http://go.example.com/abc', { headers: { host: 'go.example.com' } })
+    await GET(req, { params: Promise.resolve({ code: 'abc' }) })
+    await Promise.all(afterTasks.map((task) => task()))
+    expect(spy).toHaveBeenCalledWith(boom, { tags: { links: 'true', component: 'redirect' } })
   })
 })

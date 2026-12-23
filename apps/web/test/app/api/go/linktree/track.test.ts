@@ -4,11 +4,19 @@ vi.mock('@/lib/linktree/event-recorder', () => ({
   recordLinktreeEvent: vi.fn().mockResolvedValue({ deduplicated: false }),
 }))
 
+const afterTasks: Array<() => unknown> = []
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { afterTasks.push(task) },
+}))
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
+
 describe('POST /api/go/linktree/track', () => {
   let POST: typeof import('@/app/api/go/linktree/track/route').POST
 
   beforeEach(async () => {
     vi.resetModules()
+    afterTasks.length = 0
     const mod = await import('@/app/api/go/linktree/track/route')
     POST = mod.POST
   })
@@ -114,5 +122,34 @@ describe('POST /api/go/linktree/track', () => {
     }
 
     expect(lastRes!.status).toBe(429)
+  })
+
+  function pageview() {
+    return new Request('http://localhost/api/go/linktree/track', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '5.6.7.8' },
+      body: JSON.stringify({ type: 'pageview', siteId: '00000000-0000-0000-0000-000000000001' }),
+    })
+  }
+
+  it('records the event in after(), not before answering', async () => {
+    const recorder = vi.mocked((await import('@/lib/linktree/event-recorder')).recordLinktreeEvent)
+    recorder.mockClear()
+    const res = await POST(pageview())
+    expect(res.status).toBe(204)
+    expect(recorder).not.toHaveBeenCalled()
+    expect(afterTasks).toHaveLength(1)
+    await afterTasks[0]!()
+    expect(recorder).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends a failed recording to Sentry', async () => {
+    const recorder = vi.mocked((await import('@/lib/linktree/event-recorder')).recordLinktreeEvent)
+    const Sentry = await import('@sentry/nextjs')
+    const boom = new Error('insert failed')
+    recorder.mockRejectedValueOnce(boom)
+    await POST(pageview())
+    await Promise.all(afterTasks.map((task) => task()))
+    expect(vi.mocked(Sentry.captureException)).toHaveBeenCalledWith(boom, { tags: { component: 'linktree-track' } })
   })
 })
