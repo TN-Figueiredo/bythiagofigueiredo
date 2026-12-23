@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { montarConjunto } from '@/lib/youtube/observatorio/consulta/conjunto'
 import { METRICAS_DA_CONSULTA } from '@/lib/youtube/observatorio/consulta/catalogo'
 import { RULES } from '@/lib/youtube/observatorio/rules'
+import { spDateStart } from '@/lib/youtube/observatorio/time'
 import { m7Taxa, mundo } from './consulta-fixture'
 import { naoMedido } from '@/lib/youtube/observatorio/medidas/tipos'
 
@@ -141,7 +142,7 @@ describe('montarConjunto', () => {
   })
 
   it('acessoir-35: vídeo removido de canal vivo SEM medidas sai removido pela leitura própria, e não "ativo"', () => {
-    const ms = Date.parse('2026-10-20T12:00:00Z')
+    const ms = spDateStart('2026-10-20')
     const { entrada, p } = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } })
     const r = montarConjunto(p, { ...entrada, saidos: { canais: new Set(['luke-damant']), videos: { lido: true, dados: new Map([['luke-damant-l1', ms]]) } } })
     expect(achar(r, 'luke-damant-l1').estado).toBe('removido')
@@ -159,6 +160,11 @@ describe('montarConjunto', () => {
     expect(achar(r, 'luke-damant-l1').estado).toBe('nao_se_sabe')
     expect(todas(r).filter(l => l.canalId !== 'luke-damant').every(l => l.estado === 'ativo')).toBe(true)
     expect(todas(r).filter(l => l.canalId !== 'luke-damant').some(l => l.motivos.includes(frase))).toBe(false)
+  })
+
+  it('acessoir-35: o `missing_since` do canal é coluna date e sai no próprio dia', () => {
+    const { entrada, p } = mundo(undefined, { canalSaiuEm: { 'luke-damant': '2026-10-20' } })
+    expect(achar(montarConjunto(p, entrada), 'luke-damant-l1').motivos).toContain('canal saiu do YouTube em 20/10')
   })
 
   it('(k) estado vem do motor (arquivo) e ativo é o padrão', () => {

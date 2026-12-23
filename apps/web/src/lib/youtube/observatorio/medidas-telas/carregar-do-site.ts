@@ -5,7 +5,7 @@ import * as Sentry from '@sentry/nextjs'
 import { ENTRADAS, comChaveFixa, tagsDoCanal } from '../cache-tag'
 import { contarFrio, registrarIdadeServida } from '../medicao-abertura'
 import { observatoryCacheEnabled } from '../load-page'
-import { DAY } from '../time'
+import { DAY, spDateStart } from '../time'
 import { medidasDoCanal, type Insumos, type MedidasDoCanal } from '../medidas/do-canal'
 import { lerCanal, lerMarcasDoCanal, lerRetratosDoCanal, lerSeriesDoCanal, lerVideosDoCanal, type CausaNaoLida, type Parte } from '../medidas/ler'
 import { lerExtrasDosCanais, type ExtrasDoCanal } from './ler-extras-dos-canais'
@@ -251,7 +251,7 @@ export async function carregarMedidasDoSite(sb: SupabaseClient, p: PedidoDasMedi
     const insumos = remontar(planos)
     if (insumos.videos.lido) {
       for (const v of insumos.videos.dados) {
-        const ms = v.missingSince === null ? Number.NaN : Date.parse(v.missingSince)
+        const ms = v.missingSince === null ? Number.NaN : spDateStart(v.missingSince)
         videos.set(v.id, { wasLive: v.wasLive, missingSince: Number.isNaN(ms) ? null : ms, likesHidden: v.likesHidden, commentsDisabled: v.commentsDisabled })
       }
     }

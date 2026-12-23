@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { CausaNaoLida, Parte } from '../medidas/ler'
+import { spDateStart } from '../time'
 
 // acessoir-35: quando as medidas de um canal não vêm, o `missing_since` dos vídeos dele se perde junto. Esta leitura busca só os
 // removidos desses canais (id e data). Nunca lança: o que não foi lido vira `{ lido: false, causa }`. Sempre com o filtro de site.
@@ -18,7 +19,7 @@ export async function lerSaidosDosVideos(sb: SupabaseClient, o: { siteId: string
       if (r.error !== null && r.error !== undefined) return naoLido('erro_do_banco')
       if (!Array.isArray(r.data)) return naoLido('erro_do_banco')
       for (const x of r.data as Array<{ id?: unknown; missing_since?: unknown }>) {
-        const ms = typeof x.missing_since === 'string' ? Date.parse(x.missing_since) : Number.NaN
+        const ms = typeof x.missing_since === 'string' ? spDateStart(x.missing_since) : Number.NaN
         if (typeof x.id === 'string' && !Number.isNaN(ms)) out.set(x.id, ms)
       }
       if (r.data.length < PAGINA) return { lido: true, dados: out }

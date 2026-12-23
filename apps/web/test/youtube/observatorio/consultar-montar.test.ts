@@ -410,8 +410,10 @@ describe('montarConsulta: vídeos removidos de canal sem medidas (acessoir-35)',
   const linhaDe = (r: unknown, id: string) => { if (!ehResultado(r)) throw new Error('recusa'); return r.blocos.flatMap((b) => b.linhas).find((l) => l.id === id)! }
 
   it('lê os removidos só dos canais sem medidas, com o filtro de site, e a linha sai removida', async () => {
-    const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20T12:00:00Z' }] } })
-    expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('removido')
+    const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20' }] } })
+    const l = linhaDe(await c.rodar(), 'luke-damant-l1')
+    expect(l.estado).toBe('removido')
+    expect(l.motivos).toContain('saiu do YouTube em 20/10')
     expect(c.b.leituras.competitor_videos).toBe(1)
     const eqs = c.b.eqs.filter((e) => e[0] === 'competitor_videos')
     expect(eqs).toContainEqual(['competitor_videos', 'competitor_channels.site_id', SITE])
@@ -425,7 +427,7 @@ describe('montarConsulta: vídeos removidos de canal sem medidas (acessoir-35)',
   })
 
   it('canal carregado cuja leitura dos vídeos falhou também faz a leitura extra', async () => {
-    const c = await preparar({ ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20T12:00:00Z' }] } })
+    const c = await preparar({ ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20' }] } })
     const antes = m.medidas.getMockImplementation()!
     m.medidas.mockImplementation(async (...a: unknown[]) => ({ ...(await antes(...a)) as object, videos: new Map(), falhas: [{ canal: 'luke-damant', medida: 'videos', causa: 'erro_do_banco' }] }))
     expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('removido')

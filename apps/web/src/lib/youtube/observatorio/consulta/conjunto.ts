@@ -3,7 +3,7 @@
 // o engajamento é o `m7` pronto das medidas do site (a consulta não monta a M7).
 import { winOf } from '../rules'
 import { inNiche } from '../niche'
-import { spDateOf } from '../time'
+import { spDateOf, spDateStart } from '../time'
 import { reacaoComEstado } from '../medidas/engajamento'
 import type { MedidasDoVideo } from '../medidas/do-canal'
 import type { ObsChannel, ObsVideo } from '../types'
@@ -70,10 +70,10 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     if (saiuEm != null) motivos.push('saiu do YouTube em ' + obs.date.dm(saiuEm))
     // m-4 (acessoir-17): o `missing_since` do vídeo some com as medidas do canal, e a coleta para quando o canal some do ar;
     // o do canal (extras, lidos à parte) mantém o aviso com ou sem medidas.
-    // `extras.missingSince` é string ISO e `info.missingSince` está em ms: por isso o Date.parse; não unifique os dois.
+    // `missing_since` é coluna `date` (dia de São Paulo): `spDateStart`, nunca Date.parse (meia-noite UTC escreveria a véspera).
     else if (medidas.extras.lido) {
       const ms = medidas.extras.dados.get(v.ch)?.missingSince
-      const t = ms ? Date.parse(ms) : Number.NaN
+      const t = ms ? spDateStart(ms) : Number.NaN
       if (!Number.isNaN(t)) motivos.push('canal saiu do YouTube em ' + obs.date.dm(t))
     } else if (semMedidaDoCanal) motivos.push('não se sabe se saiu do YouTube (canal sem medidas e estado do canal não lido)')
     if (ch.sync.state === 'atrasado' || ch.sync.state === 'erro') motivos.push(ch.sync.last != null ? 'última leitura ' + obs.date.dm(ch.sync.last) : 'sem leitura boa do canal')
