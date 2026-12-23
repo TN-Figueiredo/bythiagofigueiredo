@@ -11,6 +11,18 @@ interface ContextualBannerProps {
   siteTimezone?: string
 }
 
+// Reasons the send job records when it refuses an edition.
+const SEND_BLOCKED = new Map([
+  [
+    'unreplaced_marker',
+    'Not sent: a link or the unsubscribe tag in this edition has no real address. Fix the text before retrying.',
+  ],
+  [
+    'no_working_unsubscribe_link',
+    'Not sent: the email had no working unsubscribe link. This comes from the site setup, not from your text, and retrying alone will not fix it.',
+  ],
+])
+
 export function ContextualBanner({ status, scheduledAt, sendProgress, errorMessage, siteTimezone }: ContextualBannerProps) {
   if (status === null) {
     return (
@@ -74,7 +86,7 @@ export function ContextualBanner({ status, scheduledAt, sendProgress, errorMessa
     return (
       <div className="flex items-center gap-2 px-5 py-2.5 border-b" style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.15)' }}>
         <XCircle size={14} className="text-[#f87171] shrink-0" />
-        <span className="text-xs text-[#f87171]">{errorMessage}</span>
+        <span className="text-xs text-[#f87171]">{SEND_BLOCKED.get(errorMessage) ?? errorMessage}</span>
       </div>
     )
   }
