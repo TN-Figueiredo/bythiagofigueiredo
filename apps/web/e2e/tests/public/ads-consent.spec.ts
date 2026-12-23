@@ -75,7 +75,7 @@ test.describe('Ad Consent Integration', () => {
 
     await page.goto('/')
 
-    const acceptBtn = page.getByTestId('lgpd-cookie-banner-accept-button')
+    const acceptBtn = page.getByTestId('cookie-banner-accept')
     await expect(acceptBtn).toBeVisible({ timeout: 10_000 })
     await acceptBtn.click()
 
@@ -119,14 +119,14 @@ test.describe('Ad Consent Integration', () => {
     await page.goto('/')
     await expect(page.locator('main')).toBeVisible()
 
-    const triggerBtn = page.getByTestId('lgpd-cookie-banner-trigger')
+    const triggerBtn = page.getByTestId('cookie-banner-trigger')
       .or(page.getByRole('button', { name: /[Cc]ookie|[Pp]rivacidade|[Pp]rivacy/i }))
       .first()
 
     const hasTrigger = await triggerBtn.isVisible({ timeout: 3_000 }).catch(() => false)
     if (hasTrigger) {
       await triggerBtn.click()
-      const rejectBtn = page.getByTestId('lgpd-cookie-banner-reject-button')
+      const rejectBtn = page.getByTestId('cookie-banner-reject')
       await expect(rejectBtn).toBeVisible({ timeout: 5_000 })
       await rejectBtn.click()
 
