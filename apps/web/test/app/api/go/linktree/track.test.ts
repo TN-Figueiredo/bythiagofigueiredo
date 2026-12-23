@@ -139,7 +139,9 @@ describe('POST /api/go/linktree/track', () => {
     expect(res.status).toBe(204)
     expect(recorder).not.toHaveBeenCalled()
     expect(afterTasks).toHaveLength(1)
-    await afterTasks[0]!()
+    const pending = afterTasks[0]!()
+    expect(pending).toBeInstanceOf(Promise)
+    await pending
     expect(recorder).toHaveBeenCalledTimes(1)
   })
 
