@@ -14,6 +14,7 @@ import { ordenar } from '@/lib/youtube/observatorio/consulta/ordem'
 import { agregar } from '@/lib/youtube/observatorio/consulta/agregados'
 import type { EntradaDoConjunto, LinhaDaConsulta, PedidoDaConsulta } from '@/lib/youtube/observatorio/consulta/tipos'
 import { carregarMedidasDoSite, type MedidasDoSite } from '@/lib/youtube/observatorio/medidas-telas/carregar-do-site'
+import { lerSaidosDosVideos } from '@/lib/youtube/observatorio/medidas-telas/ler-saidos-dos-videos'
 import { estadoDoLugar, lerMapaDeLugares, lugaresDe, marcadosDe, semLinha, situacaoDoSlug, type MapaDeLugares } from '@/lib/youtube/observatorio/lugar/leitura'
 import { calculoLigadoNoAmbiente, lerEstadoDaAba } from '@/lib/youtube/observatorio/sinais/leitura'
 import { spDmHm } from '@/lib/youtube/observatorio/time'
@@ -115,7 +116,14 @@ export async function montarConsulta(abrir: Abridor, p: PedidoDaConsulta, agoraM
   }
 
   // 6. conjunto final, ordem, agregados (do conjunto inteiro) e corte por bloco
-  const entrada: EntradaDoConjunto = { obs, medidas, marcados, agoraMs }
+  // canal sem as medidas dos vídeos: sem esta leitura, o vídeo removido dele sairia "ativo"
+  const semVideos = canaisDoConjunto.filter((id) => {
+    const c = medidas.porCanal.get(id)
+    return !c || 'naoCarregou' in c || medidas.falhas.some((f) => f.canal === id && f.medida === 'videos')
+  })
+  const saidos = semVideos.length > 0 ? { canais: new Set(semVideos), videos: await lerSaidosDosVideos(db, { siteId, canais: semVideos }) } : undefined
+  if (saidos && !saidos.videos.lido) Sentry.captureMessage('observatório: leitura dos vídeos removidos falhou (' + saidos.videos.causa + ')', { level: 'warning', tags: { component: 'observatorio', step: 'consultar-saidos' } })
+  const entrada: EntradaDoConjunto = { obs, medidas, marcados, agoraMs, ...(saidos ? { saidos } : {}) }
   const conjunto = montarConjunto(pedido, entrada)
   const ctx = { canalAtrasado: (id: string): boolean => { const s = obs.channel(id)?.sync.state; return s === 'atrasado' || s === 'erro' } }
   const formatos: Array<'longos' | 'shorts'> = pedido.formato === 'longos' ? ['longos'] : pedido.formato === 'shorts' ? ['shorts'] : ['longos', 'shorts']

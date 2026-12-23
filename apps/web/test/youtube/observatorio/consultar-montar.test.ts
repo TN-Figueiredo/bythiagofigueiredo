@@ -34,13 +34,21 @@ const ESTADO_OK = { calculado: true, velho: false, computado_em: CALCULADO }
 interface Linha { video_id: string; chaves: string[]; semente_versao: number }
 
 /** Cliente falso: `video_lugares` pagina por range; `lugares` responde por slug (a leitura de `lugares` pode falhar). */
-function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boolean; slugs?: string[] } = {}) {
+function banco(linhas: Linha[], opc: { falhaLinhas?: boolean; falhaLugares?: boolean; slugs?: string[]; saidos?: Array<{ id: string; missing_since: string }> } = {}) {
   const eqs: Array<[string, string, unknown]> = []
-  const leituras = { video_lugares: 0, lugares: 0 }
+  const leituras = { video_lugares: 0, lugares: 0, competitor_videos: 0 }
   const db = {
     from(tabela: string) {
       const q: Record<string, unknown> = {}
       q.select = () => q
+      if (tabela === 'competitor_videos') {
+        q.eq = (c: string, v: unknown) => { eqs.push([tabela, c, v]); return q }
+        q.in = (c: string, v: unknown) => { eqs.push([tabela, c, v]); return q }
+        q.not = () => q
+        q.order = () => q
+        q.range = async () => { leituras.competitor_videos++; return { data: opc.saidos ?? [], error: null } }
+        return q
+      }
       q.eq = (c: string, v: unknown) => { eqs.push([tabela, c, v]); return q }
       q.order = () => q
       q.range = async (de: number, ate: number) => {
@@ -391,4 +399,23 @@ describe('montarConsulta: o pedido vira blocos, limite e agregados', () => {
     if (primeiroNulo >= 0) expect(ls.slice(primeiroNulo).every((l) => l.celulas.multiplicador?.x == null)).toBe(true)
   })
   it('pedido() da fixture serve de base', () => { expect(pedido().limite).toBe(20) })
+})
+
+describe('montarConsulta: vídeos removidos de canal sem medidas (acessoir-35)', () => {
+  const linhaDe = (r: unknown, id: string) => { if (!ehResultado(r)) throw new Error('recusa'); return r.blocos.flatMap((b) => b.linhas).find((l) => l.id === id)! }
+
+  it('lê os removidos só dos canais sem medidas, com o filtro de site, e a linha sai removida', async () => {
+    const c = await preparar({ sobras: { naoCarregou: { 'luke-damant': 'tempo_esgotado' } }, ped: { canalIds: ['luke-damant'], formato: 'longos', limite: 100 }, db: { saidos: [{ id: 'luke-damant-l1', missing_since: '2026-10-20T12:00:00Z' }] } })
+    expect(linhaDe(await c.rodar(), 'luke-damant-l1').estado).toBe('removido')
+    expect(c.b.leituras.competitor_videos).toBe(1)
+    const eqs = c.b.eqs.filter((e) => e[0] === 'competitor_videos')
+    expect(eqs).toContainEqual(['competitor_videos', 'competitor_channels.site_id', SITE])
+    expect(eqs).toContainEqual(['competitor_videos', 'competitor_channel_id', ['luke-damant']])
+  })
+
+  it('com as medidas de todos os canais, não há leitura extra', async () => {
+    const c = await preparar()
+    await c.rodar()
+    expect(c.b.leituras.competitor_videos).toBe(0)
+  })
 })

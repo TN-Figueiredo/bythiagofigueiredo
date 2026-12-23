@@ -63,12 +63,14 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     const motivos: string[] = []
     if (v.isShort === null) motivos.push('formato não confirmado')
     if (ch.removalRequestedAt) motivos.push('canal agendado para apagar')
-    if (info?.missingSince != null) motivos.push('saiu do YouTube em ' + obs.date.dm(info.missingSince))
+    // acessoir-35: sem medidas do canal, a data de saída do vídeo vem da leitura própria (`saidos`)
+    const faltaSaida = !info && e.saidos?.canais.has(v.ch) ? e.saidos.videos : null
+    const saiuEm = info?.missingSince ?? (faltaSaida?.lido ? faltaSaida.dados.get(v.id) ?? null : null)
+    if (faltaSaida && !faltaSaida.lido) motivos.push('não se sabe se o vídeo saiu do YouTube (leitura falhou)')
+    if (saiuEm != null) motivos.push('saiu do YouTube em ' + obs.date.dm(saiuEm))
     // m-4 (acessoir-17): o `missing_since` do vídeo some com as medidas do canal, e a coleta para quando o canal some do ar;
     // o do canal (extras, lidos à parte) mantém o aviso com ou sem medidas.
     // `extras.missingSince` é string ISO e `info.missingSince` está em ms: por isso o Date.parse; não unifique os dois.
-    // Dívida (Phil R5, acessoir-17 B/I-B3): vídeo removido de canal VIVO sem medidas ainda sai como ativo, porque o carregador
-    // não lê os vídeos quando a leitura do canal falha. Conserto futuro: 1 leitura dos vídeos com missing_since preenchido (Phil aprova; acessoir-35).
     else if (medidas.extras.lido) {
       const ms = medidas.extras.dados.get(v.ch)?.missingSince
       const t = ms ? Date.parse(ms) : Number.NaN
@@ -102,7 +104,7 @@ export function montarConjunto(p: PedidoDaConsulta, e: EntradaDoConjunto): { lon
     const linha: LinhaDaConsulta = {
       id: v.id, ytId: v.ytId, titulo: v.title, canal: ch.name, canalId: ch.id, publicadoEm: dia, idadeDias: v.ageDays,
       formato: v.fmt === 'short' ? 'shorts' : 'longos', formatoConfirmado: v.isShort !== null,
-      estado: v.arquivo ? (v.arquivo.estado === 'leitura_mensal' ? 'leitura_mensal' : 'so_no_arquivo') : 'ativo',
+      estado: saiuEm != null ? 'removido' : v.arquivo ? (v.arquivo.estado === 'leitura_mensal' ? 'leitura_mensal' : 'so_no_arquivo') : 'ativo',
       medidoEm: v.viewsAt != null ? new Date(v.viewsAt).toISOString() : null, lugares: null,
       celulas, multN: mult ? mult.n : null, multMetodo: mult ? mult.method : null, baseFraca: !!mult?.weak, motivos,
     }
