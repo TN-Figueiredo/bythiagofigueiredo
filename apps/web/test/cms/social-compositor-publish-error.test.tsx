@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// createSocialPost devolve erro com id quando o post já existe: o compositor vai
-// ao detalhe dele e não deixa publicar de novo (criaria um segundo post).
+// Um segundo clique no compositor cria um SEGUNDO post: erro com post criado, ação que
+// lança (estouro dos 60 s) e sucesso deixam o botão travado.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import React from 'react'
@@ -33,24 +33,50 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('CompositorNew — erro com post já criado', () => {
-  it('vai ao detalhe do post e não oferece publicar de novo', async () => {
-    const alert = vi.fn()
-    vi.stubGlobal('alert', alert)
+const UNSURE = 'Não sei se saiu. Confira em Social e na rede antes de publicar de novo'
+
+async function publishOnce() {
+  render(<CompositorNew sourceMode="cms" siteId="s1" />)
+  fireEvent.click(screen.getByText('escolher'))
+  // Só o Facebook: o Instagram exigiria imagem.
+  fireEvent.click(screen.getByText('sem story'))
+  const publish = screen.getByRole('button', { name: 'Publicar' }) as HTMLButtonElement
+  fireEvent.click(publish)
+  await waitFor(() => expect(mocks.push).toHaveBeenCalled())
+  await new Promise((r) => setTimeout(r, 0))
+  expect(publish.disabled).toBe(true)
+  fireEvent.click(publish)
+  expect(mocks.create).toHaveBeenCalledTimes(1)
+}
+
+describe('CompositorNew — um clique, um post', () => {
+  const alert = vi.fn()
+  beforeEach(() => vi.stubGlobal('alert', alert))
+
+  it('erro com post já criado: avisa e vai ao detalhe dele', async () => {
     mocks.create.mockResolvedValue({ ok: false, error: 'provedor recusou', id: 'post-9' })
-    render(<CompositorNew sourceMode="cms" siteId="s1" />)
-    fireEvent.click(screen.getByText('escolher'))
-    // Só o Facebook: o Instagram exigiria imagem.
-    fireEvent.click(screen.getByText('sem story'))
 
-    const publish = screen.getByRole('button', { name: 'Publicar' }) as HTMLButtonElement
-    fireEvent.click(publish)
+    await publishOnce()
 
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/cms/social/post-9'))
-    await new Promise((r) => setTimeout(r, 0))
-    expect(publish.disabled).toBe(true)
-    fireEvent.click(publish)
-    expect(mocks.create).toHaveBeenCalledTimes(1)
+    expect(mocks.push).toHaveBeenCalledWith('/cms/social/post-9')
+    expect(alert).toHaveBeenCalledWith('provedor recusou')
+  })
+
+  it('a ação lança (estouro, resposta perdida): avisa e sai para Social', async () => {
+    mocks.create.mockRejectedValue(new Error('An unexpected response was received from the server.'))
+
+    await publishOnce()
+
+    expect(mocks.push).toHaveBeenCalledWith('/cms/social')
+    expect(alert).toHaveBeenCalledWith(UNSURE)
+  })
+
+  it('sucesso: não volta a habilitar durante a navegação', async () => {
+    mocks.create.mockResolvedValue({ ok: true, data: { id: 'post-1' } })
+
+    await publishOnce()
+
+    expect(mocks.push).toHaveBeenCalledWith('/cms/social/post-1')
     expect(alert).not.toHaveBeenCalled()
   })
 })

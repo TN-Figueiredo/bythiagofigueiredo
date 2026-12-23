@@ -92,14 +92,20 @@ export function PublishDialog({
     setMode('publishing')
 
     startTransition(async () => {
-      const result = await onPublishNow(slides, content)
+      try {
+        const result = await onPublishNow(slides, content)
 
-      if (result.ok) {
-        setDoneOutcome('published')
-        setMode('done')
-        onSuccess?.('published')
-      } else {
-        setErrorMessage(result.error ?? 'Erro ao publicar.')
+        if (result.ok) {
+          setDoneOutcome('published')
+          setMode('done')
+          onSuccess?.('published')
+        } else {
+          setErrorMessage(result.error ?? 'Erro ao publicar.')
+          setMode('error')
+        }
+      } catch {
+        // Estouro ou resposta perdida: pode ter saído.
+        setErrorMessage('Não sei se saiu. Confira em Social e na rede antes de publicar de novo')
         setMode('error')
       }
     })
