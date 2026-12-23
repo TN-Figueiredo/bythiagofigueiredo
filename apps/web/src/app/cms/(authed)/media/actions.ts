@@ -287,10 +287,11 @@ export async function bulkDeleteMediaAssetsAction(
   assetIds: string[],
 ): Promise<ActionResult<{ deletedCount: number }>> {
   try {
-    const idsParsed = z.array(z.string().uuid()).min(1).max(50).safeParse(assetIds)
-    if (!idsParsed.success) return { ok: false, error: 'invalid_ids' }
-
     const { siteId } = await requireEditScope()
+
+    const idsParsed = boundedArray(z.string().uuid(), 50).safeParse(assetIds) // GHSA-mrhx-c7xc-m3w5
+    if (!idsParsed.success || idsParsed.data.length === 0) return { ok: false, error: 'invalid_ids' }
+
     const supabase = getSupabaseServiceClient()
 
     const { error, count } = await supabase

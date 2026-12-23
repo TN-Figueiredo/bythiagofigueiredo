@@ -85,6 +85,8 @@ import {
   removeMediaUsageAction,
 } from '@/app/cms/(authed)/media/actions'
 
+import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
+
 // ─── Tests ─────────────────────────────────────────────────────────────────
 
 describe('media server actions', () => {
@@ -268,6 +270,41 @@ describe('media server actions', () => {
 
       const result = await bulkDeleteMediaAssetsAction(ids)
       expect(result.ok).toBe(false)
+    })
+
+    it('recusa lista acima do teto sem percorrer os elementos', async () => {
+      let lidos = 0
+      const ids = Array.from({ length: 51 }, () => '00000000-0000-4000-a000-000000000001')
+      Object.defineProperty(ids, 0, {
+        enumerable: true,
+        get: () => {
+          lidos += 1
+          return '00000000-0000-4000-a000-000000000001'
+        },
+      })
+
+      const result = await bulkDeleteMediaAssetsAction(ids)
+      expect(result).toEqual({ ok: false, error: 'invalid_ids' })
+      expect(lidos).toBe(0)
+      expect(mockSupabase.from).not.toHaveBeenCalled()
+    })
+
+    it('aceita exatamente 50 ids', async () => {
+      const ids = Array.from({ length: 50 }, () => '00000000-0000-4000-a000-000000000001')
+      const result = await bulkDeleteMediaAssetsAction(ids)
+      expect(result.ok).toBe(true)
+    })
+
+    it('recusa lista vazia', async () => {
+      const result = await bulkDeleteMediaAssetsAction([])
+      expect(result).toEqual({ ok: false, error: 'invalid_ids' })
+    })
+
+    it('autoriza antes de validar a entrada', async () => {
+      vi.mocked(requireSiteScope).mockResolvedValueOnce({ ok: false, reason: 'insufficient_access' })
+      const result = await bulkDeleteMediaAssetsAction(['nao-e-uuid'])
+      expect(result).toEqual({ ok: false, error: 'forbidden' })
+      expect(mockSupabase.from).not.toHaveBeenCalled()
     })
   })
 
