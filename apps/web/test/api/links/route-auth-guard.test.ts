@@ -48,4 +48,21 @@ describe('toda rota sob api/links exige sessão', () => {
     }
     expect(linksAuth.from).not.toHaveBeenCalled()
   })
+
+  it.each(routes.filter((r) => !(r in PUBLIC_ROUTES)))('%s recusa quem não pode ver o site do link', async (route) => {
+    linksAuth.signedIn = true
+    const mod = (await import(/* @vite-ignore */ join(ROOT, route))) as Record<string, unknown>
+    const handlers = METHODS.filter((m) => typeof mod[m] === 'function')
+    expect(handlers.length).toBeGreaterThan(0)
+    for (const method of handlers) {
+      const handler = mod[method] as (req: Request, ctx: unknown) => Promise<Response>
+      const res = await handler(
+        new Request('http://localhost/api/links/x', { method, headers: { 'x-site-id': 'site-1' } }),
+        { params: Promise.resolve({ id: 'link-1' }) },
+      )
+      await res.body?.cancel()
+      expect(`${method} ${res.status}`).toBe(`${method} 404`)
+    }
+    expect(linksAuth.from.mock.calls.map((c) => c[0])).not.toContain('link_clicks')
+  })
 })

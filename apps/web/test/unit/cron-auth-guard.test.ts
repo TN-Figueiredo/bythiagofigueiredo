@@ -53,4 +53,14 @@ describe('guardião de autorização por Bearer', () => {
       .map((f) => relative(APPS, f))
     expect(ruins).toEqual([])
   })
+
+  it('toda rota de cron tem autorização reconhecida', () => {
+    const rotas = arquivos(join(APPS, 'web/src/app/api/cron')).filter((f) => /\/route\.tsx?$/.test(f))
+    expect(rotas.length).toBeGreaterThan(40)
+    const sem = rotas.filter((f) => {
+      const s = readFileSync(f, 'utf8')
+      return !/if \(!isCronAuthorized\(req\)\)/.test(s) && !/!(secret|expected)\b/.test(s)
+    })
+    expect(sem.map((f) => relative(APPS, f))).toEqual([])
+  })
 })

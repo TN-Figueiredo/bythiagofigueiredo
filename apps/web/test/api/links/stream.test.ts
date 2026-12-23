@@ -8,7 +8,7 @@ vi.mock('../../../lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({ from: linksAuth.from }),
 }))
 
-import { GET } from '../../../src/app/api/links/[id]/stream/route'
+import { GET, maxDuration } from '../../../src/app/api/links/[id]/stream/route'
 
 const call = (headers: Record<string, string> = {}) =>
   GET(new Request('http://localhost/api/links/link-1/stream', { headers }), {
@@ -64,15 +64,33 @@ describe('GET /api/links/[id]/stream', () => {
     await reader.cancel()
   })
 
-  it('encerra a conexão em 5 minutos mesmo com cliques chegando', async () => {
+  it('503 quando o banco falha ao buscar o link', async () => {
+    signIn()
+    linksAuth.linkError = { code: '57P01', message: 'terminating connection' }
+    const res = await call()
+    expect(res.status).toBe(503)
+    expect(tablesRead()).not.toContain('link_clicks')
+  })
+
+  it('404 quando o id não é um uuid', async () => {
+    signIn()
+    linksAuth.linkError = { code: '22P02', message: 'invalid input syntax for type uuid' }
+    expect((await call()).status).toBe(404)
+  })
+
+  it('encerra a conexão antes do limite da função, mesmo com cliques chegando', async () => {
     vi.useFakeTimers()
     signIn()
     const res = await call()
     const text = res.text()
-    for (let i = 0; i < 31; i++) {
+    let done = false
+    void text.then(() => { done = true })
+    for (let i = 0; i < 25; i++) {
       linksAuth.clicks.push({ id: `c-${i}`, clicked_at: new Date().toISOString() })
       await vi.advanceTimersByTimeAsync(10_000)
     }
+    expect(done).toBe(true)
     expect(await text).toContain('event: timeout')
+    expect(maxDuration).toBe(300)
   })
 })

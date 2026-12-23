@@ -8,6 +8,7 @@ export const linksAuth = {
   allowedSites: new Set<string>(),
   link: { id: 'link-1', site_id: 'site-1' } as { id: string; site_id: string } | null,
   clicks: [] as Array<Record<string, unknown>>,
+  linkError: null as { code: string; message: string } | null,
   from: vi.fn(),
   requireSiteScope: vi.fn(),
 }
@@ -17,6 +18,7 @@ export function resetLinksAuth(): void {
   linksAuth.allowedSites = new Set()
   linksAuth.link = { id: 'link-1', site_id: 'site-1' }
   linksAuth.clicks = []
+  linksAuth.linkError = null
   linksAuth.from.mockReset().mockImplementation((table: string) => {
     const rows = linksAuth.clicks
     const chain = {
@@ -25,7 +27,10 @@ export function resetLinksAuth(): void {
       gt: () => chain,
       order: () => chain,
       limit: async () => ({ data: table === 'link_clicks' ? rows.splice(0) : [], error: null }),
-      maybeSingle: async () => ({ data: table === 'tracked_links' ? linksAuth.link : null, error: null }),
+      maybeSingle: async () =>
+        linksAuth.linkError
+          ? { data: null, error: linksAuth.linkError }
+          : { data: table === 'tracked_links' ? linksAuth.link : null, error: null },
       single: async () => ({ data: table === 'tracked_links' ? linksAuth.link : null, error: null }),
     }
     return chain

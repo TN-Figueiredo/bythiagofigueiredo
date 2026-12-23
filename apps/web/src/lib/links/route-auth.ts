@@ -9,6 +9,7 @@ import { getSupabaseServiceClient } from '../../../lib/supabase/service'
 
 const unauthorized = () => new Response('Unauthorized', { status: 401 })
 const notFound = () => new Response('Not Found', { status: 404 })
+const unavailable = () => new Response('Service Unavailable', { status: 503 })
 
 /**
  * Porta das rotas sob `api/links`: sessão primeiro (antes de qualquer leitura
@@ -38,11 +39,13 @@ export async function denyUnlessLinkViewer(linkId: string): Promise<Response | n
     throw err
   }
 
-  const { data: link } = await getSupabaseServiceClient()
+  const { data: link, error } = await getSupabaseServiceClient()
     .from('tracked_links')
     .select('site_id')
     .eq('id', linkId)
     .maybeSingle()
+  // 22P02 = o id não é um uuid: é link inexistente, não pane.
+  if (error && error.code !== '22P02') return unavailable()
   if (!link) return notFound()
 
   const res = await requireSiteScope({ area: 'cms', siteId: link.site_id as string, mode: 'view' })

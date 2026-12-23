@@ -2,12 +2,14 @@ import { denyUnlessLinkViewer } from '@/lib/links/route-auth'
 import { getSupabaseServiceClient } from '../../../../../../lib/supabase/service'
 
 export const runtime = 'nodejs'
+export const maxDuration = 300
 
 const POLL_INTERVAL_MS = 2_000
 const MAX_INACTIVITY_MS = 5 * 60 * 1000 // 5 minutes
 // Teto absoluto: a permissão só é conferida na abertura. O EventSource reconecta
 // sozinho e a reconexão confere de novo.
-const MAX_CONNECTION_MS = 5 * 60 * 1000
+// Menor que maxDuration, para a função fechar antes de a plataforma matar.
+const MAX_CONNECTION_MS = 4 * 60 * 1000
 
 export async function GET(
   request: Request,

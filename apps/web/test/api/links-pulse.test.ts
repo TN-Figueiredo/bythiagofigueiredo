@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { linksAuth, resetLinksAuth } from '../helpers/links-auth-mocks'
 
 vi.mock('@tn-figueiredo/auth-nextjs/server', async () => (await import('../helpers/links-auth-mocks')).authModuleMock)
@@ -15,6 +15,35 @@ const call = (id = 'link-1') =>
 
 describe('links pulse SSE route', () => {
   beforeEach(() => resetLinksAuth())
+  afterEach(() => vi.useRealTimers())
+
+  function signIn() {
+    linksAuth.signedIn = true
+    linksAuth.allowedSites = new Set(['site-1'])
+  }
+
+  it('cancelar a conexão não deixa timer pendente', async () => {
+    vi.useFakeTimers()
+    signIn()
+    const res = await call()
+    await res.body!.cancel()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('encerra a conexão antes do limite da função', async () => {
+    vi.useFakeTimers()
+    signIn()
+    const res = await call()
+    let done = false
+    const text = res.text().then((t) => {
+      done = true
+      return t
+    })
+    await vi.advanceTimersByTimeAsync(250_000)
+    expect(done).toBe(true)
+    expect(await text).toContain('event: timeout')
+    expect(vi.getTimerCount()).toBe(0)
+  })
 
   it('404 para quem não pode ver o site do link', async () => {
     linksAuth.signedIn = true
