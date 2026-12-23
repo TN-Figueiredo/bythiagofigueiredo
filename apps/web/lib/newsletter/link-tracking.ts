@@ -10,6 +10,20 @@ const SKIP_PATTERNS = [
   /list-unsubscribe/i,
 ]
 
+// Links are swapped tag by tag, stepping over quoted values: a `<a href=` written
+// inside an attribute value is that value, and matching it would consume its
+// closing quote and turn the text into new attributes. Editing the parsed tree
+// was not used because re-serializing changes the rendered e-mail document.
+const TAG = /<[a-z](?:"[^"]*"|[^">])*>/gi
+const ANCHOR_HREF = /^<a((?:\s+[^\s=>"]+(?:="[^"]*")?)*?)\shref="([^"]+)"([\s\S]*)>$/i
+
+function replaceAnchorHref(
+  html: string,
+  fn: (match: string, before: string, href: string, after: string) => string,
+): string {
+  return html.replace(TAG, (tag) => tag.replace(ANCHOR_HREF, fn))
+}
+
 // ---------------------------------------------------------------------------
 // Legacy tracker — encodes the destination URL inline in the click-tracking
 // URL. Used when LINKS_NEWSLETTER_REWRITE_ENABLED is false.
@@ -17,8 +31,8 @@ const SKIP_PATTERNS = [
 export function rewriteLinksForTracking(html: string, sendId: string, baseUrl: string): string {
   if (!html) return ''
 
-  return html.replace(
-    /<a([^>]*)\shref="([^"]+)"([^>]*)>/gi,
+  return replaceAnchorHref(
+    html,
     (match, before, href, after) => {
       if (SKIP_PATTERNS.some((pat) => pat.test(href))) {
         return match
@@ -60,9 +74,9 @@ export async function rewriteLinksUnified(opts: {
 
   // 1. Collect every unique href that should be rewritten.
   const hrefs = new Set<string>()
-  html.replace(/<a[^>]*\shref="([^"]+)"[^>]*>/gi, (_, href: string) => {
+  replaceAnchorHref(html, (match, _before, href) => {
     if (!SKIP_PATTERNS.some((pat) => pat.test(href))) hrefs.add(href)
-    return _
+    return match
   })
 
   if (hrefs.size === 0) return { html, linkCount: 0 }
@@ -95,8 +109,8 @@ export async function rewriteLinksUnified(opts: {
   // 4. Rewrite hrefs. Any href that didn't get a code (DB error) falls back
   //    to the original URL so the email is never broken.
   let linkCount = 0
-  const rewritten = html.replace(
-    /<a([^>]*)\shref="([^"]+)"([^>]*)>/gi,
+  const rewritten = replaceAnchorHref(
+    html,
     (match, before, href, after) => {
       if (SKIP_PATTERNS.some((pat) => pat.test(href))) return match
       const code = codeMap.get(href)

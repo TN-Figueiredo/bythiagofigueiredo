@@ -189,3 +189,28 @@ describe('sanitizeForEmail', () => {
     })
   })
 })
+
+describe('sanitizeForEmail with invalid style', () => {
+  it.each([
+    '<p style="x">texto</p>',
+    `<p style="a:b'">texto</p>`,
+    '<p style="}">texto</p>',
+    '<p style="{">texto</p>',
+    '<p style="/*">texto</p>',
+    '<p style="constructor:1">texto</p>',
+    '<p style="__proto__:1">texto</p>',
+    '<p style=";;">texto</p>',
+    '<p style=":">texto</p>',
+    '<p style="a:\\">texto</p>',
+    '<a class="cta-button" href="#" style="x">texto</a>',
+    '<h1 style="x">texto</h1><p style="color:blue">azul</p>',
+  ])('does not throw and keeps the text: %s', (html) => {
+    expect(sanitizeForEmail(html, '#7c3aed')).toContain('texto')
+  })
+
+  it('drops only the invalid style', () => {
+    const result = sanitizeForEmail('<p style="x">a</p><p style="color:blue">b</p>', '#7c3aed')
+    expect(result).not.toContain('style="x')
+    expect(result).toContain('color:blue')
+  })
+})

@@ -76,19 +76,47 @@ const PURIFY_OPTIONS = {
   ALLOW_DATA_ATTR: true,
 }
 
+const JUICE_OPTIONS = {
+  applyStyleTags: false,
+  removeStyleTags: false,
+  preserveMediaQueries: false,
+  preserveFontFaces: false,
+}
+
+/**
+ * juice throws on some `style` values (`x`, `}`, `constructor:1`). Only when it
+ * does: drop the values it cannot inline and try again, never failing the
+ * preview or the send over a style.
+ */
+function inlineStyles(html: string, css: string): string {
+  const inline = (input: string) => juice.inlineContent(input, css, JUICE_OPTIONS)
+  try {
+    return inline(html)
+  } catch {
+    const body = DOMPurify.sanitize(html, { ...PURIFY_OPTIONS, RETURN_DOM: true }) as unknown as Element
+    for (const el of Array.from(body.querySelectorAll('[style]'))) {
+      const probe = el.cloneNode(false) as Element
+      try {
+        inline(probe.outerHTML)
+      } catch {
+        el.removeAttribute('style')
+      }
+    }
+    try {
+      return inline(body.innerHTML)
+    } catch {
+      return body.innerHTML
+    }
+  }
+}
+
 export function sanitizeForEmail(html: string, typeColor: string): string {
   if (!html) return ''
 
   // 1. CSS inlining via juice, over an already sanitized input.
-  const inlined = juice.inlineContent(
+  const inlined = inlineStyles(
     DOMPurify.sanitize(html, PURIFY_OPTIONS),
     getEmailStylesheet(typeColor),
-    {
-      applyStyleTags: false,
-      removeStyleTags: false,
-      preserveMediaQueries: false,
-      preserveFontFaces: false,
-    },
   )
 
   // 2. Last cleaning, returning the tree. Everything below edits nodes and
