@@ -26,15 +26,15 @@ describe.skipIf(skipIfNoLocalDb())('newsletter short links (local database)', ()
   let siteId = ''
   let createdOrgId: string | null = null
 
-  const rewrite = () =>
+  const rewrite = (editionId = EDITION) =>
     rewriteLinksUnified({
-      html: HTML, supabase: db, siteId, editionId: EDITION,
+      html: HTML, supabase: db, siteId, editionId,
       shortDomain: `go.${DOMAIN}`, campaignSlug: 'my-edition-',
     })
   const rows = async () => {
     const { data, error } = await db
       .from('tracked_links')
-      .select('code, destination_url, source_type, source_id, utm_source, utm_medium, utm_campaign')
+      .select('code, tags, destination_url, source_type, source_id, utm_source, utm_medium, utm_campaign')
       .eq('site_id', siteId)
       .order('destination_url')
     if (error) throw error
@@ -88,6 +88,18 @@ describe.skipIf(skipIfNoLocalDb())('newsletter short links (local database)', ()
     const result = await rewrite()
     expect(await rows()).toEqual(before)
     expect(shortLinks(result.html).map((u) => new URL(u).pathname.slice(1))).toEqual(before.map((r) => r.code))
+  })
+
+  it('another edition with the same subject and destinations gets its own links', async () => {
+    const before = await rows()
+    const other = '00000000-0000-4000-8000-0000000000bb'
+    const first = await rewrite(other)
+    const after = await rows()
+    expect(after).toHaveLength(4)
+    expect(after.filter((r) => r.tags.join() === `edition:${other}`)).toHaveLength(2)
+    expect(after.filter((r) => r.tags.join() === `edition:${EDITION}`)).toEqual(before)
+    expect((await rewrite(other)).html).toBe(first.html)
+    expect(await rows()).toEqual(after)
   })
 
   it('two runs at once both end with links that resolve', async () => {

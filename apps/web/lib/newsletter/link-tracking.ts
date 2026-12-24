@@ -61,9 +61,9 @@ export function rewriteLinksForTracking(html: string, sendId: string, baseUrl: s
 // redirect URL with UTM params appended.
 //
 // Behaviour contract:
-//   - A link is reused when destination and campaign match, so a re-run keeps
-//     the same code. No index makes that pair unique: two runs at once may each
-//     create one, and both codes work.
+//   - A link belongs to one edition (tag `edition:<id>`) and is reused by
+//     destination within it, so a re-run keeps the same code. No index makes
+//     that pair unique: two runs at once may each create one, and both work.
 //   - source_id stays null: (site_id, source_type, source_id) is unique, so an
 //     edition id there would allow a single link per edition.
 //   - The UTM values live on the row, which is what /go applies to the
@@ -104,10 +104,12 @@ async function ensureShortCodes(opts: {
       ? { utm_source: null, utm_medium: null, utm_campaign: null }
       : { utm_source: 'newsletter', utm_medium: 'email', utm_campaign: campaign }
 
+  const editionTag = `edition:${editionId}`
+
   // Only links that will still redirect when the reader clicks.
   const { data: existing, error: lookupError } = await supabase
     .from('tracked_links')
-    .select('destination_url, code, utm_campaign')
+    .select('destination_url, code')
     .eq('site_id', siteId)
     .eq('source_type', 'newsletter')
     .eq('active', true)
@@ -116,7 +118,7 @@ async function ensureShortCodes(opts: {
     .is('expires_at', null)
     .is('click_limit', null)
     .is('activates_at', null)
-    .in('destination_url', destinations)
+    .contains('tags', [editionTag])
     .order('created_at', { ascending: false })
 
   const codes = new Map<string, string>()
@@ -127,8 +129,7 @@ async function ensureShortCodes(opts: {
   }
 
   for (const link of existing ?? []) {
-    const destination = link.destination_url as string
-    if (link.utm_campaign === utmFor(destination).utm_campaign) codes.set(destination, link.code as string)
+    codes.set(link.destination_url as string, link.code as string)
   }
 
   const errorCodes: string[] = []
@@ -142,6 +143,7 @@ async function ensureShortCodes(opts: {
         destination_url: destination,
         source_type: 'newsletter',
         source_id: null,
+        tags: [editionTag],
         ...utmFor(destination),
       })
       if (!error) {

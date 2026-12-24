@@ -98,10 +98,11 @@ describe('rewriteLinksUnified', () => {
     expect(db.rows.map((r) => r.destination_url)).toEqual(['https://a.test', 'https://b.test'])
   })
 
-  it('does not reuse a link that carries another campaign or could be unavailable', async () => {
-    const base = { site_id: 'site-1', destination_url: 'https://a.test', source_type: 'newsletter', active: true, utm_campaign: 'my-newsletter' }
+  it('does not reuse a link of another edition or one that could be unavailable', async () => {
+    const base = { site_id: 'site-1', destination_url: 'https://a.test', source_type: 'newsletter', active: true, utm_campaign: 'my-newsletter', tags: ['edition:ed-1'] }
     db.rows.push(
-      { ...base, code: 'other', utm_campaign: 'older-edition' },
+      { ...base, code: 'other', tags: ['edition:ed-0'] },
+      { ...base, code: 'untagged', tags: [] },
       { ...base, code: 'locked', password_hash: 'x' },
       { ...base, code: 'expired', expires_at: '2000-01-01' },
       { ...base, code: 'capped', click_limit: 1 },
@@ -113,6 +114,26 @@ describe('rewriteLinksUnified', () => {
     const result = await run('<a href="https://a.test">A</a>')
     expect(db.insertCalls).toBe(1)
     expect(new URL(links(result.html)[0]!).pathname).toBe(`/${db.rows.at(-1)!.code}`)
+  })
+
+  it.each([
+    ['a plain destination', 'https://a.test/x'],
+    ['a destination with its own utm', 'https://a.test/x?utm_source=mine'],
+  ])('ties each link to its edition: %s', async (_case, url) => {
+    const html = `<a href="${url}">A</a>`
+    const first = await run(html)
+    const other = await run(html, { editionId: 'ed-2' })
+    expect(db.rows.map((r) => r.tags)).toEqual([['edition:ed-1'], ['edition:ed-2']])
+    expect(new Set(db.rows.map((r) => r.code)).size).toBe(2)
+    expect((await run(html)).html).toBe(first.html)
+    expect((await run(html, { editionId: 'ed-2' })).html).toBe(other.html)
+    expect(db.rows).toHaveLength(2)
+  })
+
+  it('keeps the same link when the edition is retried with a new subject', async () => {
+    await run('<a href="https://a.test">A</a>')
+    await run('<a href="https://a.test">A</a>', { campaignSlug: 'fixed-subject' })
+    expect(db.rows).toHaveLength(1)
   })
 
   it('decodes &amp; before storing and always starts the short link query with ?', async () => {

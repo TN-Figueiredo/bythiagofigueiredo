@@ -30,6 +30,8 @@ export function fakeTrackedLinks(): FakeTrackedLinks {
         eq: (column: string, value: unknown) => (filters.push((r) => r[column] === value), chain),
         is: (column: string, value: unknown) => (filters.push((r) => (r[column] ?? null) === value), chain),
         in: (column: string, values: unknown[]) => (filters.push((r) => values.includes(r[column])), chain),
+        contains: (column: string, values: unknown[]) =>
+          (filters.push((r) => values.every((v) => ((r[column] as unknown[] | undefined) ?? []).includes(v))), chain),
         insert: (row: TrackedRow) => {
           outcome = () => {
             fake.insertCalls++
