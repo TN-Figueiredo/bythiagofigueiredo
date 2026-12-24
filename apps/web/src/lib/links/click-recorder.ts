@@ -69,6 +69,11 @@ export interface RecordClickInput {
   utmContent?: string | null
   utmId?: string | null
   adClickIds?: Record<string, string> | null
+  /**
+   * Stores no ip, user agent, city, region nor referrer URL. They are still read
+   * here to derive the visitor id, bot flag, device and referrer domain.
+   */
+  omitPersonalData?: boolean
 }
 
 export interface RecordClickResult {
@@ -127,15 +132,15 @@ export async function recordClick(input: RecordClickInput): Promise<RecordClickR
     link_id: linkId,
     site_id: siteId,
     visitor_id: visitorId,
-    ip,
-    user_agent: userAgent,
+    ip: input.omitPersonalData ? null : ip,
+    user_agent: input.omitPersonalData ? null : userAgent,
     referrer_domain: referrerDomain,
-    referrer_url: referrer,
+    referrer_url: input.omitPersonalData ? null : referrer,
     referrer_source: referrerSource,
     device_type: deviceType,
     country: geo.country,
-    city: geo.city,
-    region: geo.region,
+    city: input.omitPersonalData ? null : geo.city,
+    region: input.omitPersonalData ? null : geo.region,
     is_bot: bot,
     is_unique: isUnique,
     is_returning: !isUnique,

@@ -9,10 +9,11 @@ import { seedSite, SUPABASE_URL, SERVICE_KEY } from '../helpers/db-seed'
 import { rewriteLinksUnified } from '../../lib/newsletter/link-tracking'
 import { _clearLinkCacheForTesting } from '../../src/lib/links/resolver'
 
-// `after` needs a request scope; the click write is not under test here.
+// `after` needs a request scope: keep the click writes to run them on demand.
+const pending = vi.hoisted(() => [] as Array<() => Promise<unknown>>)
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
-  after: vi.fn(),
+  after: (task: () => Promise<unknown>) => pending.push(task),
 }))
 
 import { GET } from '../../src/app/go/[code]/route'
@@ -61,6 +62,7 @@ describe.skipIf(skipIfNoLocalDb())('newsletter short links (local database)', ()
 
   afterAll(async () => {
     if (!siteId) return
+    await db.from('link_clicks').delete().eq('site_id', siteId)
     await db.from('tracked_links').delete().eq('site_id', siteId)
     await db.from('sites').delete().eq('id', siteId)
     if (createdOrgId) await db.from('organizations').delete().eq('id', createdOrgId)
@@ -110,6 +112,57 @@ describe.skipIf(skipIfNoLocalDb())('newsletter short links (local database)', ()
       for (const link of shortLinks(result.html)) expect((await follow(link)).status).toBe(307)
     }
     expect((await rows()).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('/go counts newsletter clicks without storing data about the reader', async () => {
+    const link = shortLinks((await rewrite()).html)[0]!
+    const code = new URL(link).pathname.slice(1)
+    const click = async (userAgent: string) => {
+      pending.length = 0
+      _clearLinkCacheForTesting()
+      const res = await GET(
+        new Request(link, {
+          headers: {
+            host: `go.${DOMAIN}`, 'user-agent': userAgent, 'x-forwarded-for': '203.0.113.7',
+            referer: 'https://mail.test/inbox?m=1', 'cf-ipcountry': 'BR', 'cf-ipcity': 'Recife', 'cf-ipregion': 'PE',
+          },
+        }),
+        { params: Promise.resolve({ code }) },
+      )
+      expect(res.status).toBe(307)
+      await Promise.all(pending.map((task) => task()))
+    }
+    const counts = async () => {
+      const { data, error } = await db
+        .from('tracked_links').select('id, total_clicks, unique_visitors')
+        .eq('site_id', siteId).eq('code', code).single()
+      if (error) throw error
+      return data
+    }
+    const before = await counts()
+
+    await click('Mozilla/5.0 (iPhone) Mobile')
+    await click('Mozilla/5.0 (iPhone) Mobile') // same reader within 30 s
+    await click('Googlebot/2.1')
+
+    const after = await counts()
+    expect(after.total_clicks - before.total_clicks).toBe(2)
+    expect(after.unique_visitors - before.unique_visitors).toBe(2)
+    const { data: clicks, error } = await db
+      .from('link_clicks')
+      .select('ip, user_agent, city, region, referrer_url, referrer_domain, country, device_type, is_bot, visitor_id')
+      .eq('link_id', before.id)
+      .order('is_bot')
+    if (error) throw error
+    expect(clicks).toHaveLength(2)
+    for (const row of clicks) {
+      expect(row).toMatchObject({
+        ip: null, user_agent: null, city: null, region: null, referrer_url: null,
+        referrer_domain: 'mail.test', country: 'BR',
+      })
+      expect(row.visitor_id).toMatch(/^[0-9a-f]{64}$/)
+    }
+    expect(clicks.map((r) => [r.is_bot, r.device_type])).toEqual([[false, 'mobile'], [true, 'desktop']])
   })
 
   it('the upsert used before cannot work on this table', async () => {

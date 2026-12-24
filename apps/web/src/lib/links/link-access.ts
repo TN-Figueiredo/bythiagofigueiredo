@@ -65,5 +65,7 @@ export function recordLinkClick(
     utmContent: link.utm_content,
     utmId: link.utm_id,
     adClickIds,
+    // A newsletter click is a subscriber's: keep no personal data about it.
+    omitPersonalData: link.source_type === 'newsletter',
   })
 }
