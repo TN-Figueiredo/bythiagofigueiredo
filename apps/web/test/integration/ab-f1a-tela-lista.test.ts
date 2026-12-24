@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { lerLinhasDoCaminho } from '../helpers/linhas-do-canal'
@@ -29,7 +29,7 @@ const tok = async (site: string): Promise<LeituraPrivadaDoSite> => {
 }
 
 vi.setConfig({ testTimeout: 90_000 })
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const TIPO = 'channel_reach_basic_a1'
 const DIA = 86_400_000
 

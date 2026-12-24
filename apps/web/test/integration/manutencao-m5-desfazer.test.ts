@@ -3,11 +3,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Client } from 'pg'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { prepararM5, aplicarM5 } from '../helpers/m5'
 
 /** Desfazer da M5 (Yannis N-2): ida e volta com md5 do corpo e ACL. Padrão 54322; local: SUPABASE_DB_URL. Tudo em begin … rollback. */
-const URL_INT = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const URL_INT = dbUrlDoTeste()
 const RAIZ = resolve(__dirname, '../../../../supabase')
 const DESFAZER = readFileSync(resolve(RAIZ, 'rascunhos/m5-desfazer.sql'), 'utf8')
 const ANTIGAS: ReadonlyArray<{ arq: string; fn: string; assinatura: string }> = [

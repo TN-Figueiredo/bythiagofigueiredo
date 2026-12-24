@@ -20,7 +20,7 @@ import { Client } from 'pg'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { apagarSites } from '../helpers/limpa-cena'
 import { seedSite } from '../helpers/db-seed'
 import { pgSupabase } from '../helpers/pg-supabase'
@@ -31,7 +31,7 @@ import type { ColetaChannel } from '@/lib/youtube/coleta/types'
 vi.setConfig({ testTimeout: 180_000 })
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const RAIZ = fileURLToPath(new URL('../../../../', import.meta.url))
 
 type Linha = Record<string, unknown>

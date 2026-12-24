@@ -1,12 +1,12 @@
 import { describe, it, expect, afterAll } from 'vitest'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SERVICE_KEY, SUPABASE_URL, seedSite } from '../helpers/db-seed'
 import { createClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
 import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 
 const PG_URL =
-  process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+  dbUrlDoTeste()
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY)
 

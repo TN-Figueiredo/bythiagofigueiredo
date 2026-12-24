@@ -21,6 +21,9 @@ const EXCECOES: Record<string, string> = {
   'web/test/helpers-env/local-db-url.test.ts': 'prova o valor padrão com a variável apagada',
   'web/test/youtube/observatorio/consumidores-semanal.test.ts': 'campo de um cliente falso em memória; não conecta',
   'web/test/unit/banco-local-forma.test.ts': 'este teste cita os padrões que procura',
+  'web/test/helpers-env/banco-local-recusa.test.ts': 'prova a recusa e os padrões com env explícito; não conecta',
+  'api/test/banco-local-recusa.test.ts': 'prova a recusa e os padrões com env explícito; não conecta',
+  'api/test/helpers/db-skip.ts': 'declara os padrões que os auxiliares usam depois de ler a variável',
 }
 
 const FIXO = /(?:127\.0\.0\.1|localhost):5432[12](?!\d)|\bport:\s*5432[12](?!\d)/
@@ -55,6 +58,18 @@ describe('banco local: nenhum teste conecta por endereço fixo sem ler a variáv
       }
     }
     expect(achados).toEqual([])
+  })
+
+  it('SUPABASE_DB_URL só é lida pelos auxiliares, que recusam host remoto', () => {
+    // m3b.ts exige a variável explícita e passa o valor por localDbUrl(); os demais só perguntam se ela existe
+    const LE_DIRETO = /process\.env\.SUPABASE_DB_URL(?! \? dbUrlDoTeste\(\))/
+    const fora = ['web/test/unit/banco-local-forma.test.ts', 'web/test/helpers/m3b.ts']
+    const achados = RAIZES.flatMap((raiz) => arquivos(join(APPS, raiz)))
+      .map((p) => relative(APPS, p).split(sep).join('/'))
+      .filter((rel) => !fora.includes(rel))
+      .filter((rel) => readFileSync(join(APPS, rel), 'utf8').split('\n')
+        .some((l) => !/^\s*(\/\/|\/?\*)/.test(l) && LE_DIRETO.test(l)))
+    expect(achados, 'use dbUrlDoTeste() (constante) ou localDbUrl() (na hora de conectar)').toEqual([])
   })
 
   it('cada exceção ainda existe (a lista não apodrece)', () => {

@@ -4,13 +4,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { readFileSync } from 'node:fs'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, tenta, semearCanal, semearDiaria, M3B_SQL_CAMINHO } from '../helpers/m3b'
 import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe, M6_SQL_CAMINHO } from '../helpers/m6'
 import { resolve } from 'node:path'
 const M6_PRE_MIGRATION_CAMINHO = resolve(__dirname, '../../../../supabase/rascunhos/m6-pre-migration.sql')
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const D = 'competitor_video_daily'
 const MES = '2026-10-01'
 

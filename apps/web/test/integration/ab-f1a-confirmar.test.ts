@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearTesteAb, clienteServico } from '../helpers/db-seed'
 
 const ctx = vi.hoisted(() => ({ siteId: '', userId: '' }))
@@ -31,7 +31,7 @@ import { jaIniciei, confirmarDetectado } from '@/app/cms/(authed)/youtube/ab-lab
 import { NOTA_TESTE_YOUTUBE } from '@/lib/youtube/ab-settle'
 
 vi.setConfig({ testTimeout: 60_000 })
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const FICHA2 = JSON.stringify([{ n: 1, tipo: 'titulo', titulo: 'Original' }, { n: 2, tipo: 'titulo', titulo: 'Nova' }])
 
 describe.skipIf(skipIfNoLocalDb())('F1a-dado T9: "Já iniciei" e "Confirmar" (banco)', () => {

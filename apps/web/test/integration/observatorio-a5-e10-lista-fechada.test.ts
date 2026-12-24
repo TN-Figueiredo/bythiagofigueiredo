@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { emTransacao, escalar, q1, tenta, semearCena, type Cena } from '../helpers/mg6'
 
 /** A MG17a (E18 parte 2) ainda não está em nenhum banco persistente: o teste a aplica DENTRO da transação desfeita (idempotente se já estiver). */
@@ -53,7 +53,7 @@ function sqlDaMg17(): string {
   return bloco('yt_own_meta_linhas_do_meio') + '\n' + bloco('yt_own_meta_cover') + ';'
 }
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 interface Par {
   funcao: string

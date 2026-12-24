@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearTesteAb, clienteServico } from '../helpers/db-seed'
 import { faseNovaTentativa } from '@/lib/youtube/ab-watchdog-nova-tentativa'
 
@@ -25,7 +25,7 @@ async function rodar(arquivo: string): Promise<void> {
   const texto = sql(arquivo)
   if (!texto.includes(ALVO)) throw new Error('ponto de injeção ausente no SQL')
   const escopo = texto.replace(ALVO, `where t.id in (${semeados.map((i) => `'${i}'`).join(',')}) and t.restore_status is not null`)
-  const c = new Client({ connectionString: process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' })
+  const c = new Client({ connectionString: dbUrlDoTeste() })
   await c.connect()
   try { await c.query(escopo) } finally { await c.end() }
 }

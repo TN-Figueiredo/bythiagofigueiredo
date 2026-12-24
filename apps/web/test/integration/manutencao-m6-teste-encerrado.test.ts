@@ -3,11 +3,11 @@
 /** M6 parte 6 [M6a] (plano M6, Tarefa 13b; item 121): encerrar o dado de teste. begin … rollback. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, semearCanal } from '../helpers/m3b'
 import { prepararM6, novoAdmin } from '../helpers/m6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const T = 'obs_archive_rehearsal'
 
 describe.skipIf(skipIfNoLocalDb())('M6 parte 6 [M6a]: encerrar o dado de teste', () => {

@@ -24,7 +24,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, SUPABASE_URL } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 
@@ -56,7 +56,7 @@ import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 90_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const FIXTURES = fileURLToPath(new URL('../youtube/coleta/fixtures/', import.meta.url))
 const HOJE = dayPt(new Date())
 const p = (n: number): string => addDays(HOJE, n)

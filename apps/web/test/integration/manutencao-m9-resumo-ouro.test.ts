@@ -2,14 +2,14 @@
 /** M9 Tarefa 6 (ouro): o resumo refeito em TS (expurgo-resumo.ts) contra obs_archive_summary_calc, e hashConteudo (TS) contra obs_archive_content_hash. Tudo em begin ... rollback. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, escalar, semearCanal } from '../helpers/m3b'
 import { aplicarM9 } from '../helpers/m9'
 import { travarDdl } from '../helpers/ddl-testes'
 import { hashConteudo, type Celula, type UnidadeLida } from '@/lib/youtube/observatorio/arquivo-mensal/expurgo-filtro'
 import { refazerResumo } from '@/lib/youtube/observatorio/arquivo-mensal/expurgo-resumo'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-09-01'
 type Cena = { site: string; canal: string; videos: string[] }
 interface Lida { rows: Celula[][]; row_count: string; hash_conteudo: string; columns: Array<{ nome: string }> }

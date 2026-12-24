@@ -4,7 +4,7 @@
 // Banco: bythiago_int (54421/54422). O par de regressão documenta o custo de reverter o código depois de congelar.
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import pg from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { M10A_EM_MIGRATION, m10aNoBanco } from './video-antigo-m10a-caminho'
 
@@ -27,7 +27,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarCanaisDeTeste, apagarSitesDeTeste } from '../helpers/limpa-cena'
 
 const pular = skipIfNoLocalDb() || (!M10A_EM_MIGRATION && !(await m10aNoBanco()))
-const DB_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const DB_URL = dbUrlDoTeste()
 if (!pular) vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 })
 
 const H = 3_600_000

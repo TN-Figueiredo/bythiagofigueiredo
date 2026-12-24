@@ -13,13 +13,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SERVICE_KEY, SUPABASE_URL } from '../helpers/db-seed'
 import { semearCena, escalar, type Cena } from '../helpers/mg6'
 import { podarRetratosDeCanal } from '@/lib/youtube/competitor-snapshot-prune'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const DIA = 86_400_000
 
 const TABELAS_DO_VIDEO: Array<[string, string]> = [
