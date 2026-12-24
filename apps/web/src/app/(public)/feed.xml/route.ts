@@ -33,7 +33,8 @@ export async function GET(): Promise<Response> {
     .eq('locale', locale)
     .lte('blog_posts.published_at', now)
     .not('blog_posts.published_at', 'is', null)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(50)
 
   const items = (posts ?? []).map((row) => {
