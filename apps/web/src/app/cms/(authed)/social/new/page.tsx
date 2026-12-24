@@ -1,7 +1,7 @@
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import Link from 'next/link'
 import { CompositorNew } from './_components/compositor-new'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,7 @@ interface Props {
 
 export default async function CompositorPage({ searchParams }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const params = await searchParams
   const sourceMode: 'cms' | 'freeform' =

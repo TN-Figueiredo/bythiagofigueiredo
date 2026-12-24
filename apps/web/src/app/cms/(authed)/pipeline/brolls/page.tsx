@@ -1,19 +1,19 @@
 import { Suspense } from 'react'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { GEM_CSS_VARS } from '@/lib/pipeline/gem-design'
 import type { BRollAssetRow } from '@/lib/pipeline/broll-schemas'
 import { BRollLibrary } from './_components/broll-library'
 import { BRollErrorBoundary } from './_components/broll-error-boundary'
 import { BRollGridSkeleton } from './_components/broll-skeleton'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function BRollPage() {
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  await requireCmsPage()
   const supabase = getSupabaseServiceClient()
 
   const [assetsRes, totalRes, pessoalRes, genericoRes, readyRes, pendingRes] = await Promise.all([

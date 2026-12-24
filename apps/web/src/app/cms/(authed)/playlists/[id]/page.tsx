@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getPlaylistGraph } from '@/lib/playlists/queries'
 import { PlaylistCanvas } from './_components/playlist-canvas'
 import {
@@ -22,6 +21,7 @@ import {
   deletePlaylistSnapshot,
   getItemEdgeCount,
 } from '../actions'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +32,7 @@ export default async function PlaylistEditorPage({
 }) {
   const { id } = await params
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const graph = await getPlaylistGraph(id, siteId)
   if (!graph) notFound()

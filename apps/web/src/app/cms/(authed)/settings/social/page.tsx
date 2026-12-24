@@ -1,17 +1,17 @@
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { listTemplates } from '@/lib/social/actions/templates'
 import { getSocialDefaults, getQueueSlotConfig, saveQueueSlotConfig } from '@/lib/social/actions/settings'
 import { TemplateMatrix } from './_components/template-matrix'
 import { QueueSchedule } from './_components/queue-schedule'
 import type { QueueSlotConfig } from '@/lib/social/queue'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function SettingsSocialPage() {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const [templatesResult, defaultsResult, queueSlotsResult] = await Promise.all([
     listTemplates(ctx.siteId),

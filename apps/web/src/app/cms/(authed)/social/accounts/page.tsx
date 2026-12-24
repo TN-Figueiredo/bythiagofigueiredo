@@ -1,10 +1,10 @@
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { getConnections, disconnectSocial } from '@/lib/social/actions'
 import { getSocialStrings } from '../_i18n'
 import { ConnectionsGrid } from './_components/connections-grid'
 import { AutomationsList } from './_components/automations-list'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +14,7 @@ interface Props {
 
 export default async function SocialAccountsPage({ searchParams }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const uiLocale = ctx.defaultLocale === 'pt-BR' ? 'pt-BR' : 'en'
   const t = getSocialStrings(uiLocale)

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
-import { getSiteContext } from '@/lib/cms/site-context'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { siteId } = await getSiteContext()
+  const { siteId } = await requireCmsPage()
   const supabase = getSupabaseServiceClient()
   const { data } = await supabase
     .from('sites')

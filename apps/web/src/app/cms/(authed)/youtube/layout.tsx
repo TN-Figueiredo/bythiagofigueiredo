@@ -3,12 +3,14 @@ import type { ReactNode } from 'react'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { YouTubeShell } from './_components/youtube-shell'
 import './youtube-motion.css'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const metadata: Metadata = {
   title: { template: '%s — YouTube | CMS', default: 'YouTube — CMS' },
 }
 
 export default async function YouTubeLayout({ children }: { children: ReactNode }) {
+  await requireCmsPage()
   const supabase = getSupabaseServiceClient()
   const { data: connections } = await supabase
     .from('social_connections')

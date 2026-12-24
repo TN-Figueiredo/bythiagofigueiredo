@@ -7,6 +7,7 @@ import { buildInitialState } from './reducer'
 import type { ServerSibling } from './reducer'
 import type { PostStatus, CategoryInfo, SeoAudit } from './types'
 import { EditorClient } from './editor-client'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -110,6 +111,7 @@ async function getPipelineBody(
 }
 
 export default async function BlogEditorPage({ params }: Props) {
+  await requireCmsPage()
   const { id } = await params
   const ctx = await getSiteContext()
   const supabase = getSupabaseServiceClient()

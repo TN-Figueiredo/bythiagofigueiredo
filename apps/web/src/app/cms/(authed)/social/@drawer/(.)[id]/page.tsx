@@ -1,9 +1,9 @@
 import Link from 'next/link'
 import { getSocialPost } from '@/lib/social/actions'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { DrawerShell } from '../../_components/drawer-shell'
 import { DrawerContent } from '../../_components/drawer-content'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +18,7 @@ export default async function PostDrawerPage({ params }: Props) {
   if (!UUID_REGEX.test(id)) return null
 
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'view' })
+  await requireCmsPage()
 
   const result = await getSocialPost(id)
   if (!result.ok) {

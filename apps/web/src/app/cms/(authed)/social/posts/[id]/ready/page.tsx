@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { markAsPosted } from '@/lib/social/actions'
 import { ReadyToPost, type SlideInfo } from './_components/ready-to-post'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,7 +37,7 @@ function extractSlideImageUrl(slide: SlideComposition): string | undefined {
 export default async function ReadyToPostPage({ params }: Props) {
   const { id } = await params
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const supabase = getSupabaseServiceClient()
 

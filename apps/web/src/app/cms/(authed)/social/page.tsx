@@ -1,13 +1,13 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSocialStrings } from './_i18n'
 import { AccountsStripLoader } from './_components/accounts-strip'
 import { FeedViewLoader } from './_components/feed-view-loader'
 import { CalendarViewLoader } from './_components/calendar-view-loader'
 import { QueueViewLoader } from './_components/queue-view-loader'
 import { DraftsViewLoader } from './_components/drafts-view-loader'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +20,7 @@ interface Props {
 
 export default async function SocialHubPage({ searchParams }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'view' })
+  await requireCmsPage()
 
   const uiLocale = ctx.defaultLocale === 'pt-BR' ? 'pt-BR' : 'en'
   const t = getSocialStrings(uiLocale)

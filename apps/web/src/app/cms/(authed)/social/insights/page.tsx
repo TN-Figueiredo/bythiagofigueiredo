@@ -1,5 +1,4 @@
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { getSocialStrings } from '../_i18n'
@@ -7,6 +6,7 @@ import { InsightsOverview } from './_components/insights-overview'
 import { InsightsBestOf } from './_components/insights-best-of'
 import { InsightsHealth } from './_components/insights-health'
 import { PlatformBreakdown } from './_components/platform-breakdown'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -146,7 +146,7 @@ async function loadInsightsData(siteId: string) {
 
 export default async function SocialInsightsPage({ searchParams }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'view' })
+  await requireCmsPage()
 
   const uiLocale = ctx.defaultLocale === 'pt-BR' ? 'pt-BR' : 'en'
   const t = getSocialStrings(uiLocale)

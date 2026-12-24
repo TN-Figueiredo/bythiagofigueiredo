@@ -1,5 +1,4 @@
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { buildShortUrl } from '@/lib/links/short-url'
@@ -16,6 +15,7 @@ import { UrlChain } from './_components/url-chain'
 import { RawResponse } from './_components/raw-response'
 import type { PipelineSnapshot, PipelineStep } from '@/lib/social/types'
 import { notFound } from 'next/navigation'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,7 +70,7 @@ async function fetchShortLinkData(shortLinkId: string): Promise<ShortLinkData | 
 
 export default async function SocialPostDetailPage({ params }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'view' })
+  await requireCmsPage()
 
   const uiLocale = ctx.defaultLocale === 'pt-BR' ? 'pt-BR' : 'en'
   const t = getSocialStrings(uiLocale)

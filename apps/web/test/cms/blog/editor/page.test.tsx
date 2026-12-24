@@ -36,6 +36,10 @@ vi.mock('@/lib/cms/site-context', () => ({
   getSiteContext: vi.fn().mockResolvedValue({ siteId: 's1', orgId: 'o1', defaultLocale: 'pt-BR' }),
 }))
 
+vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
+  requireSiteScope: () => Promise.resolve({ ok: true, user: { id: 'u1' } }),
+}))
+
 vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: () => mockSupabase,
 }))

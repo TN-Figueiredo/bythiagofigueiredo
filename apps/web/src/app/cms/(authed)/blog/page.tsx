@@ -11,6 +11,7 @@ import type { BlogHubStrings } from './_i18n/types'
 import { EditorialTab } from './_tabs/editorial/editorial-tab'
 import { ScheduleTab } from './_tabs/schedule/schedule-tab'
 import { AnalyticsTab } from './_tabs/analytics/analytics-tab'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,6 +64,7 @@ async function TabContent({
 }
 
 export default async function BlogHubPage({ searchParams }: Props) {
+  await requireCmsPage()
   const params = await searchParams
   const ctx = await getSiteContext()
   const { siteId } = ctx

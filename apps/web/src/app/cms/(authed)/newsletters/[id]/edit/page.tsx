@@ -4,6 +4,7 @@ import { createServerClient } from '@tn-figueiredo/auth-nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { EditionEditor } from './edition-editor'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,6 +13,7 @@ export default async function EditEditionPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requireCmsPage()
   const { id } = await params
   const ctx = await getSiteContext()
   const siteTimezone = ctx.timezone

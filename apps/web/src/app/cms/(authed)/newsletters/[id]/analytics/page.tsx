@@ -11,6 +11,7 @@ import type { AnalyticsData } from '@tn-figueiredo/newsletter-admin'
 import { getNewsletterClickRows } from '@/lib/links/newsletter-compat'
 import { DeliverySummaryPanel } from './delivery-summary'
 import { DeliverySendsTable } from './delivery-sends-table'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +28,7 @@ export default async function EditionAnalyticsPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requireCmsPage()
   const { id } = await params
   const ctx = await getSiteContext()
   const supabase = getSupabaseServiceClient()

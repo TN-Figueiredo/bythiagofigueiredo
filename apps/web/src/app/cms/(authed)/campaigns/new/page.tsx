@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createCampaign } from './actions'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default async function NewCampaignPage({ searchParams }: Props) {
+  await requireCmsPage()
   const sp = await searchParams
   const ctx = await getSiteContext()
 

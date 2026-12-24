@@ -27,6 +27,10 @@ vi.mock('../../src/app/cms/(authed)/blog/_hub/hub-queries', () => ({
   fetchScheduleData: () => Promise.resolve({ healthStrip: { fillRate: 0, next7Days: 0, avgReadingTime: 0, activeLocales: 0, totalLocales: 1 }, calendarSlots: [], cadenceConfigs: [] }),
 }))
 
+vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
+  requireSiteScope: () => Promise.resolve({ ok: true, user: { id: 'u1' } }),
+}))
+
 // mock next/navigation for client components
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),

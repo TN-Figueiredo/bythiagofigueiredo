@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { tryGetSiteContext } from '@/lib/cms/site-context'
 import { listPlaylists, getPlaylistItemCounts } from '@/lib/playlists/queries'
 import type { PlaylistRow, PlaylistStatus } from '@/lib/playlists/types'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,7 @@ export default async function PlaylistsPage({
 }) {
   const ctx = await tryGetSiteContext()
   if (!ctx) notFound()
+  await requireCmsPage()
 
   const params = await searchParams
   const tab = (params.tab ?? 'all') as TabKey

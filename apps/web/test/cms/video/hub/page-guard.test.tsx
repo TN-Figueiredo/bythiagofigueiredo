@@ -12,7 +12,7 @@ vi.mock('@/lib/cms/site-context', () => ({
 vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
   requireSiteScope: vi.fn(async (opts: { mode: string; area: string }) => {
     calls.push(`guard:${opts.area}:${opts.mode}`)
-    return { ok: true }
+    return { ok: true, user: { id: 'u1' } }
   }),
 }))
 
@@ -36,9 +36,9 @@ describe('video hub page guard', () => {
     calls.length = 0
   })
 
-  it('calls requireSiteScope edit BEFORE loading hub data', async () => {
+  it('checks the site role BEFORE loading hub data', async () => {
     await VideoHubPage()
-    expect(requireSiteScope).toHaveBeenCalledWith({ area: 'cms', siteId: 'site-1', mode: 'edit' })
-    expect(calls.indexOf('guard:cms:edit')).toBeLessThan(calls.indexOf('load:site-1'))
+    expect(requireSiteScope).toHaveBeenCalledWith({ area: 'cms', siteId: 'site-1', mode: 'view' })
+    expect(calls.indexOf('guard:cms:view')).toBeLessThan(calls.indexOf('load:site-1'))
   })
 })
