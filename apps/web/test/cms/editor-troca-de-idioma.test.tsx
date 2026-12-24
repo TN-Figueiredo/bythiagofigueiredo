@@ -1,0 +1,143 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { lazy, Suspense, createElement, type ComponentType } from 'react'
+import type { Editor } from '@tiptap/react'
+
+// Trocar de idioma troca o texto do editor: TipTapEditor e etapas de verdade.
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+// next/dynamic carregando o componente real.
+vi.mock('next/dynamic', () => ({
+  default: (loader: () => Promise<{ default: ComponentType<object> }>) => {
+    const Real = lazy(loader)
+    return (props: object) => createElement(Suspense, { fallback: null }, createElement(Real, props))
+  },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/blog-cowork-button', () => ({ BlogCoworkButton: () => null }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/use-pipeline-draft-poll', () => ({ usePipelineDraftPoll: () => {} }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({}))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogDirection: vi.fn() }))
+
+import * as ctx from '@/app/cms/(authed)/blog/[id]/edit/context'
+import { LangToggle } from '@/app/cms/(authed)/blog/[id]/edit/lang-toggle'
+import { DocumentCanvas } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
+import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
+
+const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+
+type Initial = Parameters<typeof ctx.EditorProvider>[0]['initialState']
+
+function mount({ withEn = true, stage = 'rascunho' } = {}) {
+  const save = vi.fn().mockResolvedValue({ ok: true })
+  const initialState = {
+    postId: 'p1', pipelineItemId: null, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
+    activeStage: stage, editMode: 'edit', activeLang: 'pt', focus: false, inspectorOpen: false,
+    categories: [],
+    content: {
+      pt: { ...EMPTY_VERSION, title: 'Título PT', slug: 'a', excerpt: 'resumo pt', body: doc('corpo em português'), words: 3 },
+      ...(withEn
+        ? { en: { ...EMPTY_VERSION, title: 'Title EN', slug: 'o', excerpt: 'en summary', body: doc('english body'), words: 2 } }
+        : {}),
+    },
+    shared: {
+      status: 'draft', category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
+      plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
+      pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
+    },
+    saveStatus: 'idle', scrollToImageId: null,
+  } as Initial
+  let state!: ReturnType<typeof ctx.useEditorState>
+  function Probe() {
+    state = ctx.useEditorState()
+    return null
+  }
+  render(
+    <ctx.EditorProvider initialState={initialState} saveAction={save}>
+      <Probe />
+      <LangToggle />
+      <DocumentCanvas />
+    </ctx.EditorProvider>,
+  )
+  return { save, state: () => state }
+}
+
+const prose = () => document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }
+const shown = async (text: string) => waitFor(() => expect(prose()?.textContent).toBe(text))
+const type = (text: string) => act(() => { prose().editor.commands.insertContentAt(prose().editor.state.doc.content.size - 1, text) })
+const toLang = (name: RegExp) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+const EN = /^\S+ EN$/
+const PT = /^\S+ PT-BR$/
+const bodyOf = (s: ReturnType<ReturnType<typeof mount>['state']>, lang: 'pt' | 'en') => JSON.stringify(s.content[lang]!.body)
+
+describe('blog/[id]: trocar de idioma troca o texto', () => {
+  it('mostra o outro texto, grava só no idioma da tela e traz de volta o digitado', async () => {
+    const t = mount()
+    await shown('corpo em português')
+    await type(' digitado')
+    await toLang(EN)
+    await shown('english body')
+    expect((screen.getByTestId('doc-title') as HTMLTextAreaElement).value).toBe('Title EN')
+    expect(screen.getByTestId('doc-dek').textContent).toBe('en summary')
+    await type(' typed')
+    expect(bodyOf(t.state(), 'en')).toContain('english body typed')
+    expect(bodyOf(t.state(), 'pt')).toContain('corpo em português digitado')
+    expect(bodyOf(t.state(), 'pt')).not.toContain('typed')
+    await toLang(PT)
+    await shown('corpo em português digitado')
+    expect(screen.getByTestId('doc-dek').textContent).toBe('resumo pt')
+    // O que foi gravado antes de cada troca foi para o idioma certo.
+    for (const [, locale, data] of t.save.mock.calls as [string, string, { content_json: unknown }][]) {
+      const sent = JSON.stringify(data.content_json)
+      expect(sent).toContain(locale === 'en' ? 'english' : 'português')
+    }
+    expect(t.save.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('desfazer no outro idioma não traz o texto do anterior', async () => {
+    mount()
+    await shown('corpo em português')
+    await type(' digitado')
+    await toLang(EN)
+    await shown('english body')
+    act(() => { prose().editor.commands.undo() })
+    expect(prose().textContent).toBe('english body')
+  })
+
+  it('idioma novo abre vazio', async () => {
+    const t = mount({ withEn: false })
+    await shown('corpo em português')
+    await act(async () => { fireEvent.click(screen.getByTestId('lang-add')) })
+    await shown('')
+    expect(screen.getByTestId('doc-dek').textContent).toBe('')
+    expect((screen.getByTestId('doc-title') as HTMLTextAreaElement).value).toBe('')
+    await type('hello')
+    expect(bodyOf(t.state(), 'en')).toContain('hello')
+    expect(bodyOf(t.state(), 'pt')).not.toContain('hello')
+  })
+
+  it('emissão atrasada do editor anterior cai no idioma dele', async () => {
+    const t = mount()
+    await shown('corpo em português')
+    const old = prose().editor
+    fireEvent.click(screen.getByRole('button', { name: EN }))
+    expect(old.isDestroyed).toBe(false)
+    act(() => { old.commands.insertContentAt(old.state.doc.content.size - 1, ' atrasado') })
+    expect(bodyOf(t.state(), 'pt')).toContain('atrasado')
+    expect(bodyOf(t.state(), 'en')).not.toContain('atrasado')
+    await shown('english body')
+  })
+
+  it('etapa Ideia: título da troca é o do idioma na tela', async () => {
+    mount({ stage: 'ideia' })
+    const title = () => screen.getByRole('textbox', { name: 'Título de trabalho' })
+    await waitFor(() => expect(title().textContent).toBe('Título PT'))
+    // Digitado no contentEditable sem evento (ex.: composição pendente): não pode sobrar no outro idioma.
+    title().textContent = 'Title EN'
+    await toLang(EN)
+    await waitFor(() => expect(title().textContent).toBe('Title EN'))
+    title().textContent = 'sobra'
+    await toLang(PT)
+    await waitFor(() => expect(title().textContent).toBe('Título PT'))
+  })
+})

@@ -134,7 +134,7 @@ export type EditorAction =
   | { type: 'TOGGLE_INSPECTOR' }
   | { type: 'SET_POST_ID'; postId: string }
   | { type: 'SET_TITLE'; title: string }
-  | { type: 'SET_BODY'; body: JSONContent; html: string; words: number; readTime: number }
+  | { type: 'SET_BODY'; lang?: 'pt' | 'en'; body: JSONContent; html: string; words: number; readTime: number }
   /** Só a contagem, ao abrir o texto: não é edição. */
   | { type: 'SET_WORDS'; words: number; readTime: number }
   | { type: 'SET_SLUG'; slug: string; touched?: boolean }

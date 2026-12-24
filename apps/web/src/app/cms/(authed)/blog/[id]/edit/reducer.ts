@@ -156,13 +156,13 @@ export function editorReducer(
       return updateActiveVersion(state, patch)
     }
 
-    case 'SET_BODY':
-      return updateActiveVersion(state, {
-        body: action.body,
-        bodyHtml: action.html,
-        words: action.words,
-        readTime: action.readTime,
-      })
+    case 'SET_BODY': {
+      const lang = action.lang ?? state.activeLang
+      const version = state.content[lang]
+      if (!version) return state
+      const next = { ...version, body: action.body, bodyHtml: action.html, words: action.words, readTime: action.readTime }
+      return { ...state, content: { ...state.content, [lang]: next } }
+    }
 
     case 'SET_WORDS':
       return updateActiveVersion(state, { words: action.words, readTime: action.readTime })

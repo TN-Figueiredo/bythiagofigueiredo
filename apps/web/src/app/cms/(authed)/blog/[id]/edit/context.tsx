@@ -225,7 +225,9 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
 
   const dispatchAndSave = useCallback((action: EditorAction) => {
     dispatchRef.current(action)
-    if (postIdRef.current && !NO_SAVE.has(action.type)) {
+    // O save grava o idioma da tela: emissão de outro idioma não agenda nada.
+    const otherLang = action.type === 'SET_BODY' && !!action.lang && action.lang !== stateRef.current.activeLang
+    if (postIdRef.current && !NO_SAVE.has(action.type) && !otherLang) {
       const nextState = editorReducer(stateRef.current, action)
       scheduleSaveRef.current(buildSavePayload(buildSnapshot(nextState)))
     }

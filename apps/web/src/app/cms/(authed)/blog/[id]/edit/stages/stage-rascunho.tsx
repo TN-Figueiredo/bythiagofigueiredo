@@ -45,9 +45,10 @@ export function StageRascunho() {
       const wordCount =
         editorRef.current?.storage?.characterCount?.words?.() ?? 0
       const readTime = wordCount > 0 ? Math.ceil(wordCount / 200) : 0
-      dispatch({ type: 'SET_BODY', body: json, html, words: wordCount, readTime })
+      // lang fixo por montagem: emissão atrasada do editor velho fica no idioma dele.
+      dispatch({ type: 'SET_BODY', lang: activeLang, body: json, html, words: wordCount, readTime })
     },
-    [dispatch],
+    [dispatch, activeLang],
   )
 
   const handleImageUpload = useCallback(

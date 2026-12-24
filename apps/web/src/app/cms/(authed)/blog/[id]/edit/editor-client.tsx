@@ -118,12 +118,13 @@ function StageSkeleton() {
 /*  Document Canvas — renders active stage                            */
 /* ------------------------------------------------------------------ */
 
-function DocumentCanvas() {
+export function DocumentCanvas() {
   const state = useEditorState()
 
   return (
     <Suspense fallback={<StageSkeleton />}>
-      <div key={state.activeStage} className="stage-fade">
+      {/* Idioma na key: o TipTap e os contentEditable só leem o texto ao montar. */}
+      <div key={`${state.activeStage}:${state.activeLang}`} className="stage-fade">
         {state.activeStage === 'ideia' && <StageIdeia />}
         {state.activeStage === 'rascunho' && <StageRascunho />}
         {state.activeStage === 'imagens' && <StageImagens />}
