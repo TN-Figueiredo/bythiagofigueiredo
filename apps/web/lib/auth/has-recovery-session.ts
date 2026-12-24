@@ -1,4 +1,4 @@
-import { isAuthApiError, isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { isAuthApiError, isAuthError, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createServerClient } from '@tn-figueiredo/auth-nextjs'
 import { cookies } from 'next/headers'
 import { captureServerActionError } from '../../src/lib/sentry-wrap'
@@ -12,9 +12,11 @@ export const RECOVERY_MAX_AGE_SECONDS = 15 * 60
 /** Diferença tolerada entre o relógio do Auth e o do servidor do app. */
 const CLOCK_SKEW_SECONDS = 60
 
-/** O Auth não respondeu sobre a sessão: rede, erro do servidor ou limite de pedidos. */
-const semResposta = (e: unknown) =>
-  isAuthRetryableFetchError(e) || (isAuthApiError(e) && (e.status >= 500 || e.status === 429))
+/** O Auth não respondeu: rede, erro do servidor, limite de pedidos ou resposta ilegível. */
+export const semResposta = (e: unknown) =>
+  isAuthRetryableFetchError(e) ||
+  (isAuthApiError(e) && (e.status >= 500 || e.status === 429)) ||
+  (isAuthError(e) && e.name === 'AuthUnknownError')
 
 /** Cliente da sessão do pedido. Em Server Component os cookies são só leitura. */
 export async function createRequestAuthClient() {

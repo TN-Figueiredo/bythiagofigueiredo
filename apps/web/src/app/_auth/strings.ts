@@ -8,7 +8,7 @@ export const FORGOT_STRINGS = {
 
 export const RESET_STRINGS = {
   errorPasswordMismatch: 'As duas senhas precisam ser iguais.',
-  errorPasswordWeak: 'A senha é curta ou fraca demais. Escolha uma mais longa.',
+  errorPasswordWeak: 'Escolha uma senha mais longa, com letras e números.',
   errorGeneric: 'Sem conexão. Sua senha não foi alterada. Tente de novo.',
 }
 

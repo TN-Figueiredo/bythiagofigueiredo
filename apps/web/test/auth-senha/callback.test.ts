@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { AuthApiError, AuthRetryableFetchError, AuthUnknownError } from '@supabase/supabase-js'
 
 const exchange = vi.fn()
 vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: vi.fn() }) }))
@@ -59,5 +60,51 @@ describe('auth/callback next', () => {
     [`next=${encodeURIComponent('//evil.com/admin/reset')}`, '/cms/login'],
   ])('sem code e fora dos resets conhecidos (%s) segue no login', async (qs, login) => {
     expect(await call(qs)).toBe(`https://site.test${login}?error=oauth_no_code`)
+  })
+})
+
+describe('auth/callback sem resposta do Auth no link de recuperação', () => {
+  const falhas: Array<[string, unknown]> = [
+    ['rede', new AuthRetryableFetchError('fetch failed', 0)],
+    ['503', new AuthRetryableFetchError('x', 503)],
+    ['500', new AuthApiError('x', 500, 'unexpected_failure')],
+    ['429', new AuthApiError('x', 429, 'over_request_rate_limit')],
+    ['resposta ilegível', new AuthUnknownError('x', new Error('html'))],
+  ]
+
+  async function get(qs: string) {
+    const { GET } = await import('../../src/app/auth/callback/route')
+    return GET(new Request(`https://site.test/auth/callback?${qs}`))
+  }
+
+  describe.each(['cms', 'admin'])('%s', (area) => {
+    it.each(falhas)('%s: mostra Sem conexão no próprio callback', async (_nome, error) => {
+      exchange.mockReset().mockResolvedValue({ error })
+      const res = await get(`code=segredo-123&next=/${area}/reset`)
+      expect(res.status).toBe(503)
+      expect(res.headers.get('location')).toBeNull()
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      const html = await res.text()
+      expect(html).toContain('Sem conexão. Tente de novo.')
+      // href vazio: refaz este mesmo endereço, só no clique.
+      expect(html).toMatch(/<a href="" autofocus[^>]*>Tentar de novo<\/a>/)
+      expect(html).toContain(`href="/${area}/forgot"`)
+      expect(html).toContain(`href="/${area}/login"`)
+      expect(html).toContain('<meta name="referrer" content="no-referrer">')
+      expect(html).not.toContain('não vale')
+      expect(html).not.toContain('segredo-123')
+      expect(html).not.toMatch(/<script|http-equiv="refresh"/i)
+    })
+  })
+
+  it('código recusado pelo Auth continua indo à tela de reset', async () => {
+    exchange.mockReset().mockResolvedValue({ error: new AuthApiError('x', 404, 'flow_state_not_found') })
+    expect((await get('code=x&next=/cms/reset')).headers.get('location')).toBe('https://site.test/cms/reset')
+  })
+  it('login com Google sem resposta do Auth segue como antes', async () => {
+    exchange.mockReset().mockResolvedValue({ error: new AuthRetryableFetchError('x', 503) })
+    expect((await get('code=x&next=/cms')).headers.get('location')).toBe(
+      'https://site.test/cms/login?error=oauth_exchange_failed',
+    )
   })
 })
