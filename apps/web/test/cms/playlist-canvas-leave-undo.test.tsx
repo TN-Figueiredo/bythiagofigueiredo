@@ -166,6 +166,16 @@ describe('PlaylistCanvas: leaving and undoing', () => {
     expect(screen.queryByText('Restaurar')).toBeNull()
   })
 
+  it('says once that the restore got no answer', async () => {
+    renderCanvas({ onRestoreSnapshot: boom })
+    await flush()
+    fireEvent.keyDown(document.body, { key: 'h', ctrlKey: true }); await flush()
+    fireEvent.click(screen.getByText('preview version')); await flush()
+    fireEvent.click(screen.getByText('Restaurar')); await flush()
+    fireEvent.click(screen.getByText('confirm restore')); await flush(100)
+    expect(screen.getAllByText('No answer from the server. Check the canvas to see whether the version was restored.')).toHaveLength(1)
+  })
+
   it('asks the server again when the preview is closed', async () => {
     renderCanvas({})
     await flush()

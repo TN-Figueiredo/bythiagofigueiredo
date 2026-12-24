@@ -694,7 +694,9 @@ export function PlaylistCanvas({
     dispatch({ type: 'LOAD', items, edges })
     // Something coming back may no longer exist there (a removal sent and never answered): ask.
     const shownEdgeIds = new Set(state.edges.map(e => e.id))
-    if (items.some(i => !shownNow.has(i.id)) || edges.some(e => !shownEdgeIds.has(e.id))) router.refresh()
+    if (items.some(i => !shownNow.has(i.id)) || edges.some(e => !shownEdgeIds.has(e.id))) {
+      if (navigator.onLine) router.refresh()
+    }
     retryCountRef.current = 0
     if (hasPending(pending)) armSave(SAVE_DEBOUNCE_MS)
     settle()
@@ -936,7 +938,7 @@ export function PlaylistCanvas({
     setShowRestoreDialog(false)
     loadServerGraph(graph)
     // The graph in hand is from the last read: what was saved since is only on the server.
-    router.refresh()
+    if (navigator.onLine) router.refresh()
     if (hasPending(pendingDeltaRef.current)) armSave(SAVE_DEBOUNCE_MS)
   }, [graph, loadServerGraph, armSave, router])
 
@@ -949,6 +951,7 @@ export function PlaylistCanvas({
       for (const id of deletedEdgeIdsRef.current) removedEdgeIdsRef.current.delete(id)
       for (const ref of [deletedItemIdsRef, deletedEdgeIdsRef, warnedRef]) ref.current.clear()
       clearHistory()
+      toast.error('No answer from the server. Check the canvas to see whether the version was restored.')
       handleExitPreview()
     } else if (result.ok) {
       // The restored version replaces whatever was still waiting to be sent.
