@@ -2,6 +2,7 @@
 
 import { type ReactNode, useCallback, useState, useTransition } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import { useRememberHubQuery } from '../../_shared/hub-query'
 import { Kanban, CalendarDays, TrendingUp, Plus, Bell, Loader2, Settings } from 'lucide-react'
 import type { BlogHubSharedData, BlogTabId } from './hub-types'
 import { TagFilterChips } from '../_shared/tag-filter-chips'
@@ -47,6 +48,7 @@ export function HubClient({
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  useRememberHubQuery('cms:blog-hub', searchParams.toString())
   const [, startTransition] = useTransition()
   const activeTab = (searchParams.get('tab') as BlogTabId) || defaultTab
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null)

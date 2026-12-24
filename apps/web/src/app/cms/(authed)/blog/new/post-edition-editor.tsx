@@ -55,6 +55,7 @@ import { generateTagSlug } from '@/lib/cms/slug'
 import { savePost, saveCoverImage, uploadAsset, searchPosts } from '../[id]/edit/actions'
 import type { SavePostActionInput } from '../[id]/edit/actions'
 import { getValidTargets } from '../_hub/hub-utils'
+import { useHubHref } from '../../_shared/hub-query'
 import { ScheduleModal } from '../_tabs/editorial/schedule-modal'
 import { formatTagNameCms } from '../_hub/tag-locale'
 import { PipelinePill } from '../[id]/edit/pipeline-pill'
@@ -552,6 +553,7 @@ export function PostEditionEditor({
   // Mudança de status sem resposta: o post ainda parece rascunho, e o link pergunta.
   const [leavingDraft, setLeavingDraft] = useState(false)
   const statusDropdownRef = useRef<HTMLDivElement>(null)
+  const hubHref = useHubHref('cms:blog-hub', '/cms/blog', '/cms/blog')
 
   // ── UI state ──────────────────────────────────────────────────────────────
   const [showPreview, setShowPreview] = useState(false)
@@ -1158,7 +1160,7 @@ export function PostEditionEditor({
         {/* Left side */}
         <div className="flex items-center gap-3 min-w-0">
           <Link
-            href="/cms/blog"
+            href={hubHref}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
             <ArrowLeft size={14} />

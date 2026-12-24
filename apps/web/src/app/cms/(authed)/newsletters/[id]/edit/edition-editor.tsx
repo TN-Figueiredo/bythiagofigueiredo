@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { useHubHref } from '../../../_shared/hub-query'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -156,6 +157,7 @@ export function EditionEditor({
   // Agendando ou enviando: o status só muda quando a tela recarrega, e até lá o link pergunta.
   const [leavingDraft, setLeavingDraft] = useState(false)
   useEffect(() => setLeavingDraft(false), [status])
+  const hubHref = useHubHref('cms:newsletters-hub', '/cms/newsletters', '/cms/newsletters?tab=editorial')
   const [showPreview, setShowPreview] = useState(false)
   const [showScheduleModal, setShowScheduleModal] = useState(false)
   const [showSendNowModal, setShowSendNowModal] = useState(false)
@@ -628,7 +630,7 @@ export function EditionEditor({
         {/* Left side */}
         <div className="flex items-center gap-3 min-w-0 max-sm:flex-wrap">
           <Link
-            href="/cms/newsletters?tab=editorial"
+            href={hubHref}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
             <ArrowLeft size={14} />

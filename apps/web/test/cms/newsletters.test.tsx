@@ -137,6 +137,11 @@ function renderHub(params: URLSearchParams = new URLSearchParams()) {
 /* ─── Tests ─── */
 
 describe('Newsletter Hub', () => {
+  it('guarda a própria query para o link Hub do editor', () => {
+    renderHub(new URLSearchParams('tab=schedule&type=type-1'))
+    expect(window.sessionStorage.getItem('cms:newsletters-hub')).toBe('tab=schedule&type=type-1')
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     searchParamsMap = new URLSearchParams()

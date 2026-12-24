@@ -131,9 +131,9 @@ beforeEach(() => {
 afterEach(() => {
   link?.remove()
   cleanup()
-  window.sessionStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  window.sessionStorage.clear()
   vi.useRealTimers()
 })
 
@@ -265,6 +265,30 @@ describe.each(['newsletter', 'blog/new'] as const)('%s: botão Hub com texto pen
     expect(save).toHaveBeenCalledTimes(1)
     expect(reached).toEqual([false])
     expect(router.back).not.toHaveBeenCalled()
+  })
+})
+
+describe.each([
+  ['newsletter', 'cms:newsletters-hub', 'tab=schedule&type=t1', '/cms/newsletters', '/cms/newsletters?tab=editorial'],
+  ['blog/new', 'cms:blog-hub', 'tab=schedule&tag=t1&locale=en', '/cms/blog', '/cms/blog'],
+] as const)('%s: o link Hub volta com os filtros', (name, key, query, base, fallback) => {
+  const hubHref = async () => {
+    await EDITORS[name].open('draft')
+    return screen.getByRole('link', { name: 'Hub' }).getAttribute('href')
+  }
+
+  it('usa a query guardada pelo Hub, só com os parâmetros conhecidos', async () => {
+    window.sessionStorage.setItem(key, `${query}&next=/fora`)
+    expect(await hubHref()).toBe(`${base}?${query}`)
+  })
+
+  it('sem nada guardado: o href padrão', async () => {
+    expect(await hubHref()).toBe(fallback)
+  })
+
+  it('sessionStorage indisponível: o href padrão', async () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new Error('SecurityError') })
+    expect(await hubHref()).toBe(fallback)
   })
 })
 
