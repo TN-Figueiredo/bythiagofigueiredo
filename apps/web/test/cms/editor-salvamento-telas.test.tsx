@@ -382,6 +382,17 @@ describe('blog/new: publicar e agendar', () => {
     })
   })
 
+  it.each([/Back to draft/, /Archive/])('%s segue mesmo que o texto não grave', async (label) => {
+    blog.savePost.mockResolvedValue(fail)
+    renderBlog()
+    EDITORS['blog/new'].type('Novo texto')
+    fireEvent.click(screen.getByRole('button', { name: /^ready$/ }))
+    fireEvent.click(screen.getByRole('button', { name: label }))
+
+    await waitFor(() => expect(blog.movePost).toHaveBeenCalledTimes(1))
+    expect(toast.error).not.toHaveBeenCalledWith('Could not save the latest changes. Status not changed.')
+  })
+
   it('já publicado: arquivar com edição pendente não grava sem confirmação', async () => {
     renderBlog('published')
     EDITORS['blog/new'].type('Novo texto')

@@ -905,9 +905,13 @@ export function PostEditionEditor({
     }
 
     // Publicado: gravar aqui poria no ar um texto sem a confirmação.
-    if (currentStatus !== 'published' && hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
-      toast.error('Could not save the latest changes. Status not changed.')
-      return
+    if (currentStatus !== 'published' && hasUnsavedChanges) {
+      // Só publicar exige o texto gravado; arquivar ou voltar a rascunho seguem livres.
+      const { ok } = await forceSave(getSavePayload())
+      if (!ok && newStatus === 'published') {
+        toast.error('Could not save the latest changes. Status not changed.')
+        return
+      }
     }
 
     const result = await movePost(postId, newStatus)
