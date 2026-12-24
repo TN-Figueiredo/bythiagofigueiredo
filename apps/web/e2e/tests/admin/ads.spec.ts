@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures'
 import { AdsAdminPage } from '../../pages/AdsAdminPage'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('Admin / Ads', () => {
   test.use({ storageState: 'e2e/.auth/admin.json' })

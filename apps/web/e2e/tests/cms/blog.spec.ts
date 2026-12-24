@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures'
 import { BlogEditorPage } from '../../pages/BlogEditorPage'
 import { seedBlogPost } from '../../fixtures/seed-helpers'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('CMS / Blog', () => {
   test.use({ storageState: 'e2e/.auth/editor.json' })

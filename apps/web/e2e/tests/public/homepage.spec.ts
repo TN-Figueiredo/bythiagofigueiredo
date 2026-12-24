@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('Public / Homepage', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -30,9 +30,10 @@ test.describe('Public / Homepage', () => {
     expect(response?.status()).toBe(200)
     await expect(page.locator('main')).toBeVisible()
     // Either an article list or an empty state — both are acceptable
-    const articles = page.locator('article')
+    // a listagem não usa <article> (cards e lista são <div>): o que todo post tem é o link
+    const articles = page.locator('main a[href*="/blog/"]')
     const emptyState = page.getByText(/[Nn]enhum|[Ee]mpty|[Ss]em post/i)
-    await expect(articles.first().or(emptyState)).toBeVisible()
+    await expect(articles.first().or(emptyState.first())).toBeVisible()
   })
 
   test.describe('a11y', () => {

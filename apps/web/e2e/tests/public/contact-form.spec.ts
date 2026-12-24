@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures'
 import { PublicPage } from '../../pages/PublicPage'
-import AxeBuilder from '@axe-core/playwright'
+import AxeBuilder from '../../fixtures/axe'
 
 test.describe('Public / Formulário de Contato', () => {
   test.use({ storageState: 'e2e/.auth/public.json' })
