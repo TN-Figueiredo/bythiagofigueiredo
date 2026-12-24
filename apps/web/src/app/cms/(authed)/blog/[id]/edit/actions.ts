@@ -49,6 +49,11 @@ export type SavePostActionResult =
   | { ok: false; error: 'invalid_seo_extras'; details: ZodIssue[] }
   | { ok: false; error: 'db_error'; message: string }
 
+// supabase-js não lança: a falha de escrita volta em `error`.
+function writeFailed(error: { message: string }) {
+  return { ok: false as const, error: 'db_error' as const, message: error.message }
+}
+
 export async function savePost(
   id: string,
   locale: string,
@@ -106,11 +111,12 @@ export async function savePost(
       if (input.notes !== undefined) txPatch.notes = input.notes && input.notes.length > 0 ? input.notes : null
       if (input.pull_quote !== undefined) txPatch.pull_quote = input.pull_quote || null
       if (input.key_points !== undefined) txPatch.key_points = input.key_points && input.key_points.length > 0 ? input.key_points : null
-      await supabase
+      const { error } = await supabase
         .from('blog_translations')
         .update(txPatch)
         .eq('post_id', id)
         .eq('locale', locale)
+      if (error) return writeFailed(error)
     } catch (e) {
       return { ok: false, error: 'db_error' as const, message: e instanceof Error ? e.message : String(e) }
     }
@@ -122,15 +128,18 @@ export async function savePost(
       if (input.category !== undefined) postPatch.category = input.category
       if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
       if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
-      await supabase.from('blog_posts').update(postPatch).eq('id', id)
+      const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
+      if (error) return writeFailed(error)
     }
 
     if (input.hashtag_ids !== undefined) {
       const supabase = getSupabaseServiceClient()
-      await supabase.from('post_hashtags').delete().eq('post_id', id)
+      const { error: deleteError } = await supabase.from('post_hashtags').delete().eq('post_id', id)
+      if (deleteError) return writeFailed(deleteError)
       if (input.hashtag_ids.length > 0) {
         const rows = input.hashtag_ids.map(hid => ({ post_id: id, hashtag_id: hid }))
-        await supabase.from('post_hashtags').insert(rows)
+        const { error } = await supabase.from('post_hashtags').insert(rows)
+        if (error) return writeFailed(error)
       }
     }
 
@@ -197,7 +206,8 @@ export async function savePost(
     if (input.category !== undefined) postPatch.category = input.category
     if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
     if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
-    await supabase.from('blog_posts').update(postPatch).eq('id', id)
+    const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
+    if (error) return writeFailed(error)
   }
 
   // Workaround: @tn-figueiredo/cms@0.2.0 `UpdatePostInput.translation` does
@@ -215,11 +225,12 @@ export async function savePost(
   if (seoExtras !== null) {
     try {
       const supabase = getSupabaseServiceClient()
-      await supabase
+      const { error } = await supabase
         .from('blog_translations')
         .update({ seo_extras: seoExtras })
         .eq('post_id', id)
         .eq('locale', locale)
+      if (error) return writeFailed(error)
     } catch (e) {
       return {
         ok: false,
@@ -241,25 +252,28 @@ export async function savePost(
 
     if (Object.keys(txPatch).length > 0) {
       const supabase = getSupabaseServiceClient()
-      await supabase
+      const { error } = await supabase
         .from('blog_translations')
         .update(txPatch)
         .eq('post_id', id)
         .eq('locale', locale)
+      if (error) return writeFailed(error)
     }
   }
 
   // Blog overhaul: sync hashtags
   if (input.hashtag_ids !== undefined) {
     const supabase = getSupabaseServiceClient()
-    await supabase.from('post_hashtags').delete().eq('post_id', id)
+    const { error: deleteError } = await supabase.from('post_hashtags').delete().eq('post_id', id)
+    if (deleteError) return writeFailed(deleteError)
 
     if (input.hashtag_ids.length > 0) {
       const rows = input.hashtag_ids.map(hid => ({
         post_id: id,
         hashtag_id: hid,
       }))
-      await supabase.from('post_hashtags').insert(rows)
+      const { error } = await supabase.from('post_hashtags').insert(rows)
+      if (error) return writeFailed(error)
     }
   }
 

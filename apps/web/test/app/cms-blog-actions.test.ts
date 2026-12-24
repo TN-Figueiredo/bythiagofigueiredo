@@ -156,6 +156,47 @@ describe('savePost', () => {
   })
 })
 
+describe('savePost: gravação do corpo que volta com {error}', () => {
+  const corpo = { content_mdx: '', title: 'T', slug: 's', content_json: { type: 'doc', content: [] } }
+  const falha = { error: { message: 'boom' } }
+  const eqDuplo = () => ({ eq: () => Promise.resolve({ error: null }) })
+
+  beforeEach(() => {
+    vi.mocked(authGuards.requireSiteAdminForRow).mockResolvedValue({ siteId: 's1' })
+  })
+
+  it.each([
+    ['blog_translations.update', 'blog_translations', { update: () => ({ eq: () => ({ eq: () => Promise.resolve(falha) }) }) }],
+    ['blog_posts.update', 'blog_posts', { update: () => ({ eq: () => Promise.resolve(falha) }) }],
+    ['post_hashtags.delete', 'post_hashtags', { delete: () => ({ eq: () => Promise.resolve(falha) }) }],
+    ['post_hashtags.insert', 'post_hashtags', { delete: () => ({ eq: () => Promise.resolve({ error: null }) }), insert: () => Promise.resolve(falha) }],
+  ])('%s', async (_nome, alvo, builder) => {
+    const padrao = fromMock.getMockImplementation()!
+    fromMock.mockImplementation(((table: string) =>
+      table === alvo ? builder : { update: () => ({ eq: eqDuplo }) }) as never)
+    try {
+      const result = await savePost('p1', 'pt-BR', { ...corpo, hashtag_ids: ['h1'] })
+      expect(result).toEqual({ ok: false, error: 'db_error', message: 'boom' })
+    } finally {
+      fromMock.mockImplementation(padrao)
+    }
+  })
+
+  it('MDX: erro ao gravar seo_extras ou hashtags também volta', async () => {
+    const padrao = fromMock.getMockImplementation()!
+    fromMock.mockImplementation((() => ({
+      update: () => ({ eq: eqDuplo }),
+      delete: () => ({ eq: () => Promise.resolve(falha) }),
+    })) as never)
+    try {
+      const result = await savePost('p1', 'pt-BR', { content_mdx: '# a', title: 'T', slug: 's', hashtag_ids: [] })
+      expect(result).toEqual({ ok: false, error: 'db_error', message: 'boom' })
+    } finally {
+      fromMock.mockImplementation(padrao)
+    }
+  })
+})
+
 describe('savePost frontmatter parsing', () => {
   beforeEach(() => {
     vi.mocked(authGuards.requireSiteAdminForRow).mockResolvedValue({ siteId: 's1' })
