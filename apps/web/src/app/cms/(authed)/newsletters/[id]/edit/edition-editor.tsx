@@ -16,7 +16,7 @@ import { useMediaGallery } from '../../../_shared/media/use-media-gallery'
 import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
-import { useAutosave } from '../../../_shared/editor/use-autosave'
+import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
 import { putHandoff, peekHandoff, clearHandoff, waitSettled } from '../../../_shared/editor/new-item-handoff'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
@@ -313,7 +313,12 @@ export function EditionEditor({
       putHandoff(result.editionId, readHandoff)
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current) {
-        lateSaveRef.current = saveEdition(result.editionId, getSavePayload()).catch(() => null)
+        // Recusa ou exceção: o texto fica na cópia local.
+        const data = getSavePayload()
+        const id = result.editionId
+        lateSaveRef.current = saveEdition(id, data)
+          .then((r) => { if (!r.ok) writeDraft(id, data) })
+          .catch(() => writeDraft(id, data))
       }
       setEditionId(result.editionId)
     } else {

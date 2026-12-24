@@ -439,3 +439,38 @@ describe('item novo: sair da tela antes de a criação responder', () => {
     expect(router.replace).not.toHaveBeenCalled()
   })
 })
+
+describe('item novo: gravação direta recusada deixa cópia local', () => {
+  const refusals = [
+    ['ok:false', () => Promise.resolve({ ok: false, error: 'db' })],
+    ['exceção', () => Promise.reject(new Error('rede'))],
+  ] as const
+
+  it.each(refusals)('newsletter: %s', async (_name, refuse) => {
+    const creation = deferred<{ ok: true; editionId: string }>()
+    nl.createEdition.mockReturnValue(creation.promise)
+    nl.saveEdition.mockImplementation(refuse)
+    const view = render(newsletter(null))
+    change(body(), 'não pode sumir')
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
+    view.unmount()
+    await act(async () => { creation.resolve({ ok: true, editionId: 'n40' }) })
+    await tick()
+    expect(localStorage.getItem('editor-draft-n40')).toContain('não pode sumir')
+  })
+
+  it.each(refusals)('blog: %s', async (_name, refuse) => {
+    const creation = deferred<{ ok: true; postId: string; slug: string }>()
+    blog.createPost.mockReturnValue(creation.promise)
+    blog.savePost.mockImplementation(refuse)
+    const view = render(postNew())
+    change(screen.getByLabelText('Post title'), 'Título')
+    change(body(), 'não pode sumir')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+    view.unmount()
+    await act(async () => { creation.resolve({ ok: true, postId: 'p40', slug: 'titulo-1700000000000' }) })
+    await tick()
+    expect(localStorage.getItem('editor-draft-p40')).toContain('não pode sumir')
+  })
+})
