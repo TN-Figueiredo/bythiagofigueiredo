@@ -24,7 +24,7 @@ vi.mock('@/lib/cms/site-context', () => ({
   getSiteContext: async () => site,
   tryGetSiteContext: async () => site,
 }))
-vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({ requireSiteScope: async () => ({ ok: true }) }))
+vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({ requireSiteScope: async () => ({ ok: true, user: { id: 'u1' } }) }))
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }))
 vi.mock('@tn-figueiredo/cms-ui/client', () => ({ CmsTopbar: () => null }))
 vi.mock('@/lib/supabase/service', () => ({

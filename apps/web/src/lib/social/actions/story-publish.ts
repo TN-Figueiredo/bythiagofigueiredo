@@ -192,7 +192,6 @@ export async function saveStoryDraft(
       .select('id')
       .single()
 
-    if (insertError?.code === '23505') return { ok: false, error: 'Post não encontrado' }
     if (insertError) {
       // Id já usado e invisível neste site: o post é de outro site.
       if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('saveStoryDraft')
@@ -294,7 +293,6 @@ export async function publishStoryNow(
         .select('*')
         .single()
 
-      if (insertError?.code === '23505') return { ok: false, error: 'Post não encontrado' }
       if (insertError) {
         // Id já usado e invisível neste site: o post é de outro site.
         if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('publishStoryNow')
@@ -452,7 +450,6 @@ export async function scheduleStory(
       .select('id')
       .single()
 
-    if (insertError?.code === '23505') return { ok: false, error: 'Post não encontrado' }
     if (insertError) {
       // Id já usado e invisível neste site: o post é de outro site.
       if (insertError.code === UNIQUE_VIOLATION) return duplicatedId('scheduleStory')

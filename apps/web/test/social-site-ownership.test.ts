@@ -6,10 +6,12 @@ const SITE = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
 const MY_POST = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const THEIR_POST = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const C1 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const C2 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 
 vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }))
-vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))
 vi.mock('@/lib/supabase/service', () => ({ getSupabaseServiceClient: vi.fn() }))
 vi.mock('@/lib/social/actions/_shared', () => ({
   requireEditAccess: vi.fn(async () => ({ siteId: SITE, userId: 'u1' })),
@@ -17,7 +19,7 @@ vi.mock('@/lib/social/actions/_shared', () => ({
   SENTRY_TAG: {},
   zodError: () => 'invalid',
 }))
-vi.mock('@/lib/social/workflows', () => ({ publishSocialPost: vi.fn(async () => undefined) }))
+vi.mock('@/lib/social/workflows', () => ({ publishSocialPost: vi.fn(async () => ({ status: 'completed' })) }))
 
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { saveStoryDraft, publishStoryNow, scheduleStory } from '@/lib/social/actions/story-publish'
@@ -38,8 +40,8 @@ beforeEach(() => {
     social_posts: [post(MY_POST, SITE), post(THEIR_POST, OTHER)],
     social_deliveries: [],
     social_connections: [
-      { id: 'c1', site_id: SITE, provider: 'instagram' },
-      { id: 'c2', site_id: OTHER, provider: 'youtube' },
+      { id: C1, site_id: SITE, provider: 'instagram' },
+      { id: C2, site_id: OTHER, provider: 'youtube' },
     ],
     post_metrics: [
       { post_id: MY_POST, slide_index: null, reach: 1 },
@@ -74,7 +76,7 @@ describe('story actions: post ownership', () => {
   })
 
   it('getBestTimes ignores connections of another site', async () => {
-    const res = await getBestTimes(['c1', 'c2'])
+    const res = await getBestTimes([C1, C2])
     expect(res.ok && Object.keys(res.data)).toEqual(['instagram'])
   })
 })
