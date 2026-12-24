@@ -289,3 +289,46 @@ describe('useAutosave: publicado (guarded) só envia o confirmado', () => {
     expect(result.current.hasUnsavedChanges).toBe(true)
   })
 })
+
+describe('useAutosave: cópia recuperada', () => {
+  const recovered = () => [...store.keys()].filter((k) => k.startsWith('editor-recovered-ed-1-'))
+
+  beforeEach(() => {
+    store.clear()
+    vi.useFakeTimers({ now: 1_000_000 })
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, writable: true, configurable: true })
+    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a mesma sobra aberta duas vezes gera uma cópia só', async () => {
+    store.set(KEY, '{"t":"velho"}')
+    setup(vi.fn()).unmount()
+    await tick(1000)
+    store.set(KEY, '{"t":"velho"}')
+    setup(vi.fn())
+    expect(recovered()).toHaveLength(1)
+    expect(store.has(KEY)).toBe(false)
+  })
+
+  it('se a cópia não pode ser movida, a chave ativa fica intacta mesmo depois de salvar', async () => {
+    store.set(KEY, '{"t":"velho"}')
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        ...storage,
+        setItem: (k: string, v: string) => {
+          if (k.startsWith('editor-recovered-')) throw new Error('QuotaExceededError')
+          store.set(k, v)
+        },
+      },
+      writable: true,
+      configurable: true,
+    })
+    const saveFn = vi.fn().mockResolvedValue({ ok: true })
+    const { result } = setup(saveFn)
+    await act(async () => { result.current.saveNow({ t: 'novo' }) })
+    expect(saveFn).toHaveBeenCalledTimes(1)
+    expect(result.current.state).toBe('saved')
+    expect(store.get(KEY)).toBe('{"t":"velho"}')
+  })
+})

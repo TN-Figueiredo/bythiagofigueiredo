@@ -54,6 +54,15 @@ function removeDraft(editionId: string) {
   }
 }
 
+function hasRecovered(editionId: string, stored: string): boolean {
+  const prefix = `${LS_RECOVERED_PREFIX}${editionId}-`
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key?.startsWith(prefix) && localStorage.getItem(key) === stored) return true
+  }
+  return false
+}
+
 /** `stale`: o servidor aceitou, mas já há texto mais novo na tela. */
 interface AttemptResult {
   ok: boolean
@@ -85,6 +94,8 @@ export function useAutosave({
   const runningRef = useRef<Promise<AttemptResult> | null>(null)
   const queuedRef = useRef<Promise<AttemptResult> | null>(null)
   const mountedRef = useRef(true)
+  // A cópia antiga não pôde ser movida: a chave ativa não pode ser tocada.
+  const keepDraftRef = useRef(false)
   const optionsRef = useRef({ editionId, saveFn, enabled, maxRetries, mode })
   optionsRef.current = { editionId, saveFn, enabled, maxRetries, mode }
   const getPayloadRef = useRef(getPayload)
@@ -103,6 +114,10 @@ export function useAutosave({
   const clearRetry = useCallback(() => {
     if (retryRef.current) clearTimeout(retryRef.current)
     retryRef.current = null
+  }, [])
+
+  const saveDraft = useCallback((id: string, data: Record<string, unknown>) => {
+    if (!keepDraftRef.current) writeDraft(id, data)
   }, [])
 
   const setLatest = useCallback((data: Record<string, unknown>) => {
@@ -134,14 +149,14 @@ export function useAutosave({
       clearRetry()
 
       if (typeof window !== 'undefined' && !navigator.onLine) {
-        writeDraft(id, data)
+        saveDraft(id, data)
         setState('offline')
         return { ok: false }
       }
 
       setState('saving')
       // Antes do envio: fechar a aba durante a espera não perde o texto.
-      writeDraft(id, latestRef.current ?? data)
+      saveDraft(id, latestRef.current ?? data)
       let ok = false
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
@@ -170,12 +185,12 @@ export function useAutosave({
         } else {
           setState('saved')
           setHasUnsavedChanges(false)
-          removeDraft(id)
+          if (!keepDraftRef.current) removeDraft(id)
         }
         return { ok: true, stale }
       }
 
-      writeDraft(id, latestRef.current ?? data)
+      saveDraft(id, latestRef.current ?? data)
       setState('error')
       // Edição mais nova manda: o debounce ou a fila cuidam dela.
       if (!stale && mountedRef.current && retryCountRef.current < optionsRef.current.maxRetries) {
@@ -191,7 +206,7 @@ export function useAutosave({
     })
     runningRef.current = running
     return running
-  }, [clearRetry, setHasUnsavedChanges])
+  }, [clearRetry, saveDraft, setHasUnsavedChanges])
 
   const sendNow = useCallback((data: Record<string, unknown>) => {
     if (!optionsRef.current.editionId || !optionsRef.current.enabled) return
@@ -279,6 +294,7 @@ export function useAutosave({
   // localStorage recovery: a cópia NÃO vira pendente (a tela mostra o texto do servidor,
   // e só o que está na tela vai ao servidor). Ela é guardada à parte, sem ser apagada.
   useEffect(() => {
+    keepDraftRef.current = false
     if (!editionId || !enabled) return
     try {
       const key = `${LS_PREFIX}${editionId}`
@@ -290,10 +306,17 @@ export function useAutosave({
         localStorage.removeItem(key)
         return
       }
-      localStorage.setItem(`${LS_RECOVERED_PREFIX}${editionId}-${Date.now()}`, stored)
-      localStorage.removeItem(key)
+      try {
+        if (!hasRecovered(editionId, stored)) {
+          localStorage.setItem(`${LS_RECOVERED_PREFIX}${editionId}-${Date.now()}`, stored)
+        }
+        localStorage.removeItem(key)
+      } catch {
+        // Cheio: a cópia fica onde está, e nenhum salvamento desta tela a toca.
+        keepDraftRef.current = true
+      }
     } catch {
-      /* bloqueado ou cheio: a cópia fica onde está */
+      /* armazenamento bloqueado */
     }
   }, [editionId, enabled])
 
