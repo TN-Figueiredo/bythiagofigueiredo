@@ -5,6 +5,7 @@ import {
   signInWithGoogle as signInWithGoogleBase,
 } from '@tn-figueiredo/auth-nextjs/actions'
 import type { ActionResult } from '@tn-figueiredo/auth-nextjs/actions'
+import { destinoSeguro } from './destino'
 
 function deriveStorageKey(supabaseUrl: string): string {
   const projectRef = new URL(supabaseUrl).hostname.split('.')[0]
@@ -99,6 +100,6 @@ export async function signInWithGoogle(
 ): Promise<ActionResult<{ url: string }>> {
   return signInWithGoogleBase({
     appUrl: input.appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? '',
-    redirectTo: input.redirectTo ?? '/cms',
+    redirectTo: destinoSeguro(input.redirectTo),
   })
 }
