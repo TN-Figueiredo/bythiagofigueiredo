@@ -14,10 +14,10 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { garantirMg6, q1, escalar, criarSite, criarCanal, criarUsuario } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MG4_FIXTURE = fileURLToPath(new URL('../fixtures/sql/a5-e4-mg4.sql', import.meta.url))
 const DUAS = ['competitor_video_marks', 'competitor_video_mark_misses'] as const
 const ANCORA = Date.UTC(2026, 7, 3, 10, 0)

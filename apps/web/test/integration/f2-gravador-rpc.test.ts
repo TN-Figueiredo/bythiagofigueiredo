@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarCanal, criarSite } from '../helpers/mg6'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import type { ObservatoryRows } from '@/lib/youtube/observatorio/load'
@@ -27,7 +27,7 @@ vi.mock('@/lib/youtube/observatorio/load', async (orig) => {
 import { rodarSinaisDoNicho } from '@/lib/youtube/observatorio/sinais/gravador'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const AGORA = new Date(NOW)
 
 /** 9 vídeos normais por canal + 1 estourando falando do Egito, em dois canais. */

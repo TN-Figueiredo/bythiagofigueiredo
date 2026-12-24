@@ -1,11 +1,10 @@
 /** Manutenção M3b: o SQL da migration vive em supabase/rascunhos/m3b.sql até a Tarefa 10 (TRAVA M3b-1). Este é o único lugar que a Tarefa 10 muda. */
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from './db-skip'
+import { skipIfNoLocalDb, localDbUrl } from './db-skip'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { garantirParticoesDaDiaria, travarDdl } from './ddl-testes'
-import { lerMigrations, type Migration } from './migrations'
 
 export const M3B_SQL_CAMINHO: string = resolve(__dirname, '../../../../supabase/migrations', readdirSync(resolve(__dirname, '../../../../supabase/migrations')).find(n => n.endsWith('_manutencao_m3b_arquivo.sql')) ?? 'manutencao_m3b_ausente.sql')
 export const M3B_EM_MIGRATION = true
@@ -32,36 +31,10 @@ export function sqlM3bAte(ate?: ParteM3b): string {
   return sql.slice(0, fim)
 }
 
-/** Os nomes das funções de `public` que o texto cria (`create [or replace] function`), fora de linhas de comentário. */
-export function funcoesCriadas(sql: string): Set<string> {
-  const semComentario = sql.replace(/^\s*--.*$/gm, '')
-  return new Set([...semComentario.matchAll(/create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?"?(\w+)"?\s*\(/gi)].map(m => m[1]!.toLowerCase()))
-}
-
-/**
- * As migrations posteriores à M3b que redefinem alguma das funções criadas em `sqlAplicado`, na ordem de aplicação.
- * A lista sai do conteúdo das migrations (nada de nomes copiados): uma migration nova que redefina função da M3b entra sozinha.
- */
-export function redefinicoesPosteriores(sqlAplicado: string, migs: readonly Migration[] = lerMigrations()): Migration[] {
-  const daM3b = funcoesCriadas(sqlAplicado)
-  const m3b = migs.findIndex(m => m.arquivo.endsWith('_manutencao_m3b_arquivo.sql'))
-  if (m3b < 0) throw new Error('migration *_manutencao_m3b_arquivo ausente')
-  return migs.slice(m3b + 1).filter(m => [...funcoesCriadas(m.sql)].some(f => daM3b.has(f)))
-}
-
-/**
- * Aplica a M3b até a parte `ate` (inclusive), na conexão dada. O chamador abre e desfaz a transação.
- * Banco que já tinha a M3b (CI: todas as migrations): reaplicar a 000002 devolve as funções ao corpo antigo, então entram por cima,
- * em ordem e inteiras, as migrations posteriores que redefinem função do trecho aplicado (função de parte não aplicada segue a instalada).
- * Banco sem a M3b: só a M3b (as posteriores dependem de objetos que o chamador ainda vai criar).
- */
+/** Aplica o rascunho até a parte `ate` (inclusive), na conexão dada. O chamador abre e desfaz a transação. */
 export async function aplicarM3b(c: Client, ate?: ParteM3b): Promise<void> {
   await travarDdl(c)   // Yannis N4
-  const jaTinha = await m3bNoBanco(c)
-  const sql = sqlM3bAte(ate)
-  await c.query(sql)
-  if (!jaTinha) return
-  for (const m of redefinicoesPosteriores(sql)) await c.query(m.sql)
+  await c.query(sqlM3bAte(ate))
 }
 export async function m3bNoBanco(c: Client): Promise<boolean> {
   const r = await c.query(`select to_regclass('public.obs_archive_units') is not null as ok`)
@@ -124,6 +97,7 @@ export const corridasLigadas = (): boolean => !skipIfNoLocalDb() && process.env.
 export function urlDasCorridas(): string {
   const u = process.env.SUPABASE_DB_URL
   if (!u) throw new Error('M3B_CORRIDAS=1 exige SUPABASE_DB_URL explícito (banco de integração, ex.: 54422); o padrão 54322 é o do navegador')
+  localDbUrl({ SUPABASE_DB_URL: u }) // recusa host remoto
   if (/:54322\//.test(u)) throw new Error('M3B_CORRIDAS=1 não roda no 54322 (banco do navegador)')
   return u
 }

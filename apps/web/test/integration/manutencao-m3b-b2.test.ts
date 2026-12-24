@@ -10,7 +10,7 @@ import { Client } from 'pg'
 import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM2 } from '../helpers/m2'
 import { aplicarM3b, escalar, q1, semearCanal, semearDiaria } from '../helpers/m3b'
 import { M10A_SQL } from './video-antigo-m10a-caminho'
@@ -20,7 +20,7 @@ import { montarManifesto, type LinhasDoManifesto } from '@/lib/youtube/observato
 import { RespostaPlanoB2, RespostaAtestarB2 } from '@/lib/youtube/observatorio/arquivo-mensal/contrato'
 
 const M3B_FILE_ID_REAL = resolve(__dirname, '../../../../supabase/migrations/20261028000001_manutencao_m3b_file_id_real.sql')
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
 const DAILY = 'competitor_video_daily'
 const EARLY = 'competitor_video_early'

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom'
 import { expect, vi } from 'vitest'
+import { exigeBancoLocalNoAmbiente } from './helpers/db-skip'
 
 // The observatório suites evaluate the whole mockup oracle (dados.cjs, ~200 KB) inside a vm. That costs ~0.4 s on a
 // laptop and 3–5 s on the CI runner, right at the default 5 s per-test limit: four different tests timed out there on
@@ -18,3 +19,6 @@ if (process.env.HAS_LOCAL_DB === '1') {
   process.env.SUPABASE_SERVICE_ROLE_KEY ??=
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU'
 }
+
+// Com HAS_LOCAL_DB=1, nenhum teste roda apontando para um banco que não seja desta máquina (os .env.local são de produção).
+exigeBancoLocalNoAmbiente()

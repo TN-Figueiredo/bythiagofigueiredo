@@ -10,11 +10,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { readFileSync } from 'node:fs'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearCena, tenta, escalar, q1, lerSqlDaMg6, MG6_FIXTURE, type Cena } from '../helpers/mg6'
 import { emTransacaoComX3, lerSqlDaX3, garantirX3 } from '../helpers/x3'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const CINCO = ['competitor_playlist_reads', 'competitor_playlists', 'competitor_playlist_versions', 'competitor_playlist_items', 'competitor_channel_sections']
 const FUNCOES = [
   'competitor_x3_guard(uuid, uuid)',

@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearTesteAb, clienteServico, seedStaffUser, deleteAuthUser } from '../helpers/db-seed'
 
 const emailsEnviados = vi.hoisted(() => [] as Array<{ html: string }>)
@@ -20,7 +20,7 @@ import { fanOutToSiteAdminsDetailed } from '@/lib/notifications/fan-out-to-admin
 import type { ContextoTarefa } from '@/lib/youtube/agenda/tipos'
 
 vi.setConfig({ testTimeout: 60_000 })
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const DIA = 86_400_000
 
 describe.skipIf(skipIfNoLocalDb())('F1a-tela-1 T1: fechamento por silêncio e fan-out (banco)', () => {

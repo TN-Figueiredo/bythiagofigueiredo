@@ -10,11 +10,11 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearTesteAb } from '../helpers/db-seed'
 
 vi.setConfig({ testTimeout: 60_000 })
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('M7b T1: guarda escolha_*, gatilho do histórico, CHECK ab_event', () => {
   let pg: Client

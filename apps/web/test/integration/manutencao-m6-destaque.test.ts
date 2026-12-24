@@ -3,11 +3,11 @@
 /** M6 parte 4 (plano M6, Tarefa 4; itens 42, 89, 115): o destaque e a volta. begin … rollback (o destaque nunca é confirmado aqui; o item 128 é da Tarefa 6). */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, tenta, semearCanal, semearDiaria } from '../helpers/m3b'
 import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
 const D = 'competitor_video_daily'
 type Resp = { status: string; codigo?: string; faltam?: Array<{ codigo: string }>; linhas?: number; volta_fora_de_ordem?: boolean; conteudo_mudou?: boolean; protecao_faltam?: string[]; mae_travada_ms?: number }

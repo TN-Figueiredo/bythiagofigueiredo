@@ -2,9 +2,9 @@
 // não vem das migrations, então aqui quem liga o RLS é a própria função.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const SEM_RLS = `select c.relname from pg_inherits i join pg_class c on c.oid = i.inhrelid
   where i.inhparent in ('public.link_clicks'::regclass, 'public.linktree_events'::regclass) and not c.relrowsecurity`
 

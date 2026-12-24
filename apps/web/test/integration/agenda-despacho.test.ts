@@ -20,7 +20,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NextRequest } from 'next/server'
-import { skipIfNoLocalDb, localSupabaseUrl } from '../helpers/db-skip'
+import { skipIfNoLocalDb, localSupabaseUrl, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, seedStaffUser } from '../helpers/db-seed'
 
 // ── os módulos que o teste espia ou isola (nada disto troca o comportamento de um disparo da agenda) ───────────────────────────────
@@ -81,7 +81,7 @@ import { GET as rotaSyncYoutube } from '@/app/api/cron/sync-youtube/route'
 import { recordCronFailure } from '@/lib/cron-health'
 import { apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const RUN = !skipIfNoLocalDb()
 if (RUN) vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 })
 const HORA = 3_600_000

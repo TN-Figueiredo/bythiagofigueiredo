@@ -3,11 +3,11 @@
 /** M6, item 116 (plano M6, Tarefa 9): mês descartado continua sendo relido em rodízio; a falta e a diferença desarmam. begin … rollback. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar } from '../helpers/m3b'
 import { prepararM6, vinteQuatroDescartados } from '../helpers/m6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('M6 item 116: o rodízio dos meses descartados', () => {
   let c: Client

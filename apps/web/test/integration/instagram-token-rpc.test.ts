@@ -16,13 +16,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SUPABASE_URL, SERVICE_KEY, seedSite } from '../helpers/db-seed'
 import type { InstagramAccountRow, InstagramSyncMode } from '@/lib/instagram/types'
 import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 
 const PG_URL =
-  process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+  dbUrlDoTeste()
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../../../supabase/migrations', import.meta.url))
 

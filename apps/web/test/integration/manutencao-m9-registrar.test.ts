@@ -2,12 +2,12 @@
 /** M9 Tarefa 3: abrir, registrar, bloquear e desbloquear o expurgo (o que a rota C14 chama). Tudo em begin … rollback (54422). */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, escalar, tenta, semearCanal } from '../helpers/m3b'
 import { aplicarM9 } from '../helpers/m9'
 import { travarDdl } from '../helpers/ddl-testes'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const H = (ch: string): string => ch.repeat(64)
 const DAILY = 'competitor_video_daily'
 const EARLY = 'competitor_video_early'

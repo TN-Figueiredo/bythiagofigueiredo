@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { q1, SITE_TESTE, semearCanal } from '../helpers/m3b'
 import { prepararM5, M5_SQL_CAMINHO } from '../helpers/m5'
 
 /** Padrão 54322 (o banco do CI, como test/helpers/m2.ts); local: SUPABASE_DB_URL do bythiago_int (54422). Tudo em begin … rollback. */
-const URL_INT = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const URL_INT = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('M5 parte 1: online desde', () => {
   let c: Client

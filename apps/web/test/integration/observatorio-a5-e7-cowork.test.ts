@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SERVICE_KEY } from '../helpers/db-seed'
 import { criarCanal, criarSite, criarVideo, q1 } from '../helpers/mg6'
 
@@ -40,7 +40,7 @@ const URL_BANCO = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
 const NA_CI = process.env.CI === 'true'
 const HOST_BANCO = NA_CI ? '127.0.0.1:54321' : '127.0.0.1:54421'
 const PORTA_PG = NA_CI ? ':54322/' : ':54422/'
-const PG_URL = process.env.SUPABASE_DB_URL ?? (NA_CI ? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' : '')
+const PG_URL = process.env.SUPABASE_DB_URL ? dbUrlDoTeste() : (NA_CI ? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' : '')
 const LIMITE_DE_TEMPO_MS = 10_000
 const LIMITE_DE_BYTES = 80_000
 

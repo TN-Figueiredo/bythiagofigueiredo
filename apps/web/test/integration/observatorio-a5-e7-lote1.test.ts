@@ -12,7 +12,7 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SERVICE_KEY } from '../helpers/db-seed'
 import { criarCanal, criarSite, criarVideo, q1 } from '../helpers/mg6'
 import { listCompetitorChanges, listCompetitorChannels } from '@/lib/pipeline/services/competitors'
@@ -26,7 +26,7 @@ const URL_BANCO = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
 const NA_CI = process.env.CI === 'true'
 const HOST_BANCO = NA_CI ? '127.0.0.1:54321' : '127.0.0.1:54421'
 const PORTA_PG = NA_CI ? ':54322/' : ':54422/'
-const PG_URL = process.env.SUPABASE_DB_URL ?? (NA_CI ? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' : '')
+const PG_URL = process.env.SUPABASE_DB_URL ? dbUrlDoTeste() : (NA_CI ? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' : '')
 
 const RETRATO_CHANGES = JSON.parse(readFileSync(new URL('../api/pipeline/__retratos__/e7-changes-hoje.json', import.meta.url), 'utf8')) as {
   sem_filtro: { changes: Array<Record<string, unknown>> } & Record<string, unknown>

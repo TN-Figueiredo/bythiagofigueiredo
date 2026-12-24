@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, semearCanal } from '../helpers/m3b'
 import { criarUsuario } from '../helpers/mg6'
 import { aplicarM9 } from '../helpers/m9'
@@ -17,7 +17,7 @@ import { lerPendencias } from '@/lib/youtube/observatorio/arquivo-mensal/pendenc
 import { lerPendencias as lerPendenciasV1 } from '../fixtures/pendencias-v1-staging'
 import { CorpoExpurgo } from '@/lib/youtube/observatorio/arquivo-mensal/expurgo-contrato'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const H = (ch: string): string => ch.repeat(64)
 const DAILY = 'competitor_video_daily'
 const MES = '2026-09-01'

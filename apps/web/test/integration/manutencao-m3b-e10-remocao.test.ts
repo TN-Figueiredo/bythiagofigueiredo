@@ -6,14 +6,14 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { garantirComT13, semearCena, exportarConferirConfirmar, escalar, q1, tenta } from '../helpers/mg6'
 import { aplicarM2 } from '../helpers/m2'
 import { readFileSync } from 'node:fs'
 import { aplicarM3b, M3B_SQL, M3B_DESFAZER_CAMINHO } from '../helpers/m3b'
 import { desfazerRecusa } from '../helpers/m3b-recusa'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MD5_DO_11B = '96fccc5423bdf22ef680692adb5f99cd'
 
 describe.skipIf(skipIfNoLocalDb())('M3b e a E10: competitor_channel_remove_archived declara o destino do arquivo', () => {
