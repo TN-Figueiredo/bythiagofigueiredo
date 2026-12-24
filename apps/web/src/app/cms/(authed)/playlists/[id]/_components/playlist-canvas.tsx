@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Toaster, toast } from 'sonner'
+import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
+import { applyPending, emptyDelta, hasPending, mergeFailedDelta, type PendingDelta } from '@/lib/playlists/delta-queue'
 import {
   useCanvas,
   useDragNode,
@@ -55,6 +58,10 @@ type SaveState = 'saved' | 'saving' | 'error'
 // A server action can throw (database down); the screen treats it like any refused save.
 const unavailable = () => ({ ok: false as const, error: 'unavailable' })
 
+const SAVE_DEBOUNCE_MS = 1500
+// One wait per automatic retry; after the last one the error stays until the person acts.
+const RETRY_DELAYS_MS = [2000, 5000, 15000]
+
 interface PlaylistCanvasProps {
   graph: PlaylistGraph
   siteId: string
@@ -102,6 +109,9 @@ export function PlaylistCanvas({
 }: PlaylistCanvasProps) {
   const router = useRouter()
   const [state, dispatch] = useReducer(graphReducer, undefined, initialGraphState)
+  // What is on screen when an answer arrives, not when the request left.
+  const stateRef = useRef(state)
+  stateRef.current = state
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [showSettings, setShowSettings] = useState(false)
   const [showPicker, setShowPicker] = useState(false)
@@ -159,30 +169,50 @@ export function PlaylistCanvas({
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isSavingRef = useRef(false)
-  const pendingDeltaRef = useRef<{
-    itemsUpserted: Map<
-      string,
-      { id: string; position_x: number; position_y: number; sort_order: number }
-    >
-    itemsRemoved: Set<string>
-    edgesCreated: Array<{
-      source_item_id: string
-      target_item_id: string
-      edge_type: EdgeType
-      label?: string
-    }>
-    edgesRemoved: Set<string>
-  }>({
-    itemsUpserted: new Map(),
-    itemsRemoved: new Set(),
-    edgesCreated: [],
-    edgesRemoved: new Set(),
-  })
+  const retryCountRef = useRef(0)
+  // A failure with nothing to send again (edge not created, edge count not read).
+  const actionFailedRef = useRef(false)
+  const actionsInFlightRef = useRef(0)
+  // Removed by the person and not undone.
+  const removedItemIdsRef = useRef(new Set<string>())
+  const removedEdgeIdsRef = useRef(new Set<string>())
+  // Removals the server confirmed: undo cannot bring these back.
+  const deletedItemIdsRef = useRef(new Set<string>())
+  const deletedEdgeIdsRef = useRef(new Set<string>())
+  // Removals undo was already asked to bring back, and the person was told it cannot.
+  const warnedRef = useRef(new Set<string>())
+  // A second Toaster would show every message twice.
+  const [needsToaster, setNeedsToaster] = useState(false)
+  useEffect(() => {
+    setNeedsToaster(!document.querySelector('section[aria-label^="Notifications"]'))
+  }, [])
+  const warnIrreversible = useCallback((ids: string[]) => {
+    const fresh = ids.filter(id => !warnedRef.current.has(id))
+    if (fresh.length === 0) return
+    for (const id of fresh) warnedRef.current.add(id)
+    toast.warning('This removal was already saved and can\'t be undone. Add it again.', { id: 'removal-saved' })
+  }, [])
+  // What undo and redo may delete again; anything else on screen arrived later and stays.
+  const ownItemIdsRef = useRef(new Set<string>())
+  const ownEdgeIdsRef = useRef(new Set<string>())
+  const pendingDeltaRef = useRef<PendingDelta>(emptyDelta())
+  const inFlightDeltaRef = useRef<PendingDelta | null>(null)
+  // Grows on every restore: answers to older requests no longer describe this playlist.
+  const epochRef = useRef(0)
+
+  // Every read from the server is shown with what it does not have yet.
+  const loadServerGraph = useCallback((server: Pick<PlaylistGraph, 'items' | 'edges'>) => {
+    const upserts = [inFlightDeltaRef.current?.itemsUpserted, pendingDeltaRef.current.itemsUpserted]
+    dispatch({
+      type: 'LOAD',
+      ...applyPending(server, removedItemIdsRef.current, removedEdgeIdsRef.current, upserts.filter(u => u !== undefined)),
+    })
+  }, [])
 
   // Initialize state from server data
   useEffect(() => {
-    dispatch({ type: 'LOAD', items: graph.items, edges: graph.edges })
-  }, [graph])
+    loadServerGraph(graph)
+  }, [graph, loadServerGraph])
 
   // Canvas hooks
   const {
@@ -206,7 +236,7 @@ export function PlaylistCanvas({
       : undefined,
   })
 
-  const { pushSnapshot, undo, redo, canUndo, canRedo } = useGraphHistory<GraphState>()
+  const { pushSnapshot, undo, redo, canUndo, canRedo, clear: clearHistory } = useGraphHistory<GraphState>()
 
   useAutoSnapshot({
     playlistId: graph.playlist.id,
@@ -220,20 +250,75 @@ export function PlaylistCanvas({
 
   // ── Auto-save ────────────────────────────────────────────────────────
 
-  const flushDelta = useCallback(async () => {
+  const flushDeltaRef = useRef<() => Promise<void>>(async () => {})
+
+  const mountedRef = useRef(true)
+
+  const armSave = useCallback((ms: number) => {
+    if (!mountedRef.current) return
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null
+      void flushDeltaRef.current()
+    }, ms)
+  }, [])
+
+  // "saved" only with an empty queue, nothing in flight and no open failure.
+  const settle = useCallback(() => {
+    if (actionFailedRef.current) setSaveState('error')
+    else if (isSavingRef.current || actionsInFlightRef.current > 0) setSaveState('saving')
+    else if (hasPending(pendingDeltaRef.current)) setSaveState(saveTimerRef.current && retryCountRef.current === 0 ? 'saving' : 'error')
+    else setSaveState('saved')
+  }, [])
+
+  // The server removed these. An undo made meanwhile no longer holds.
+  const confirmRemovals = useCallback((itemIds: string[], edgeIds: string[]) => {
+    const undone: string[] = []
+    for (const id of itemIds) {
+      deletedItemIdsRef.current.add(id)
+      if (removedItemIdsRef.current.has(id)) continue
+      undone.push(id)
+      removedItemIdsRef.current.add(id)
+      pendingDeltaRef.current.itemsUpserted.delete(id)
+      dispatch({ type: 'REMOVE_ITEM', itemId: id })
+    }
+    for (const id of edgeIds) {
+      deletedEdgeIdsRef.current.add(id)
+      if (removedEdgeIdsRef.current.has(id)) continue
+      undone.push(id)
+      removedEdgeIdsRef.current.add(id)
+      dispatch({ type: 'REMOVE_EDGE', edgeId: id })
+    }
+    warnIrreversible(undone)
+  }, [warnIrreversible])
+
+  // An undone removal with no answer may still have happened: ask the server what exists.
+  const refreshIfUndone = useCallback((itemIds: string[], edgeIds: string[]) => {
+    if (itemIds.some(id => !removedItemIdsRef.current.has(id)) || edgeIds.some(id => !removedEdgeIdsRef.current.has(id))) {
+      router.refresh()
+    }
+  }, [router])
+
+  const flushPromiseRef = useRef<Promise<void>>(Promise.resolve())
+
+  const sendDelta = useCallback(async () => {
     if (isPreviewModeRef.current) return
     if (isSavingRef.current) return
     const delta = pendingDeltaRef.current
-    const hasChanges =
-      delta.itemsUpserted.size > 0 ||
-      delta.itemsRemoved.size > 0 ||
-      delta.edgesCreated.length > 0 ||
-      delta.edgesRemoved.size > 0
+    if (!hasPending(delta)) {
+      settle()
+      return
+    }
 
-    if (!hasChanges) return
-
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
     isSavingRef.current = true
     setSaveState('saving')
+    pendingDeltaRef.current = emptyDelta()
+    inFlightDeltaRef.current = delta
+    const epoch = epochRef.current
 
     const payload = {
       playlistId: graph.playlist.id,
@@ -242,42 +327,100 @@ export function PlaylistCanvas({
       edgesCreated: delta.edgesCreated,
       edgesRemoved: Array.from(delta.edgesRemoved),
     }
-
-    pendingDeltaRef.current = {
-      itemsUpserted: new Map(),
-      itemsRemoved: new Set(),
-      edgesCreated: [],
-      edgesRemoved: new Set(),
+    // What queued behind this request. Off screen no timer will run again, so it goes now.
+    const sendWaiting = () => {
+      if (!hasPending(pendingDeltaRef.current)) return
+      if (!mountedRef.current) void flushDeltaRef.current()
+      else if (!saveTimerRef.current) armSave(SAVE_DEBOUNCE_MS)
+    }
+    const result = await onSaveDelta(siteId, payload).catch(unavailable)
+    isSavingRef.current = false
+    inFlightDeltaRef.current = null
+    if (epoch !== epochRef.current) {
+      router.refresh()
+      sendWaiting()
+      settle()
+      return
     }
 
-    try {
-      const result = await onSaveDelta(siteId, payload)
-      setSaveState(result.ok ? 'saved' : 'error')
-    } catch {
-      setSaveState('error')
-    } finally {
-      isSavingRef.current = false
-      // Re-check if more changes queued while we were saving
-      const next = pendingDeltaRef.current
-      if (next.itemsUpserted.size > 0 || next.itemsRemoved.size > 0 ||
-          next.edgesCreated.length > 0 || next.edgesRemoved.size > 0) {
-        scheduleSaveRef.current()
+    // "not_found": the server stored every part that still exists; sending again cannot help.
+    const refused = !result.ok && result.error === 'not_found'
+    if (refused) {
+      actionFailedRef.current = true
+      router.refresh()
+    }
+
+    if (!result.ok && !refused) {
+      // The write may or may not have happened; updates and deletes are safe to repeat.
+      pendingDeltaRef.current = mergeFailedDelta(delta, pendingDeltaRef.current, removedItemIdsRef.current, removedEdgeIdsRef.current)
+      refreshIfUndone(payload.itemsRemoved, payload.edgesRemoved)
+      const delay = RETRY_DELAYS_MS[retryCountRef.current]
+      if (delay !== undefined && hasPending(pendingDeltaRef.current)) {
+        retryCountRef.current++
+        armSave(delay)
       }
+    } else {
+      confirmRemovals(payload.itemsRemoved, payload.edgesRemoved)
+      retryCountRef.current = 0
+      sendWaiting()
     }
-  }, [graph.playlist.id, onSaveDelta, siteId])
+    settle()
+  }, [graph.playlist.id, onSaveDelta, siteId, armSave, settle, confirmRemovals, refreshIfUndone, router])
+  const flushDelta = useCallback((): Promise<void> => {
+    if (isSavingRef.current) return flushPromiseRef.current
+    flushPromiseRef.current = sendDelta()
+    return flushPromiseRef.current
+  }, [sendDelta])
+  flushDeltaRef.current = flushDelta
 
   const scheduleSave = useCallback(() => {
+    retryCountRef.current = 0
+    actionFailedRef.current = false
     const integrity = checkGraphIntegrity(state.items, state.edges)
     if (!integrity.valid) {
+      actionFailedRef.current = true
       setSaveState('error')
       return
     }
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = setTimeout(flushDelta, 1500)
+    armSave(SAVE_DEBOUNCE_MS)
     setSaveState('saving')
-  }, [flushDelta, state.items, state.edges])
-  const scheduleSaveRef = useRef(scheduleSave)
-  scheduleSaveRef.current = scheduleSave
+  }, [armSave, state.items, state.edges])
+
+  // Runs one direct action of the person, keeping "saved" off while it is in flight.
+  const runAction = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
+    actionFailedRef.current = false
+    actionsInFlightRef.current++
+    setSaveState('saving')
+    try {
+      return await action()
+    } finally {
+      actionsInFlightRef.current--
+    }
+  }, [])
+
+  const failAction = useCallback(() => {
+    actionFailedRef.current = true
+    setSaveState('error')
+  }, [])
+
+  // A removal already applied on screen that the server did not confirm goes to the queue,
+  // unless it was undone in the meantime.
+  const queueRemovals = useCallback((itemIds: string[], edgeIds: string[]) => {
+    const items = itemIds.filter(id => removedItemIdsRef.current.has(id))
+    const edges = edgeIds.filter(id => removedEdgeIdsRef.current.has(id))
+    refreshIfUndone(itemIds, edgeIds)
+    if (items.length === 0 && edges.length === 0) return
+    for (const id of items) pendingDeltaRef.current.itemsRemoved.add(id)
+    for (const id of edges) pendingDeltaRef.current.edgesRemoved.add(id)
+    retryCountRef.current = 1
+    armSave(RETRY_DELAYS_MS[0]!)
+  }, [armSave, refreshIfUndone])
+
+  const markItemRemoved = useCallback((itemId: string) => {
+    removedItemIdsRef.current.add(itemId)
+    ownItemIdsRef.current.add(itemId)
+    pendingDeltaRef.current.itemsUpserted.delete(itemId)
+  }, [])
 
   // ── Node drag ────────────────────────────────────────────────────────
 
@@ -337,15 +480,22 @@ export function PlaylistCanvas({
       const { sourceId, targetId } = edgeSelector
       setEdgeSelector(null)
 
-      const result = await onCreateEdge(siteId, {
+      const result = await runAction(() => onCreateEdge(siteId, {
         playlistId: graph.playlist.id,
         sourceItemId: sourceId,
         targetItemId: targetId,
         edgeType,
-      }).catch(unavailable)
+      }).catch(unavailable))
 
-      if (!result.ok) setSaveState('error')
-      else {
+      // The edge is already there (an earlier answer was lost): show what the server has.
+      if (!result.ok && result.error === 'edge_already_exists') {
+        router.refresh()
+        settle()
+      } else if (!result.ok) {
+        failAction()
+        if (result.error === 'unavailable') router.refresh()
+      } else {
+        settle()
         const newEdge: PlaylistEdgeRow = {
           id: result.data.id,
           playlist_id: graph.playlist.id,
@@ -355,11 +505,16 @@ export function PlaylistCanvas({
           label: null,
           created_at: new Date().toISOString(),
         }
-        pushSnapshot(state)
+        ownEdgeIdsRef.current.add(newEdge.id)
+        // An end removed meanwhile, or the edge already read from the server: nothing to add.
+        const shown = stateRef.current
+        const has = (id: string) => shown.items.some(i => i.id === id)
+        if (!has(sourceId) || !has(targetId) || shown.edges.some(e => e.id === newEdge.id)) return
+        pushSnapshot(shown)
         dispatch({ type: 'ADD_EDGE', edge: newEdge })
       }
     },
-    [edgeSelector, onCreateEdge, siteId, graph.playlist.id, pushSnapshot, state],
+    [edgeSelector, onCreateEdge, siteId, graph.playlist.id, pushSnapshot, state, runAction, failAction, settle, router],
   )
 
   // ── Selection ────────────────────────────────────────────────────────
@@ -400,13 +555,14 @@ export function PlaylistCanvas({
       const item = state.items.find(i => i.id === itemId)
       if (!item) return
 
-      const result = await onGetItemEdgeCount(siteId, graph.playlist.id, itemId).catch(unavailable)
+      const result = await runAction(() => onGetItemEdgeCount(siteId, graph.playlist.id, itemId).catch(unavailable))
       if (!result.ok) {
-        setSaveState('error')
+        failAction()
         return
       }
 
       if (result.data.count > 0) {
+        settle()
         setCascadeConfirm({
           itemId,
           itemTitle: item.title,
@@ -416,22 +572,29 @@ export function PlaylistCanvas({
         return
       }
 
-      pushSnapshot(state)
+      pushSnapshot(stateRef.current)
       dispatch({ type: 'REMOVE_ITEM', itemId })
-      const deleteResult = await onRemoveItem(itemId, siteId).catch(unavailable)
-      if (!deleteResult.ok) setSaveState('error')
+      markItemRemoved(itemId)
+      const deleteResult = await runAction(() => onRemoveItem(itemId, siteId).catch(unavailable))
+      if (deleteResult.ok) confirmRemovals([itemId], [])
+      else queueRemovals([itemId], [])
+      settle()
     },
-    [isPreviewMode, state, siteId, graph.playlist.id, onGetItemEdgeCount, onRemoveItem, pushSnapshot],
+    [isPreviewMode, state, siteId, graph.playlist.id, onGetItemEdgeCount, onRemoveItem, pushSnapshot, runAction, failAction, settle, markItemRemoved, queueRemovals, confirmRemovals],
   )
 
   const confirmCascadeRemove = useCallback(async () => {
     if (!cascadeConfirm) return
+    const { itemId } = cascadeConfirm
     pushSnapshot(state)
-    dispatch({ type: 'REMOVE_ITEM', itemId: cascadeConfirm.itemId })
-    const result = await onRemoveItem(cascadeConfirm.itemId, siteId).catch(unavailable)
-    if (!result.ok) setSaveState('error')
+    dispatch({ type: 'REMOVE_ITEM', itemId })
+    markItemRemoved(itemId)
+    const result = await runAction(() => onRemoveItem(itemId, siteId).catch(unavailable))
+    if (result.ok) confirmRemovals([itemId], [])
+    else queueRemovals([itemId], [])
+    settle()
     setCascadeConfirm(null)
-  }, [cascadeConfirm, state, pushSnapshot, onRemoveItem, siteId])
+  }, [cascadeConfirm, state, pushSnapshot, onRemoveItem, siteId, runAction, settle, markItemRemoved, queueRemovals, confirmRemovals])
 
   const handleBatchRemoveItems = useCallback(
     async (itemIds: string[]) => {
@@ -439,15 +602,16 @@ export function PlaylistCanvas({
       pushSnapshot(state)
       for (const itemId of itemIds) {
         dispatch({ type: 'REMOVE_ITEM', itemId })
+        markItemRemoved(itemId)
       }
-      const results = await Promise.allSettled(
-        itemIds.map(itemId => onRemoveItem(itemId, siteId)),
-      )
-      if (results.some(r => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.ok))) {
-        setSaveState('error')
-      }
+      const results = await runAction(() => Promise.all(
+        itemIds.map(itemId => onRemoveItem(itemId, siteId).catch(unavailable)),
+      ))
+      confirmRemovals(itemIds.filter((_, i) => results[i]!.ok), [])
+      queueRemovals(itemIds.filter((_, i) => !results[i]!.ok), [])
+      settle()
     },
-    [isPreviewMode, pushSnapshot, state, onRemoveItem, siteId],
+    [isPreviewMode, pushSnapshot, state, onRemoveItem, siteId, runAction, settle, markItemRemoved, queueRemovals, confirmRemovals],
   )
 
   const handleOpenContent = useCallback((itemId: string) => {
@@ -464,28 +628,91 @@ export function PlaylistCanvas({
     const edgeIds = Array.from(state.selectedEdgeIds)
     for (const edgeId of edgeIds) {
       dispatch({ type: 'REMOVE_EDGE', edgeId })
+      removedEdgeIdsRef.current.add(edgeId)
+      ownEdgeIdsRef.current.add(edgeId)
     }
-    const results = await Promise.allSettled(edgeIds.map(edgeId => onDeleteEdge(edgeId, siteId)))
-    if (results.some(r => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.ok))) {
-      setSaveState('error')
-    }
-  }, [state, pushSnapshot, onDeleteEdge, siteId])
+    const results = await runAction(() => Promise.all(
+      edgeIds.map(edgeId => onDeleteEdge(edgeId, siteId).catch(unavailable)),
+    ))
+    confirmRemovals([], edgeIds.filter((_, i) => results[i]!.ok))
+    queueRemovals([], edgeIds.filter((_, i) => !results[i]!.ok))
+    settle()
+  }, [state, pushSnapshot, onDeleteEdge, siteId, runAction, settle, queueRemovals, confirmRemovals])
 
   // ── Toolbar actions ──────────────────────────────────────────────────
 
-  const handleUndo = useCallback(() => {
-    const prev = undo(state)
-    if (prev) {
-      dispatch({ type: 'LOAD', items: prev.items, edges: prev.edges })
+  // Shows an earlier or later state and queues what the server needs to match it.
+  const applyHistory = useCallback((target: GraphState) => {
+    const pending = pendingDeltaRef.current
+    const shownNow = new Map(state.items.map(i => [i.id, i]))
+    const targetItemIds = new Set(target.items.map(i => i.id))
+    const items = target.items.filter(i => !deletedItemIdsRef.current.has(i.id))
+    for (const item of items) {
+      removedItemIdsRef.current.delete(item.id)
+      pending.itemsRemoved.delete(item.id)
+      const now = shownNow.get(item.id)
+      if (!now || now.position_x !== item.position_x || now.position_y !== item.position_y || now.sort_order !== item.sort_order) {
+        pending.itemsUpserted.set(item.id, {
+          id: item.id,
+          position_x: item.position_x,
+          position_y: item.position_y,
+          sort_order: item.sort_order,
+        })
+      }
     }
-  }, [undo, state])
+    for (const item of state.items) {
+      if (targetItemIds.has(item.id)) continue
+      if (!ownItemIdsRef.current.has(item.id)) items.push(item)
+      else {
+        markItemRemoved(item.id)
+        pending.itemsRemoved.add(item.id)
+      }
+    }
+
+    const shown = new Set(items.map(i => i.id))
+    const targetEdgeIds = new Set(target.edges.map(e => e.id))
+    const edges = target.edges.filter(
+      e => !deletedEdgeIdsRef.current.has(e.id) && shown.has(e.source_item_id) && shown.has(e.target_item_id),
+    )
+    for (const edge of edges) {
+      removedEdgeIdsRef.current.delete(edge.id)
+      pending.edgesRemoved.delete(edge.id)
+    }
+    for (const edge of state.edges) {
+      if (targetEdgeIds.has(edge.id)) continue
+      if (!ownEdgeIdsRef.current.has(edge.id)) edges.push(edge)
+      else {
+        removedEdgeIdsRef.current.add(edge.id)
+        pending.edgesRemoved.add(edge.id)
+      }
+    }
+
+    warnIrreversible([
+      ...target.items.filter(i => deletedItemIdsRef.current.has(i.id)),
+      ...target.edges.filter(e => deletedEdgeIdsRef.current.has(e.id)),
+    ].map(x => x.id))
+    dispatch({ type: 'LOAD', items, edges })
+    // Something coming back may no longer exist there (a removal sent and never answered): ask.
+    const shownEdgeIds = new Set(state.edges.map(e => e.id))
+    if (items.some(i => !shownNow.has(i.id)) || edges.some(e => !shownEdgeIds.has(e.id))) {
+      if (navigator.onLine) router.refresh()
+    }
+    retryCountRef.current = 0
+    if (hasPending(pending)) armSave(SAVE_DEBOUNCE_MS)
+    settle()
+  }, [state, armSave, settle, markItemRemoved, warnIrreversible, router])
+
+  const handleUndo = useCallback(() => {
+    if (isPreviewModeRef.current) return
+    const prev = undo(state)
+    if (prev) applyHistory(prev)
+  }, [undo, state, applyHistory])
 
   const handleRedo = useCallback(() => {
+    if (isPreviewModeRef.current) return
     const next = redo(state)
-    if (next) {
-      dispatch({ type: 'LOAD', items: next.items, edges: next.edges })
-    }
-  }, [redo, state])
+    if (next) applyHistory(next)
+  }, [redo, state, applyHistory])
 
   const handleAutoLayout = useCallback(() => {
     pushSnapshot(state)
@@ -709,19 +936,64 @@ export function PlaylistCanvas({
     isPreviewModeRef.current = false
     setPreviewSnapshot(null)
     setShowRestoreDialog(false)
-    dispatch({ type: 'LOAD', items: graph.items, edges: graph.edges })
-  }, [graph.items, graph.edges])
+    loadServerGraph(graph)
+    // The graph in hand is from the last read: what was saved since is only on the server.
+    if (navigator.onLine) router.refresh()
+    if (hasPending(pendingDeltaRef.current)) armSave(SAVE_DEBOUNCE_MS)
+  }, [graph, loadServerGraph, armSave, router])
 
   const handleRestore = useCallback(async (mode: RestoreMode) => {
     if (!previewSnapshot) return
-    const result = await onRestoreSnapshot(siteId, graph.playlist.id, previewSnapshot.id, mode)
-    if (result.ok) {
+    const result = await onRestoreSnapshot(siteId, graph.playlist.id, previewSnapshot.id, mode).catch(unavailable)
+    if (!result.ok && result.error === 'unavailable') {
+      // It may have happened: confirmed removals may be back, and earlier states no longer hold.
+      for (const id of deletedItemIdsRef.current) removedItemIdsRef.current.delete(id)
+      for (const id of deletedEdgeIdsRef.current) removedEdgeIdsRef.current.delete(id)
+      for (const ref of [deletedItemIdsRef, deletedEdgeIdsRef, warnedRef]) ref.current.clear()
+      clearHistory()
+      toast.error('No answer from the server. Check the canvas to see whether the version was restored.')
+      handleExitPreview()
+    } else if (result.ok) {
+      // The restored version replaces whatever was still waiting to be sent.
+      epochRef.current++
+      pendingDeltaRef.current = emptyDelta()
+      inFlightDeltaRef.current = null
+      for (const ref of [removedItemIdsRef, removedEdgeIdsRef, deletedItemIdsRef, deletedEdgeIdsRef, ownItemIdsRef, ownEdgeIdsRef, warnedRef]) {
+        ref.current.clear()
+      }
+      // Earlier states describe the playlist before the restore.
+      clearHistory()
+      retryCountRef.current = 0
+      actionFailedRef.current = false
+      settle()
+      isPreviewModeRef.current = false
       setIsPreviewMode(false)
       setPreviewSnapshot(null)
       setShowRestoreDialog(false)
       router.refresh()
     }
-  }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router])
+  }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router, settle, clearHistory, handleExitPreview])
+
+  // ── Reorder ──────────────────────────────────────────────────────────
+
+  const handleSidebarReorder = useCallback((itemIds: string[]) => {
+    if (isPreviewModeRef.current) return
+    pushSnapshot(state)
+    dispatch({ type: 'REORDER_ITEMS', itemIds })
+    const orderMap = new Map(itemIds.map((id, i) => [id, (i + 1) * 1000]))
+    for (const item of state.items) {
+      const newOrder = orderMap.get(item.id)
+      if (newOrder !== undefined) {
+        pendingDeltaRef.current.itemsUpserted.set(item.id, {
+          id: item.id,
+          position_x: item.position_x,
+          position_y: item.position_y,
+          sort_order: newOrder,
+        })
+      }
+    }
+    scheduleSave()
+  }, [pushSnapshot, state, scheduleSave])
 
   // ── Keyboard shortcuts ───────────────────────────────────────────────
 
@@ -778,6 +1050,7 @@ export function PlaylistCanvas({
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
         if (!isPreviewMode) {
+          retryCountRef.current = 0
           flushDelta()
           const now = new Date()
           const label = `Checkpoint ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
@@ -836,7 +1109,7 @@ export function PlaylistCanvas({
           if (currentIdx === -1) return
           newOrder.splice(currentIdx, 1)
           newOrder.splice(targetIdx, 0, selectedId)
-          dispatch({ type: 'REORDER_ITEMS', itemIds: newOrder })
+          handleSidebarReorder(newOrder)
         } else if (e.key === 'n' || e.key === 'N') {
           const item = state.items.find(i => i.id === selectedId)
           if (item) navigator.clipboard.writeText(`${item.title} (${item.other_playlist_count} other playlists)`)
@@ -857,6 +1130,7 @@ export function PlaylistCanvas({
     handleZoomOut,
     handleOpenContent,
     handlePrint,
+    handleSidebarReorder,
     state.selectedItemIds,
     state.selectedEdgeIds,
     state.items,
@@ -897,7 +1171,9 @@ export function PlaylistCanvas({
   // ── Flush on unmount ─────────────────────────────────────────────────
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current)
         flushDelta()
@@ -916,23 +1192,24 @@ export function PlaylistCanvas({
     zoomBy(deltaY > 0 ? 0.95 : 1.05)
   }, [zoomBy])
 
-  const handleSidebarReorder = useCallback((itemIds: string[]) => {
-    pushSnapshot(state)
-    dispatch({ type: 'REORDER_ITEMS', itemIds })
-    const orderMap = new Map(itemIds.map((id, i) => [id, (i + 1) * 1000]))
-    for (const item of state.items) {
-      const newOrder = orderMap.get(item.id)
-      if (newOrder !== undefined) {
-        pendingDeltaRef.current.itemsUpserted.set(item.id, {
-          id: item.id,
-          position_x: item.position_x,
-          position_y: item.position_y,
-          sort_order: newOrder,
-        })
-      }
-    }
-    scheduleSave()
-  }, [pushSnapshot, state, scheduleSave])
+  // ── Leaving with a change that is not stored ─────────────────────────
+
+  const hasUnsavedChanges =
+    saveState !== 'saved' &&
+    (isSavingRef.current || actionsInFlightRef.current > 0 || hasPending(pendingDeltaRef.current))
+
+  const saveBeforeLeaving = useCallback(async () => {
+    retryCountRef.current = 0
+    await flushPromiseRef.current
+    await flushDelta()
+    return { ok: !isSavingRef.current && !hasPending(pendingDeltaRef.current) }
+  }, [flushDelta])
+
+  const discardChanges = useCallback(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = null
+    pendingDeltaRef.current = emptyDelta()
+  }, [])
 
   // ── Render ───────────────────────────────────────────────────────────
 
@@ -940,6 +1217,8 @@ export function PlaylistCanvas({
 
   return (
     <>
+    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} />
+    {needsToaster && <Toaster theme="dark" position="bottom-right" />}
     <div className="flex h-full flex-col bg-[#0a0a12] print:hidden">
       {/* Toolbar */}
       <PlaylistToolbar
@@ -1251,7 +1530,7 @@ export function PlaylistCanvas({
               if (currentIdx === -1) return
               newOrder.splice(currentIdx, 1)
               newOrder.splice(targetIdx, 0, item.id)
-              dispatch({ type: 'REORDER_ITEMS', itemIds: newOrder })
+              handleSidebarReorder(newOrder)
             }}
             onShowOtherPlaylists={() => {
               setContextMenu(null)

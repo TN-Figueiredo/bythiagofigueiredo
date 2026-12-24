@@ -56,6 +56,21 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('getStoryInsights', () => {
+  it('uses the newest collection of each slide', async () => {
+    const row = (slide_index: number | null, reach: number | null) => ({
+      slide_index, reach, impressions: null, likes: null, comments: null, shares: null, link_clicks: null,
+    })
+    // Already in the order the query asks for: slide, then newest first.
+    const chain = buildChain({ data: [row(null, 90), row(null, null), row(0, 80), row(0, null)], error: null })
+    mockFrom.mockReturnValue(chain)
+
+    const insights = await getStoryInsights(SITE_ID, POST_ID)
+
+    expect(chain.order).toHaveBeenCalledWith('polled_at', { ascending: false, nullsFirst: false })
+    expect(insights!.aggregate.reach).toBe(90)
+    expect(insights!.per_slide).toEqual([expect.objectContaining({ slide_index: 0, reach: 80 })])
+  })
+
   it('returns null when no metrics found', async () => {
     mockFrom.mockReturnValue(buildChain({ data: [], error: null }))
 
@@ -305,7 +320,7 @@ describe('getStoryInsights', () => {
     expect(result!.drop_off[1].to_slide).toBe(2)
   })
 
-  it('defaults null metric values to 0 in aggregate', async () => {
+  it('keeps absent aggregate values as null', async () => {
     const metrics = [
       {
         slide_index: null,
@@ -323,14 +338,14 @@ describe('getStoryInsights', () => {
 
     expect(result).not.toBeNull()
     expect(result!.aggregate).toEqual({
-      impressions: 0,
-      reach: 0,
-      replies: 0,
-      link_clicks: 0,
+      impressions: null,
+      reach: null,
+      replies: null,
+      link_clicks: null,
     })
   })
 
-  it('defaults null metric values to 0 in per-slide entries', async () => {
+  it('keeps absent per-slide values as null', async () => {
     const metrics = [
       {
         slide_index: null,
@@ -358,9 +373,22 @@ describe('getStoryInsights', () => {
     expect(result).not.toBeNull()
     expect(result!.per_slide[0]).toEqual({
       slide_index: 0,
-      impressions: 0,
-      reach: 0,
-      replies: 0,
+      impressions: null,
+      reach: null,
+      replies: null,
     })
+  })
+
+  it('keeps a measured zero and derives no rate from an absent reach', async () => {
+    const row = (slide_index: number | null, reach: number | null) => ({
+      slide_index, impressions: 0, reach, likes: 0, comments: 0, shares: 0, link_clicks: 0,
+    })
+    const metrics = [row(null, 0), row(0, 100), row(1, null), row(2, 50), row(3, 0)]
+    mockFrom.mockReturnValue(buildChain({ data: metrics, error: null }))
+
+    const result = await getStoryInsights(SITE_ID, POST_ID)
+
+    expect(result!.aggregate).toEqual({ impressions: 0, reach: 0, replies: 0, link_clicks: 0 })
+    expect(result!.drop_off).toEqual([{ from_slide: 2, to_slide: 3, reach_drop: 50, drop_percentage: 100 }])
   })
 })

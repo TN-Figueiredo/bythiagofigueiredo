@@ -47,7 +47,7 @@ beforeEach(() => {
       { post_id: MY_POST, slide_index: null, reach: 1 },
       { post_id: THEIR_POST, slide_index: null, reach: 2 },
     ],
-    sites: [{ id: SITE, social_defaults: {} }],
+    sites: [{ id: SITE, social_defaults: { best_times: { instagram: ['19:00'], youtube: ['10:00'] } } }],
   })
   vi.mocked(getSupabaseServiceClient).mockReturnValue(db.client as never)
 })

@@ -28,7 +28,7 @@ export function StoryInsightsPanel({ siteId, postId, getInsights }: StoryInsight
     )
   }
 
-  const maxReach = Math.max(...insights.per_slide.map((s) => s.reach), 1)
+  const maxReach = Math.max(...insights.per_slide.map((s) => s.reach ?? 0), 1)
 
   return (
     <div className="space-y-6">
@@ -45,7 +45,9 @@ export function StoryInsightsPanel({ siteId, postId, getInsights }: StoryInsight
             className="rounded-xl border border-cms-border bg-cms-surface p-4 text-center"
           >
             <p className="text-2xl font-bold tabular-nums text-cms-text">
-              {kpi.value.toLocaleString('pt-BR')}
+              {kpi.value === null
+                ? <span className="text-sm font-normal text-cms-text-muted">não medido</span>
+                : kpi.value.toLocaleString('pt-BR')}
             </p>
             <p className="text-xs text-cms-text-muted mt-1">{kpi.label}</p>
           </div>
@@ -57,7 +59,9 @@ export function StoryInsightsPanel({ siteId, postId, getInsights }: StoryInsight
         <div>
           <h3 className="text-sm font-semibold text-cms-text mb-3">Alcance por Slide</h3>
           <div className="space-y-2">
-            {insights.per_slide.map((slide, i) => (
+            {insights.per_slide.map((slide) => {
+              const drop = insights.drop_off.find((d) => d.to_slide === slide.slide_index)
+              return (
               <div key={slide.slide_index} className="flex items-center gap-3">
                 <span className="text-xs text-cms-text-muted w-8 shrink-0">
                   S{slide.slide_index + 1}
@@ -65,19 +69,20 @@ export function StoryInsightsPanel({ siteId, postId, getInsights }: StoryInsight
                 <div className="flex-1 h-6 bg-cms-surface border border-cms-border rounded-full overflow-hidden">
                   <div
                     className="h-full bg-indigo-600 rounded-full transition-all duration-500"
-                    style={{ width: `${(slide.reach / maxReach) * 100}%` }}
+                    style={{ width: `${((slide.reach ?? 0) / maxReach) * 100}%` }}
                   />
                 </div>
                 <span className="text-xs text-cms-text w-16 text-right tabular-nums shrink-0">
-                  {slide.reach.toLocaleString('pt-BR')}
+                  {slide.reach === null ? 'não medido' : slide.reach.toLocaleString('pt-BR')}
                 </span>
-                {i > 0 && insights.drop_off[i - 1] != null && (
+                {drop && (
                   <span className="text-[10px] text-red-400 w-12 text-right shrink-0">
-                    -{insights.drop_off[i - 1]!.drop_percentage.toFixed(1)}%
+                    -{drop.drop_percentage.toFixed(1)}%
                   </span>
                 )}
               </div>
-            ))}
+              )
+            })}
           </div>
           <p className="text-[10px] text-cms-text-muted mt-3 italic leading-relaxed">
             Nota: a diferença de alcance entre slides não é necessariamente perda — novos viewers

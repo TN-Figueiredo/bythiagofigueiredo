@@ -76,8 +76,12 @@ export function graphReducer(state: GraphState, action: GraphAction): GraphState
       }
     }
 
-    case 'ADD_EDGE':
+    case 'ADD_EDGE': {
+      // The answer can land in the same batch as the removal of one of its ends.
+      const ids = new Set(state.items.map(i => i.id))
+      if (!ids.has(action.edge.source_item_id) || !ids.has(action.edge.target_item_id)) return state
       return { ...state, edges: [...state.edges, action.edge] }
+    }
 
     case 'REMOVE_EDGE':
       return {
