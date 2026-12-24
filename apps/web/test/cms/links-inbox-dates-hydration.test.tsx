@@ -22,7 +22,7 @@ describe('campaigns, links, inbox and fans: dates hydrate in the site timezone',
   it('campaigns: card and table', async () => {
     const r = await serverThenBrowser(
       <CampaignsConnected
-        campaigns={[{ id: 'c', status: 'draft', interest: 'x', created_at: AT, translations: [], submissions_count: 0 }] as never}
+        campaigns={[{ id: 'c', status: 'draft', interest: 'x', created_at: AT, translations: [], submissions_count: 0, conversion_rate: 0 }] as never}
         totalCount={1}
         page={1}
         pageSize={20}
