@@ -138,6 +138,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn() }))
 
 describe('HomeHero com o formulário real no slot (T14)', () => {
+  // o jsdom não tem matchMedia; o formulário o usa para pôr a frase de consentimento no lugar
+  window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+
   it('ordem de Tab: h1, parágrafo, e-mail, botão, antes da linha miúda', () => {
     const fm = Object.fromEntries(
       Object.entries(ptBr as Record<string, string>)
@@ -146,7 +149,8 @@ describe('HomeHero com o formulário real no slot (T14)', () => {
     ) as Record<FormKey, string>
     const real = (
       <HomeSubscribeForm variant="hero" locale="pt-BR" newsletterId="n1" status="ready"
-        hasSentLetter={false} action={async () => ({ success: true })} t={fm} />
+        hasSentLetter={false} action={async () => ({ success: true })} t={fm}
+        consent={{ text: 'Aceita a Política.', linkLabel: 'Política', href: '/pt/privacy' }} />
     )
     const { container } = setup({ form: real })
     const seq = container.querySelectorAll('h1, .hm-hero-lead, input:not([type="hidden"]), button, .hm-hero-fine')

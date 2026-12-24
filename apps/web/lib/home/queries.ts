@@ -49,6 +49,9 @@ function mapRowToHomePost(row: Record<string, unknown>): HomePost {
 //   home-tags  + blog-hub → CRUD de blog_tags (cms/blog/tag-actions.ts)
 //   most-read             → cron aggregate-content-metrics (view_count)
 //   newsletter-hub        → CRUD de newsletter_types (cms/newsletters/actions.ts)
+// ORDEM: `order=blog_posts(published_at)` ordena as traduções. Com `referencedTable` o
+// PostgREST ordena só o embutido e o `limit` corta uma lista sem ordem definida.
+// `post_id` desempata instantes iguais (o cron publish-scheduled grava o mesmo `published_at` em lote).
 const HOME_TTL = 300
 const HOME_POST_TAGS = ['home-posts', 'blog-hub']
 const HOME_TAG_TAGS = ['home-tags', 'blog-hub']
@@ -73,7 +76,8 @@ const getFeaturedPostCore = unstable_cache(
       .eq('blog_posts.status', 'published')
       .eq('blog_posts.is_featured', true)
       .lte('blog_posts.published_at', now)
-      .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+      .order('blog_posts(published_at)', { ascending: false })
+      .order('post_id', { ascending: false })
       .limit(1)
       .maybeSingle()
     if (featuredError) throw new ReaderError(featuredError.message, featuredError.code)
@@ -86,7 +90,8 @@ const getFeaturedPostCore = unstable_cache(
         .eq('blog_posts.site_id', siteId)
         .eq('blog_posts.status', 'published')
         .lte('blog_posts.published_at', now)
-        .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+        .order('blog_posts(published_at)', { ascending: false })
+        .order('post_id', { ascending: false })
         .limit(1)
       if (error) throw new ReaderError(error.message, error.code)
       return data?.[0] ?? null
@@ -95,7 +100,7 @@ const getFeaturedPostCore = unstable_cache(
     if (!row) return null
     return mapRowToHomePost(row)
   },
-  ['home-featured-post-v2'],
+  ['home-featured-post-v3'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
 
@@ -123,7 +128,8 @@ async function fetchLatestPosts(siteId: string, locale: string, limit: number): 
     .eq('blog_posts.site_id', siteId)
     .eq('blog_posts.status', 'published')
     .lte('blog_posts.published_at', now)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(limit)
 
   if (error) throw new ReaderError(error.message, error.code)
@@ -132,7 +138,7 @@ async function fetchLatestPosts(siteId: string, locale: string, limit: number): 
 
 const getLatestPostsCore = unstable_cache(
   (siteId: string, locale: string, limit = 8): Promise<HomePost[]> => fetchLatestPosts(siteId, locale, limit),
-  ['home-latest-posts-v2'],
+  ['home-latest-posts-v3'],
   { revalidate: HOME_TTL, tags: HOME_POST_TAGS },
 )
 
@@ -226,7 +232,8 @@ async function fetchPostsByTag(locale: string, tagId: string, limit = 2): Promis
     .eq('blog_posts.status', 'published')
     .eq('blog_posts.tag_id', tagId)
     .lte('blog_posts.published_at', now)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(limit)
 
   if (error) throw new Error(`blog_translations: ${error.message}`)
@@ -253,7 +260,7 @@ const getTagGroupsCore = unstable_cache(
     )
     return groups.filter((g) => g.posts.length > 0)
   },
-  ['home-tag-groups'],
+  ['home-tag-groups-v2'],
   { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, ...HOME_TAG_TAGS] },
 )
 
@@ -318,13 +325,14 @@ export const getMostReadPosts = unstable_cache(
       .eq('blog_posts.site_id', siteId)
       .eq('blog_posts.status', 'published')
       .lte('blog_posts.published_at', now)
-      .order('view_count', { referencedTable: 'blog_posts', ascending: false })
+      .order('blog_posts(view_count)', { ascending: false })
+      .order('post_id', { ascending: false })
       .limit(limit)
 
     if (error) throw error
     return (data ?? []).map(mapRowToHomePost)
   },
-  ['home-most-read-v2'],
+  ['home-most-read-v3'],
   // `most-read`: o cron aggregate-content-metrics recalcula view_count e purga.
   { revalidate: HOME_TTL, tags: [...HOME_POST_TAGS, 'most-read'] },
 )

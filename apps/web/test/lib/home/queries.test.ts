@@ -722,3 +722,33 @@ describe('getFeaturedPost / getLatestPosts: filtro por site (H4 T13, Phil I1)', 
     expect(c.n).toBe(4)
   })
 })
+
+describe('getFeaturedPost / getLatestPosts: ordenam a lista, não a tabela embutida (H4 I1)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.doMock('@sentry/nextjs', () => Sentry)
+  })
+
+  it('as três consultas pedem published_at decrescente, com post_id de desempate', async () => {
+    mockMemoizingCache()
+    const orders: unknown[][] = []
+    vi.doMock('../../../lib/supabase/service', () => ({
+      getSupabaseServiceClient: () => ({
+        from: () => {
+          const b: Record<string, unknown> = {}
+          for (const m of ['select', 'eq', 'lte', 'limit']) b[m] = () => b
+          b.order = (...args: unknown[]) => { orders.push(args); return b }
+          b.maybeSingle = () => Promise.resolve({ data: null, error: null })
+          b.then = (r: (v: unknown) => unknown, j: (e: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r, j)
+          return b
+        },
+      }),
+    }))
+    const { getFeaturedPost, getLatestPosts } = await import('../../../lib/home/queries')
+    await getFeaturedPost('s1', 'pt-BR')
+    await getLatestPosts('s1', 'pt-BR', 7)
+    const byPostDate = ['blog_posts(published_at)', { ascending: false }]
+    const tieBreak = ['post_id', { ascending: false }]
+    expect(orders).toEqual([byPostDate, tieBreak, byPostDate, tieBreak, byPostDate, tieBreak])
+  })
+})

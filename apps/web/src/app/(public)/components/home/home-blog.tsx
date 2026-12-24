@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { localePath } from '../../../../../lib/i18n/locale-path'
 import { formatHomeDate } from '../../../../../lib/home/format-date'
+import { postTagLabel } from '../../../../../lib/blog/categories'
 import type { HomePost } from '../../../../../lib/home/types'
 import { HomeCover } from './home-cover'
 
@@ -25,6 +26,7 @@ export function HomeBlog({ posts, locale, t }: Props) {
         <div className={one ? 'hm-grid2 hm-one' : 'hm-grid2'}>
           {posts.map((p, i) => {
             const date = formatHomeDate(p.publishedAt, locale)
+            const tag = postTagLabel(p, locale)
             return (
               <Link key={p.id} className="hm-card" href={localePath(`/blog/${p.slug}`, locale)}>
                 <div className="hm-card-media">
@@ -34,7 +36,7 @@ export function HomeBlog({ posts, locale, t }: Props) {
                     variant={i % 2 === 0 ? 2 : 1}
                     sizes={sizes}
                   />
-                  {p.category && <span className="hm-tag">{p.category}</span>}
+                  {tag && <span className="hm-tag">{tag}</span>}
                 </div>
                 <div className="hm-card-body">
                   <span className="hm-meta">

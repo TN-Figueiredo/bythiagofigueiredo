@@ -22,7 +22,8 @@ export async function getAdjacentPosts(
       .eq('blog_posts.status', 'published')
       .lt('blog_posts.published_at', publishedAt)
       .lte('blog_posts.published_at', now)
-      .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+      .order('blog_posts(published_at)', { ascending: false })
+      .order('post_id', { ascending: false })
       .limit(1),
     supabase
       .from('blog_translations')
@@ -32,7 +33,8 @@ export async function getAdjacentPosts(
       .eq('blog_posts.status', 'published')
       .gt('blog_posts.published_at', publishedAt)
       .lte('blog_posts.published_at', now)
-      .order('published_at', { referencedTable: 'blog_posts', ascending: true })
+      .order('blog_posts(published_at)', { ascending: true })
+      .order('post_id', { ascending: true })
       .limit(1),
   ])
 

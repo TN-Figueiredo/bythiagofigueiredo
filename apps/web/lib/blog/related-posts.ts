@@ -31,7 +31,8 @@ export async function getRelatedPosts(
       .eq('blog_posts.category', category)
       .neq('blog_posts.id', postId)
       .lte('blog_posts.published_at', now)
-      .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+      .order('blog_posts(published_at)', { ascending: false })
+      .order('post_id', { ascending: false })
       .limit(limit)
 
     if (data && data.length > 0) return data.map(mapRow)
@@ -45,7 +46,8 @@ export async function getRelatedPosts(
     .eq('blog_posts.status', 'published')
     .neq('blog_posts.id', postId)
     .lte('blog_posts.published_at', now)
-    .order('published_at', { referencedTable: 'blog_posts', ascending: false })
+    .order('blog_posts(published_at)', { ascending: false })
+    .order('post_id', { ascending: false })
     .limit(limit)
 
   return (fallback ?? []).map(mapRow)

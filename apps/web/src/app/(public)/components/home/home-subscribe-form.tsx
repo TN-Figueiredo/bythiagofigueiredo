@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import * as Sentry from '@sentry/nextjs'
@@ -54,6 +54,7 @@ type Props = {
   action: (prev: InlineState | undefined, fd: FormData) => Promise<InlineState>
   /** Textos de `home.v2.form.*` com o prefixo cortado. */
   t: Record<FormKey, string>
+  consent: { text: string; linkLabel: string; href: string }
 }
 
 type Phase =
@@ -118,6 +119,7 @@ export function HomeSubscribeForm({
   hasSentLetter,
   action,
   t,
+  consent,
 }: Props) {
   const tx = (k: FormKey): string => t[k]
   const uid = useId()
@@ -125,6 +127,25 @@ export function HomeSubscribeForm({
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
   const [hydrated, setHydrated] = useState(false)
+  // começa empilhado (servidor): acima de 760 px o CSS desenha a frase embaixo até o efeito movê-la
+  const [stacked, setStacked] = useState(true)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 760px)')
+    const sync = () => {
+      // a frase muda de lugar e remonta: guarda se o foco estava no link dela
+      refocus.current = !!rootRef.current?.querySelector('.hm-consent a')?.matches(':focus')
+      setStacked(mq.matches)
+    }
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+  useLayoutEffect(() => {
+    if (refocus.current) rootRef.current?.querySelector<HTMLElement>('.hm-consent a')?.focus()
+    refocus.current = false
+  }, [stacked])
   const [email, setEmail] = useState('')
   const [phase, setPhase] = useState<Phase>({ k: 'idle' })
   const [cooldown, setCooldown] = useState(0)
@@ -421,12 +442,27 @@ export function HomeSubscribeForm({
   const loading = clicked && !(minDone && !refreshPending)
   const root = `hm-form hm-form--${variant}`
 
+  const consentId = `${uid}-consent`
+  const showConsent = status === 'ready' && phase.k !== 'done'
+  const at = consent.text.indexOf(consent.linkLabel)
+  const before = at >= 0 ? consent.text.slice(0, at) : `${consent.text} `
+  const after = at >= 0 ? consent.text.slice(at + consent.linkLabel.length) : ''
+
   const widget = siteKey ? <div ref={widgetEl} className="hm-widget" /> : null
+
+  // Empilhado (até 760 px) a frase fica entre o campo e o botão; ao lado, depois do formulário.
+  const consentBlock = showConsent ? (
+    <p id={consentId} className="hm-consent">
+      {before}
+      <a href={consent.href} target="_blank" rel="noopener noreferrer">{consent.linkLabel}</a>
+      {after}
+    </p>
+  ) : null
 
   const isDone = phase.k === 'done' && status === 'ready'
 
   return (
-    <div className={root}>
+    <div ref={rootRef} className={root}>
       {isDone ? (
         <div className={`hm-box${resendError ? ' has-err' : ''}`}>
           <p ref={statusRef} tabIndex={-1} role="status" className={cls('hm-msg', 'ok')}>
@@ -468,13 +504,14 @@ export function HomeSubscribeForm({
               readOnly={sending}
               disabled={inactive}
               aria-invalid={errCode === 'invalid_email' ? 'true' : undefined}
-              aria-describedby={errCode ? msgId : undefined}
+              aria-describedby={[errCode ? msgId : null, showConsent ? consentId : null].filter(Boolean).join(' ') || undefined}
             />
             {newsletterId ? (
               <input type="hidden" name="newsletter_id" value={newsletterId} />
             ) : null}
             <input type="hidden" name="locale" value={locale} />
             <UtmHiddenFields />
+            {stacked ? consentBlock : null}
             <button
               className="hm-btn"
               type="submit"
@@ -530,6 +567,7 @@ export function HomeSubscribeForm({
               </button>
             </>
           ) : null}
+          {stacked ? null : consentBlock}
         </>
       )}
       {widget}

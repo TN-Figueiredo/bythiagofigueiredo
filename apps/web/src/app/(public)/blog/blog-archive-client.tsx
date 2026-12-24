@@ -180,7 +180,7 @@ export function BlogArchiveClient({ posts, categories, tags, locale }: BlogArchi
 
     switch (filters.sort) {
       case 'recent':
-        arr = arr.slice().sort((a, b) => (b.isoDate > a.isoDate ? 1 : -1))
+        arr = arr.slice().sort((a, b) => b.isoDate.localeCompare(a.isoDate))
         break
       case 'longest':
         arr = arr.slice().sort((a, b) => b.readingTime - a.readingTime)
@@ -193,7 +193,7 @@ export function BlogArchiveClient({ posts, categories, tags, locale }: BlogArchi
           const aRead = readStore?.isRead(a.id) ?? false
           const bRead = readStore?.isRead(b.id) ?? false
           if (aRead !== bRead) return aRead ? 1 : -1
-          return b.isoDate > a.isoDate ? 1 : -1
+          return b.isoDate.localeCompare(a.isoDate)
         })
         break
       }

@@ -94,6 +94,7 @@ vi.mock('../../lib/supabase/service', () => ({
 }))
 
 import BlogPage from '../../src/app/(public)/blog/page'
+import { BLOG_CATEGORY_META } from '../../lib/blog/categories'
 
 describe('BlogPage', () => {
   it('renders post titles + reading time via BlogArchiveClient', async () => {
@@ -109,5 +110,29 @@ describe('BlogPage', () => {
     const { container } = render(jsx as never)
     // post-count should be 0 when DB returns nothing
     expect(container.querySelector('[data-testid="post-count"]')?.textContent).toBe('0')
+  })
+})
+
+describe('BlogPage: rótulo de categoria vem do mapa único (nunca o código cru)', () => {
+  const row = (id: string, category: string) => ({
+    slug: id,
+    title: id,
+    excerpt: null,
+    reading_time_min: 1,
+    cover_image_url: null,
+    blog_posts: { id, published_at: '2026-01-01T00:00:00Z', category, tag_id: null, blog_tags: null },
+  })
+
+  it.each(BLOG_CATEGORY_META.map((c) => [c.id, c.labelPt] as const))('%s sem tag → %s', async (id, label) => {
+    mockRows.mockReturnValueOnce([row('p1', id)])
+    const { getByTestId } = render((await BlogPage()) as never)
+    expect(getByTestId(`cat-${id}`).textContent).toBe(`${label} (1)`)
+  })
+
+  it('categoria fora do mapa não vira chip com o código', async () => {
+    mockRows.mockReturnValueOnce([row('p1', 'xpto')])
+    const { queryByTestId, container } = render((await BlogPage()) as never)
+    expect(queryByTestId('cat-xpto')).toBeNull()
+    expect(container.textContent).not.toContain('xpto')
   })
 })

@@ -37,6 +37,17 @@
 .hm-msg--err span { color: var(--pb-ink); }
 .hm-msg--ok .hm-ico { color: var(--pb-ok); }
 .hm-msg--mute { color: var(--pb-muted); }
+.hm-consent { margin: 16px 0 0; font-size: var(--pb-f1); line-height: 1.5; color: var(--pb-muted); overflow-wrap: anywhere; }
+/* padding em inline: alvo >= 44 px sem abrir a entrelinha */
+.hm-consent a { padding-block: 15px; white-space: nowrap; color: var(--pb-accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.hm-consent a:hover { text-decoration-thickness: 2px; }
+.hm-consent a:focus-visible { outline: 3px solid var(--pb-focus); outline-offset: 2px; border-radius: 3px; }
+.hm-consent + .hm-widget { margin-top: 16px; }
+.hm-form--close .hm-consent, .hm-form--close .hm-consent a { color: var(--pb-on-btn); }
+.hm-form--close .hm-consent a:focus-visible { outline-color: var(--pb-on-btn); }
+/* dentro do <form>: servidor e celular. Acima de 760 px, até a hidratação, `order` a desenha embaixo */
+.hm-nl .hm-consent { flex-basis: 100%; order: 1; margin: 6px 0 0; }
+@media (max-width: 760px) { .hm-nl .hm-consent { flex-basis: auto; order: 0; margin: 6px 0; } }
 .hm-msg:focus { outline: none; }
 .hm-msg:focus-visible { outline: 3px solid var(--pb-focus); outline-offset: 2px; }
 
@@ -346,5 +357,6 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 @media (max-width: 1023px) { .hm-band { grid-template-columns: minmax(0, 1fr); } }
 .hm-band .hm-nl input[type="email"] { flex: 1 1 200px; }
 @media (max-width: 760px) {
+  .hm-band .hm-nl input[type="email"] { flex: none; }
   .hm-band { grid-template-columns: minmax(0, 1fr); padding: 28px 20px; }
 }

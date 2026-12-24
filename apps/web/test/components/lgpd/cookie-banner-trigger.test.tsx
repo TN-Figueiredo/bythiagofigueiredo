@@ -37,6 +37,7 @@ describe('CookieBannerTrigger', () => {
     )
     const btn = screen.getByRole('button', { name: /cookie/i })
     expect(btn).toBeTruthy()
+    expect(btn.className).toMatch(/(^|\s)min-h-11(\s|$)/)
   })
 
   it('opens the banner when clicked (post-dismissal re-open path)', () => {

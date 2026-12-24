@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { localePath } from '../../../../../lib/i18n/locale-path'
 import { formatHomeDate } from '../../../../../lib/home/format-date'
+import { postTagLabel } from '../../../../../lib/blog/categories'
 import { channelDisplayName } from '../../../../../lib/home/channel-name'
 import type { HomeChannel, HomePost, HomeVideo } from '../../../../../lib/home/types'
 import { HomeCover } from './home-cover'
@@ -18,6 +19,7 @@ const FIRST_LETTER = (s: string) => (s.trim().charAt(0) || '·').toUpperCase()
 export function HomeFeatured({ post, video, channel = null, locale, t }: Props) {
   if (!post && !video) return null
   const single = !post || !video
+  const postTag = post ? postTagLabel(post, locale) : null
   const postDate = post ? formatHomeDate(post.publishedAt, locale) : ''
   const videoDate = video ? formatHomeDate(video.publishedAt, locale) : ''
   const channelLabel = video ? (t['home.v2.youtube.channel'] ?? '').replace('{name}', () => channelDisplayName(channel, video.channelHandle)) : ''
@@ -34,7 +36,7 @@ export function HomeFeatured({ post, video, channel = null, locale, t }: Props) 
             <Link className="hm-card" href={localePath(`/blog/${post.slug}`, locale)}>
               <div className="hm-card-media">
                 <HomeCover src={post.coverImageUrl} letter={FIRST_LETTER(post.title)} variant={1} sizes={sizes} />
-                {post.category && <span className="hm-tag">{post.category}</span>}
+                {postTag && <span className="hm-tag">{postTag}</span>}
               </div>
               <div className="hm-card-body">
                 <span className="hm-meta">

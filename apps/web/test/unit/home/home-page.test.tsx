@@ -69,6 +69,14 @@ beforeEach(() => {
 })
 
 describe('HomePage', () => {
+  it.each([
+    ['pt-BR', 'Ao se inscrever você concorda com nossa ', '/pt/privacy', 'Política de Privacidade'],
+    ['en', 'By subscribing you agree to our ', '/privacy', 'Privacy Policy'],
+  ] as const)('%s: frase de consentimento com link', async (locale, before, href, label) => {
+    const html = (await render(locale)).replace(/<!-- -->/g, '')
+    expect(html).toContain(`${before}<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>.`)
+  })
+
   it('<main id="main-content"> é o alvo do link de pular', async () => {
     expect(await render()).toMatch(/<main[^>]*id="main-content"/)
   })
