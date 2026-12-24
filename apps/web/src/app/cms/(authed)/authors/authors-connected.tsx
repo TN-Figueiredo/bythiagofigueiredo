@@ -295,7 +295,14 @@ function DetailPanel({
 
   const loadTranslations = useCallback(async () => {
     if (translationsLoaded) return
-    const data = await getAuthorAboutTranslations(author.id)
+    let data: Awaited<ReturnType<typeof getAuthorAboutTranslations>>
+    try {
+      data = await getAuthorAboutTranslations(author.id)
+    } catch {
+      setAboutSaveState('error')
+      return
+    }
+    setAboutSaveState('idle')
     setTranslations(data as Record<string, AboutTranslation | null>)
     const bios: Record<string, string> = {}
     for (const [loc, tx] of Object.entries(data)) {
@@ -431,6 +438,8 @@ function DetailPanel({
 
   const handleAboutSave = useCallback(async () => {
     if (readOnly) return
+    // Nothing was loaded: retry the load, never save the empty fields over the stored ones.
+    if (!translationsLoaded) return loadTranslations()
     setAboutSaveState('saving')
     const result = await updateAuthorAbout(author.id, aboutLocale, {
       headline: headline || undefined,
@@ -444,7 +453,7 @@ function DetailPanel({
         signature: ctaSignature,
         links: ctaLinks,
       } : null,
-    })
+    }).catch(() => ({ ok: false as const }))
     if (result.ok) {
       setTranslations((prev) => ({
         ...prev,
@@ -468,7 +477,7 @@ function DetailPanel({
     setTimeout(() => setAboutSaveState('idle'), 2000)
   }, [
     author.id, readOnly, aboutLocale, headline, subtitle, aboutBio, aboutMd, photoCaption, photoLocation,
-    ctaKicker, ctaSignature, ctaLinks,
+    ctaKicker, ctaSignature, ctaLinks, translationsLoaded, loadTranslations,
   ])
 
   const addCtaLink = useCallback(() => {
@@ -862,7 +871,7 @@ function DetailPanel({
               </div>
             )}
 
-            {!translationsLoaded && activeTab === 'about' && (
+            {!translationsLoaded && aboutSaveState !== 'error' && activeTab === 'about' && (
               <div className="py-4 text-center text-sm text-slate-500">Loading translations...</div>
             )}
 

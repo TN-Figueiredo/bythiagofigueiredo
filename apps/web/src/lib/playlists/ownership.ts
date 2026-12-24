@@ -13,16 +13,20 @@ export async function playlistBelongsToSite(supabase: Client, playlistId: string
   return Boolean(data)
 }
 
-export async function itemsBelongToPlaylist(supabase: Client, playlistId: string, itemIds: string[]): Promise<boolean> {
+export async function itemIdsInPlaylist(supabase: Client, playlistId: string, itemIds: string[]): Promise<Set<string>> {
   const unique = [...new Set(itemIds)]
-  if (unique.length === 0) return true
+  if (unique.length === 0) return new Set()
   const { data, error } = await supabase
     .from('playlist_items')
     .select('id')
     .eq('playlist_id', playlistId)
     .in('id', unique)
   if (error) throw new Error(error.message)
-  return (data ?? []).length === unique.length
+  return new Set((data ?? []).map((r) => r.id as string))
+}
+
+export async function itemsBelongToPlaylist(supabase: Client, playlistId: string, itemIds: string[]): Promise<boolean> {
+  return (await itemIdsInPlaylist(supabase, playlistId, itemIds)).size === new Set(itemIds).size
 }
 
 export async function contentBelongsToSite(

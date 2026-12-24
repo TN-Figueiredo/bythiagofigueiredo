@@ -15,7 +15,7 @@ import {
   type PlaylistGraph,
 } from '@/lib/playlists/types'
 import { getPlaylistGraph, getPlaylistBySlug, getNextSortOrder } from '@/lib/playlists/queries'
-import { playlistBelongsToSite, itemsBelongToPlaylist, contentBelongsToSite } from '@/lib/playlists/ownership'
+import { playlistBelongsToSite, itemsBelongToPlaylist, itemIdsInPlaylist, contentBelongsToSite } from '@/lib/playlists/ownership'
 import { createSnapshot, withSnapshot } from '@/lib/playlists/snapshot-middleware'
 import type { SnapshotType, SnapshotRow, RestoreMode } from '@/lib/playlists/types'
 
@@ -362,10 +362,10 @@ export async function savePlaylistDelta(
 
   if (!playlist) return { ok: false, error: 'not_found' }
 
-  // Edge ends must be in this playlist, checked before writing. Positions are not checked here:
+  // Only edges with both ends in this playlist are inserted. Positions are not checked here:
   // the update is filtered by playlist, and an item already removed must not sink the batch.
-  const referenced = edgesCreated.flatMap((e) => [e.source_item_id, e.target_item_id])
-  if (!(await itemsBelongToPlaylist(supabase, playlistId, referenced))) return { ok: false, error: 'not_found' }
+  const own = await itemIdsInPlaylist(supabase, playlistId, edgesCreated.flatMap((e) => [e.source_item_id, e.target_item_id]))
+  const insertable = edgesCreated.filter((e) => own.has(e.source_item_id) && own.has(e.target_item_id))
 
   const errors: string[] = []
   let positioned = 0
@@ -408,7 +408,7 @@ export async function savePlaylistDelta(
 
   // Create new edges
   await Promise.all(
-    edgesCreated.map((edge) =>
+    insertable.map((edge) =>
       supabase
         .from('playlist_edges')
         .insert({
@@ -425,7 +425,9 @@ export async function savePlaylistDelta(
   if (errors.length > 0) return { ok: false, error: errors[0]! }
 
   revalidatePlaylists()
-  if (itemsUpserted.length > 0 && positioned === 0) return { ok: false, error: 'not_found' }
+  if (insertable.length < edgesCreated.length || (itemsUpserted.length > 0 && positioned === 0)) {
+    return { ok: false, error: 'not_found' }
+  }
   return { ok: true, data: undefined }
 }
 

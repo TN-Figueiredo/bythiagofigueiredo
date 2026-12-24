@@ -138,6 +138,19 @@ describe('playlist actions: batch with an item that is not in the playlist', () 
     expect(db.tables).toEqual(before)
   })
 
+  it('savePlaylistDelta keeps positions and valid edges when an edge points to a gone item', async () => {
+    const edge = (target: string) => ({ source_item_id: MY_ITEM_2, target_item_id: target, edge_type: 'sequence' })
+    const before = db.tables.playlist_edges!.length
+    const result = await actions.savePlaylistDelta(SITE, delta(MINE, {
+      itemsUpserted: [position(MY_ITEM)],
+      edgesCreated: [edge(MY_ITEM), edge(GONE)],
+    }))
+    expect(result).toEqual({ ok: false, error: 'not_found' })
+    expect(row(MY_ITEM)).toMatchObject({ position_x: 9, sort_order: 9 })
+    expect(db.tables.playlist_edges!.length).toBe(before + 1)
+    expect(db.tables.playlist_edges!.some((e) => e.target_item_id === GONE)).toBe(false)
+  })
+
   it('savePlaylistDelta still applies the removals when every position is stale', async () => {
     await actions.savePlaylistDelta(SITE, delta(MINE, { itemsUpserted: [position(GONE)], itemsRemoved: [MY_ITEM] }))
     expect(row(MY_ITEM)).toBeUndefined()

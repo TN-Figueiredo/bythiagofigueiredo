@@ -52,6 +52,9 @@ import { RestoreModeDialog } from './restore-mode-dialog'
 
 type SaveState = 'saved' | 'saving' | 'error'
 
+// A server action can throw (database down); the screen treats it like any refused save.
+const unavailable = () => ({ ok: false as const, error: 'unavailable' })
+
 interface PlaylistCanvasProps {
   graph: PlaylistGraph
   siteId: string
@@ -250,6 +253,8 @@ export function PlaylistCanvas({
     try {
       const result = await onSaveDelta(siteId, payload)
       setSaveState(result.ok ? 'saved' : 'error')
+    } catch {
+      setSaveState('error')
     } finally {
       isSavingRef.current = false
       // Re-check if more changes queued while we were saving
@@ -337,9 +342,10 @@ export function PlaylistCanvas({
         sourceItemId: sourceId,
         targetItemId: targetId,
         edgeType,
-      })
+      }).catch(unavailable)
 
-      if (result.ok) {
+      if (!result.ok) setSaveState('error')
+      else {
         const newEdge: PlaylistEdgeRow = {
           id: result.data.id,
           playlist_id: graph.playlist.id,
@@ -394,7 +400,7 @@ export function PlaylistCanvas({
       const item = state.items.find(i => i.id === itemId)
       if (!item) return
 
-      const result = await onGetItemEdgeCount(siteId, graph.playlist.id, itemId)
+      const result = await onGetItemEdgeCount(siteId, graph.playlist.id, itemId).catch(unavailable)
       if (!result.ok) {
         setSaveState('error')
         return
@@ -412,7 +418,7 @@ export function PlaylistCanvas({
 
       pushSnapshot(state)
       dispatch({ type: 'REMOVE_ITEM', itemId })
-      const deleteResult = await onRemoveItem(itemId, siteId)
+      const deleteResult = await onRemoveItem(itemId, siteId).catch(unavailable)
       if (!deleteResult.ok) setSaveState('error')
     },
     [isPreviewMode, state, siteId, graph.playlist.id, onGetItemEdgeCount, onRemoveItem, pushSnapshot],
@@ -422,7 +428,7 @@ export function PlaylistCanvas({
     if (!cascadeConfirm) return
     pushSnapshot(state)
     dispatch({ type: 'REMOVE_ITEM', itemId: cascadeConfirm.itemId })
-    const result = await onRemoveItem(cascadeConfirm.itemId, siteId)
+    const result = await onRemoveItem(cascadeConfirm.itemId, siteId).catch(unavailable)
     if (!result.ok) setSaveState('error')
     setCascadeConfirm(null)
   }, [cascadeConfirm, state, pushSnapshot, onRemoveItem, siteId])

@@ -489,4 +489,41 @@ describe('AuthorsConnected', () => {
       expect(uploadAuthorAvatar).toHaveBeenCalledWith('a1', expect.any(FormData))
     })
   })
+
+  /* ---- Server action exceptions ---- */
+
+  it('shows the error state when saving the about page throws', async () => {
+    const { updateAuthorAbout } = await import('@/app/cms/(authed)/authors/actions')
+    vi.mocked(updateAuthorAbout).mockRejectedValueOnce(new Error('db down'))
+    await renderAuthors()
+    fireEvent.click(screen.getByTestId('author-card-a1'))
+    fireEvent.click(screen.getByRole('button', { name: 'About Page' }))
+    fireEvent.click(await screen.findByRole('button', { name: /save about page/i }))
+    expect(await screen.findByRole('button', { name: /error — retry/i })).toBeTruthy()
+  })
+
+  it('shows the error state when loading translations throws, and Retry reloads instead of saving', async () => {
+    const { getAuthorAboutTranslations, updateAuthorAbout } = await import('@/app/cms/(authed)/authors/actions')
+    vi.mocked(getAuthorAboutTranslations).mockRejectedValueOnce(new Error('db down'))
+    await renderAuthors()
+    fireEvent.click(screen.getByTestId('author-card-a1'))
+    await vi.waitFor(() => expect(getAuthorAboutTranslations).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'About Page' }))
+    await vi.waitFor(() => expect(getAuthorAboutTranslations).toHaveBeenCalledTimes(2))
+    expect(updateAuthorAbout).not.toHaveBeenCalled()
+  })
+
+  it('keeps Retry from saving empty fields while translations are not loaded', async () => {
+    const { getAuthorAboutTranslations, updateAuthorAbout } = await import('@/app/cms/(authed)/authors/actions')
+    const load = vi.mocked(getAuthorAboutTranslations)
+    load.mockRejectedValueOnce(new Error('db down')).mockRejectedValueOnce(new Error('db down'))
+    await renderAuthors()
+    fireEvent.click(screen.getByTestId('author-card-a1'))
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'About Page' }))
+    fireEvent.click(await screen.findByRole('button', { name: /error — retry/i }))
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+    expect(updateAuthorAbout).not.toHaveBeenCalled()
+    expect(await screen.findByRole('button', { name: /save about page/i })).toBeTruthy()
+  })
 })
