@@ -180,6 +180,8 @@ export function PlaylistCanvas({
   const ownEdgeIdsRef = useRef(new Set<string>())
   const pendingDeltaRef = useRef<PendingDelta>(emptyDelta())
   const inFlightDeltaRef = useRef<PendingDelta | null>(null)
+  // Grows on every restore: answers to older requests no longer describe this playlist.
+  const epochRef = useRef(0)
 
   // Every read from the server is shown with what it does not have yet.
   const loadServerGraph = useCallback((server: Pick<PlaylistGraph, 'items' | 'edges'>) => {
@@ -290,6 +292,7 @@ export function PlaylistCanvas({
     setSaveState('saving')
     pendingDeltaRef.current = emptyDelta()
     inFlightDeltaRef.current = delta
+    const epoch = epochRef.current
 
     const payload = {
       playlistId: graph.playlist.id,
@@ -301,6 +304,12 @@ export function PlaylistCanvas({
     const result = await onSaveDelta(siteId, payload).catch(unavailable)
     isSavingRef.current = false
     inFlightDeltaRef.current = null
+    if (epoch !== epochRef.current) {
+      router.refresh()
+      if (hasPending(pendingDeltaRef.current)) armSave(SAVE_DEBOUNCE_MS)
+      settle()
+      return
+    }
 
     // "not_found": the server stored every part that still exists; sending again cannot help.
     const refused = !result.ok && result.error === 'not_found'
@@ -880,15 +889,43 @@ export function PlaylistCanvas({
     const result = await onRestoreSnapshot(siteId, graph.playlist.id, previewSnapshot.id, mode)
     if (result.ok) {
       // The restored version replaces whatever was still waiting to be sent.
+      epochRef.current++
       pendingDeltaRef.current = emptyDelta()
+      inFlightDeltaRef.current = null
+      for (const ref of [removedItemIdsRef, removedEdgeIdsRef, deletedItemIdsRef, deletedEdgeIdsRef, ownItemIdsRef, ownEdgeIdsRef]) {
+        ref.current.clear()
+      }
+      retryCountRef.current = 0
       actionFailedRef.current = false
       settle()
+      isPreviewModeRef.current = false
       setIsPreviewMode(false)
       setPreviewSnapshot(null)
       setShowRestoreDialog(false)
       router.refresh()
     }
   }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router, settle])
+
+  // ── Reorder ──────────────────────────────────────────────────────────
+
+  const handleSidebarReorder = useCallback((itemIds: string[]) => {
+    if (isPreviewModeRef.current) return
+    pushSnapshot(state)
+    dispatch({ type: 'REORDER_ITEMS', itemIds })
+    const orderMap = new Map(itemIds.map((id, i) => [id, (i + 1) * 1000]))
+    for (const item of state.items) {
+      const newOrder = orderMap.get(item.id)
+      if (newOrder !== undefined) {
+        pendingDeltaRef.current.itemsUpserted.set(item.id, {
+          id: item.id,
+          position_x: item.position_x,
+          position_y: item.position_y,
+          sort_order: newOrder,
+        })
+      }
+    }
+    scheduleSave()
+  }, [pushSnapshot, state, scheduleSave])
 
   // ── Keyboard shortcuts ───────────────────────────────────────────────
 
@@ -1004,7 +1041,7 @@ export function PlaylistCanvas({
           if (currentIdx === -1) return
           newOrder.splice(currentIdx, 1)
           newOrder.splice(targetIdx, 0, selectedId)
-          dispatch({ type: 'REORDER_ITEMS', itemIds: newOrder })
+          handleSidebarReorder(newOrder)
         } else if (e.key === 'n' || e.key === 'N') {
           const item = state.items.find(i => i.id === selectedId)
           if (item) navigator.clipboard.writeText(`${item.title} (${item.other_playlist_count} other playlists)`)
@@ -1025,6 +1062,7 @@ export function PlaylistCanvas({
     handleZoomOut,
     handleOpenContent,
     handlePrint,
+    handleSidebarReorder,
     state.selectedItemIds,
     state.selectedEdgeIds,
     state.items,
@@ -1083,24 +1121,6 @@ export function PlaylistCanvas({
   const handleSidebarWheel = useCallback((deltaY: number) => {
     zoomBy(deltaY > 0 ? 0.95 : 1.05)
   }, [zoomBy])
-
-  const handleSidebarReorder = useCallback((itemIds: string[]) => {
-    pushSnapshot(state)
-    dispatch({ type: 'REORDER_ITEMS', itemIds })
-    const orderMap = new Map(itemIds.map((id, i) => [id, (i + 1) * 1000]))
-    for (const item of state.items) {
-      const newOrder = orderMap.get(item.id)
-      if (newOrder !== undefined) {
-        pendingDeltaRef.current.itemsUpserted.set(item.id, {
-          id: item.id,
-          position_x: item.position_x,
-          position_y: item.position_y,
-          sort_order: newOrder,
-        })
-      }
-    }
-    scheduleSave()
-  }, [pushSnapshot, state, scheduleSave])
 
   // ── Leaving with a change that is not stored ─────────────────────────
 
@@ -1432,7 +1452,7 @@ export function PlaylistCanvas({
               if (currentIdx === -1) return
               newOrder.splice(currentIdx, 1)
               newOrder.splice(targetIdx, 0, item.id)
-              dispatch({ type: 'REORDER_ITEMS', itemIds: newOrder })
+              handleSidebarReorder(newOrder)
             }}
             onShowOtherPlaylists={() => {
               setContextMenu(null)

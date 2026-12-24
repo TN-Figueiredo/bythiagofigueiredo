@@ -54,6 +54,17 @@ vi.mock('@/app/cms/(authed)/playlists/[id]/_components/playlist-edge', async (im
   ),
 }))
 
+vi.mock('@/app/cms/(authed)/playlists/[id]/_components/version-history-panel', () => ({
+  VersionHistoryPanel: ({ onPreview }: { onPreview: (s: unknown) => void }) => (
+    <button onClick={() => onPreview({ id: 'snap', graph_data: { items: graph.items, edges: [] } })}>preview version</button>
+  ),
+}))
+vi.mock('@/app/cms/(authed)/playlists/[id]/_components/restore-mode-dialog', () => ({
+  RestoreModeDialog: ({ onRestore }: { onRestore: (m: string) => void }) => (
+    <button onClick={() => onRestore('full')}>confirm restore</button>
+  ),
+}))
+
 const item = (id: string, x: number) => ({
   id, playlist_id: 'p1', blog_post_id: null, newsletter_edition_id: null, pipeline_id: null,
   sort_order: 1, position_x: x, position_y: 0, created_at: '2026-01-01T00:00:00Z',
@@ -417,5 +428,56 @@ describe('PlaylistCanvas: reload and refusal', () => {
     await flush(1600)
     expect(onSaveDelta).toHaveBeenCalledTimes(2)
     expect(state()).toBe('saved')
+  })
+})
+
+describe('PlaylistCanvas: restore and reorder are stored', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  const restoreVersion = async () => {
+    fireEvent.keyDown(document.body, { key: 'h', ctrlKey: true })
+    fireEvent.click(screen.getByText('preview version'))
+    fireEvent.click(screen.getByText(/^Restaurar|^Restore/))
+    fireEvent.click(screen.getByText('confirm restore'))
+    await flush()
+  }
+
+  it('saving works again after a version is restored', async () => {
+    const { fn } = saver(true)
+    renderCanvas({ onSaveDelta: fn })
+    await flush()
+    await restoreVersion()
+    move('i1', 5)
+    await flush(1600)
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('a send that fails after a restore is not applied over the restored version', async () => {
+    const sent: Delta[] = []
+    const first = held({ ok: false, error: 'x' })
+    renderCanvas({ onSaveDelta: (_: string, d: Delta) => { sent.push(d); return sent.length > 1 ? ok() : first.fn() } })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    await restoreVersion()
+    await first.release()
+    await flush(20_000)
+    expect(sent).toHaveLength(1)
+    expect(state()).toBe('saved')
+  })
+
+  it('the M key stores the new order', async () => {
+    const { fn, sent } = saver(true)
+    renderCanvas({ onSaveDelta: fn })
+    await flush()
+    vi.spyOn(window, 'prompt').mockReturnValue('2')
+    fireEvent.click(document.querySelector('[data-node-id="i1"]')!)
+    fireEvent.keyDown(document.body, { key: 'm' })
+    await flush(1600)
+    expect(sent[0]!.itemsUpserted).toEqual([
+      expect.objectContaining({ id: 'i1', sort_order: 2000 }),
+      expect.objectContaining({ id: 'i2', sort_order: 1000 }),
+    ])
   })
 })
