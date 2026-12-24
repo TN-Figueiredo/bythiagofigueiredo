@@ -522,6 +522,17 @@ describe('movePost', () => {
     expect(typeof patch.published_at).toBe('string')
   })
 
+  it('agendado: falha depois do update não vira erro', async () => {
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    resetMockState({
+      perTable: {
+        blog_posts: [{ id: 'p1', status: 'ready', site_id: 'site-1', blog_translations: [{ locale: 'en', slug: 'post' }] }],
+      },
+    })
+    const result = await movePost('p1', 'scheduled', new Date(Date.now() + 86_400_000).toISOString())
+    expect(result).toEqual({ ok: true })
+  })
+
   it('clears published_at when moving away from published', async () => {
     resetMockState({
       perTable: {

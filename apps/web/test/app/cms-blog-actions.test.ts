@@ -68,6 +68,9 @@ vi.mock('@/lib/seo/cache-invalidation', () => ({
   revalidateSiteBranding: vi.fn(),
 }))
 
+const { captureException } = vi.hoisted(() => ({ captureException: vi.fn() }))
+vi.mock('@sentry/nextjs', () => ({ captureException }))
+
 vi.mock('next/cache', () => ({ updateTag: vi.fn(), revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 
 // Service-client mock used for the seo_extras workaround (the cms package's
@@ -233,6 +236,23 @@ describe('publishPost', () => {
     expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'pt-BR', 'hello')
     expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'en', 'hello-en')
   })
+
+  it('falha depois de publicado vai para o Sentry e não muda o resultado', async () => {
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    fromMock.mockImplementationOnce(() => { throw new Error('distribution') })
+    await expect(publishPost('p1')).resolves.toBeUndefined()
+    for (const step of ['revalidate', 'distribution']) {
+      expect(captureException).toHaveBeenCalledWith(
+        expect.objectContaining({ message: step }),
+        { tags: { context: 'blog-after-write', step }, extra: { postId: 'p1' } },
+      )
+    }
+  })
+
+  it('falha ao publicar continua falhando', async () => {
+    publishMock.mockRejectedValueOnce(new Error('db'))
+    await expect(publishPost('p1')).rejects.toThrow('db')
+  })
 })
 
 describe('unpublishPost', () => {
@@ -244,6 +264,16 @@ describe('unpublishPost', () => {
   it('revalidates per translation via SEO helper', async () => {
     await unpublishPost('p1')
     expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'pt-BR', 'hello')
+  })
+
+  it('despublicado: revalidate que lança não muda o resultado', async () => {
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    await expect(unpublishPost('p1')).resolves.toBeUndefined()
+  })
+
+  it('falha ao despublicar continua falhando', async () => {
+    unpublishMock.mockRejectedValueOnce(new Error('db'))
+    await expect(unpublishPost('p1')).rejects.toThrow('db')
   })
 })
 

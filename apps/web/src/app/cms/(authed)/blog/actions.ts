@@ -13,6 +13,7 @@ import { prepareBlogTranslationPatch, type BlogContentPatch } from '@/lib/pipeli
 import { ensureTrackedLink, deactivateSourceLinks } from '@/lib/links/auto-link'
 import { buildShortUrl } from '@/lib/links/short-url'
 import * as Sentry from '@sentry/nextjs'
+import { afterWrite } from '@/lib/cms/after-write'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 import { socialConfigSchema } from '@/lib/social/schemas'
@@ -349,49 +350,56 @@ export async function movePost(
   if (updateError) return { ok: false, error: updateError.message }
   if (!updated || updated.length === 0) return { ok: false, error: 'conflict' }
 
-  const postLocale = (current as { locale?: string }).locale
+  // O status já mudou no banco: nada daqui para baixo pode fazer a ação falhar.
+  let shortUrl: string | undefined
   const translations = (current as { id: string; status: string; site_id: string; blog_translations: Array<{ locale: string; slug: string }> }).blog_translations ?? []
-  translations.sort((a, b) => {
-    if (a.locale === postLocale) return -1
-    if (b.locale === postLocale) return 1
-    return a.locale.localeCompare(b.locale)
+  await afterWrite('revalidate', postId, () => {
+    const postLocale = (current as { locale?: string }).locale
+    translations.sort((a, b) => {
+      if (a.locale === postLocale) return -1
+      if (b.locale === postLocale) return 1
+      return a.locale.localeCompare(b.locale)
+    })
+    for (const tx of translations) {
+      revalidateBlogPostSeo(siteId, postId, tx.locale, tx.slug)
+    }
   })
-  for (const tx of translations) {
-    revalidateBlogPostSeo(siteId, postId, tx.locale, tx.slug)
-  }
 
   // Link lifecycle: create on publish, deactivate on archive
-  let shortUrl: string | undefined
-  if (newStatus === 'published') {
-    const primaryTx = translations[0]
-    if (primaryTx) {
-      const linkResult = await ensureTrackedLink(supabase, siteId, postId, 'blog', `${APP_URL}/${primaryTx.locale}/blog/${primaryTx.slug}`, primaryTx.slug).catch(() => null)
-      if (linkResult) {
-        shortUrl = buildShortUrl(linkResult.code)
+  await afterWrite('links-social', postId, async () => {
+    if (newStatus === 'published') {
+      const primaryTx = translations[0]
+      if (primaryTx) {
+        const linkResult = await ensureTrackedLink(supabase, siteId, postId, 'blog', `${APP_URL}/${primaryTx.locale}/blog/${primaryTx.slug}`, primaryTx.slug).catch(() => null)
+        if (linkResult) {
+          shortUrl = buildShortUrl(linkResult.code)
+        }
       }
+      // Social auto-share: fire-and-forget
+      const rawSocialConfig = (current as { social_config?: unknown }).social_config
+      const parsedSocialConfig = socialConfigSchema.safeParse(rawSocialConfig)
+      if (parsedSocialConfig.success && parsedSocialConfig.data.enabled) {
+        import('@/lib/social/create-from-content').then(({ createSocialPostFromContent }) =>
+          createSocialPostFromContent({
+            supabase,
+            siteId,
+            contentType: 'blog',
+            contentId: postId,
+            config: parsedSocialConfig.data as SocialConfig,
+            origin: 'auto',
+            userId: 'system',
+          }).catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'social-publish' } })),
+        )
+      }
+    } else if (newStatus === 'archived') {
+      deactivateSourceLinks(supabase, postId, 'blog').catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'deactivate-links' } }))
     }
-    // Social auto-share: fire-and-forget
-    const rawSocialConfig = (current as { social_config?: unknown }).social_config
-    const parsedSocialConfig = socialConfigSchema.safeParse(rawSocialConfig)
-    if (parsedSocialConfig.success && parsedSocialConfig.data.enabled) {
-      import('@/lib/social/create-from-content').then(({ createSocialPostFromContent }) =>
-        createSocialPostFromContent({
-          supabase,
-          siteId,
-          contentType: 'blog',
-          contentId: postId,
-          config: parsedSocialConfig.data as SocialConfig,
-          origin: 'auto',
-          userId: 'system',
-        }).catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'social-publish' } })),
-      )
-    }
-  } else if (newStatus === 'archived') {
-    deactivateSourceLinks(supabase, postId, 'blog').catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'deactivate-links' } }))
-  }
+  })
 
-  revalidateBlogHub(siteId)
-  syncPipelineOnPostStatusChange(postId, newStatus, current.status as string).catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'pipeline-sync' } }))
+  await afterWrite('hub', postId, () => revalidateBlogHub(siteId))
+  await afterWrite('pipeline-sync', postId, () => {
+    syncPipelineOnPostStatusChange(postId, newStatus, current.status as string).catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'pipeline-sync' } }))
+  })
   return { ok: true, shortUrl }
 }
 

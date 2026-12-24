@@ -9,6 +9,7 @@ import { blogRegistry } from '@/lib/cms/registry'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { requireSiteAdminForRow } from '@/lib/cms/auth-guards'
+import { afterWrite } from '@/lib/cms/after-write'
 import { revalidateBlogPostSeo } from '@/lib/seo/cache-invalidation'
 import { parseMdxFrontmatter, SeoExtrasValidationError } from '@/lib/seo/frontmatter'
 import { trackMediaUsage } from '@/lib/media/track-usage'
@@ -271,72 +272,83 @@ export async function savePost(
 export async function publishPost(id: string): Promise<void> {
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
   const post = await postRepo().publish(id)
-  for (const tx of post.translations) {
-    revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug)
-  }
-  import('@/lib/pipeline/blog-sync').then(({ syncPipelineOnPostStatusChange }) =>
-    syncPipelineOnPostStatusChange(id, 'published', 'draft').catch(() => {}),
-  )
+  // Daqui para baixo o post já está no ar: nada pode fazer a ação falhar.
+  await afterWrite('revalidate', id, () => {
+    for (const tx of post.translations) {
+      revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug)
+    }
+  })
+  // Sem await: o publicar não espera o pipeline.
+  void afterWrite('pipeline-sync', id, async () => {
+    const { syncPipelineOnPostStatusChange } = await import('@/lib/pipeline/blog-sync')
+    await syncPipelineOnPostStatusChange(id, 'published', 'draft')
+  })
   // Social auto-share: fire-and-forget
-  const postWithSocial = post as typeof post & { social_config?: { enabled: boolean } }
-  if (postWithSocial.social_config?.enabled) {
-    import('@/lib/social/create-from-content').then(({ createSocialPostFromContent }) =>
+  await afterWrite('social', id, () => {
+    const postWithSocial = post as typeof post & { social_config?: { enabled: boolean } }
+    if (postWithSocial.social_config?.enabled) {
+      import('@/lib/social/create-from-content').then(({ createSocialPostFromContent }) =>
+        createSocialPostFromContent({
+          supabase: getSupabaseServiceClient(),
+          siteId,
+          contentType: 'blog',
+          contentId: id,
+          config: postWithSocial.social_config as unknown as import('@/lib/social/types').SocialConfig,
+          origin: 'auto',
+          userId: 'system',
+        }).catch((err: unknown) =>
+          Sentry.captureException(err, {
+            tags: { context: 'social-auto-share', contentType: 'blog' },
+            extra: { postId: id },
+          }),
+        ),
+      )
+    }
+  })
+
+  // Distribuição planejada no editor (stage Publicação) — materializa social post
+  await afterWrite('distribution', id, async () => {
+    const { data: postRow } = await getSupabaseServiceClient()
+      .from('blog_posts')
+      .select('distribution_plan')
+      .eq('id', id)
+      .single()
+    const plan = (postRow?.distribution_plan ?? {}) as import('@/lib/social/distribution-to-config').BlogDistributionPlan
+    if (Object.keys(plan).length > 0 && !postWithSocial.social_config?.enabled) {
+      const [{ distributionToSocialConfig }, { createSocialPostFromContent }] = await Promise.all([
+        import('@/lib/social/distribution-to-config'),
+        import('@/lib/social/create-from-content'),
+      ])
+      const { data: tagRows } = await getSupabaseServiceClient()
+        .from('post_hashtags').select('hashtags(name)').eq('post_id', id)
+      const hashtags = ((tagRows ?? []) as unknown as Array<{ hashtags: { name: string } | null }>)
+        .map(r => r.hashtags?.name).filter((n): n is string => !!n)
       createSocialPostFromContent({
         supabase: getSupabaseServiceClient(),
         siteId,
         contentType: 'blog',
         contentId: id,
-        config: postWithSocial.social_config as unknown as import('@/lib/social/types').SocialConfig,
-        origin: 'auto',
+        config: distributionToSocialConfig(plan, hashtags),
+        origin: 'publish_modal',
         userId: 'system',
       }).catch((err: unknown) =>
         Sentry.captureException(err, {
-          tags: { context: 'social-auto-share', contentType: 'blog' },
+          tags: { context: 'blog-distribution-publish', contentType: 'blog' },
           extra: { postId: id },
         }),
-      ),
-    )
-  }
-
-  // Distribuição planejada no editor (stage Publicação) — materializa social post
-  const { data: postRow } = await getSupabaseServiceClient()
-    .from('blog_posts')
-    .select('distribution_plan')
-    .eq('id', id)
-    .single()
-  const plan = (postRow?.distribution_plan ?? {}) as import('@/lib/social/distribution-to-config').BlogDistributionPlan
-  if (Object.keys(plan).length > 0 && !postWithSocial.social_config?.enabled) {
-    const [{ distributionToSocialConfig }, { createSocialPostFromContent }] = await Promise.all([
-      import('@/lib/social/distribution-to-config'),
-      import('@/lib/social/create-from-content'),
-    ])
-    const { data: tagRows } = await getSupabaseServiceClient()
-      .from('post_hashtags').select('hashtags(name)').eq('post_id', id)
-    const hashtags = ((tagRows ?? []) as unknown as Array<{ hashtags: { name: string } | null }>)
-      .map(r => r.hashtags?.name).filter((n): n is string => !!n)
-    createSocialPostFromContent({
-      supabase: getSupabaseServiceClient(),
-      siteId,
-      contentType: 'blog',
-      contentId: id,
-      config: distributionToSocialConfig(plan, hashtags),
-      origin: 'publish_modal',
-      userId: 'system',
-    }).catch((err: unknown) =>
-      Sentry.captureException(err, {
-        tags: { context: 'blog-distribution-publish', contentType: 'blog' },
-        extra: { postId: id },
-      }),
-    )
-  }
+      )
+    }
+  })
 }
 
 export async function unpublishPost(id: string): Promise<void> {
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
   const post = await postRepo().unpublish(id)
-  for (const tx of post.translations) {
-    revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug)
-  }
+  await afterWrite('revalidate', id, () => {
+    for (const tx of post.translations) {
+      revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug)
+    }
+  })
 }
 
 export async function archivePost(id: string): Promise<void> {
