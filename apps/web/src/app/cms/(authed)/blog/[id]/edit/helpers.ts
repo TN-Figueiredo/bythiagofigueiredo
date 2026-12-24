@@ -80,13 +80,6 @@ export function slugSuffix(title: string, slug: string): string | null {
   return rest === '' || /^-\d{13}$/.test(rest) ? rest : null
 }
 
-/** O endereço para o novo título; null = manter o atual. */
-export function followSlug(prevTitle: string, prevSlug: string, nextTitle: string): string | null {
-  const suffix = slugSuffix(prevTitle, prevSlug)
-  const base = generateTagSlug(nextTitle)
-  return suffix === null || !base ? null : base + suffix
-}
-
 /**
  * Derives a URL-safe slug from a title string.
  *

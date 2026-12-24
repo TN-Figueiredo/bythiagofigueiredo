@@ -1,9 +1,9 @@
 // Texto de um item recém-criado, em memória, da tela de criação para a tela do item.
 // A chave é o id do item: nunca é aplicado a outro.
 
-import { SAVE_TIMEOUT_MS } from './use-autosave'
-
 const EXPIRES_MS = 60_000
+// Menor que o teto do envio: a espera corre dentro dele.
+const SETTLE_TIMEOUT_MS = 15_000
 const handoffs = new Map<string, { read: () => unknown; at: number }>()
 
 const expired = (at: number) => Date.now() - at > EXPIRES_MS
@@ -13,7 +13,7 @@ export async function waitSettled(settled: () => Promise<void>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
     settled(),
-    new Promise<void>((resolve) => { timer = setTimeout(resolve, SAVE_TIMEOUT_MS) }),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, SETTLE_TIMEOUT_MS) }),
   ])
   clearTimeout(timer)
 }

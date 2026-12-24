@@ -31,7 +31,7 @@ const TipTapEditor = dynamic(
   () => import('../../_shared/editor/tiptap-editor').then(m => ({ default: m.TipTapEditor })),
   { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-lg bg-cms-border" /> }
 )
-import { useAutosave } from '../../_shared/editor/use-autosave'
+import { useAutosave, writeDraft } from '../../_shared/editor/use-autosave'
 import { putHandoff } from '../../_shared/editor/new-item-handoff'
 import type { NewPostHandoff } from '../[id]/edit/context'
 import { AutosaveIndicator } from '../../_shared/editor/autosave-indicator'
@@ -847,7 +847,11 @@ export function PostEditionEditor({
       if (fromTitleRef.current) putHandoff(result.postId, readHandoff)
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current && fieldsRef.current.title.trim()) {
-        lateSaveRef.current = savePost(result.postId, locale, toSaveInput(getSavePayload())).catch(() => null)
+        // Recusa ou exceção: o texto fica na cópia local.
+        const data = getSavePayload()
+        lateSaveRef.current = savePost(result.postId, locale, toSaveInput(data))
+          .then((r) => { if (!r.ok) writeDraft(result.postId, data) })
+          .catch(() => writeDraft(result.postId, data))
       }
       setPostId(result.postId)
       return result.postId

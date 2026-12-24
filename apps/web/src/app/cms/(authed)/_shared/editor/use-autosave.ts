@@ -43,7 +43,7 @@ const LS_PREFIX = 'editor-draft-'
 const LS_RECOVERED_PREFIX = 'editor-recovered-'
 
 // localStorage pode estar bloqueado ou cheio; a cópia local é um extra, nunca quebra o salvamento.
-function writeDraft(editionId: string, data: Record<string, unknown>) {
+export function writeDraft(editionId: string, data: Record<string, unknown>) {
   try {
     localStorage.setItem(`${LS_PREFIX}${editionId}`, JSON.stringify(data))
   } catch {
