@@ -100,6 +100,7 @@ const mockFrom = vi.fn((name: string) => {
       const obj: Record<string, unknown> = {
         maybeSingle: vi.fn(async () => ({ data: t.selectData(eqs), error: null })),
       }
+      obj.order = obj.limit = vi.fn(() => obj)
       obj.eq = vi.fn((col: string, val: unknown) => {
         eqs.push([col, val])
         return obj
@@ -110,6 +111,7 @@ const mockFrom = vi.fn((name: string) => {
       const rec: UpdateRecord = { data, eqs: [], neqs: [] }
       t.updates.push(rec)
       const obj: Record<string, unknown> = {}
+      obj.order = obj.limit = vi.fn(() => obj)
       obj.eq = vi.fn((col: string, val: unknown) => {
         rec.eqs.push([col, val])
         return obj
@@ -446,9 +448,8 @@ describe('POST /api/webhooks/ses — full event matrix (real processor)', () => 
       clicked_at: MAIL_TIMESTAMP,
     })
 
-    // tracked_links lookup scoped to (site_id, destination_url) — SES fires
-    // the event with the ORIGINAL destination (it follows the short-link
-    // redirect first), so the lookup is by destination_url, not short code.
+    // tracked_links lookup scoped to (site_id, destination_url): this click is on
+    // an address that was not shortened.
     expect(table('tracked_links').selectEqs[0]).toEqual([
       ['site_id', SITE_ID],
       ['destination_url', CLICK_URL],
