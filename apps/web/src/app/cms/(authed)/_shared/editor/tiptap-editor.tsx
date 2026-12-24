@@ -287,7 +287,8 @@ export function TipTapEditor({
   // `editable` só é aplicado na criação pelo useEditor — sincroniza toggles em
   // runtime (ex.: lápis View/Edit do editor de blog) no editor vivo.
   useEffect(() => {
-    if (editor && editor.isEditable !== editable) editor.setEditable(editable)
+    // false: alternar ver/editar não pode sair como edição do texto (onUpdate).
+    if (editor && editor.isEditable !== editable) editor.setEditable(editable, false)
   }, [editor, editable])
 
   // Sync initial content into editor when it becomes available.

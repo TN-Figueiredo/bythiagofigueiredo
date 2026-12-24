@@ -164,6 +164,9 @@ export function editorReducer(
         readTime: action.readTime,
       })
 
+    case 'SET_WORDS':
+      return updateActiveVersion(state, { words: action.words, readTime: action.readTime })
+
     case 'SET_SLUG':
       return updateActiveVersion(state, {
         slug: action.slug,

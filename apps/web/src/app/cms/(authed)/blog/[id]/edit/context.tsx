@@ -112,7 +112,7 @@ const NO_SAVE = new Set<EditorAction['type']>([
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
   // Idioma recém-criado não tem título: o servidor recusaria.
   'ADD_VERSION',
-  'PUBLISH', 'STATUS_CONFIRMED',
+  'PUBLISH', 'UPDATE_PUBLISHED', 'STATUS_CONFIRMED', 'SET_WORDS',
 ])
 
 /* ------------------------------------------------------------------ */

@@ -82,13 +82,7 @@ export function StageRascunho() {
       if (!ed || ed.isDestroyed) return
       const wc = ed.storage?.characterCount?.words?.() ?? 0
       if (wc > 0 && (version?.words ?? 0) === 0) {
-        dispatch({
-          type: 'SET_BODY',
-          body: ed.getJSON(),
-          html: ed.getHTML(),
-          words: wc,
-          readTime: Math.ceil(wc / 200),
-        })
+        dispatch({ type: 'SET_WORDS', words: wc, readTime: Math.ceil(wc / 200) })
       }
     }, 600)
     return () => clearTimeout(timer)
