@@ -209,6 +209,9 @@
   --ed-panel-line-hover: var(--border-strong);
 }
 [data-theme="light"] .blog-editor .newsletter-editor { color: var(--text) !important; }
+[data-theme="light"] .blog-editor .newsletter-editor > div.sticky .opacity-50 { opacity: 1; }
+[data-theme="light"] .blog-editor .newsletter-editor > .flex > span.tabular-nums { color: var(--text-dim); }
+[data-theme="light"] .blog-editor .idea-direction .id-sub { color: var(--text-muted); }
 
 /* ============================================================
    BREADCRUMB / ACTION BAR — slim sticky bar at top
@@ -490,6 +493,10 @@ body:has(.blog-editor) .cms-topbar { display: none; }
 }
 .blog-editor .drawer-head .dt { font-weight: 600; font-size: 14px; color: var(--text); }
 .blog-editor .drawer-body { flex: 1; overflow-y: auto; padding: 16px 18px; }
+/* a barra inferior do CmsShell (fixa, h-14, < 768px) passa por cima do drawer */
+@media (max-width: 767.98px) {
+  .blog-editor .drawer-body { padding-bottom: calc(16px + 3.5rem + env(safe-area-inset-bottom)); }
+}
 
 @keyframes drawer-in {
   from { transform: translateX(100%); opacity: 0; }

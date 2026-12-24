@@ -94,6 +94,23 @@ function composite(rgba: string, bg: string): string {
     .join('')}`
 }
 
+/** Value of `prop` in the light-only rule `[data-theme="light"] .blog-editor <selector>`. */
+function lightDecl(selector: string, prop: string): string | undefined {
+  const clean = editorCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const [, sel, body] of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (sel!.trim() !== `[data-theme="light"] .blog-editor ${selector}`) continue
+    const m = new RegExp(`(?<![-\\w])${prop}\\s*:\\s*([^;!}]+)`).exec(body!)
+    if (m) return m[1]!.trim()
+  }
+  return undefined
+}
+
+/** A CSS color value as hex, following `var(--x)` through the light tokens. */
+function hex(value: string): string {
+  const ref = /^var\((--[\w-]+)\)$/.exec(value)
+  return ref ? resolve(light, `--ed-${ref[1]!.slice(2)}`) : value
+}
+
 /** `selector => color` of every text color declared in the panels section. */
 function panelColors(): string[] {
   const section = editorCss.slice(editorCss.indexOf('/* ---- SEO: auditoria')).replace(/\/\*[\s\S]*?\*\//g, '')
@@ -155,6 +172,27 @@ describe('editor do blog: contraste no tema claro', () => {
 
   it('o selo da nota de SEO não perde contraste por opacidade no claro', () => {
     expect(editorCss).toMatch(/^\[data-theme="light"\] \.blog-editor \.sa-grade \{ opacity: 1; \}/m)
+  })
+
+  /* fundo real do canvas: --ed-bg, com o degradê começando em --ed-elev */
+  const CANVAS = ['--ed-bg', '--ed-elev']
+
+  it.each(CANVAS)('"Type / for commands" (opacity-50 no componente) >= 4,5:1 sobre %s', (b) => {
+    const bg = resolve(light, b)
+    const opacity = Number(lightDecl('.newsletter-editor > div.sticky .opacity-50', 'opacity') ?? '0.5')
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(resolve(light, '--ed-text-dim').slice(i, i + 2), 16))
+    expect(contrast(composite(`rgba(${r}, ${g}, ${bl}, ${opacity})`, bg), bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(CANVAS)('contador de palavras da barra (#6b7280 no componente) >= 4,5:1 sobre %s', (b) => {
+    const color = lightDecl('.newsletter-editor > .flex > span.tabular-nums', 'color') ?? '#6b7280'
+    expect(contrast(hex(color), resolve(light, b))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(CANVAS)('.id-sub >= 4,5:1 sobre o tingido de .idea-direction em %s', (b) => {
+    const tint = /\.idea-direction \{[^}]*background: (rgba\([^)]+\))/.exec(editorCss)![1]!
+    const color = lightDecl('.idea-direction .id-sub', 'color') ?? 'var(--text-dim)'
+    expect(contrast(hex(color), composite(tint, resolve(light, b)))).toBeGreaterThanOrEqual(4.5)
   })
 
   it('cada texto dos painéis usa o seu token', () => {
