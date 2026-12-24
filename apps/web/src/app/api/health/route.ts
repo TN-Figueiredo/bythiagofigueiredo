@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
 import type { NextRequest } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { buildCronHealthReport, lerAgendaParaRelatorio, CRON_HEALTH_COLUMNS } from '@/lib/ops/cron-health-report'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 // Dead-man-switch endpoint. The dono do repo mora fora do país por mais de um
 // ano e não vai ler logs — este endpoint é o que um watchdog externo (ver
@@ -16,21 +16,8 @@ import { buildCronHealthReport, lerAgendaParaRelatorio, CRON_HEALTH_COLUMNS } fr
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// -----------------------------------------------------------------------
-// Auth — mesmo padrão timingSafeEqual usado em src/app/api/cron/sync-youtube.
-// -----------------------------------------------------------------------
-function isAuthorized(req: NextRequest): boolean {
-  const authHeader = req.headers.get('authorization')
-  const expected = process.env.CRON_SECRET
-  if (!expected || !authHeader) return false
-  const expectedBuf = Buffer.from(`Bearer ${expected}`)
-  const actualBuf = Buffer.from(authHeader)
-  if (expectedBuf.length !== actualBuf.length) return false
-  return timingSafeEqual(expectedBuf, actualBuf)
-}
-
 export async function GET(req: NextRequest): Promise<Response> {
-  if (!isAuthorized(req)) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

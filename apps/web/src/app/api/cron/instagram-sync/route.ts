@@ -22,6 +22,7 @@ import { sendNtfyAlert, isTerminalRefusal, type INtfyResult } from '@/lib/ops/nt
 import { claimAlert, readAlertStamp, releaseAlert, touchAlert } from '@/lib/ops/alert-state'
 import { NO_SITE_ADMINS_ERROR, fanOutToSiteAdminsDetailed } from '@/lib/notifications/fan-out-to-admins'
 import type { InstagramAccountRow } from '@/lib/instagram/types'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 180
@@ -60,8 +61,7 @@ function errMessage(err: unknown): string {
 }
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

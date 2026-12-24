@@ -63,4 +63,10 @@ describe('rewriteLinksForTracking', () => {
     expect(result).toContain('href="https://example.com/list-unsubscribe?id=123"')
     expect(result).not.toContain('/api/newsletters/track/click')
   })
+
+  it('encodes the destination with &amp; decoded', () => {
+    const result = rewriteLinksForTracking('<a href="https://a.test/?a=1&amp;b=2">x</a>', 's', baseUrl)
+    const encoded = result.match(/u=([^"&]+)/)![1]!
+    expect(Buffer.from(encoded, 'base64url').toString()).toBe('https://a.test/?a=1&b=2')
+  })
 })

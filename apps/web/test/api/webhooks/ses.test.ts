@@ -707,6 +707,7 @@ describe('POST /api/webhooks/ses', () => {
           maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         }
         obj.eq = vi.fn(() => obj)
+        obj.order = obj.limit = vi.fn(() => obj)
         return obj
       })
       ;(trackedChain as unknown as { upsert: ReturnType<typeof vi.fn> }).upsert =
@@ -758,6 +759,7 @@ describe('POST /api/webhooks/ses', () => {
             .mockResolvedValue({ data: { id: 'tl-001' }, error: null }),
         }
         obj.eq = vi.fn(() => obj)
+        obj.order = obj.limit = vi.fn(() => obj)
         return obj
       })
 
@@ -811,6 +813,7 @@ describe('POST /api/webhooks/ses', () => {
             .mockResolvedValue({ data: { id: 'tl-002' }, error: null }),
         }
         obj.eq = vi.fn(() => obj)
+        obj.order = obj.limit = vi.fn(() => obj)
         return obj
       })
 
@@ -842,6 +845,67 @@ describe('POST /api/webhooks/ses', () => {
         expect.stringContaining('failed to record newsletter click into link_clicks'),
         expect.objectContaining({ level: 'warning' }),
       )
+    })
+
+    /** tracked_links rows sharing a destination; maybeSingle refuses 2+ without limit(1). */
+    function setupTrackedRows(ids: string[]) {
+      const order = vi.fn()
+      const chain = getTableMock('tracked_links')
+      chain.select.mockImplementation(() => {
+        let limit = Infinity
+        const obj: Record<string, unknown> = {
+          maybeSingle: vi.fn(async () =>
+            Math.min(ids.length, limit) > 1
+              ? { data: null, error: { code: 'PGRST116' } }
+              : { data: ids[0] ? { id: ids[0] } : null, error: null },
+          ),
+        }
+        obj.eq = vi.fn(() => obj)
+        obj.order = vi.fn((...args: unknown[]) => (order(...args), obj))
+        obj.limit = vi.fn((n: number) => ((limit = n), obj))
+        return obj
+      })
+      return { chain, order }
+    }
+
+    async function postClick(url: string, rewrite = true) {
+      setupSendLookup({ ...FAKE_SEND, link_rewrite_enabled: rewrite }, true)
+      mockProcess.mockResolvedValueOnce([
+        { messageId: 'ses-click-x', type: 'clicked', timestamp: '2026-04-29T10:29:00Z', metadata: { url } },
+      ])
+      expect((await POST(snsNotification())).status).toBe(200)
+    }
+
+    it.each([
+      ['unified send', true],
+      ['legacy send', false],
+    ])('clicked — short link (%s): no lookup, no insert, no warning', async (_case, rewrite) => {
+      vi.stubEnv('LINKS_SHORT_DOMAIN', 'Go.Example.test')
+      const { chain } = setupTrackedRows([])
+      await postClick('https://go.example.test/AbC1234?utm_source=newsletter', rewrite)
+      expect(chain.select).not.toHaveBeenCalled()
+      expect(getTableMock('link_clicks').insert).not.toHaveBeenCalled()
+      expect(mockCaptureMessage).not.toHaveBeenCalled()
+      // The send itself is still marked.
+      expect(getTableMock('newsletter_sends')._lastUpdate).toMatchObject({ status: 'clicked' })
+      vi.unstubAllEnvs()
+    })
+
+    it('clicked — two links to the same destination: records once, on the newest', async () => {
+      const { order } = setupTrackedRows(['tl-new', 'tl-old'])
+      await postClick('https://a.test/post')
+      expect(order).toHaveBeenCalledWith('created_at', { ascending: false })
+      expect(getTableMock('link_clicks').insert).toHaveBeenCalledOnce()
+      expect(getTableMock('link_clicks')._lastInsert).toMatchObject({ link_id: 'tl-new' })
+    })
+
+    it('clicked — the warning for an unknown destination carries no URL, with no short domain set', async () => {
+      vi.stubEnv('LINKS_SHORT_DOMAIN', undefined)
+      setupTrackedRows([])
+      await postClick('https://a.test/newsletter/unsubscribe?token=secret-token')
+      expect(mockCaptureMessage).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(mockCaptureMessage.mock.calls)).not.toMatch(/token|a\.test/)
+      vi.unstubAllEnvs()
     })
 
     it('processEvent skips silently when no matching send row found', async () => {

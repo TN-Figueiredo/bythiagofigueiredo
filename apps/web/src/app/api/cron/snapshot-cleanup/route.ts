@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { recordCronSuccess, recordCronFailure } from '@/lib/cron-health'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 // Vercel Cron: { "path": "/api/cron/snapshot-cleanup", "schedule": "0 4 * * *" }
 
@@ -10,8 +11,7 @@ export const runtime = 'nodejs'
 export const maxDuration = 30
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 

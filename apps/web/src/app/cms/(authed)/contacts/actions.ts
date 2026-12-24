@@ -11,6 +11,7 @@ import { getEmailSender } from '@/lib/email/sender'
 import { captureServerActionError } from '@/lib/sentry-wrap'
 import { todayInSiteTz } from '@/lib/cms/format-site-datetime'
 import { escapeCsv } from '@/lib/cms/csv'
+import { escapeHtml } from '@/lib/notifications/adapters/email'
 
 type ActionResult = { ok: true } | { ok: false; error: string }
 type ExportResult =
@@ -184,7 +185,7 @@ export async function sendReply(
       from: { email: sender.email, name: sender.name },
       to: sub.email as string,
       subject: parsed.data.subject,
-      html: `<div style="font-family:sans-serif;font-size:14px;line-height:1.6;color:#333">${parsed.data.body.replace(/\n/g, '<br>')}</div>`,
+      html: `<div style="font-family:sans-serif;font-size:14px;line-height:1.6;color:#333">${escapeHtml(parsed.data.body).replace(/\n/g, '<br>')}</div>`,
     })
   } catch (err) {
     captureServerActionError(err instanceof Error ? err : new Error(String(err)), {

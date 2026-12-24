@@ -1,9 +1,15 @@
+import { denyUnlessLinkViewer } from '@/lib/links/route-auth'
 import { getSupabaseServiceClient } from '../../../../../../lib/supabase/service'
 
 export const runtime = 'nodejs'
+export const maxDuration = 300
 
 const POLL_INTERVAL_MS = 2_000
 const MAX_INACTIVITY_MS = 5 * 60 * 1000 // 5 minutes
+// Teto absoluto: a permissão só é conferida na abertura. O EventSource reconecta
+// sozinho e a reconexão confere de novo.
+// Menor que maxDuration, para a função fechar antes de a plataforma matar.
+const MAX_CONNECTION_MS = 4 * 60 * 1000
 
 export async function GET(
   request: Request,
@@ -11,33 +17,14 @@ export async function GET(
 ): Promise<Response> {
   const { id: linkId } = await params
 
-  // Simple auth check via cookie-based session or bearer token
-  // In a full implementation this would use requireArea('cms'),
-  // but for the SSE route we check the x-site-id header set by middleware
-  const siteId = request.headers.get('x-site-id')
-  if (!siteId) {
-    return new Response('Unauthorized', { status: 401 })
-  }
+  const denied = await denyUnlessLinkViewer(linkId)
+  if (denied) return denied
 
   const supabase = getSupabaseServiceClient()
 
-  // Verify link exists and belongs to the site
-  const { data: link, error: linkErr } = await supabase
-    .from('tracked_links')
-    .select('id, site_id')
-    .eq('id', linkId)
-    .single()
-
-  if (linkErr || !link) {
-    return new Response('Not Found', { status: 404 })
-  }
-
-  if (link.site_id !== siteId) {
-    return new Response('Forbidden', { status: 403 })
-  }
-
   let lastSeenAt = new Date().toISOString()
-  let lastActivityAt = Date.now()
+  const openedAt = Date.now()
+  let lastActivityAt = openedAt
   let closed = false
 
   const stream = new ReadableStream({
@@ -47,8 +34,9 @@ export async function GET(
       const poll = async () => {
         if (closed) return
 
-        // Check inactivity timeout
-        if (Date.now() - lastActivityAt > MAX_INACTIVITY_MS) {
+        // Check inactivity timeout and connection age
+        const now = Date.now()
+        if (now - lastActivityAt > MAX_INACTIVITY_MS || now - openedAt >= MAX_CONNECTION_MS) {
           controller.enqueue(encoder.encode('event: timeout\ndata: {}\n\n'))
           controller.close()
           closed = true

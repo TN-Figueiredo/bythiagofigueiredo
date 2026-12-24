@@ -27,12 +27,6 @@ export async function GET(req: Request) {
   const apiKey = process.env.YOUTUBE_API_KEY
   if (!apiKey) return NextResponse.json({ error: 'config_missing' }, { status: 500 })
 
-  // Dedup guard: skip if polled less than 5min ago
-  const lastPoll = await getLastPollTime(supabase, testId)
-  if (shouldSkipPoll(lastPoll)) {
-    return NextResponse.json({ skipped: true, lastPoll })
-  }
-
   // Get test + video (scoped to site)
   const { data: test } = await supabase
     .from('ab_tests')
@@ -44,6 +38,12 @@ export async function GET(req: Request) {
 
   if (!test) {
     return NextResponse.json({ error: 'test_not_found_or_inactive' }, { status: 404 })
+  }
+
+  // Dedup guard: skip if polled less than 5min ago
+  const lastPoll = await getLastPollTime(supabase, testId)
+  if (shouldSkipPoll(lastPoll)) {
+    return NextResponse.json({ skipped: true, lastPoll })
   }
 
   // Get the YouTube video ID (the external YT ID, not our internal UUID)

@@ -49,7 +49,7 @@ export function SendTestModal({ open, subject, userEmail, onConfirm, onCancel }:
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm font-medium text-[#9ca3af] hover:bg-white/5">Cancel</button>
-          <button type="button" onClick={() => onConfirm(email)} disabled={!email.includes('@')}
+          <button type="button" onClick={() => onConfirm(email)} disabled={email.trim() !== '' && !email.includes('@')}
             className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">Send Test</button>
         </div>
       </div>

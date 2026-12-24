@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '../../../../../lib/supabase/service'
 import { withCronLock, newRunId } from '../../../../../lib/logger'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -54,8 +55,7 @@ function emptyBucket(siteId: string, date: string, weekday: number): Bucket {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 
@@ -64,11 +64,17 @@ export async function GET(req: Request): Promise<Response> {
 
   return withCronLock(supabase, LOCK_KEY, runId, JOB, async () => {
     // Read watermark for linktree (distinct id from the links singleton)
-    const { data: wm } = await supabase
+    const { data: wm, error: wmReadErr } = await supabase
       .from('link_aggregation_watermark')
       .select('last_processed_at')
       .eq('id', 'linktree')
-      .single()
+      .maybeSingle()
+
+    // O upsert deste cron SOMA: seguir sem a marca releria tudo e dobraria as métricas.
+    if (wmReadErr) {
+      Sentry.captureException(new Error(wmReadErr.message), { tags: { component: JOB } })
+      return { status: 'error' as const, error: `watermark read failed: ${wmReadErr.message}` }
+    }
 
     let since = wm?.last_processed_at ?? new Date(0).toISOString()
     const until = new Date().toISOString()

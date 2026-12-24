@@ -42,7 +42,7 @@ function watermarkQuery(lastProcessedAt: string | null) {
   return {
     select: vi.fn().mockReturnValue({
       eq: vi.fn().mockReturnValue({
-        single: vi.fn().mockResolvedValue({
+        maybeSingle: vi.fn().mockResolvedValue({
           data: lastProcessedAt ? { last_processed_at: lastProcessedAt } : null,
           error: null,
         }),
@@ -190,4 +190,51 @@ describe('GET /api/cron/linktree-aggregate-metrics', () => {
     expect(body.error).toBe('db error')
     expect(Sentry.captureException).toHaveBeenCalled()
   })
+
+  it('stops without summing when the watermark read fails', async () => {
+    const eventsSelect = vi.fn()
+    const upsert = vi.fn()
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'link_aggregation_watermark') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: { message: 'timeout' } }),
+            }),
+          }),
+          upsert,
+        }
+      }
+      if (table === 'linktree_events') return { select: eventsSelect }
+      return {}
+    })
+
+    const Sentry = await import('@sentry/nextjs')
+    const res = await GET(makeRequest())
+    const body = await res.json()
+    expect(body.status).toBe('error')
+    expect(body.error).toContain('timeout')
+    expect(Sentry.captureException).toHaveBeenCalled()
+    expect(eventsSelect).not.toHaveBeenCalled()
+    expect(mockRpc).not.toHaveBeenCalled()
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
+  it('first run without a stored watermark reads from the epoch', async () => {
+    const gt = vi.fn().mockReturnValue({
+      lte: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }),
+    })
+    const upsert = vi.fn().mockResolvedValue({ error: null })
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'link_aggregation_watermark') return { ...watermarkQuery(null), upsert }
+      if (table === 'linktree_events') return { select: () => ({ gt }) }
+      return {}
+    })
+
+    const res = await GET(makeRequest())
+    const body = await res.json()
+    expect(body.status).toBe('ok')
+    expect(gt).toHaveBeenCalledWith('created_at', new Date(0).toISOString())
+  })
+
 })
