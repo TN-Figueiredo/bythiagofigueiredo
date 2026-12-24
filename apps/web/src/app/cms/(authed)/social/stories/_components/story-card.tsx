@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import Link from 'next/link'
 import { ImageIcon } from 'lucide-react'
 import type { StoryRow } from '@/lib/social/actions/stories'
@@ -27,9 +29,10 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
-function formatDate(iso: string | null): string {
+function formatDate(iso: string | null, timeZone: string): string {
   if (!iso) return ''
   return new Date(iso).toLocaleString('pt-BR', {
+    timeZone,
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
@@ -58,6 +61,7 @@ function extractThumbnailUrl(story: StoryRow): string | undefined {
 }
 
 export function StoryCard({ story }: StoryCardProps) {
+  const siteTimezone = useSiteTimezone()
   const slideCount = Array.isArray(story.story_slides) ? story.story_slides.length : 0
   const href = story.status === 'draft'
     ? `/cms/social/stories/${story.id}/edit`
@@ -65,10 +69,10 @@ export function StoryCard({ story }: StoryCardProps) {
 
   const dateLabel =
     story.status === 'scheduled' && story.scheduled_at
-      ? `Agendado para ${formatDate(story.scheduled_at)}`
+      ? `Agendado para ${formatDate(story.scheduled_at, siteTimezone)}`
       : story.published_at
-        ? `Publicado ${formatDate(story.published_at)}`
-        : `Criado ${formatDate(story.created_at)}`
+        ? `Publicado ${formatDate(story.published_at, siteTimezone)}`
+        : `Criado ${formatDate(story.created_at, siteTimezone)}`
 
   const thumbnailUrl = extractThumbnailUrl(story)
 

@@ -19,13 +19,15 @@ interface SafeConnection {
 }
 
 interface ConnectionsGridProps {
+  /** Server clock at render time. */
+  nowMs: number
   connections: SafeConnection[]
   siteId: string
   strings: SocialStrings
   onDisconnect: (connectionId: string) => Promise<{ ok: boolean; error?: string }>
 }
 
-export function ConnectionsGrid({ connections, strings: t, onDisconnect }: ConnectionsGridProps) {
+export function ConnectionsGrid({ nowMs, connections, strings: t, onDisconnect }: ConnectionsGridProps) {
   const youtube = connections.filter(c => c.provider === 'youtube')
   const facebook = connections.filter(c => c.provider === 'facebook')
   const instagram = connections.filter(c => c.provider === 'instagram')
@@ -42,6 +44,7 @@ export function ConnectionsGrid({ connections, strings: t, onDisconnect }: Conne
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* YouTube — always standalone */}
         <PlatformCard
+          nowMs={nowMs}
           provider="youtube"
           connections={youtube}
           strings={t}
@@ -51,6 +54,7 @@ export function ConnectionsGrid({ connections, strings: t, onDisconnect }: Conne
         {/* Meta group (Facebook + Instagram) */}
         {showMetaGroup ? (
           <MetaPlatformCard
+            nowMs={nowMs}
             facebookConnections={facebook}
             instagramConnections={instagram}
             strings={t}
@@ -59,12 +63,14 @@ export function ConnectionsGrid({ connections, strings: t, onDisconnect }: Conne
         ) : (
           <>
             <PlatformCard
+              nowMs={nowMs}
               provider="facebook"
               connections={facebook}
               strings={t}
               onDisconnect={onDisconnect}
             />
             <PlatformCard
+              nowMs={nowMs}
               provider="instagram"
               connections={instagram}
               strings={t}
@@ -75,6 +81,7 @@ export function ConnectionsGrid({ connections, strings: t, onDisconnect }: Conne
 
         {/* Bluesky — always standalone */}
         <PlatformCard
+          nowMs={nowMs}
           provider="bluesky"
           connections={bluesky}
           strings={t}

@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -26,6 +28,8 @@ export interface SafeConnection {
 }
 
 interface PlatformCardProps {
+  /** Server clock at render time. */
+  nowMs: number
   provider: Provider
   connections: SafeConnection[]
   strings: SocialStrings
@@ -81,9 +85,10 @@ function formatNumber(n: unknown): string {
   return num.toLocaleString()
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, timeZone: string): string {
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('en-US', {
+      timeZone,
       month: 'short',
       year: 'numeric',
     })
@@ -92,9 +97,10 @@ function formatDate(iso: string): string {
   }
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, timeZone: string): string {
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('en-US', {
+      timeZone,
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -119,7 +125,9 @@ type TokenHealth = {
 function getTokenHealth(
   expiresAt: string | null,
   t: SocialStrings,
-  renewsAutomatically = false,
+  renewsAutomatically: boolean,
+  nowMs: number,
+  timeZone: string,
 ): TokenHealth {
   // Conexão com refresh token não vence do ponto de vista do dono: o access
   // token do Google dura ~1 h e é trocado sob demanda por `ensureFreshToken`.
@@ -149,9 +157,8 @@ function getTokenHealth(
     }
   }
 
-  const now = new Date()
   const expires = new Date(expiresAt)
-  const msLeft = expires.getTime() - now.getTime()
+  const msLeft = expires.getTime() - nowMs
   const daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24))
 
   if (daysLeft <= 0) {
@@ -172,7 +179,7 @@ function getTokenHealth(
       status: 'expiring',
       daysLeft,
       percent: pct,
-      label: `${formatDate(expiresAt)}`,
+      label: `${formatDate(expiresAt, timeZone)}`,
       colorClass: 'text-amber-400',
       textClass: 'text-amber-400',
       barClass: 'bg-amber-500',
@@ -184,7 +191,7 @@ function getTokenHealth(
     status: 'active',
     daysLeft,
     percent: pct,
-    label: formatDate(expiresAt),
+    label: formatDate(expiresAt, timeZone),
     colorClass: 'text-green-400',
     textClass: 'text-green-400',
     barClass: 'bg-green-500',
@@ -418,6 +425,7 @@ function ManageDetails({
   onDisconnect: (id: string) => void
   isPending: boolean
 }) {
+  const timeZone = useSiteTimezone()
   // Degrau "administrar o site": desconectar derruba publicação e métricas — só quem administra.
   const canAdminSite = useCanAdminSite()
   return (
@@ -432,7 +440,7 @@ function ManageDetails({
         </div>
         <div>
           <p className="text-cms-text-muted">{t.accounts.connections.connectedOn}</p>
-          <p className="text-cms-text">{formatDateTime(conn.connected_at)}</p>
+          <p className="text-cms-text">{formatDateTime(conn.connected_at, timeZone)}</p>
         </div>
         <div>
           <p className="text-cms-text-muted">Token expiry</p>
@@ -492,19 +500,22 @@ function ManageDetails({
 // ---------------------------------------------------------------------------
 
 function AccountCard({
+  nowMs,
   conn,
   showManage,
   t,
   onDisconnect,
   isPending,
 }: {
+  nowMs: number
   conn: SafeConnection
   showManage: boolean
   t: SocialStrings
   onDisconnect: (id: string) => void
   isPending: boolean
 }) {
-  const health = getTokenHealth(conn.token_expires_at, t, conn.renews_automatically)
+  const timeZone = useSiteTimezone()
+  const health = getTokenHealth(conn.token_expires_at, t, conn.renews_automatically ?? false, nowMs, timeZone)
   const isExpired = health.status === 'expired'
   const handle = getHandle(conn)
   const stats = getStats(conn, t)
@@ -537,7 +548,7 @@ function AccountCard({
             </a>
           )}
           <p className="text-[11px] text-cms-text-muted">
-            {t.accounts.connections.connectedOn} {formatDate(conn.connected_at)}
+            {t.accounts.connections.connectedOn} {formatDate(conn.connected_at, timeZone)}
           </p>
         </div>
       </div>
@@ -570,6 +581,7 @@ function AccountCard({
 // ---------------------------------------------------------------------------
 
 export function PlatformCard({
+  nowMs,
   provider,
   connections,
   strings: t,
@@ -577,6 +589,7 @@ export function PlatformCard({
   nested = false,
   hideTokenBar: _hideTokenBar = false,
 }: PlatformCardProps) {
+  const siteTimezone = useSiteTimezone()
   const router = useRouter()
   const [showManage, setShowManage] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -612,6 +625,7 @@ export function PlatformCard({
         </div>
         {connections.map(conn => (
           <AccountCard
+            nowMs={nowMs}
             key={conn.id}
             conn={conn}
             showManage={showManage}
@@ -699,6 +713,7 @@ export function PlatformCard({
           <div className="space-y-3">
             {connections.map(conn => (
               <AccountCard
+            nowMs={nowMs}
                 key={conn.id}
                 conn={conn}
                 showManage={showManage}
@@ -737,6 +752,8 @@ export function PlatformCard({
 // ---------------------------------------------------------------------------
 
 interface MetaPlatformCardProps {
+  /** Server clock at render time. */
+  nowMs: number
   facebookConnections: SafeConnection[]
   instagramConnections: SafeConnection[]
   strings: SocialStrings
@@ -744,11 +761,13 @@ interface MetaPlatformCardProps {
 }
 
 export function MetaPlatformCard({
+  nowMs,
   facebookConnections,
   instagramConnections,
   strings: t,
   onDisconnect,
 }: MetaPlatformCardProps) {
+  const siteTimezone = useSiteTimezone()
   const router = useRouter()
   const [showManage, setShowManage] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -777,7 +796,7 @@ export function MetaPlatformCard({
   // Pick the shared token expiry from any connection (they share the Meta token)
   const sharedToken =
     allConnections.find(c => c.token_expires_at && !c.renews_automatically)?.token_expires_at ?? null
-  const sharedHealth = getTokenHealth(sharedToken, t)
+  const sharedHealth = getTokenHealth(sharedToken, t, false, nowMs, siteTimezone)
 
   return (
     <div className="group overflow-hidden rounded-xl border border-cms-border bg-cms-surface transition-transform hover:-translate-y-0.5">
@@ -826,6 +845,7 @@ export function MetaPlatformCard({
 
         {/* Facebook sub-card */}
         <PlatformCard
+          nowMs={nowMs}
           provider="facebook"
           connections={facebookConnections}
           strings={t}
@@ -836,6 +856,7 @@ export function MetaPlatformCard({
 
         {/* Instagram sub-card */}
         <PlatformCard
+          nowMs={nowMs}
           provider="instagram"
           connections={instagramConnections}
           strings={t}
@@ -863,7 +884,7 @@ export function MetaPlatformCard({
               <ManageDetails
                 key={conn.id}
                 conn={conn}
-                health={getTokenHealth(conn.token_expires_at, t, conn.renews_automatically)}
+                health={getTokenHealth(conn.token_expires_at, t, conn.renews_automatically ?? false, nowMs, siteTimezone)}
                 t={t}
                 onDisconnect={handleDisconnect}
                 isPending={isPending}

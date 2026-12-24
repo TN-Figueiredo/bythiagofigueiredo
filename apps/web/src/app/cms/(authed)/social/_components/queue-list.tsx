@@ -1,5 +1,8 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+import { toDateStringInTz } from '@/lib/cms/format-site-datetime'
+
 import { useState, useCallback, useRef, useTransition } from 'react'
 import { useOptimistic } from 'react'
 import Link from 'next/link'
@@ -23,6 +26,8 @@ interface QueueItem {
 }
 
 interface QueueListProps {
+  /** Server clock at render time. */
+  nowMs: number
   initialItems: QueueItem[]
 }
 
@@ -54,35 +59,27 @@ function QueuePlatformIcon({ provider }: { provider: string }) {
 /*  Schedule formatter                                                 */
 /* ------------------------------------------------------------------ */
 
-function formatSchedule(scheduledAt: string | null): string {
+function formatSchedule(scheduledAt: string | null, nowMs: number, timeZone: string): string {
   if (!scheduledAt) return 'Sem data'
 
   const date = new Date(scheduledAt)
-  const now = new Date()
-  const isToday =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+  const day = toDateStringInTz(date, timeZone)
+  const isToday = day === toDateStringInTz(new Date(nowMs), timeZone)
+  const isTomorrow = day === toDateStringInTz(new Date(nowMs + 86_400_000), timeZone)
 
-  const tomorrow = new Date(now)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const isTomorrow =
-    date.getFullYear() === tomorrow.getFullYear() &&
-    date.getMonth() === tomorrow.getMonth() &&
-    date.getDate() === tomorrow.getDate()
-
-  const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const time = date.toLocaleTimeString('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' })
 
   if (isToday) return `Hoje · ${time}`
   if (isTomorrow) return `Amanha · ${time}`
-  return `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} · ${time}`
+  return `${date.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short' })} · ${time}`
 }
 
 /* ------------------------------------------------------------------ */
 /*  QueueList component                                                */
 /* ------------------------------------------------------------------ */
 
-export function QueueList({ initialItems }: QueueListProps) {
+export function QueueList({ initialItems, nowMs }: QueueListProps) {
+  const siteTimezone = useSiteTimezone()
   const [items, setItems] = useState(initialItems)
   const [optimisticItems, setOptimisticItems] = useOptimistic(items)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -249,7 +246,7 @@ export function QueueList({ initialItems }: QueueListProps) {
                 <circle cx="12" cy="12" r="10" />
                 <path d="M12 6v6l4 2" />
               </svg>
-              {formatSchedule(item.scheduledAt)}
+              {formatSchedule(item.scheduledAt, nowMs, siteTimezone)}
             </div>
 
             {/* 6. Chevron right */}

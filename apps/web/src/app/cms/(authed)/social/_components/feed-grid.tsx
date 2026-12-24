@@ -29,6 +29,8 @@ export interface FeedItem {
 }
 
 interface FeedGridProps {
+  /** Server clock at render time. */
+  nowMs: number
   items: FeedItem[]
 }
 
@@ -39,7 +41,7 @@ const FILTERS = [
   { key: 'failed', label: 'Falhas' },
 ] as const
 
-export function FeedGrid({ items }: FeedGridProps) {
+export function FeedGrid({ items, nowMs }: FeedGridProps) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const activeFilter = searchParams.get('status') ?? 'all'
@@ -105,7 +107,7 @@ export function FeedGrid({ items }: FeedGridProps) {
         <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-4" role="list">
           {items.map(item => (
             <div key={item.id} role="listitem">
-              <FeedCard item={item} />
+              <FeedCard item={item} nowMs={nowMs} />
             </div>
           ))}
         </div>

@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -52,6 +54,7 @@ type EditField = 'description' | 'hashtags'
 
 export function PostDetail({ post, strings: t, onCancel, onDelete, onUpdate, onRetryDelivery, onPublishDraft }: PostDetailProps) {
   const router = useRouter()
+  const siteTimezone = useSiteTimezone()
   const [isPending, startTransition] = useTransition()
   const liveDeliveries = useSocialDeliveries(post.id)
   const liveStatus = useSocialPostStatus(post.id)
@@ -335,18 +338,18 @@ export function PostDetail({ post, strings: t, onCancel, onDelete, onUpdate, onR
               {post.scheduled_at && (
                 <div className="flex justify-between">
                   <span className="text-cms-text-muted">Agendado</span>
-                  <span className="text-cms-text">{new Date(post.scheduled_at).toLocaleString('pt-BR')}</span>
+                  <span className="text-cms-text">{new Date(post.scheduled_at).toLocaleString('pt-BR', { timeZone: siteTimezone })}</span>
                 </div>
               )}
               {post.published_at && (
                 <div className="flex justify-between">
                   <span className="text-cms-text-muted">Publicado</span>
-                  <span className="text-cms-text">{new Date(post.published_at).toLocaleString('pt-BR')}</span>
+                  <span className="text-cms-text">{new Date(post.published_at).toLocaleString('pt-BR', { timeZone: siteTimezone })}</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span className="text-cms-text-muted">Criado</span>
-                <span className="text-cms-text">{new Date(post.created_at).toLocaleString('pt-BR')}</span>
+                <span className="text-cms-text">{new Date(post.created_at).toLocaleString('pt-BR', { timeZone: siteTimezone })}</span>
               </div>
             </div>
           </div>

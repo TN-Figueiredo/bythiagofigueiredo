@@ -63,5 +63,5 @@ export async function QueueViewLoader({ siteId }: { siteId: string }) {
     }
   })
 
-  return <QueueList initialItems={items} />
+  return <QueueList initialItems={items} nowMs={Date.now()} />
 }

@@ -43,7 +43,7 @@ export default async function SocialAccountsPage({ searchParams }: Props) {
           </a>
         </div>
         {tab === 'connections' && (
-          <ConnectionsGrid connections={connections} siteId={ctx.siteId} strings={t} onDisconnect={disconnectSocial} />
+          <ConnectionsGrid nowMs={Date.now()} connections={connections} siteId={ctx.siteId} strings={t} onDisconnect={disconnectSocial} />
         )}
         {tab === 'automations' && (
           <AutomationsList strings={t} />
