@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM2 } from '../helpers/m2'
 import { aplicarM9 } from '../helpers/m9'
 import { aplicarM3b, sqlM3bAte, M3B_SQL_CAMINHO, escalar, q1, semearCanal } from '../helpers/m3b'
@@ -15,7 +15,7 @@ import { M10A_SQL } from './video-antigo-m10a-caminho'
 import { lerPendencias } from '@/lib/youtube/observatorio/arquivo-mensal/pendencias'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const DAILY = 'competitor_video_daily'
 
 interface Item { item_id: string; kind: string; tempo: string; desde: string; mes: string | null; channel_ref: string | null; youtube_id: string | null; marcado_rodado_em: string | null; apagar: unknown[]; b2_nomes: unknown[] }

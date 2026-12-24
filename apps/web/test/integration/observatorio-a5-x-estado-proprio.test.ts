@@ -10,14 +10,14 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MIG = readFileSync(fileURLToPath(new URL('../../../../supabase/migrations/20261016000003_observatorio_a5_x1_x2_x5_estado_proprio.sql', import.meta.url)), 'utf8')
 
 describe.skipIf(skipIfNoLocalDb())('A5 X1/X2/X5: estado do vídeo e do canal próprios (banco local)', () => {

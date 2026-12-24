@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { situacaoDaTabela } from '../helpers/espera-a-mg11'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -20,7 +20,7 @@ import { apagarSites } from '../helpers/limpa-cena'
 vi.mock('server-only', () => ({}))
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 async function decidir(nome: string, lista?: readonly string[]): Promise<'roda' | 'pula'> {
   if (skipIfNoLocalDb()) return 'pula'

@@ -9,11 +9,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { emTransacao as emTransacaoMg6, guardaPorFolhas, semearCena, exportarConferirConfirmar, q1, escalar, tenta, codigoE10, semearWatchDoVideo, type Cena } from '../helpers/mg6'
 
 vi.setConfig({ testTimeout: 40_000 })
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const DIR = fileURLToPath(new URL('../../../../supabase/migrations/', import.meta.url))
 const sqlDe = (sufixo: string): string => {
   const a = readdirSync(DIR).filter(f => f.endsWith(sufixo))

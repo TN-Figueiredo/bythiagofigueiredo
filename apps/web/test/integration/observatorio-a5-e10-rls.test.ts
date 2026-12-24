@@ -12,12 +12,12 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import {
   emTransacao, tenta, q1, escalar, semearCena, criarSite, criarUsuario, exportarConferirConfirmar, type Cena,
 } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 const TRES = ['obs_archive_batches', 'competitor_collection_pauses', 'obs_db_size_daily'] as const
 const COLUNAS_DO_SPEC = ['day', 'db_bytes', 'competitor_bytes', 'own_bytes', 'measured_at']

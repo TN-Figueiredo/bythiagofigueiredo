@@ -8,12 +8,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { garantirComT13, semearCena, escalar, tenta, codigoE10 } from '../helpers/mg6'
 import { aplicarM2 } from '../helpers/m2'
 import { M10A_SQL } from './video-antigo-m10a-caminho'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 // o remendo vai no fim de uma linha de `or` da prova da série (a migration o junta ao missing_since do canal)
 const LINHA_REMENDO = / or public\.competitor_channel_pause_covers\(c\.id, p_now, interval '3 days'\)/
 

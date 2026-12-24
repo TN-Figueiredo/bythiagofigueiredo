@@ -19,12 +19,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Client, Pool } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SUPABASE_URL, SERVICE_KEY, seedSite } from '../helpers/db-seed'
 import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 
 const PG_URL =
-  process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+  dbUrlDoTeste()
 
 /** anonymous_id MUST casar consents_anonymous_id_check (uuid v4). */
 const ANON_UUID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'

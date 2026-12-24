@@ -3,13 +3,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, escalar, tenta, semearCanal, semearDiaria } from '../helpers/m3b'
 import { aplicarM9, sqlM9Resolvido } from '../helpers/m9'
 import { criarUsuario } from '../helpers/mg6'
 import { travarDdl } from '../helpers/ddl-testes'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const CAP = 'public.obs_archive_item_capture(uuid,text,uuid,text[],text[])'
 const ESP = 'public.obs_archive_item_esperadas(uuid,text,text,uuid,date,text,text[],bigint)'
 const SEMANA = ['2026-09-01', '2026-10-01'] as const

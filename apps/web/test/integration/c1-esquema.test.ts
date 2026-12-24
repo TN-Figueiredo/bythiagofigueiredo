@@ -11,14 +11,14 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, insertAuthUser, deleteAuthUser } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const TABELAS = [
   'obs_ai_liberacoes', 'obs_ai_conexoes', 'obs_ai_oauth_clientes', 'obs_ai_oauth_pedidos',
   'obs_ai_oauth_tokens', 'obs_ai_rate_ip', 'obs_ai_rate_pessoa',
