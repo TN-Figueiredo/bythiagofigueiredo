@@ -492,13 +492,15 @@ export async function reassignTag(
     if (!tag) return { ok: false, error: 'tag_not_found' }
   }
 
-  const { error } = await supabase
+  const { data: written, error } = await supabase
     .from('blog_posts')
     .update({ tag_id: tagId })
     .eq('id', postId)
     .eq('site_id', siteId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!written?.length) return { ok: false, error: 'not_found' }
 
   revalidateBlogHub(siteId)
   return { ok: true }

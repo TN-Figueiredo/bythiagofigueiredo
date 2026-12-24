@@ -832,7 +832,7 @@ describe('reassignTag', () => {
     resetMockState({
       perTable: {
         blog_tags: [{ id: 'tag-1' }],
-        blog_posts: [],
+        blog_posts: [{ id: 'p1' }],
       },
     })
   })
