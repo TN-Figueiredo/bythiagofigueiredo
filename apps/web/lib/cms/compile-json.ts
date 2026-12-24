@@ -23,6 +23,7 @@ const CTA_STYLES = new Set(['primary', 'secondary', 'ghost'])
 const CTA_ALIGNS = new Set(['left', 'center', 'right'])
 const COLUMN_RATIOS = new Set(['1-1', '2-1', '1-2', '1-1-1'])
 const HEADING_LEVELS = new Set([1, 2, 3, 4])
+const INLINE_TYPES = new Set(['text', 'hardBreak', 'mergeTag'])
 
 // ─── SVG icons for callout variants ──────────────────────────────────────────
 
@@ -40,6 +41,13 @@ const UNSAFE_URL_PATTERN = /^\s*(javascript|data|vbscript|file):/i
 function sanitizeUrl(url: string): string {
   if (UNSAFE_URL_PATTERN.test(url)) return '#'
   return url
+}
+
+// Imagem: só http(s) ou caminho interno ('/x', nunca '//host' nem '/\\host').
+const SAFE_IMAGE_SRC = /^(https?:\/\/|\/(?![/\\]))/i
+
+function sanitizeImageSrc(src: string): string {
+  return SAFE_IMAGE_SRC.test(src) ? src : '#'
 }
 
 // ─── HTML escaping ────────────────────────────────────────────────────────────
@@ -70,6 +78,7 @@ function renderInline(nodes: JSONContent[] | undefined): string {
 
 function renderInlineNode(node: JSONContent): string {
   if (node.type === 'hardBreak') return '<br>'
+  if (node.type === 'mergeTag') return renderMergeTag(node)
 
   if (node.type === 'text') {
     let content = escapeHtml(node.text ?? '')
@@ -138,7 +147,11 @@ function renderBlock(node: JSONContent, state: CompileState): string {
     case 'horizontalRule':
       return renderHorizontalRule()
     case 'image':
-      return renderImage(node)
+      return renderImage(node, node.attrs?.title)
+    case 'blogImage':
+      return node.attrs?.src ? renderImage(node, node.attrs.caption) : ''
+    case 'playlistEmbed':
+      return renderPlaylistEmbed(node)
     case 'callout':
       return renderCallout(node, state)
     case 'ctaButton':
@@ -234,11 +247,10 @@ function renderHorizontalRule(): string {
   return `<div class="pb-divider"><span class="pb-divider-ornament">&#10043;</span></div>`
 }
 
-function renderImage(node: JSONContent): string {
-  const src = escapeHtml(sanitizeUrl(node.attrs?.src ?? ''))
+function renderImage(node: JSONContent, captionText: unknown): string {
+  const src = escapeHtml(sanitizeImageSrc(String(node.attrs?.src ?? '')))
   const alt = escapeHtml(node.attrs?.alt ?? '')
-  const title = node.attrs?.title as string | undefined
-  const caption = title ? `<figcaption class="pb-figcaption">${escapeHtml(title)}</figcaption>` : ''
+  const caption = captionText ? `<figcaption class="pb-figcaption">${escapeHtml(String(captionText))}</figcaption>` : ''
   return `<figure class="pb-figure"><img src="${src}" alt="${alt}" class="pb-img">${caption}</figure>`
 }
 
@@ -247,7 +259,7 @@ function renderCallout(node: JSONContent, state: CompileState): string {
   const variant = CALLOUT_VARIANTS.has(raw) ? raw : 'info'
   const icon = CALLOUT_ICONS[variant] ?? CALLOUT_ICONS.info
   const inner = (node.content ?? []).map((child) => renderBlock(child, state)).join('')
-  const hasBlockContent = node.content?.some((c) => c.type !== 'text' && c.type !== 'hardBreak')
+  const hasBlockContent = node.content?.some((c) => !INLINE_TYPES.has(c.type ?? ''))
   const body = hasBlockContent ? inner : renderInline(node.content)
   return `<aside class="pb-callout pb-callout-${variant}" role="note" aria-label="${variant}">${icon}<div class="pb-callout-content">${body}</div></aside>`
 }
@@ -341,6 +353,14 @@ function renderWaitlistEmbed(node: JSONContent): string {
   const slug = escapeHtml(String(node.attrs?.slug ?? ''))
   if (!slug) return ''
   return `<div class="pb-waitlist" data-slug="${slug}"></div>`
+}
+
+// Não há página pública de playlist: sai o nome, sem link.
+function renderPlaylistEmbed(node: JSONContent): string {
+  const name = escapeHtml(String(node.attrs?.playlistName ?? ''))
+  if (!name) return ''
+  const slug = escapeHtml(String(node.attrs?.playlistSlug ?? ''))
+  return `<div class="pb-playlist" data-playlist-slug="${slug}"><p>${name}</p></div>`
 }
 
 function renderMergeTag(node: JSONContent): string {

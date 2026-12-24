@@ -37,12 +37,16 @@ export function getSpacingClass(prevType: string | null, currentType: string): s
     return 'sp-lg'
   }
 
-  const row = SPACING_MATRIX[prevType]
+  // blogImage é a imagem do editor do blog: mesmo espaçamento de image.
+  const prev = prevType === 'blogImage' ? 'image' : prevType
+  const current = currentType === 'blogImage' ? 'image' : currentType
+
+  const row = SPACING_MATRIX[prev]
   if (row) {
-    const specific = row[currentType]
+    const specific = row[current]
     if (specific) return `sp-${specific}`
   }
 
-  const defaultLevel = DEFAULTS[prevType] ?? DEFAULTS[currentType] ?? 'sm'
+  const defaultLevel = DEFAULTS[prev] ?? DEFAULTS[current] ?? 'sm'
   return `sp-${defaultLevel}`
 }
