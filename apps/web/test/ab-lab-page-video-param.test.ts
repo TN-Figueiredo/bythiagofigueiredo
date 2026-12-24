@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 
 vi.mock('@/lib/cms/site-context', () => ({ getSiteContext: async () => ({ siteId: 'site-1' }) }))
+vi.mock('@/lib/cms/require-cms-page', () => ({ requireCmsPage: async () => ({ siteId: 'site-1', userId: 'u1' }) }))
 vi.mock('@/lib/supabase/service', () => ({ getSupabaseServiceClient: () => ({}) }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 vi.mock('@/app/cms/(authed)/youtube/ab-lab/queries', () => ({
