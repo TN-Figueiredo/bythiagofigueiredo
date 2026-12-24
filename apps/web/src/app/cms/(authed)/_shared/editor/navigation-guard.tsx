@@ -57,12 +57,21 @@ export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardPr
     originalPushRef.current = origPush
     originalReplaceRef.current = origReplace
 
+    // Mesma página (o roteador do Next reescreve o próprio endereço): não é saída.
+    function staysHere(url?: string | URL | null) {
+      if (url === undefined || url === null || url === '') return true
+      const next = new URL(url, window.location.href)
+      return next.pathname === window.location.pathname && next.search === window.location.search
+    }
+
     function guardedPushState(data: unknown, unused: string, url?: string | URL | null) {
+      if (staysHere(url)) return origPush(data, unused, url)
       pendingNavRef.current = { data, unused, url, method: 'push' }
       queueMicrotask(() => setShowDialog(true))
     }
 
     function guardedReplaceState(data: unknown, unused: string, url?: string | URL | null) {
+      if (staysHere(url)) return origReplace(data, unused, url)
       const targetPath = typeof url === 'string'
         ? new URL(url, window.location.origin).pathname
         : url?.pathname

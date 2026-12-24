@@ -70,6 +70,11 @@ function deferred<T>() {
 const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 const change = (el: Element, value: string) => fireEvent.change(el, { target: { value } })
 const body = () => screen.getByLabelText('Corpo') as HTMLTextAreaElement
+/** Sai de qualquer campo e espera a folga: é quando a tela pode trocar. */
+const leaveFields = async () => {
+  act(() => { (document.activeElement as HTMLElement | null)?.blur() })
+  await tick(400)
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -88,7 +93,12 @@ beforeEach(() => {
     writable: true,
   })
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  cleanup()
+  window.sessionStorage.clear()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 type Edition = NonNullable<Parameters<typeof EditionEditor>[0]['edition']>
 // Strict Mode monta duas vezes, como o next dev.
@@ -118,6 +128,7 @@ describe('newsletters/new: nada do que se digita some', () => {
     await act(async () => { creation.resolve({ ok: true, editionId: 'n1' }) })
     await tick()
     expect(lastEdition().content_html).toBe('<p>antes durante</p>')
+    await leaveFields()
     expect(router.replace).toHaveBeenCalledWith('/cms/newsletters/n1/edit')
     // Entre o pedido de navegação e a tela nova.
     change(body(), 'antes durante navegando')
@@ -156,27 +167,90 @@ describe('newsletters/new: nada do que se digita some', () => {
     await tick()
     expect(router.replace).not.toHaveBeenCalled()
     await tick(2100)
+    await leaveFields()
     expect(router.replace).toHaveBeenCalledWith('/cms/newsletters/n3/edit')
   })
 
-  it('digitando sem parar, a navegação sai em 10 s e a tela nova grava o que há em memória', async () => {
+  it('digitando 15 s sem parar no corpo, não troca de tela e o autosave grava no id criado', async () => {
     nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n4' })
-    let finish!: (r: { ok: boolean }) => void
-    nl.saveEdition.mockImplementationOnce(() => new Promise((r) => { finish = r }))
-    const view = render(newsletter(null))
-    change(body(), 'a')
+    render(newsletter(null))
     change(subject(), 'Assunto')
     fireEvent.blur(subject())
     await tick()
-    change(body(), 'ab')
-    await act(async () => { finish({ ok: true }) })
-    for (let i = 0; i < 10; i++) { change(body(), `ab ${i}`); await tick(1100) }
-    expect(router.replace).toHaveBeenCalledTimes(1)
-    change(body(), 'final')
-    view.rerender(newsletter(staleEdition('n4')))
+    body().focus()
+    for (let i = 0; i < 15; i++) { change(body(), `ab ${i}`); await tick(1000) }
+    await tick(4000)
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(nl.saveEdition.mock.calls.at(-1)![0]).toBe('n4')
+    expect(lastEdition().content_html).toBe('<p>ab 14</p>')
+  })
+
+  it('pausa com o foco no corpo não troca; fora dos campos troca uma vez', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n20' })
+    render(newsletter(null))
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
     await tick()
-    expect(body().value).toBe('final')
-    expect(lastEdition().content_html).toBe('<p>final</p>')
+    body().focus()
+    change(body(), 'texto')
+    await tick(3100)
+    await tick(20_000)
+    expect(router.replace).not.toHaveBeenCalled()
+    // O foco só passa de um campo a outro: não conta.
+    act(() => { body().blur() })
+    await tick(200)
+    act(() => { subject().focus() })
+    await tick(1000)
+    expect(router.replace).not.toHaveBeenCalled()
+    await leaveFields()
+    await tick(5000)
+    expect(router.replace).toHaveBeenCalledTimes(1)
+    expect(router.replace).toHaveBeenCalledWith('/cms/newsletters/n20/edit')
+  })
+
+  it('composição de teclado em curso segura a troca', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n21' })
+    render(newsletter(null))
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
+    fireEvent.compositionStart(document.body)
+    await leaveFields()
+    await tick(3000)
+    expect(router.replace).not.toHaveBeenCalled()
+    fireEvent.compositionEnd(document.body)
+    await tick(400)
+    expect(router.replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('voltou a um campo antes de a tela nova montar: foco e cursor voltam ali', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n22' })
+    const view = render(newsletter(null))
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
+    await tick()
+    await leaveFields()
+    expect(router.replace).toHaveBeenCalledTimes(1)
+    body().focus()
+    change(body(), 'abcdef')
+    body().setSelectionRange(2, 4)
+    const old = body()
+    view.rerender(newsletter(staleEdition('n22')))
+    await tick(100)
+    expect(body()).not.toBe(old)
+    expect(document.activeElement).toBe(body())
+    expect([body().selectionStart, body().selectionEnd]).toEqual([2, 4])
+  })
+
+  it('sem foco na origem, a tela nova não foca nada', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n23' })
+    const view = render(newsletter(null))
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
+    await tick()
+    await leaveFields()
+    view.rerender(newsletter(staleEdition('n23')))
+    await tick(3000)
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('a tela nova montada antes da gravação recebe o texto, e outro item não', async () => {
@@ -240,6 +314,7 @@ describe('blog/new: nada do que se digita some', () => {
     expect(lastPost().content_html).toBe('<p>antes durante</p>')
     // O sufixo do servidor fica: o endereço limpo pode ser de outro post.
     expect(lastPost().slug).toBe('titulo-1700000000000')
+    await leaveFields()
     expect(router.replace).toHaveBeenCalledWith('/cms/blog/p9/edit')
     change(body(), 'antes durante navegando')
     view.rerender(postEdit('p9'))
@@ -259,6 +334,7 @@ describe('blog/new: nada do que se digita some', () => {
     change(body(), 'texto em português')
     fireEvent.blur(screen.getByLabelText('Post title'))
     await tick()
+    await leaveFields()
     expect(router.replace).toHaveBeenCalledWith('/cms/blog/p10/edit')
     cleanup()
     blog.savePost.mockClear()
@@ -269,6 +345,24 @@ describe('blog/new: nada do que se digita some', () => {
       cleanup()
     }
     expect(blog.savePost).not.toHaveBeenCalled()
+  })
+
+  it('voltou ao título antes de a tela do post montar: foco e cursor voltam ali', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p13', slug: 'titulo-1700000000000' })
+    const view = render(postNew())
+    change(screen.getByLabelText('Post title'), 'Título')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+    await tick()
+    await leaveFields()
+    expect(router.replace).toHaveBeenCalledWith('/cms/blog/p13/edit')
+    const before = screen.getByLabelText('Post title') as HTMLTextAreaElement
+    act(() => { before.focus() })
+    before.setSelectionRange(3, 3)
+    view.rerender(postEdit('p13'))
+    await tick(100)
+    const after = screen.getByTestId('doc-title') as HTMLTextAreaElement
+    expect(document.activeElement).toBe(after)
+    expect(after.selectionStart).toBe(3)
   })
 
   it('criado pelo envio de imagem não navega', async () => {
@@ -335,20 +429,20 @@ describe('blog: o endereço do rascunho acompanha o título', () => {
   })
 })
 
-/** Criação com a 1ª gravação velha, o 2º envio preso e a saída pelo teto de 10 s. */
+/** Sai da tela antiga e volta a digitar antes de a nova montar, com o envio preso. */
 async function leaveWithSaveInFlight(save: typeof nl.saveEdition, start: () => void) {
   const finish: ((r: { ok: boolean }) => void)[] = []
   const hang = () => new Promise((r) => { finish.push(r) })
-  save.mockImplementationOnce(hang).mockImplementationOnce(hang)
   start()
   await tick()
-  change(body(), 'velho')
-  await act(async () => { finish[0]!({ ok: true }) })
-  await tick(3100)
-  await tick(10_100)
+  await leaveFields()
   expect(router.replace).toHaveBeenCalledTimes(1)
-  expect(save).toHaveBeenCalledTimes(2)
-  return () => act(async () => { finish[1]!({ ok: true }) })
+  save.mockClear()
+  save.mockImplementationOnce(hang)
+  change(body(), 'velho')
+  await tick(3100)
+  expect(save).toHaveBeenCalledTimes(1)
+  return () => act(async () => { finish[0]!({ ok: true }) })
 }
 
 describe('item novo: gravação velha nunca chega depois da nova', () => {
@@ -366,11 +460,11 @@ describe('item novo: gravação velha nunca chega depois da nova', () => {
     change(body(), 'novo')
     view.rerender(newsletter(staleEdition('n6')))
     await tick()
-    expect(nl.saveEdition).toHaveBeenCalledTimes(2)
+    expect(nl.saveEdition).toHaveBeenCalledTimes(1)
     // Digitado durante a espera: também não passa na frente.
     change(body(), 'novo e mais')
     await tick(3100)
-    expect(nl.saveEdition).toHaveBeenCalledTimes(2)
+    expect(nl.saveEdition).toHaveBeenCalledTimes(1)
     await finishOld()
     await tick()
     expect(lastEdition().content_html).toBe('<p>novo e mais</p>')
@@ -396,7 +490,7 @@ describe('item novo: gravação velha nunca chega depois da nova', () => {
     change(body(), 'novo')
     view.rerender(postEdit('p30'))
     await tick()
-    expect(blog.savePost).toHaveBeenCalledTimes(2)
+    expect(blog.savePost).toHaveBeenCalledTimes(1)
     await finishOld()
     await tick()
     expect(lastPost().content_html).toBe('<p>novo</p>')
@@ -472,5 +566,45 @@ describe('item novo: gravação direta recusada deixa cópia local', () => {
     await act(async () => { creation.resolve({ ok: true, postId: 'p40', slug: 'titulo-1700000000000' }) })
     await tick()
     expect(localStorage.getItem('editor-draft-p40')).toContain('não pode sumir')
+  })
+})
+
+describe('item novo: reload em /new', () => {
+  const navigation = (type: string) =>
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as unknown as PerformanceEntry])
+  const marker = (kind: string) => window.sessionStorage.getItem(`cms:new-item:${kind}`)
+
+  it('o id é marcado ao criar e apagado ao sair da tela', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p50', slug: 'titulo-1700000000000' })
+    const view = render(postNew())
+    change(screen.getByLabelText('Post title'), 'Título')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+    await tick()
+    expect(marker('blog')).toBe('p50')
+    view.unmount()
+    expect(marker('blog')).toBeNull()
+  })
+
+  it.each([
+    ['blog', () => postNew(), '/cms/blog/x1/edit'],
+    ['newsletter', () => newsletter(null), '/cms/newsletters/x1/edit'],
+  ] as const)('%s: reload abre o item criado', async (kind, screenNew, url) => {
+    navigation('reload')
+    window.sessionStorage.setItem(`cms:new-item:${kind}`, 'x1')
+    render(screenNew())
+    await tick()
+    expect(router.replace).toHaveBeenCalledWith(url)
+  })
+
+  it.each([
+    ['blog', () => postNew()],
+    ['newsletter', () => newsletter(null)],
+  ] as const)('%s: "novo" clicado de novo abre em branco', async (kind, screenNew) => {
+    navigation('navigate')
+    window.sessionStorage.setItem(`cms:new-item:${kind}`, 'x1')
+    render(screenNew())
+    await tick(3000)
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(marker(kind)).toBeNull()
   })
 })

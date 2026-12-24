@@ -32,6 +32,7 @@ const TipTapEditor = dynamic(
   { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-lg bg-cms-border" /> }
 )
 import { useAutosave, writeDraft } from '../../_shared/editor/use-autosave'
+import { useLeaveWhenIdle, useReopenCreated, useCaptureFocus } from '../../_shared/editor/new-item-leave'
 import { putHandoff } from '../../_shared/editor/new-item-handoff'
 import type { NewPostHandoff } from '../[id]/edit/context'
 import { AutosaveIndicator } from '../../_shared/editor/autosave-indicator'
@@ -126,8 +127,6 @@ const MOVE_ACTION_LABELS: Record<string, string> = {
 
 const AUTO_SAVE_STATUSES = new Set(['idea', 'draft'])
 
-// Digitando sem parar, a criação não segura a navegação para sempre.
-const MAX_LEAVE_WAIT_MS = 10_000
 
 // ─── Tag Selector ───────────────────────────────────────────────────────────
 
@@ -582,6 +581,7 @@ export function PostEditionEditor({
     return () => { mountedRef.current = false }
   }, [])
 
+  const readFocus = useCaptureFocus()
   const readHandoff = useCallback(
     (): NewPostHandoff => ({
       settled: async () => {
@@ -592,8 +592,9 @@ export function PostEditionEditor({
       lang: locale,
       slugTouched: slugEditedRef.current,
       slugSuffix: slugSuffixRef.current,
+      focus: readFocus(),
     }),
-    [locale],
+    [locale, readFocus],
   )
 
   // ── Autosave ──────────────────────────────────────────────────────────────
@@ -700,14 +701,9 @@ export function PostEditionEditor({
 
   // Gravação falhando: fica na tela até a nova tentativa gravar.
   const canLeave = fromTitle && createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
-  useEffect(() => {
-    if (canLeave && !hasUnsavedChanges) leave()
-  }, [canLeave, hasUnsavedChanges, leave])
-  useEffect(() => {
-    if (!canLeave) return
-    const timer = setTimeout(leave, MAX_LEAVE_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [canLeave, leave])
+  // Só com tudo gravado e a pessoa fora dos campos: trocar de tela perde o que se digita.
+  useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
+  useReopenCreated('blog', !existingPostId, postId, (id) => router.replace(`/cms/blog/${id}/edit`))
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
   const handleFirstCreate = useCallback(async () => {
@@ -954,11 +950,14 @@ export function PostEditionEditor({
 
   async function handleDelete() {
     if (!postId) return
+    const wasLeft = leftRef.current
+    leftRef.current = true
     const result = await deleteHubPost(postId)
     if (result.ok) {
       toast.success('Deleted')
       router.push('/cms/blog')
     } else {
+      leftRef.current = wasLeft
       toast.error(`Delete failed: ${result.error}`)
     }
   }
@@ -1014,6 +1013,7 @@ export function PostEditionEditor({
         toast.success(newStatus === 'published' ? 'Published!' : `Moved to ${newStatus}`)
       }
       if (newStatus === 'published') {
+        leftRef.current = true
         router.push('/cms/blog')
       }
     } else {
@@ -1313,6 +1313,7 @@ export function PostEditionEditor({
 
           {/* Title */}
           <textarea
+            data-handoff-field="title"
             value={title}
             onChange={(e) => {
               if (initialPipelineItem) return
@@ -1350,6 +1351,7 @@ export function PostEditionEditor({
 
           {/* Excerpt */}
           <textarea
+            data-handoff-field="excerpt"
             value={excerpt}
             onChange={(e) => {
               if (initialPipelineItem) return
@@ -1365,7 +1367,7 @@ export function PostEditionEditor({
           />
 
           {/* TipTap Editor */}
-          <div className="mb-6">
+          <div className="mb-6" data-handoff-field="body">
             <TipTapEditor
               content={contentJson}
               onChange={handleEditorChange}

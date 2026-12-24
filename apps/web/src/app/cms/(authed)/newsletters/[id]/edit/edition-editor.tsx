@@ -17,6 +17,8 @@ import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
 import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
+import { useLeaveWhenIdle, useReopenCreated, useCaptureFocus } from '../../../_shared/editor/new-item-leave'
+import { useRestoreFocus, type HandoffFocus } from '../../../_shared/editor/new-item-leave'
 import { putHandoff, peekHandoff, clearHandoff, waitSettled } from '../../../_shared/editor/new-item-handoff'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
@@ -100,6 +102,8 @@ interface NewEditionHandoff {
   changedTypeId: string | null | undefined
   /** Resolve quando a tela de criação não tem mais envio em andamento. */
   settled: () => Promise<void>
+  /** Campo em foco e cursor na tela de criação. */
+  focus?: HandoffFocus | null
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -120,8 +124,6 @@ const STATUS_PILL: Record<string, string> = {
   queued: 'bg-cyan-500/15 text-[#22d3ee]',
 }
 
-// Digitando sem parar, a criação não segura a navegação para sempre.
-const MAX_LEAVE_WAIT_MS = 10_000
 // Só o assunto preenchido: cria depois desta pausa.
 const SUBJECT_IDLE_MS = 3000
 
@@ -204,6 +206,7 @@ export function EditionEditor({
     return () => { mountedRef.current = false }
   }, [])
 
+  const readFocus = useCaptureFocus()
   const readHandoff = useCallback((): NewEditionHandoff => ({
     settled: async () => {
       await lateSaveRef.current
@@ -212,7 +215,9 @@ export function EditionEditor({
     ...fieldsRef.current,
     selectedTypeId: selectedTypeRef.current,
     changedTypeId: changedTypeRef.current,
-  }), [])
+    focus: readFocus(),
+  }), [readFocus])
+  useRestoreFocus(handoff?.focus)
 
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
@@ -271,14 +276,9 @@ export function EditionEditor({
 
   // Gravação falhando: fica na tela até a nova tentativa gravar.
   const canLeave = createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
-  useEffect(() => {
-    if (canLeave && !hasUnsavedChanges) leave()
-  }, [canLeave, hasUnsavedChanges, leave])
-  useEffect(() => {
-    if (!canLeave) return
-    const timer = setTimeout(leave, MAX_LEAVE_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [canLeave, leave])
+  // Só com tudo gravado e a pessoa fora dos campos: trocar de tela perde o que se digita.
+  useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
+  useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
 
   // Chegou com texto em memória: ele vai ao servidor.
   useEffect(() => {
@@ -455,12 +455,15 @@ export function EditionEditor({
   async function handleDelete(confirmText?: string) {
     if (!editionId || actionInProgress) return
     setActionInProgress(true)
+    const wasLeft = leftRef.current
+    leftRef.current = true
     try {
       const result = await deleteEdition(editionId, { confirmed: true, confirmText })
       if (result.ok) {
         toast.success('Deleted')
         router.push('/cms/newsletters')
       } else {
+        leftRef.current = wasLeft
         toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
       }
     } finally {
@@ -476,6 +479,16 @@ export function EditionEditor({
     return ok
   }
 
+  // Em /new o status vem de `edition` (nulo): só a tela da edição mostra o novo.
+  function showSavedState() {
+    if (edition) {
+      router.refresh()
+      return
+    }
+    leftRef.current = true
+    router.replace(`/cms/newsletters/${editionId}/edit`)
+  }
+
   async function handleSchedule(scheduledAt: string) {
     if (!editionId || actionInProgress) return
     setActionInProgress(true)
@@ -485,7 +498,7 @@ export function EditionEditor({
       if (result.ok) {
         toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
         setShowScheduleModal(false)
-        router.refresh()
+        showSavedState()
       } else {
         toast.error(`Schedule failed: ${result.error}`)
       }
@@ -503,7 +516,7 @@ export function EditionEditor({
       if (result.ok) {
         toast.success('Sending to subscribers...')
         setShowSendNowModal(false)
-        router.refresh()
+        showSavedState()
       } else {
         toast.error(`Send failed: ${result.error}`)
       }
@@ -843,6 +856,7 @@ export function EditionEditor({
             onChange={(e) => handleSubjectChange(e.target.value)}
             onBlur={handleSubjectBlur}
             disabled={isReadOnly}
+            data-handoff-field="subject"
             aria-label="Edition subject"
             className="w-full bg-transparent text-[26px] font-bold tracking-[-0.5px] text-[#f9fafb] placeholder-[#374151] outline-none border-none disabled:opacity-50"
             placeholder="Edition subject..."
@@ -853,6 +867,7 @@ export function EditionEditor({
             value={preheader}
             onChange={(e) => handlePreheaderChange(e.target.value)}
             disabled={isReadOnly}
+            data-handoff-field="preheader"
             aria-label="Preview text"
             className="w-full bg-transparent text-sm text-[#6b7280] placeholder-[#374151] outline-none border-none mt-2 disabled:opacity-50"
             placeholder="Preview text shown in inbox..."
@@ -877,6 +892,7 @@ export function EditionEditor({
 
         {/* TipTap Editor */}
         <div className="px-16 pb-6">
+          <div data-handoff-field="body">
           <TipTapEditor
             content={contentJson}
             onChange={handleEditorChange}
@@ -888,6 +904,7 @@ export function EditionEditor({
             onOpenGallery={siteId ? () => inlineGallery.openGallery({ folder: 'newsletters', cropPreset: CROP_PRESETS.free }) : undefined}
             editorInstanceRef={tiptapEditorRef}
           />
+          </div>
         </div>
 
         {/* Notes section */}
@@ -901,7 +918,8 @@ export function EditionEditor({
               onChange={(e) => handleNotesChange(e.target.value)}
               disabled={isReadOnly}
               className="mt-2 w-full rounded-lg border border-[#1f2937] bg-[#0a0f1a] text-[#d1d5db] px-3 py-2 text-sm h-20 resize-none outline-none focus:border-[#374151] disabled:opacity-50 placeholder-[#374151]"
-              placeholder="Internal notes (not included in email)"
+              data-handoff-field="notes"
+            placeholder="Internal notes (not included in email)"
             />
           </details>
         </div>

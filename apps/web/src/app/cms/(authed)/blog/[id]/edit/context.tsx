@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
+import { useRestoreFocus, type HandoffFocus } from '@/app/cms/(authed)/_shared/editor/new-item-leave'
 import { peekHandoff, clearHandoff, waitSettled } from '@/app/cms/(authed)/_shared/editor/new-item-handoff'
 import type { EditorState, EditorAction, VersionContent } from './types'
 import { useAutosave } from '@/app/cms/(authed)/_shared/editor/use-autosave'
@@ -101,6 +102,8 @@ export interface NewPostHandoff {
   hashtags: EditorState['shared']['hashtags']
   /** Resolve quando a tela de criação não tem mais envio em andamento. */
   settled: () => Promise<void>
+  /** Campo em foco e cursor na tela de criação. */
+  focus?: HandoffFocus | null
 }
 
 function applyHandoff([state, handoff]: [EditorState, NewPostHandoff | null]): EditorState {
@@ -222,6 +225,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
     return found && found.lang === toDbLocale(activeLang) ? found : null
   })
   const [state, dispatch] = useReducer(editorReducer, [initialState, handoff], applyHandoff)
+  useRestoreFocus(handoff?.focus)
 
   // Stable dispatch — never changes reference identity across re-renders
   const dispatchRef = useRef(dispatch)
