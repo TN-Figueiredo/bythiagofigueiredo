@@ -871,275 +871,279 @@ function DetailPanel({
               </div>
             )}
 
-            {!translationsLoaded && aboutSaveState !== 'error' && activeTab === 'about' && (
-              <div className="py-4 text-center text-sm text-slate-500">Loading translations...</div>
+            {!translationsLoaded && (
+              <div className="py-4 text-center text-sm text-slate-500">
+                {aboutSaveState === 'error' ? 'Could not load translations.' : 'Loading translations...'}
+              </div>
             )}
 
-            {/* Headline & Subtitle */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Headline & Subtitle</h3>
-              <div>
-                <label htmlFor="about-headline" className={labelCls()}>Headline</label>
-                <input
-                  id="about-headline"
-                  type="text"
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                  placeholder="eu sou |Thiago."
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-                <p className="mt-1 text-xs text-slate-500">Use | to mark the highlighted portion</p>
-              </div>
-              <div>
-                <label htmlFor="about-subtitle" className={labelCls()}>Subtitle</label>
-                <input
-                  id="about-subtitle"
-                  type="text"
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="37 anos, brasileiro..."
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-              <div>
-                <label htmlFor="about-bio" className={labelCls()}>Short Bio</label>
-                <textarea
-                  id="about-bio"
-                  value={aboutBio}
-                  onChange={(e) => setAboutBio(e.target.value)}
-                  rows={3}
-                  className={inputCls(false) + ' resize-y'}
-                  placeholder="1-2 sentences for author cards on blog posts..."
-                  disabled={readOnly}
-                />
-                <p className="mt-1 text-xs text-slate-500">Shown on blog post author cards. Keep it short.</p>
-              </div>
-            </div>
-
-            {/* Photo */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">About Photo</h3>
-              <div className="flex items-start gap-4">
-                {aboutPhotoUrl ? (
-                  <img
-                    src={aboutPhotoUrl}
-                    alt="About photo"
-                    className="h-24 w-24 rounded object-cover border border-slate-600"
-                  />
-                ) : (
-                  <div className="flex h-24 w-24 items-center justify-center rounded border border-dashed border-slate-600 bg-slate-800 text-xs text-slate-500">
-                    No photo
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => aboutFileRef.current?.click()}
-                      disabled={readOnly || aboutPhotoUploading}
-                      className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      {aboutPhotoUploading ? 'Uploading...' : aboutPhotoUrl ? 'Change photo' : 'Upload photo'}
-                    </button>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => aboutGallery.openGallery({ folder: 'authors', cropPreset: CROP_PRESETS.free })}
-                        className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-                      >
-                        {locale === 'pt-BR' ? 'Galeria' : 'Gallery'}
-                      </button>
-                    )}
-                  </div>
+            <fieldset disabled={!translationsLoaded} className="space-y-6">
+              {/* Headline & Subtitle */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Headline & Subtitle</h3>
+                <div>
+                  <label htmlFor="about-headline" className={labelCls()}>Headline</label>
                   <input
-                    ref={aboutFileRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleAboutPhotoSelect}
-                    className="hidden"
+                    id="about-headline"
+                    type="text"
+                    value={headline}
+                    onChange={(e) => setHeadline(e.target.value)}
+                    placeholder="eu sou |Thiago."
+                    className={inputCls(false)}
+                    disabled={readOnly}
                   />
-                  <p className="text-xs text-slate-500">Square ratio recommended. Max 2 MB.</p>
+                  <p className="mt-1 text-xs text-slate-500">Use | to mark the highlighted portion</p>
+                </div>
+                <div>
+                  <label htmlFor="about-subtitle" className={labelCls()}>Subtitle</label>
+                  <input
+                    id="about-subtitle"
+                    type="text"
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    placeholder="37 anos, brasileiro..."
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="about-bio" className={labelCls()}>Short Bio</label>
+                  <textarea
+                    id="about-bio"
+                    value={aboutBio}
+                    onChange={(e) => setAboutBio(e.target.value)}
+                    rows={3}
+                    className={inputCls(false) + ' resize-y'}
+                    placeholder="1-2 sentences for author cards on blog posts..."
+                    disabled={readOnly}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">Shown on blog post author cards. Keep it short.</p>
                 </div>
               </div>
-              <div>
-                <label htmlFor="about-caption" className={labelCls()}>Caption</label>
-                <input
-                  id="about-caption"
-                  type="text"
-                  value={photoCaption}
-                  onChange={(e) => setPhotoCaption(e.target.value)}
-                  placeholder="CN Tower, fev/2018"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-              <div>
-                <label htmlFor="about-location" className={labelCls()}>Location</label>
-                <input
-                  id="about-location"
-                  type="text"
-                  value={photoLocation}
-                  onChange={(e) => setPhotoLocation(e.target.value)}
-                  placeholder="TORONTO · 2018"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-            </div>
 
-            {/* About Text */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">About Text</h3>
-              <div>
-                <label htmlFor="about-text" className={labelCls()}>Content (Markdown)</label>
-                <textarea
-                  id="about-text"
-                  value={aboutMd}
-                  onChange={(e) => setAboutMd(e.target.value)}
-                  rows={8}
-                  className={inputCls(false) + ' resize-y font-mono text-xs'}
-                  placeholder="Write your about text in Markdown..."
-                  disabled={readOnly}
-                />
-              </div>
-            </div>
-
-            {/* Social Links */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Social Links</h3>
-              <div>
-                <label htmlFor="social-x" className={labelCls()}>X (Twitter)</label>
-                <input
-                  id="social-x"
-                  type="url"
-                  value={socialX}
-                  onChange={(e) => setSocialX(e.target.value)}
-                  placeholder="https://x.com/username"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-              <div>
-                <label htmlFor="social-instagram" className={labelCls()}>Instagram</label>
-                <input
-                  id="social-instagram"
-                  type="url"
-                  value={socialInstagram}
-                  onChange={(e) => setSocialInstagram(e.target.value)}
-                  placeholder="https://instagram.com/username"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-              <div>
-                <label htmlFor="social-youtube" className={labelCls()}>YouTube</label>
-                <input
-                  id="social-youtube"
-                  type="url"
-                  value={socialYoutube}
-                  onChange={(e) => setSocialYoutube(e.target.value)}
-                  placeholder="https://youtube.com/@channel"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-              <div>
-                <label htmlFor="social-linkedin" className={labelCls()}>LinkedIn</label>
-                <input
-                  id="social-linkedin"
-                  type="url"
-                  value={socialLinkedin}
-                  onChange={(e) => setSocialLinkedin(e.target.value)}
-                  placeholder="https://linkedin.com/in/username"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-            </div>
-
-            {/* CTA Block */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">CTA Block</h3>
-              <div>
-                <label htmlFor="cta-kicker" className={labelCls()}>Kicker</label>
-                <input
-                  id="cta-kicker"
-                  type="text"
-                  value={ctaKicker}
-                  onChange={(e) => setCtaKicker(e.target.value)}
-                  placeholder="Vem junto"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-              <div>
-                <label htmlFor="cta-signature" className={labelCls()}>Signature</label>
-                <input
-                  id="cta-signature"
-                  type="text"
-                  value={ctaSignature}
-                  onChange={(e) => setCtaSignature(e.target.value)}
-                  placeholder="obrigado por estar aqui — tf"
-                  className={inputCls(false)}
-                  disabled={readOnly}
-                />
-              </div>
-
-              <div>
-                <span className={labelCls()}>Links</span>
-                <div className="space-y-2">
-                  {ctaLinks.map((link, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <select
-                        value={link.type}
-                        onChange={(e) => updateCtaLink(i, 'type', e.target.value)}
-                        className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-200"
-                        disabled={readOnly}
+              {/* Photo */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">About Photo</h3>
+                <div className="flex items-start gap-4">
+                  {aboutPhotoUrl ? (
+                    <img
+                      src={aboutPhotoUrl}
+                      alt="About photo"
+                      className="h-24 w-24 rounded object-cover border border-slate-600"
+                    />
+                  ) : (
+                    <div className="flex h-24 w-24 items-center justify-center rounded border border-dashed border-slate-600 bg-slate-800 text-xs text-slate-500">
+                      No photo
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => aboutFileRef.current?.click()}
+                        disabled={readOnly || aboutPhotoUploading}
+                        className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
                       >
-                        <option value="internal">Internal</option>
-                        <option value="social">Social</option>
-                      </select>
-                      <input
-                        type="text"
-                        value={link.key}
-                        onChange={(e) => updateCtaLink(i, 'key', e.target.value)}
-                        placeholder={link.type === 'internal' ? 'blog' : 'instagram'}
-                        className={inputCls(false) + ' flex-1'}
-                        disabled={readOnly}
-                      />
-                      <input
-                        type="text"
-                        value={link.label}
-                        onChange={(e) => updateCtaLink(i, 'label', e.target.value)}
-                        placeholder="Label"
-                        className={inputCls(false) + ' flex-1'}
-                        disabled={readOnly}
-                      />
+                        {aboutPhotoUploading ? 'Uploading...' : aboutPhotoUrl ? 'Change photo' : 'Upload photo'}
+                      </button>
                       {!readOnly && (
                         <button
                           type="button"
-                          onClick={() => removeCtaLink(i)}
-                          className="text-red-400 hover:text-red-300"
+                          onClick={() => aboutGallery.openGallery({ folder: 'authors', cropPreset: CROP_PRESETS.free })}
+                          className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                         >
-                          ×
+                          {locale === 'pt-BR' ? 'Galeria' : 'Gallery'}
                         </button>
                       )}
                     </div>
-                  ))}
+                    <input
+                      ref={aboutFileRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAboutPhotoSelect}
+                      className="hidden"
+                    />
+                    <p className="text-xs text-slate-500">Square ratio recommended. Max 2 MB.</p>
+                  </div>
                 </div>
-                {!readOnly && ctaLinks.length < 10 && (
-                  <button
-                    type="button"
-                    onClick={addCtaLink}
-                    className="mt-2 text-sm text-indigo-400 hover:text-indigo-300"
-                  >
-                    + Add link
-                  </button>
-                )}
+                <div>
+                  <label htmlFor="about-caption" className={labelCls()}>Caption</label>
+                  <input
+                    id="about-caption"
+                    type="text"
+                    value={photoCaption}
+                    onChange={(e) => setPhotoCaption(e.target.value)}
+                    placeholder="CN Tower, fev/2018"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="about-location" className={labelCls()}>Location</label>
+                  <input
+                    id="about-location"
+                    type="text"
+                    value={photoLocation}
+                    onChange={(e) => setPhotoLocation(e.target.value)}
+                    placeholder="TORONTO · 2018"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
               </div>
-            </div>
+
+              {/* About Text */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">About Text</h3>
+                <div>
+                  <label htmlFor="about-text" className={labelCls()}>Content (Markdown)</label>
+                  <textarea
+                    id="about-text"
+                    value={aboutMd}
+                    onChange={(e) => setAboutMd(e.target.value)}
+                    rows={8}
+                    className={inputCls(false) + ' resize-y font-mono text-xs'}
+                    placeholder="Write your about text in Markdown..."
+                    disabled={readOnly}
+                  />
+                </div>
+              </div>
+
+              {/* Social Links */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Social Links</h3>
+                <div>
+                  <label htmlFor="social-x" className={labelCls()}>X (Twitter)</label>
+                  <input
+                    id="social-x"
+                    type="url"
+                    value={socialX}
+                    onChange={(e) => setSocialX(e.target.value)}
+                    placeholder="https://x.com/username"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="social-instagram" className={labelCls()}>Instagram</label>
+                  <input
+                    id="social-instagram"
+                    type="url"
+                    value={socialInstagram}
+                    onChange={(e) => setSocialInstagram(e.target.value)}
+                    placeholder="https://instagram.com/username"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="social-youtube" className={labelCls()}>YouTube</label>
+                  <input
+                    id="social-youtube"
+                    type="url"
+                    value={socialYoutube}
+                    onChange={(e) => setSocialYoutube(e.target.value)}
+                    placeholder="https://youtube.com/@channel"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="social-linkedin" className={labelCls()}>LinkedIn</label>
+                  <input
+                    id="social-linkedin"
+                    type="url"
+                    value={socialLinkedin}
+                    onChange={(e) => setSocialLinkedin(e.target.value)}
+                    placeholder="https://linkedin.com/in/username"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+              </div>
+
+              {/* CTA Block */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">CTA Block</h3>
+                <div>
+                  <label htmlFor="cta-kicker" className={labelCls()}>Kicker</label>
+                  <input
+                    id="cta-kicker"
+                    type="text"
+                    value={ctaKicker}
+                    onChange={(e) => setCtaKicker(e.target.value)}
+                    placeholder="Vem junto"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cta-signature" className={labelCls()}>Signature</label>
+                  <input
+                    id="cta-signature"
+                    type="text"
+                    value={ctaSignature}
+                    onChange={(e) => setCtaSignature(e.target.value)}
+                    placeholder="obrigado por estar aqui — tf"
+                    className={inputCls(false)}
+                    disabled={readOnly}
+                  />
+                </div>
+
+                <div>
+                  <span className={labelCls()}>Links</span>
+                  <div className="space-y-2">
+                    {ctaLinks.map((link, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <select
+                          value={link.type}
+                          onChange={(e) => updateCtaLink(i, 'type', e.target.value)}
+                          className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-200"
+                          disabled={readOnly}
+                        >
+                          <option value="internal">Internal</option>
+                          <option value="social">Social</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={link.key}
+                          onChange={(e) => updateCtaLink(i, 'key', e.target.value)}
+                          placeholder={link.type === 'internal' ? 'blog' : 'instagram'}
+                          className={inputCls(false) + ' flex-1'}
+                          disabled={readOnly}
+                        />
+                        <input
+                          type="text"
+                          value={link.label}
+                          onChange={(e) => updateCtaLink(i, 'label', e.target.value)}
+                          placeholder="Label"
+                          className={inputCls(false) + ' flex-1'}
+                          disabled={readOnly}
+                        />
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() => removeCtaLink(i)}
+                            className="text-red-400 hover:text-red-300"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {!readOnly && ctaLinks.length < 10 && (
+                    <button
+                      type="button"
+                      onClick={addCtaLink}
+                      className="mt-2 text-sm text-indigo-400 hover:text-indigo-300"
+                    >
+                      + Add link
+                    </button>
+                  )}
+                </div>
+              </div>
+            </fieldset>
 
             {/* Save */}
             {!readOnly && (

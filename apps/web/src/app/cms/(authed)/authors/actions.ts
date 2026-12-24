@@ -374,10 +374,11 @@ export async function getAuthorAboutTranslations(
   const sb = getSupabaseServiceClient()
   if (!(await rowInSite(sb, 'authors', authorId, siteId))) return {}
 
-  const { data } = await sb
+  const { data, error } = await sb
     .from('author_about_translations')
     .select('locale, headline, subtitle, bio, about_md, photo_caption, photo_location, about_cta_links')
     .eq('author_id', authorId)
+  if (error) throw new Error(error.message)
 
   const result: Record<string, unknown> = {}
   for (const row of (data ?? []) as unknown as Array<{

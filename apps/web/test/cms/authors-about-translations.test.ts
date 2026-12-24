@@ -30,7 +30,8 @@ vi.mock('@tn-figueiredo/cms', () => ({
   defaultComponents: {},
 }))
 
-let translationRows: unknown[] = []
+let translationRows: unknown[] | null = []
+let translationError: { message: string } | null = null
 
 vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: vi.fn(() => ({
@@ -40,7 +41,7 @@ vi.mock('@/lib/supabase/service', () => ({
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockResolvedValue({
               data: translationRows,
-              error: null,
+              error: translationError,
             }),
           }),
         }
@@ -64,6 +65,13 @@ describe('getAuthorAboutTranslations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     translationRows = []
+    translationError = null
+  })
+
+  it('rejects when the query returns an error', async () => {
+    translationRows = null
+    translationError = { message: 'x' }
+    await expect(getAuthorAboutTranslations('author-1')).rejects.toThrow('x')
   })
 
   it('returns empty record when no translations exist', async () => {
