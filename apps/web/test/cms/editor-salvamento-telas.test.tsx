@@ -734,3 +734,20 @@ describe('useAutosave publicado: forceSave com texto novo durante o envio', () =
     expect(result).toEqual({ ok: true })
   })
 })
+
+describe('newsletter nova: trocar o tipo enquanto a edição é criada', () => {
+  it('grava o tipo escolhido depois do envio, antes de sair', async () => {
+    let finish!: (r: { ok: boolean; editionId: string }) => void
+    nl.createEdition.mockImplementationOnce(() => new Promise((r) => { finish = r }))
+    renderNewsletter(null, TYPES)
+    const subject = screen.getByPlaceholderText(/subject/i)
+    fireEvent.change(subject, { target: { value: 'Novo assunto' } })
+    fireEvent.blur(subject)
+    await waitFor(() => expect(nl.createEdition).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: /Tipo um/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tipo dois' }))
+
+    await act(async () => finish({ ok: true, editionId: 'e9' }))
+    await waitFor(() => expect(nl.saveEdition).toHaveBeenCalledWith('e9', { newsletter_type_id: 't2' }))
+  })
+})

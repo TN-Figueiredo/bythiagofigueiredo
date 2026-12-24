@@ -159,6 +159,9 @@ export function EditionEditor({
   // ── Refs ───────────────────────────────────────────────────────────────────
   // Tipo trocado nesta tela: vai em todo envio. undefined = não mexer no tipo gravado.
   const changedTypeRef = useRef<string | null | undefined>(undefined)
+  // O tipo na tela agora, para o caso de mudar enquanto a edição é criada.
+  const selectedTypeRef = useRef(selectedTypeId)
+  selectedTypeRef.current = selectedTypeId
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
@@ -209,6 +212,12 @@ export function EditionEditor({
     }
     const result = await createEdition(payload)
     if (result.ok && result.editionId) {
+      const typeNow = selectedTypeRef.current
+      if (typeNow !== payload.newsletter_type_id) {
+        changedTypeRef.current = typeNow
+        const saved = await saveEdition(result.editionId, { newsletter_type_id: typeNow }).catch(() => null)
+        if (!saved?.ok) toast.error('Could not save the newsletter type. Check it before sending.')
+      }
       setEditionId(result.editionId)
       setHasUnsavedChanges(false)
       router.replace(`/cms/newsletters/${result.editionId}/edit`)
