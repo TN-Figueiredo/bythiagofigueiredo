@@ -59,7 +59,7 @@ interface UnifiedBoardProps {
     pipelineItemId: string,
     locale: string,
     scheduledFor?: string,
-  ) => Promise<{ ok: boolean; postId?: string }>
+  ) => Promise<{ ok: boolean; postId?: string; notScheduled?: true }>
   onBulkPublish: (postIds: string[]) => Promise<void>
   onBulkArchive: (postIds: string[]) => Promise<void>
   onBulkDelete: (postIds: string[]) => Promise<void>
@@ -281,7 +281,8 @@ export function UnifiedBoard({
         const result = await onPromote(siteId, promotionTarget.id, locale, scheduledFor)
         if (result.ok) {
           setLocalItems((prev) => prev.filter((i) => i.id !== promotionTarget.id))
-          toast.success(strings?.promotion?.promote ?? 'Promoted')
+          if (result.notScheduled) toast.error('Post created, but not scheduled. Open it to set the date.')
+          else toast.success(strings?.promotion?.promote ?? 'Promoted')
           setPromotionTarget(null)
         } else {
           toast.error(strings?.promotion?.promoteFailed ?? 'Failed to promote')

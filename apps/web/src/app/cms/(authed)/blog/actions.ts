@@ -835,7 +835,7 @@ export async function createPostFromPipeline(
   pipelineItemId: string,
   locale: string,
   scheduledFor?: string,
-): Promise<{ ok: true; postId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; postId: string; notScheduled?: true } | { ok: false; error: string }> {
   const ctx = await getSiteContext()
   siteId = ctx.siteId
   await requireEditScope(siteId)
@@ -855,7 +855,10 @@ export async function createPostFromPipeline(
     .single()
 
   if (itemErr || !item) return { ok: false, error: 'Pipeline item not found' }
-  if (item.blog_post_id) return { ok: false, error: 'Item already linked to a blog post' }
+  // Data pedida e não aplicada: a tela precisa avisar em vez de dar o sucesso normal.
+  const existing = (postId: string) =>
+    ({ ok: true as const, postId, ...(scheduledFor ? { notScheduled: true as const } : {}) })
+  if (item.blog_post_id) return existing(item.blog_post_id as string)
 
   const isPt = locale === 'pt-BR'
   const title = (isPt ? item.title_pt : item.title_en) ?? item.title_pt ?? item.title_en ?? 'Untitled'
@@ -911,12 +914,41 @@ export async function createPostFromPipeline(
   const linkResult = await linkPostToItem(pipelineItemId, result.postId, siteId, user.id)
   if (!linkResult.ok) {
     console.error('[createPostFromPipeline] link failed:', linkResult.error)
+    // Sem vínculo o post fica solto: apaga só o desta chamada, e só se ninguém mexeu nele.
+    // DUPLICATE é o contrário: outro item já usa este post, então ele fica.
+    if (linkResult.code !== 'DUPLICATE') {
+      const { data: removed, error: removeError } = await svc
+        .from('blog_posts')
+        .delete()
+        .eq('id', result.postId)
+        .eq('status', 'idea')
+        .is('published_at', null)
+        .select('id')
+      if (removeError || !removed?.length) {
+        Sentry.captureException(removeError ?? new Error('unlinked post not removed'), {
+          tags: { component: 'blog-actions', action: 'pipeline-unlinked-discard' },
+        })
+      }
+    }
+    revalidateBlogHub(siteId)
+
+    if (linkResult.code === 'ALREADY_LINKED') {
+      const { data: winner } = await svc
+        .from('content_pipeline')
+        .select('blog_post_id')
+        .eq('id', pipelineItemId)
+        .eq('site_id', siteId)
+        .single()
+      if (winner?.blog_post_id) return existing(winner.blog_post_id as string)
+    }
+    return { ok: false, error: linkResult.error }
   }
 
   if (scheduledFor && result.ok) {
     const moveResult = await movePost(result.postId, 'scheduled', scheduledFor)
     if (!moveResult.ok) {
       console.error('[createPostFromPipeline] schedule failed:', moveResult)
+      return { ok: true, postId: result.postId, notScheduled: true }
     }
   }
 
