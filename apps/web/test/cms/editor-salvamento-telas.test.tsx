@@ -487,3 +487,90 @@ describe('blog/[id]: flush antes de publicar ou agendar', () => {
     expect(saveFn).not.toHaveBeenCalled()
   })
 })
+
+/* ── blog/[id]: trocar de idioma ─────────────────────────────────────────── */
+
+describe('blog/[id]: trocar de idioma com edição pendente', () => {
+  async function mount(status: string) {
+    const ctx = await import('@/app/cms/(authed)/blog/[id]/edit/context')
+    const { LangToggle } = await import('@/app/cms/(authed)/blog/[id]/edit/lang-toggle')
+    const { EMPTY_VERSION } = await import('@/app/cms/(authed)/blog/[id]/edit/types')
+    const save = vi.fn().mockResolvedValue({ ok: true })
+    const initialState = {
+      postId: 'p1', code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
+      activeStage: 'rascunho', activeLang: 'pt', focus: false, inspectorOpen: false, categories: [],
+      content: {
+        pt: { ...EMPTY_VERSION, title: 'Antigo', slug: 'a' },
+        en: { ...EMPTY_VERSION, title: 'Old', slug: 'o' },
+      },
+      shared: {
+        status, category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
+        plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
+        pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
+      },
+      saveStatus: 'idle', scrollToImageId: null,
+    } as Parameters<typeof ctx.EditorProvider>[0]['initialState']
+    let dispatch!: ReturnType<typeof ctx.useEditorDispatch>
+    let lang = ''
+    let dirty = false
+    function Probe() {
+      dispatch = ctx.useEditorDispatch()
+      lang = ctx.useEditorState().activeLang
+      dirty = ctx.useAutosaveState().hasUnsavedChanges
+      return null
+    }
+    render(
+      <ctx.EditorProvider initialState={initialState} saveAction={save}>
+        <Probe />
+        <LangToggle />
+      </ctx.EditorProvider>,
+    )
+    const act_ = (a: Parameters<typeof dispatch>[0]) => act(async () => { dispatch(a) })
+    const toEn = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /🇺🇸 EN/ })) })
+    return { save, dispatch: act_, toEn, lang: () => lang, dirty: () => dirty }
+  }
+
+  it('grava o idioma atual antes de trocar', async () => {
+    const m = await mount('draft')
+    await m.dispatch({ type: 'SET_TITLE', title: 'Texto novo' })
+    await m.toEn()
+
+    expect(m.save).toHaveBeenCalledTimes(1)
+    expect(m.save.mock.calls[0]![1]).toBe('pt-BR')
+    expect(m.save.mock.calls[0]![2]).toMatchObject({ title: 'Texto novo' })
+    expect(m.lang()).toBe('en')
+    expect(m.dirty()).toBe(false)
+  })
+
+  it('se não gravar, continua no idioma e avisa', async () => {
+    const m = await mount('draft')
+    m.save.mockResolvedValue(fail)
+    await m.dispatch({ type: 'SET_TITLE', title: 'Texto novo' })
+    await m.toEn()
+
+    expect(m.lang()).toBe('pt')
+    expect(toast.error).toHaveBeenCalledWith('Não foi possível salvar este idioma. Tente de novo antes de trocar.')
+  })
+
+  it('publicado com mudança: avisa, não grava e não troca', async () => {
+    const m = await mount('published')
+    await m.dispatch({ type: 'SET_TITLE', title: 'Texto novo' })
+    await m.toEn()
+
+    expect(m.lang()).toBe('pt')
+    expect(m.save).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Salve antes de trocar de idioma.')
+  })
+
+  it('ações só de tela não marcam mudança, e o publicado sem edição troca', async () => {
+    const m = await mount('published')
+    await m.dispatch({ type: 'SET_STAGE', stage: 'publicacao' })
+    await m.dispatch({ type: 'TOGGLE_FOCUS' })
+    await m.dispatch({ type: 'TOGGLE_INSPECTOR' })
+    expect(m.dirty()).toBe(false)
+    await m.toEn()
+    expect(m.lang()).toBe('en')
+    expect(m.dirty()).toBe(false)
+    expect(m.save).not.toHaveBeenCalled()
+  })
+})

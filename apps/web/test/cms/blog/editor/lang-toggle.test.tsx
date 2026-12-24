@@ -14,6 +14,8 @@ vi.mock('@/app/cms/(authed)/blog/[id]/edit/context', () => ({
   useEditorState: () => mockState,
   useEditorDispatch: () => mockDispatch,
   useEditorVersion: () => mockState.content[mockState.activeLang] ?? null,
+  useAutosaveState: () => ({ state: 'saved', hasUnsavedChanges: false }),
+  useSaveActions: () => ({ saveNow: vi.fn(), flush: vi.fn().mockResolvedValue(true) }),
 }))
 
 /* ------------------------------------------------------------------ */

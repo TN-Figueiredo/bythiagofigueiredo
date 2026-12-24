@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Plus, X, AlertTriangle, Archive } from 'lucide-react'
 import { toast } from 'sonner'
-import { useEditorState, useEditorDispatch } from './context'
+import { useEditorState, useEditorDispatch, useAutosaveState, useSaveActions } from './context'
 import { isEmptyVersion } from './helpers'
 import type { VersionContent } from './types'
 
@@ -75,6 +75,28 @@ export function LangToggle() {
   const dispatch = useEditorDispatch()
   const [confirmLang, setConfirmLang] = useState<Lang | null>(null)
 
+  const { hasUnsavedChanges } = useAutosaveState()
+  const { flush } = useSaveActions()
+  const switchingRef = useRef(false)
+
+  // Trocar de idioma descarta o que não foi gravado do atual: grava antes.
+  async function leaveLang(change: () => void) {
+    if (!hasUnsavedChanges) return change()
+    // Publicado: gravar aqui poria no ar um texto sem a confirmação.
+    if (state.shared.status === 'published') {
+      toast.error('Salve antes de trocar de idioma.')
+      return
+    }
+    if (switchingRef.current) return
+    switchingRef.current = true
+    try {
+      if (await flush()) change()
+      else toast.error('Não foi possível salvar este idioma. Tente de novo antes de trocar.')
+    } finally {
+      switchingRef.current = false
+    }
+  }
+
   const langs = Object.keys(state.content) as Lang[]
   const activeLang = state.activeLang
   const isSingle = langs.length === 1
@@ -95,10 +117,10 @@ export function LangToggle() {
           className="ver-add"
           data-testid="lang-add"
           title={`Adicionar versão ${LANG_META[addLang].label}`}
-          onClick={() => {
+          onClick={() => void leaveLang(() => {
             dispatch({ type: 'ADD_VERSION', lang: addLang })
             toast.info(`Versão ${LANG_META[addLang].label} criada`)
-          }}
+          })}
         >
           <Plus className="lucide" size={12} />
           {addLang === 'en' ? 'EN' : 'PT-BR'}
@@ -135,7 +157,7 @@ export function LangToggle() {
                 aria-pressed={isActive}
                 onClick={() => {
                   if (!isActive) {
-                    dispatch({ type: 'SET_LANG', lang })
+                    void leaveLang(() => dispatch({ type: 'SET_LANG', lang }))
                   }
                 }}
               >
