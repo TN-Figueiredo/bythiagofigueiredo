@@ -79,7 +79,88 @@ const DARK_LITERALS: Record<string, string> = {
   '--ed-danger': '#f43f5e',
 }
 
+/** `rgba(...)` painted over an opaque hex background, as hex. */
+function composite(rgba: string, bg: string): string {
+  const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(rgba)
+  if (!m) throw new Error(`cor não é rgba: ${rgba}`)
+  const alpha = Number(m[4])
+  return `#${[0, 1, 2]
+    .map((i) => {
+      const under = parseInt(bg.slice(1 + i * 2, 3 + i * 2), 16)
+      return Math.round(Number(m[i + 1]) * alpha + under * (1 - alpha))
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')}`
+}
+
+/** `selector => color` of every text color declared in the panels section. */
+function panelColors(): string[] {
+  const section = editorCss.slice(editorCss.indexOf('/* ---- SEO: auditoria')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const out: string[] = []
+  for (const [, sel, body] of section.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const [, value] of body!.matchAll(/(?<![-\w])color\s*:\s*([^;}]+)/g)) out.push(`${sel!.trim()} => ${value!.trim()}`)
+  }
+  return out
+}
+
+/** Which token each panel text uses: a swap changes the dark theme too. */
+const PANEL_COLORS = [
+  '.seo-audit .sa-score.ok => var(--ok)',
+  '.seo-audit .sa-score.warn => var(--warn)',
+  '.seo-audit .sa-score.bad => var(--danger)',
+  '.seo-audit .sa-kick => var(--ed-panel-strong)',
+  '.seo-audit .sa-sub => var(--ed-panel-sub)',
+  '.seo-audit .sev-critical .sa-sev, .seo-audit .sev-high .sa-sev => var(--danger)',
+  '.seo-audit .sev-medium .sa-sev => var(--warn)',
+  '.seo-audit .sev-low .sa-sev => var(--ed-panel-low)',
+  '.seo-audit .sa-check => var(--ed-panel-body)',
+  '.seo-audit .sa-msg => var(--ed-panel-msg)',
+  '.seo-audit .sa-fix => var(--ed-panel-fix)',
+  '.seo-audit .sa-empty p => var(--ed-panel-empty)',
+  '.ss-title => var(--ed-panel-strong)',
+  '.ss-why => var(--ed-panel-sub)',
+  '.ss-use => var(--ed-panel-orange)',
+  '.ss-use.alt => var(--ed-panel-msg)',
+  '.prompt-card .pc-head => var(--ed-panel-orange-soft)',
+  '.prompt-card .pc-copy, .pc-mini .pc-copy => var(--ed-panel-orange)',
+  '.prompt-card .pc-text => var(--ed-panel-body)',
+  '.prompt-card .pc-hint => var(--ed-panel-hint)',
+  '.pc-mini .pc-mini-text => var(--ed-panel-mini)',
+  '.idea-direction .id-kick => var(--danger)',
+  '.idea-direction .id-sub => var(--ed-panel-note)',
+  '.idea-direction .id-body => var(--ed-panel-strong)',
+  ".idea-direction .id-body[data-empty='true'] => var(--ed-panel-hint)",
+  '.idea-alts .ia-kick => var(--ed-panel-label)',
+  '.idea-alts .ia-empty => var(--ed-panel-hint)',
+  '.idea-alts .ia-alt => var(--ed-panel-body)',
+  '.draft-chooser .dch-blank => var(--ed-panel-body)',
+  '.draft-chooser .dch-sub => var(--ed-panel-note-2)',
+]
+
 describe('editor do blog: contraste no tema claro', () => {
+  it('o corpo do texto do editor usa a cor do tema claro', () => {
+    expect(editorCss).toMatch(
+      /^\[data-theme="light"\] \.blog-editor \.newsletter-editor \{[^}]*(?<![-\w])color: var\(--text\) !important;/m,
+    )
+  })
+
+  it.each(['--ed-c-links', '--ed-c-pipeline'])('%s legível sobre os fundos e sobre o próprio tingido', (name) => {
+    for (const b of BACKGROUNDS) {
+      const bg = resolve(light, b)
+      expect(contrast(resolve(light, name), bg)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(resolve(light, name), composite(resolve(light, `${name}-s`), bg))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('o selo da nota de SEO não perde contraste por opacidade no claro', () => {
+    expect(editorCss).toMatch(/^\[data-theme="light"\] \.blog-editor \.sa-grade \{ opacity: 1; \}/m)
+  })
+
+  it('cada texto dos painéis usa o seu token', () => {
+    expect(panelColors()).toEqual(PANEL_COLORS)
+  })
+
   it.each(TEXTS.flatMap((t) => BACKGROUNDS.map((b) => [t, b] as const)))('%s sobre %s >= 4,5:1', (t, b) => {
     expect(contrast(resolve(light, t), resolve(light, b))).toBeGreaterThanOrEqual(4.5)
   })
