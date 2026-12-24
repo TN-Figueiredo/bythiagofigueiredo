@@ -26,7 +26,14 @@ vi.mock('@tn-figueiredo/auth-nextjs/actions', () => ({
   forgotPassword: vi.fn(),
   resetPassword: vi.fn(async () => ({ ok: true })),
 }))
-vi.mock('../../lib/auth/has-recovery-session', () => ({ hasRecoverySession: async () => true }))
+vi.mock('../../lib/auth/has-recovery-session', () => ({
+  hasRecoverySession: async () => true,
+  getRecoverySession: async () => ({ userId: 'u1', recoveredAt: 1 }),
+  createRequestAuthClient: async () => ({ auth: { signOut: async () => ({ error: null }) } }),
+}))
+vi.mock('../../lib/supabase/service', () => ({
+  getSupabaseServiceClient: () => ({ auth: { admin: { updateUserById: async () => ({ error: null }) } } }),
+}))
 
 import AdminLoginPage from '../../src/app/admin/login/page'
 import CmsLoginPage from '../../src/app/cms/login/page'
@@ -188,16 +195,19 @@ describe('página de nova senha do admin', () => {
   })
 })
 
-// Só o CMS: o formulário de nova senha do admin não monta neste ambiente.
-describe('destino após trocar a senha no CMS', () => {
+describe.each([
+  ['cms', CmsResetPage as unknown as Pagina],
+  ['admin', AdminResetPage as unknown as Pagina],
+])('destino após trocar a senha no %s', (area, Reset) => {
   it('não vem da URL', async () => {
+    nav.idas.length = 0
     nav.query = 'next=https%3A%2F%2Ffora.example&redirect=https%3A%2F%2Ffora.example'
-    const { container } = render(await CmsResetPage())
+    const { container } = render(await Reset({}))
     await waitFor(() => expect(container.querySelector('form')).not.toBeNull())
     const campos = container.querySelectorAll('input[type=password]')
     campos.forEach((c) => fireEvent.change(c, { target: { value: 'Uma-senha-qualquer-9!' } }))
     fireEvent.submit(container.querySelector('form')!)
     await waitFor(() => expect(nav.idas.length).toBeGreaterThan(0), { timeout: 5000 })
-    expect(nav.idas.every((u) => u.startsWith('/cms'))).toBe(true)
+    expect(nav.idas.every((u) => u.startsWith(`/${area}`))).toBe(true)
   })
 })

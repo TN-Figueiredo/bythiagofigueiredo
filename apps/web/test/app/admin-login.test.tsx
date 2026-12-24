@@ -8,7 +8,6 @@ const mockAdminLogin = vi.fn((_props: unknown) => (
 vi.mock('@tn-figueiredo/admin/login', () => ({
   AdminLogin: (props: unknown) => mockAdminLogin(props),
   AdminForgotPassword: (_props: unknown) => <div data-testid="admin-forgot-component">AdminForgotPassword mounted</div>,
-  AdminResetPassword: (_props: unknown) => <div data-testid="admin-reset-component">AdminResetPassword mounted</div>,
 }))
 
 // Track F4 made /admin/login a server component. See cms-login.test.tsx for
@@ -29,6 +28,9 @@ vi.mock('../../src/app/admin/login/actions', () => ({
 }))
 vi.mock('../../src/app/admin/forgot/actions', () => ({
   forgotPassword: vi.fn(),
+}))
+vi.mock('@tn-figueiredo/cms/login', () => ({
+  CmsResetPassword: () => <div data-testid="cms-reset-component">CmsResetPassword mounted</div>,
 }))
 vi.mock('../../src/app/admin/reset/actions', () => ({
   resetPassword: vi.fn(),
@@ -67,8 +69,8 @@ describe('admin login pages', () => {
     expect(screen.getByTestId('admin-forgot-component')).toBeTruthy()
   })
 
-  it('mounts <AdminResetPassword>', async () => {
+  it('mounts the reset form', async () => {
     render(await AdminResetPage())
-    expect(screen.getByTestId('admin-reset-component')).toBeTruthy()
+    expect(screen.getByTestId('cms-reset-component')).toBeTruthy()
   })
 })

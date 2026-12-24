@@ -2,8 +2,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-vi.mock('@tn-figueiredo/cms/login', () => ({ CmsResetPassword: () => <div>cms-form</div> }))
-vi.mock('@tn-figueiredo/admin/login', () => ({ AdminResetPassword: () => <div>admin-form</div> }))
+vi.mock('@tn-figueiredo/cms/login', () => ({
+  CmsResetPassword: (p: { redirectTo: string }) => <div data-destino={p.redirectTo}>cms-form</div>,
+}))
 vi.mock('../../src/app/cms/reset/actions', () => ({ resetPassword: vi.fn() }))
 vi.mock('../../src/app/admin/reset/actions', () => ({ resetPassword: vi.fn() }))
 
@@ -24,6 +25,17 @@ describe('reset sem sessão (Logan A2)', () => {
   it('com sessão mostra o formulário', async () => {
     const { ResetForm } = await import('../../src/app/cms/reset/reset-form')
     render(<ResetForm canReset />)
+    expect(screen.getByText('cms-form')).toBeTruthy()
+  })
+  it('admin usa o mesmo formulário, com destino do admin', async () => {
+    const { ResetForm } = await import('../../src/app/admin/reset/reset-form')
+    render(<ResetForm canReset />)
+    expect(screen.getByText('cms-form').getAttribute('data-destino')).toBe('/admin?senha=alterada')
+  })
+  it.each(['cms', 'admin'])('%s: a página relida depois da troca não derruba o formulário', async (area) => {
+    const { ResetForm } = await import(`../../src/app/${area}/reset/reset-form`)
+    const { rerender } = render(<ResetForm canReset />)
+    rerender(<ResetForm canReset={false} />)
     expect(screen.getByText('cms-form')).toBeTruthy()
   })
 })
