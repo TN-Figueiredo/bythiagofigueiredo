@@ -153,8 +153,8 @@ vi.mock('@sentry/nextjs', () => ({
 import {
   renderTestTemplate,
   sendTestTemplate,
-  _resetRateLimits,
 } from '../../../src/app/cms/(authed)/newsletters/actions-test-center'
+import { resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
 
 // ─── Tests ─────────────────────────────────────────────────────────────────
 
@@ -166,7 +166,7 @@ describe('Test Center Actions', () => {
     mockUserId = 'user-1'
     mockAuthResult = { ok: true, user: { id: 'user-1' } }
     mockSupabase = createMockSupabase()
-    _resetRateLimits()
+    resetTestSendLimits()
   })
 
   // ── renderTestTemplate ─────────────────────────────────────────────────
