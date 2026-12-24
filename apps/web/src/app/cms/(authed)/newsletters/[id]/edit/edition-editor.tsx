@@ -619,9 +619,9 @@ export function EditionEditor({
       <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
 
       {/* ── Top bar ────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between h-12 px-4 border-b border-[#1f2937] bg-[#030712] shrink-0">
+      <div className="flex items-center justify-between h-12 px-4 border-b border-[#1f2937] bg-[#030712] shrink-0 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap">
         {/* Left side */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 max-sm:flex-wrap">
           <Link
             href="/cms/newsletters?tab=editorial"
             onClick={(e) => {
@@ -654,7 +654,7 @@ export function EditionEditor({
         </div>
 
         {/* Right side */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 max-sm:ml-auto">
           {status === 'draft' && !isEphemeral && (
             <>
               <button

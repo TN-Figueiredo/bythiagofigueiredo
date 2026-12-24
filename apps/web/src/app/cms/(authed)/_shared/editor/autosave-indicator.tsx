@@ -37,7 +37,7 @@ export function AutosaveIndicator({ state, lastSavedAt, mode = 'auto', onRetry }
     <div className={`flex items-center gap-1.5 text-[10px] ${config.textColor}`}>
       <span className={`h-[5px] w-[5px] rounded-full ${config.dotClass}`} />
       {state === 'error' && onRetry ? (
-        <button type="button" onClick={onRetry} className="underline decoration-dotted hover:decoration-solid">
+        <button type="button" onClick={onRetry} className="underline decoration-dotted hover:decoration-solid max-sm:min-h-11 max-sm:whitespace-nowrap">
           Save failed — retry
         </button>
       ) : (
