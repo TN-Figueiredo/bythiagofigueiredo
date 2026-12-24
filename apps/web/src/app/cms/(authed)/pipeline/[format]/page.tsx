@@ -5,7 +5,7 @@ import { FORMATS, type Format } from '@/lib/pipeline/schemas'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { PipelineBoard } from '../_components/pipeline-board'
 import { GEM_CSS_VARS } from '@/lib/pipeline/gem-design'
-import { computeValidationScore } from '@/lib/pipeline/validation'
+import { scoreFromRow } from '@/lib/pipeline/validation'
 import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
@@ -41,12 +41,6 @@ export default async function FormatBoardPage({
     .order('sort_order', { ascending: true })
 
   const boardItems = (itemsRes.data ?? []).map((item) => {
-    const score = computeValidationScore({
-      title_pt: item.title_pt, title_en: item.title_en, hook: item.hook, synopsis: null,
-      body_content: item.body_content, tags: item.tags ?? [], production_checklist: item.production_checklist ?? [],
-      format_metadata: item.format_metadata ?? {}, format: item.format as Format,
-    })
-
     return {
       id: item.id, code: item.code, title_pt: item.title_pt, title_en: item.title_en,
       format: item.format, stage: item.stage, language: item.language, priority: item.priority,
@@ -55,7 +49,7 @@ export default async function FormatBoardPage({
       youtube_video_id: item.youtube_video_id, blog_post_id: item.blog_post_id,
       newsletter_edition_id: item.newsletter_edition_id, campaign_id: item.campaign_id,
       social_post_id: (item as Record<string, unknown>).social_post_id as string | null,
-      is_archived: item.is_archived, validation_score: score.overall,
+      is_archived: item.is_archived, validation_score: scoreFromRow(item),
       dependencies: [],
       // Supabase client untyped (no generated DB types); fields are in .select() above
       linked_post_status: (item as unknown as { blog_posts?: { status: string } | null }).blog_posts?.status ?? null,

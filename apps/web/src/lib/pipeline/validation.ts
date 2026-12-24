@@ -223,3 +223,41 @@ export function computeValidationScore(input: ValidationInput): ValidationScore 
 
   return { overall: Math.round(overall), breakdown, computed_at: new Date().toISOString() }
 }
+
+/** Linha de content_pipeline como o select devolve. */
+export interface ScorableRow {
+  title_pt: string | null
+  title_en: string | null
+  hook: string | null
+  body_content: string | null
+  tags: string[] | null
+  production_checklist: unknown
+  format_metadata: unknown
+  format: string
+  synopsis?: string | null
+  sections?: unknown
+  language?: string | null
+}
+
+/**
+ * Nota (0-100) mostrada em quadro, lista e hub. A coluna validation_score guarda o
+ * objeto ValidationScore (ou {}), por isso a nota sai do conteúdo da linha.
+ * Blog tem pesos de sinopse/sections e entra com tudo, como na tela do item;
+ * o quadro não lista blog e os demais formatos mantêm a conta dele.
+ */
+export function scoreFromRow(row: ScorableRow): number {
+  const isBlogPost = row.format === 'blog_post'
+  return computeValidationScore({
+    title_pt: row.title_pt,
+    title_en: row.title_en,
+    hook: row.hook,
+    synopsis: isBlogPost ? row.synopsis ?? null : null,
+    body_content: row.body_content,
+    tags: row.tags ?? [],
+    production_checklist: (row.production_checklist ?? []) as ValidationInput['production_checklist'],
+    format_metadata: (row.format_metadata ?? {}) as Record<string, unknown>,
+    format: row.format as Format,
+    sections: isBlogPost ? (row.sections ?? null) as ValidationInput['sections'] : null,
+    language: isBlogPost ? row.language ?? undefined : undefined,
+  }).overall
+}

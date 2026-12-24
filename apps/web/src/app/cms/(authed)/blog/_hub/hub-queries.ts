@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache'
+import { scoreFromRow, type ScorableRow } from '@/lib/pipeline/validation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { toDateStringInTz, safeSiteTimezone } from '@/lib/cms/format-site-datetime'
 import type { BlogHubSharedData, BlogTag, PostCard, EditorialTabData, ScheduleTabData, ScheduleSlot, BlogCadenceConfig, ReadyPost } from './hub-types'
@@ -353,7 +354,7 @@ export const fetchPipelineData = unstable_cache(
       .select(`
         id, code, title_pt, title_en, format, stage, language, priority,
         hook, body_content, tags, production_checklist, updated_at, created_at,
-        blog_post_id, cover_image_url, validation_score, sort_order, version,
+        blog_post_id, cover_image_url, synopsis, format_metadata, sections, sort_order, version,
         is_archived,
         dependencies:pipeline_dependencies!pipeline_dependencies_blocked_id_fkey(
           dependency_type,
@@ -407,7 +408,7 @@ export const fetchPipelineData = unstable_cache(
       created_at: item.created_at as string,
       blog_post_id: (item.blog_post_id as string | null) ?? null,
       cover_image_url: (item as Record<string, unknown>).cover_image_url as string | null,
-      validation_score: typeof (item as Record<string, unknown>).validation_score === 'number' ? (item as Record<string, unknown>).validation_score as number : 0,
+      validation_score: scoreFromRow(item as unknown as ScorableRow),
       dependencies: Array.isArray((item as Record<string, unknown>).dependencies) ? (item as Record<string, unknown>).dependencies as unknown as PipelineCardItem['dependencies'] : [],
       sort_order: typeof (item as Record<string, unknown>).sort_order === 'number' ? (item as Record<string, unknown>).sort_order as number : 0,
       version: (item.version ?? 1) as number,
