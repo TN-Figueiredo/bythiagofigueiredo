@@ -67,8 +67,8 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 vi.mock('@/lib/pipeline/blog-sync', () => ({ syncPipelineOnPostStatusChange: async () => {} }))
 
-import { savePost, saveCoverImage, saveDistributionPlan, savePostField } from '@/app/cms/(authed)/blog/[id]/edit/actions'
-import { addLocale, bulkPublish, bulkArchive, changeTranslationLocale } from '@/app/cms/(authed)/blog/actions'
+import { savePost, publishPost, saveCoverImage, saveDistributionPlan, savePostField } from '@/app/cms/(authed)/blog/[id]/edit/actions'
+import { addLocale, bulkPublish, bulkArchive, changeTranslationLocale, movePost } from '@/app/cms/(authed)/blog/actions'
 
 const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }] }
 const EN = { title: 'Hello', slug: 'hello', content_mdx: '', content_json: doc }
@@ -148,5 +148,50 @@ describe('escrita com 0 linhas não é sucesso', () => {
     expect((await bulkPublish(['sumiu'])).ok).toBe(false)
     expect((await bulkArchive(['sumiu'])).ok).toBe(false)
     expect(await changeTranslationLocale('p1', 'en', 'es')).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('publicar com dois idiomas', () => {
+  it.each([
+    ['título', { title: '', content_mdx: 'x' }],
+    ['corpo', { title: 'Hello', content_mdx: '', content_html: '<p></p>' }],
+  ])('sem %s no EN não publica e diz qual falta', async (falta, campos) => {
+    h.txs.push({ id: 'tx-en', post_id: 'p1', locale: 'en', slug: 'hello', ...campos })
+    const r = await publishPost('p1')
+    expect(r).toMatchObject({ ok: false, error: 'incomplete_language' })
+    expect((r as { message: string }).message).toContain(`EN está sem ${falta}`)
+    expect(h.posts[0]!.status).toBe('draft')
+  })
+
+  it('um idioma só segue igual, mesmo sem corpo', async () => {
+    h.txs[0]!.content_mdx = ''
+    expect(await publishPost('p1')).toBeUndefined()
+    expect(h.posts[0]!.status).toBe('published')
+  })
+
+  it('movePost barra publicar e agendar, e deixa arquivar', async () => {
+    h.txs.push({ id: 'tx-en', post_id: 'p1', locale: 'en', slug: 'hello', title: '', content_mdx: 'x' })
+    for (const alvo of ['published', 'scheduled']) {
+      h.posts[0]!.status = 'ready'
+      expect(await movePost('p1', alvo, '2999-01-01T12:00:00.000Z')).toMatchObject({ ok: false, error: 'incomplete_language' })
+      expect(h.posts[0]!.status).toBe('ready')
+    }
+    h.posts[0]!.status = 'draft'
+    expect((await movePost('p1', 'archived')).ok).toBe(true)
+  })
+
+  it('bulkPublish barra o lote inteiro', async () => {
+    h.posts.push({ id: 'p2', site_id: 's1', status: 'draft', locale: 'pt-BR' })
+    h.txs.push({ id: 'tx-en', post_id: 'p1', locale: 'en', slug: 'hello', title: 'Hello', content_mdx: '' })
+    const r = await bulkPublish(['p1', 'p2'])
+    expect(r).toMatchObject({ ok: false, error: 'incomplete_language' })
+    expect((r as { message: string }).message).toContain('EN está sem corpo')
+    expect(h.posts.map((p) => p.status)).toEqual(['draft', 'draft'])
+  })
+
+  it('post que já está publicado segue atualizando', async () => {
+    h.posts[0]!.status = 'published'
+    h.txs.push({ id: 'tx-en', post_id: 'p1', locale: 'en', slug: 'hello', title: '', content_mdx: '' })
+    expect(await publishPost('p1')).toBeUndefined()
   })
 })

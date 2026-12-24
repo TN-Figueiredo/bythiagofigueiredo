@@ -14,7 +14,7 @@ import { ensureTrackedLink, deactivateSourceLinks } from '@/lib/links/auto-link'
 import { buildShortUrl } from '@/lib/links/short-url'
 import * as Sentry from '@sentry/nextjs'
 import { afterWrite } from '@/lib/cms/after-write'
-import { ensureTranslation, toDbLocale } from '@/lib/cms/blog-locale'
+import { ensureTranslation, findIncompleteLanguages, toDbLocale } from '@/lib/cms/blog-locale'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 import { socialConfigSchema } from '@/lib/social/schemas'
@@ -23,13 +23,30 @@ import type { SocialConfig } from '@/lib/social/types'
 
 export async function bulkPublish(
   postIds: string[],
-): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; count: number } | { ok: false; error: string; message?: string }> {
   if (postIds.length === 0) return { ok: true, count: 0 }
 
   const { siteId } = await getSiteContext()
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  const publishable = ['draft', 'ready', 'pending_review']
+
+  // Um post com idioma incompleto barra o lote inteiro.
+  const check = await findIncompleteLanguages(supabase, postIds)
+  if (!check.ok) return { ok: false, error: check.error }
+  if (check.problems.size > 0) {
+    const { data: blocked, error: blockedError } = await supabase
+      .from('blog_posts')
+      .select('id')
+      .in('id', [...check.problems.keys()])
+      .eq('site_id', siteId)
+      .in('status', publishable)
+    if (blockedError) return { ok: false, error: blockedError.message }
+    if (blocked?.length) {
+      return { ok: false, error: 'incomplete_language', message: check.problems.get(blocked[0]!.id as string) }
+    }
+  }
 
   // CAS: only transition posts that are currently in publishable statuses
   const { data, error } = await supabase
@@ -37,7 +54,7 @@ export async function bulkPublish(
     .update({ status: 'published', published_at: new Date().toISOString() })
     .in('id', postIds)
     .eq('site_id', siteId)
-    .in('status', ['draft', 'ready', 'pending_review'])
+    .in('status', publishable)
     .select('id, locale, social_config, blog_translations(locale, slug)')
 
   if (error) return { ok: false, error: error.message }
@@ -308,7 +325,7 @@ export async function movePost(
   postId: string,
   newStatus: string,
   scheduledFor?: string,
-): Promise<{ ok: true; shortUrl?: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; shortUrl?: string } | { ok: false; error: string; message?: string }> {
   const { siteId } = await getSiteContext()
   await requireEditScope(siteId)
 
@@ -340,6 +357,13 @@ export async function movePost(
     patch.scheduled_for = scheduledFor
   } else if (current.status === 'scheduled') {
     patch.scheduled_for = null
+  }
+
+  if ((newStatus === 'published' || newStatus === 'scheduled') && current.status !== 'published') {
+    const check = await findIncompleteLanguages(supabase, [postId])
+    if (!check.ok) return { ok: false, error: check.error }
+    const message = check.problems.get(postId)
+    if (message) return { ok: false, error: 'incomplete_language', message }
   }
 
   // CAS: only update if status hasn't changed since we read it

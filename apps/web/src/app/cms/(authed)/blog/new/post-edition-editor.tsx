@@ -931,7 +931,7 @@ export function PostEditionEditor({
         router.push('/cms/blog')
       }
     } else {
-      toast.error(result.error === 'invalid_transition' ? 'Invalid transition' : `Failed: ${result.error}`)
+      toast.error(result.error === 'invalid_transition' ? 'Invalid transition' : result.message ?? `Failed: ${result.error}`)
     }
   }
 
@@ -949,7 +949,7 @@ export function PostEditionEditor({
       setCurrentStatus('scheduled')
       toast.success('Scheduled!')
     } else {
-      toast.error(`Failed: ${result.error}`)
+      toast.error(result.message ?? `Failed: ${result.error}`)
     }
   }
 

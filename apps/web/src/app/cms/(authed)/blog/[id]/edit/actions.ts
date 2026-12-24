@@ -14,7 +14,7 @@ import { revalidateBlogPostSeo } from '@/lib/seo/cache-invalidation'
 import { parseMdxFrontmatter, SeoExtrasValidationError } from '@/lib/seo/frontmatter'
 import { trackMediaUsage } from '@/lib/media/track-usage'
 import { compileJsonContent } from '@/lib/cms/compile-json'
-import { ensureTranslation, toDbLocale } from '@/lib/cms/blog-locale'
+import { ensureTranslation, findIncompleteLanguages, toDbLocale } from '@/lib/cms/blog-locale'
 import { sanitizeForLike } from '@/lib/pipeline/sanitize'
 import type { JSONContent } from '@tiptap/core'
 import type { ZodIssue } from 'zod'
@@ -310,8 +310,20 @@ export async function savePost(
   return { ok: true, postId: id }
 }
 
-export async function publishPost(id: string): Promise<void> {
+export async function publishPost(
+  id: string,
+): Promise<void | { ok: false; error: 'incomplete_language'; message: string }> {
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
+  const db = getSupabaseServiceClient()
+  const check = await findIncompleteLanguages(db, [id])
+  if (!check.ok) throw new Error(check.error)
+  const message = check.problems.get(id)
+  if (message) {
+    // Post já no ar segue atualizando: a trava é só para quem vai entrar no ar.
+    const { data: current, error } = await db.from('blog_posts').select('status').eq('id', id).maybeSingle()
+    if (error) throw new Error(error.message)
+    if (current?.status !== 'published') return { ok: false, error: 'incomplete_language', message }
+  }
   const post = await postRepo().publish(id)
   // Daqui para baixo o post já está no ar: nada pode fazer a ação falhar.
   for (const tx of post.translations) {

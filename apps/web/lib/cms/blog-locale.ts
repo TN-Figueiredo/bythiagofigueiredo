@@ -70,3 +70,37 @@ export async function ensureTranslation(
   if (after.error || !after.data) return dbError(after.error?.message ?? 'post_not_found')
   return { ok: false, error: 'post_live' }
 }
+
+type Traducao = { post_id: string; locale: string; title: string | null; content_html: string | null; content_mdx: string | null }
+
+const semTexto = (v: string | null) => !(v ?? '').replace(/<p>(\s|&nbsp;|<br[^>]*>)*<\/p>/g, '').trim()
+
+/**
+ * Post com dois ou mais idiomas só vai ao ar se todos tiverem título e corpo.
+ * Devolve uma mensagem por post com problema (vazio: pode publicar).
+ */
+export async function findIncompleteLanguages(
+  db: ReturnType<typeof getSupabaseServiceClient>,
+  postIds: string[],
+): Promise<{ ok: true; problems: Map<string, string> } | { ok: false; error: string }> {
+  const { data, error } = await db
+    .from('blog_translations')
+    .select('post_id, locale, title, content_html, content_mdx')
+    .in('post_id', postIds)
+  if (error) return { ok: false, error: error.message }
+  const rows = (data ?? []) as Traducao[]
+  const problems = new Map<string, string>()
+  for (const id of postIds) {
+    const txs = rows.filter((r) => r.post_id === id)
+    if (txs.length < 2) continue
+    const faltas = txs.flatMap((t) => {
+      const falta = [
+        !(t.title ?? '').trim() && 'título',
+        semTexto(t.content_html) && semTexto(t.content_mdx) && 'corpo',
+      ].filter(Boolean)
+      return falta.length ? [`${t.locale.split('-')[0]!.toUpperCase()} está sem ${falta.join(' e ')}`] : []
+    })
+    if (faltas.length) problems.set(id, `Não dá para publicar: ${faltas.join('; ')}. Complete o idioma ou remova-o.`)
+  }
+  return { ok: true, problems }
+}

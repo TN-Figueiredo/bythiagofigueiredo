@@ -108,7 +108,7 @@ export function EditorialTab({
           toast.success(tpl.replace('{count}', String(result.count)))
           router.refresh()
         } else {
-          toast.error(strings?.common?.couldntMove ?? "Couldn't publish")
+          toast.error(result.message ?? strings?.common?.couldntMove ?? "Couldn't publish")
         }
       })
     },

@@ -117,6 +117,7 @@ const { gravou } = vi.hoisted(() => ({
 vi.mock('@/lib/cms/blog-locale', async (orig) => ({
   ...(await orig<typeof import('@/lib/cms/blog-locale')>()),
   ensureTranslation: async () => ({ ok: true, created: false }),
+  findIncompleteLanguages: async () => ({ ok: true, problems: new Map() }),
 }))
 vi.mock('../../lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({ from: fromMock }),
