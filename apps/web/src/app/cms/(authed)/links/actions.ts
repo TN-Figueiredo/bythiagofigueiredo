@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { generateQrSvg } from '@tn-figueiredo/links/qr'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { rowInSite } from '@/lib/cms/row-in-site'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { buildShortUrl } from '@/lib/links/short-url'
 import { normalizeUtmValue, normalizeAllUtmFields } from '@tn-figueiredo/links'
@@ -434,6 +435,7 @@ export async function createAnnotation(input: {
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  if (!(await rowInSite(supabase, 'tracked_links', input.link_id, siteId))) return { ok: false, error: 'not_found' }
 
   const { data, error } = await supabase
     .from('link_annotations')
@@ -466,6 +468,7 @@ export async function createGoal(input: {
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  if (!(await rowInSite(supabase, 'tracked_links', input.link_id, siteId))) return { ok: false, error: 'not_found' }
 
   const { data, error } = await supabase
     .from('link_goals')
@@ -497,6 +500,7 @@ export async function createAlert(input: {
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  if (!(await rowInSite(supabase, 'tracked_links', input.link_id, siteId))) return { ok: false, error: 'not_found' }
 
   const { data, error } = await supabase
     .from('link_alerts')
@@ -534,7 +538,7 @@ export async function saveAlertRule(
   const supabase = getSupabaseServiceClient()
 
   if (parsed.data.id) {
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('link_alerts')
       .update({
         metric: parsed.data.metric,
@@ -550,11 +554,15 @@ export async function saveAlertRule(
       })
       .eq('id', parsed.data.id)
       .eq('site_id', siteId)
+      .select('id')
 
     if (error) return { ok: false, error: error.message }
+    if (!updated?.length) return { ok: false, error: 'not_found' }
     revalidateTag('link-alerts', { expire: 0 })
     return { ok: true, ruleId: parsed.data.id }
   }
+
+  if (!(await rowInSite(supabase, 'tracked_links', parsed.data.link_id, siteId))) return { ok: false, error: 'not_found' }
 
   const { data, error } = await supabase
     .from('link_alerts')
@@ -619,13 +627,15 @@ export async function deleteAlertRule(id: string): Promise<ActionResult> {
 
   const supabase = getSupabaseServiceClient()
 
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from('link_alerts')
     .delete()
     .eq('id', id)
     .eq('site_id', siteId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!deleted?.length) return { ok: false, error: 'not_found' }
 
   revalidateTag('link-alerts', { expire: 0 })
   return { ok: true }

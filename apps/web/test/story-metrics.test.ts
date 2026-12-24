@@ -28,6 +28,8 @@ function buildChain(result: QueryResult) {
   for (const m of fluent) {
     chain[m] = vi.fn(() => chain)
   }
+  // the ownership lookup on social_posts
+  chain.maybeSingle = vi.fn(() => Promise.resolve({ data: { id: 'own-post' }, error: null }))
   chain.then = (resolve: (v: QueryResult) => unknown) => Promise.resolve(result).then(resolve)
   // Prova de posse do post em social_posts (a separação por site tem teste próprio).
   chain.maybeSingle = vi.fn(() => Promise.resolve({ data: { id: 'post' }, error: null }))

@@ -21,6 +21,7 @@ vi.mock('@/lib/pipeline/auth', () => ({
 
 const mockRpc = vi.fn()
 const mockFrom = vi.fn()
+vi.mock('@/lib/cms/row-in-site', () => ({ rowInSite: vi.fn(async () => true) }))
 vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({
     rpc: mockRpc,
@@ -119,6 +120,9 @@ describe('unpinWorkingToday', () => {
   })
 })
 
+// The list filters by user and by the site of the joined item.
+const twoEqs = (next: unknown) => vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue(next) })
+
 describe('getWorkingTodayPins', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -126,7 +130,7 @@ describe('getWorkingTodayPins', () => {
 
   it('returns pinned items joined with pipeline data', async () => {
     const selectMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
+      eq: twoEqs({
         order: vi.fn().mockResolvedValue({
           data: [
             {
@@ -159,7 +163,7 @@ describe('getWorkingTodayPins', () => {
 
   it('returns empty array when no pins', async () => {
     const selectMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
+      eq: twoEqs({
         order: vi.fn().mockResolvedValue({ data: [], error: null }),
       }),
     })
@@ -171,7 +175,7 @@ describe('getWorkingTodayPins', () => {
 
   it('filters out rows with null content_pipeline', async () => {
     const selectMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
+      eq: twoEqs({
         order: vi.fn().mockResolvedValue({
           data: [
             { pipeline_item_id: VALID_UUID, pinned_at: '2026-05-26T10:00:00Z', content_pipeline: null },
@@ -200,7 +204,7 @@ describe('getWorkingTodayPins', () => {
 
   it('returns empty array on database error', async () => {
     const selectMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
+      eq: twoEqs({
         order: vi.fn().mockResolvedValue({ data: null, error: { message: 'db_error' } }),
       }),
     })
@@ -211,7 +215,7 @@ describe('getWorkingTodayPins', () => {
 
   it('falls back to title_en when title_pt is empty', async () => {
     const selectMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
+      eq: twoEqs({
         order: vi.fn().mockResolvedValue({
           data: [{
             pipeline_item_id: VALID_UUID,

@@ -343,7 +343,7 @@ export async function fetchContentStats(
 }
 
 export async function refreshStats(): Promise<ActionResult> {
-  await requireViewAccess()
+  await requireEditAccess()
   const supabase = getSupabaseServiceClient()
   const { error } = await supabase.rpc('refresh_newsletter_stats')
   if (error) return { ok: false, error: error.message }

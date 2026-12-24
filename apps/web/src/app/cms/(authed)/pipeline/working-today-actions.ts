@@ -2,6 +2,7 @@
 
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { rowInSite } from '@/lib/cms/row-in-site'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { UUID_REGEX } from '@/lib/pipeline/auth'
 import type { WorkingTodayPin } from '@/lib/pipeline/up-next-types'
@@ -20,13 +21,18 @@ export async function pinWorkingToday(itemId: string): Promise<ActionResult> {
   if (!UUID_REGEX.test(itemId)) return { ok: false, error: 'Invalid item ID' }
 
   let userId: string
+  let siteId: string
   try {
-    ({ userId } = await requireEditAccess())
+    ({ userId, siteId } = await requireEditAccess())
   } catch {
     return { ok: false, error: 'unauthorized' }
   }
 
   const supabase = getSupabaseServiceClient()
+
+  if (!(await rowInSite(supabase, 'content_pipeline', itemId, siteId))) {
+    return { ok: false, error: 'Item not found' }
+  }
 
   const { data, error } = await supabase.rpc('pin_working_today', {
     p_user_id: userId,
@@ -67,8 +73,9 @@ export async function unpinWorkingToday(itemId: string): Promise<ActionResult> {
 
 export async function getWorkingTodayPins(): Promise<WorkingTodayPin[]> {
   let userId: string
+  let siteId: string
   try {
-    ({ userId } = await requireEditAccess())
+    ({ userId, siteId } = await requireEditAccess())
   } catch {
     return []
   }
@@ -79,9 +86,10 @@ export async function getWorkingTodayPins(): Promise<WorkingTodayPin[]> {
     .select(`
       pipeline_item_id,
       pinned_at,
-      content_pipeline(id, title_pt, title_en, stage, format, priority)
+      content_pipeline!inner(id, title_pt, title_en, stage, format, priority)
     `)
     .eq('user_id', userId)
+    .eq('content_pipeline.site_id', siteId)
     .order('pinned_at', { ascending: true })
 
   if (error || !data) return []

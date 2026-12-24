@@ -6,6 +6,7 @@
  */
 
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import { contentBelongsToSite, itemsBelongToPlaylist } from '@/lib/playlists/ownership'
 import {
   listPlaylists as queryListPlaylists,
   getPlaylistItemCounts,
@@ -406,6 +407,11 @@ export async function addItemService(
   const parsed = assertValid(PipelineAddItemSchema.safeParse(body))
   const { blog_post_id, newsletter_edition_id, pipeline_id, sort_order, position_x, position_y } = parsed
 
+  const refs = { blogPostId: blog_post_id, newsletterEditionId: newsletter_edition_id, pipelineId: pipeline_id }
+  if (!(await contentBelongsToSite(supabase, ctx.siteId, refs))) {
+    throw new PipelineServiceError('VALIDATION_ERROR', 'Referenced content does not exist', 400)
+  }
+
   // Check for duplicate
   let dupQuery = supabase.from('playlist_items').select('id').eq('playlist_id', playlistId)
   if (blog_post_id) dupQuery = dupQuery.eq('blog_post_id', blog_post_id)
@@ -509,6 +515,12 @@ export async function bulkAddItemsService(
     for (let i = 0; i < parsed.items.length; i++) {
       const item = parsed.items[i]!
 
+      const refs = { blogPostId: item.blog_post_id, newsletterEditionId: item.newsletter_edition_id, pipelineId: item.pipeline_id }
+      if (!(await contentBelongsToSite(supabase, ctx.siteId, refs))) {
+        errors.push({ index: i, code: 'INVALID_REFERENCE', message: 'Referenced content does not exist' })
+        continue
+      }
+
       let dupQuery = supabase.from('playlist_items').select('id').eq('playlist_id', playlistId)
       if (item.blog_post_id) dupQuery = dupQuery.eq('blog_post_id', item.blog_post_id)
       else if (item.newsletter_edition_id) dupQuery = dupQuery.eq('newsletter_edition_id', item.newsletter_edition_id)
@@ -572,6 +584,10 @@ export async function createEdgeService(
 
   if (source_item_id === target_item_id) {
     throw new PipelineServiceError('VALIDATION_ERROR', 'Self-loops are not allowed', 400)
+  }
+
+  if (!(await itemsBelongToPlaylist(supabase, playlistId, [source_item_id, target_item_id]))) {
+    throw new PipelineServiceError('NOT_FOUND', 'Item not found in playlist', 404)
   }
 
   // Check for existing identical edge (idempotent)
@@ -675,6 +691,17 @@ export async function bulkCreateEdgesService(
           target_item_id: edge.target_item_id,
           code: 'VALIDATION_ERROR',
           message: 'Self-loops are not allowed',
+        })
+        continue
+      }
+
+      if (!(await itemsBelongToPlaylist(supabase, playlistId, [edge.source_item_id, edge.target_item_id]))) {
+        errors.push({
+          index: i,
+          source_item_id: edge.source_item_id,
+          target_item_id: edge.target_item_id,
+          code: 'INVALID_REFERENCE',
+          message: 'Item not found in playlist',
         })
         continue
       }

@@ -366,7 +366,8 @@ export async function searchBlogPostsAction(siteId: string, query: string): Prom
   status: string
   linked_to_code: string | null
 }>> {
-  await requireEditAccess()
+  const access = await requireEditAccess()
+  if (access.siteId !== siteId) return []
   const { searchBlogPostsForLink } = await import('@/lib/pipeline/blog-link')
   return searchBlogPostsForLink(siteId, query)
 }

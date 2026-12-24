@@ -2,6 +2,7 @@
 
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { rowInSite } from '@/lib/cms/row-in-site'
 import { requireEditScope } from '@/app/cms/(authed)/blog/_shared/server-utils'
 import { sanitizeForLike } from '@/lib/pipeline/sanitize'
 
@@ -64,6 +65,7 @@ export async function getPostHashtags(postId: string): Promise<Hashtag[]> {
   await requireEditScope(siteId)
 
   const db = getSupabaseServiceClient()
+  if (!(await rowInSite(db, 'blog_posts', postId, siteId))) return []
   const { data, error } = await db
     .from('post_hashtags')
     .select('hashtag_id, hashtags(id, name, slug)')

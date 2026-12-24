@@ -87,7 +87,7 @@ describe('POST /api/lgpd/confirm-deletion', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.scheduledPurgeAt).toBe(scheduledPurgeAt.toISOString());
-    expect(confirmFn).toHaveBeenCalledWith('raw');
+    expect(confirmFn).toHaveBeenCalledWith('raw', 'u1');
     expect(updateUserById).toHaveBeenCalledWith('u1', {
       ban_duration: '876000h', // "infinite" ≈ 100 years in seconds-duration string
     });
@@ -138,10 +138,7 @@ describe('POST /api/lgpd/confirm-deletion', () => {
       id: 'u1',
       email: 'a@b.com',
     });
-    confirmFn.mockResolvedValueOnce({
-      userId: 'u2', // different user!
-      scheduledPurgeAt: new Date(),
-    });
+    confirmFn.mockRejectedValueOnce(new Error('token_ownership_mismatch'));
     const res = await POST(makeReq({ token: 'stolen' }));
     expect(res.status).toBe(403);
     const body = await res.json();

@@ -88,6 +88,7 @@ function createMockSupabase() {
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
+vi.mock('@/lib/cms/row-in-site', () => ({ rowInSite: vi.fn(async () => true) }))
 vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: () => createMockSupabase(),
 }))
@@ -533,7 +534,7 @@ describe('toggleAlert', () => {
 describe('deleteAlertRule', () => {
   beforeEach(() => {
     vi.mocked(requireSiteScope).mockResolvedValue({ ok: true, user: { id: 'test-user-id' } })
-    resetMockState()
+    resetMockState({ perTable: { link_alerts: [{ id: 'rule-1' }] } })
   })
 
   it('returns error on empty id', async () => {
