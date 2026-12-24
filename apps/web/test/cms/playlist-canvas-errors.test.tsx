@@ -47,6 +47,13 @@ vi.mock('@/app/cms/(authed)/playlists/[id]/_components/cascade-confirm-dialog', 
   ),
 }))
 
+vi.mock('@/app/cms/(authed)/playlists/[id]/_components/playlist-edge', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  PlaylistEdge: ({ edge, onSelect }: { edge: { id: string }; onSelect: (id: string) => void }) => (
+    <g><foreignObject><button onClick={() => onSelect(edge.id)}>select edge {edge.id}</button></foreignObject></g>
+  ),
+}))
+
 const item = (id: string, x: number) => ({
   id, playlist_id: 'p1', blog_post_id: null, newsletter_edition_id: null, pipeline_id: null,
   sort_order: 1, position_x: x, position_y: 0, created_at: '2026-01-01T00:00:00Z',
@@ -250,5 +257,106 @@ describe('PlaylistCanvas: a save that fails keeps the change', () => {
     act(() => window.history.replaceState(null, '', window.location.href))
     await flush()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+const undo = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+const nodes = () => document.querySelectorAll('[data-node-id]').length
+const removedBy = (sent: Delta[]) => sent.flatMap((d) => d.itemsRemoved)
+const edgeGraph = {
+  ...graph,
+  edges: [{ id: 'x1', playlist_id: 'p1', source_item_id: 'i1', target_item_id: 'i2', edge_type: 'sequence', label: null, created_at: '' }],
+}
+/** A server call that answers only when the test releases it. */
+const held = <T,>(answer: T) => {
+  let release = () => {}
+  const fn = () => new Promise<T>((resolve) => { release = () => resolve(answer) })
+  return { fn, release: () => act(async () => { release() }) }
+}
+
+describe('PlaylistCanvas: undo cancels a removal', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('undo while the removal is in flight: its failure does not delete the item', async () => {
+    const { fn, sent } = saver(true)
+    const removal = held({ ok: false, error: 'x' })
+    renderCanvas({ onSaveDelta: fn, onRemoveItem: removal.fn })
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush()
+    undo()
+    await removal.release()
+    await flush(20_000)
+    expect(removedBy(sent)).toEqual([])
+    expect(nodes()).toBe(2)
+    expect(state()).toBe('saved')
+  })
+
+  it('undo while the queued removal is being sent: it is not sent again', async () => {
+    const sent: Delta[] = []
+    const first = held({ ok: false, error: 'x' })
+    renderCanvas({
+      onRemoveItem: boom,
+      onSaveDelta: (_: string, d: Delta) => { sent.push(d); return sent.length > 1 ? ok() : first.fn() },
+    })
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush(2100)
+    undo()
+    await first.release()
+    await flush(20_000)
+    expect(removedBy(sent.slice(1))).toEqual([])
+    expect(nodes()).toBe(2)
+  })
+
+  it('undo while an edge removal is in flight: its failure does not delete the edge', async () => {
+    const sent: Array<{ edgesRemoved: string[] }> = []
+    const removal = held({ ok: false, error: 'x' })
+    renderCanvas({
+      graph: edgeGraph,
+      onDeleteEdge: removal.fn,
+      onSaveDelta: (_: string, d: { edgesRemoved: string[] }) => { sent.push(d); return ok() },
+    })
+    await flush()
+    fireEvent.click(screen.getByText('select edge x1'))
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    await flush()
+    undo()
+    await removal.release()
+    await flush(20_000)
+    expect(sent.flatMap((d) => d.edgesRemoved)).toEqual([])
+  })
+
+  it('undo that empties the queue closes the error', async () => {
+    renderCanvas({ onRemoveItem: boom })
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush(100)
+    undo()
+    await flush(60_000)
+    expect(state()).toBe('saved')
+  })
+
+  it('a removal the server confirmed does not come back on screen as saved', async () => {
+    renderCanvas({})
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush()
+    undo()
+    await flush(2000)
+    expect(nodes()).toBe(1)
+    expect(state()).toBe('saved')
+  })
+
+  it('undoing a move stores the old position', async () => {
+    const { fn, sent } = saver(true)
+    renderCanvas({ onSaveDelta: fn })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    undo()
+    await flush(1600)
+    expect(xs(sent.at(-1))).toEqual({ i1: 0 })
   })
 })

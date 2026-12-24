@@ -24,9 +24,11 @@ export const hasPending = (d: PendingDelta): boolean =>
 export function mergeFailedDelta(
   failed: PendingDelta,
   newer: PendingDelta,
-  removedItemIds: ReadonlySet<string> = new Set(),
+  removedItemIds: ReadonlySet<string>,
+  removedEdgeIds: ReadonlySet<string>,
 ): PendingDelta {
-  const itemsRemoved = new Set([...failed.itemsRemoved, ...newer.itemsRemoved])
+  // A removal undone while it was in flight is not sent again.
+  const itemsRemoved = new Set([...[...failed.itemsRemoved].filter((id) => removedItemIds.has(id)), ...newer.itemsRemoved])
   const gone = (id: string) => itemsRemoved.has(id) || removedItemIds.has(id)
   const pair = (e: PendingDelta['edgesCreated'][number]) => `${e.source_item_id}>${e.target_item_id}`
   const newerPairs = new Set(newer.edgesCreated.map(pair))
@@ -36,6 +38,6 @@ export function mergeFailedDelta(
     itemsRemoved,
     edgesCreated: [...failed.edgesCreated.filter((e) => !newerPairs.has(pair(e))), ...newer.edgesCreated]
       .filter((e) => !gone(e.source_item_id) && !gone(e.target_item_id)),
-    edgesRemoved: new Set([...failed.edgesRemoved, ...newer.edgesRemoved]),
+    edgesRemoved: new Set([...[...failed.edgesRemoved].filter((id) => removedEdgeIds.has(id)), ...newer.edgesRemoved]),
   }
 }

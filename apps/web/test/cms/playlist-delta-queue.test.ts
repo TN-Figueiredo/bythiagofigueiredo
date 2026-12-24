@@ -10,6 +10,8 @@ describe('mergeFailedDelta', () => {
     const merged = mergeFailedDelta(
       delta({ itemsUpserted: new Map([pos('a', 1), pos('b', 1)]), edgesCreated: [edge('a', 'b')], edgesRemoved: new Set(['e1']) }),
       delta({ itemsUpserted: new Map([pos('a', 2)]), edgesCreated: [edge('a', 'b', 'related')], edgesRemoved: new Set(['e2']) }),
+      new Set(),
+      new Set(['e1', 'e2']),
     )
     expect(merged.itemsUpserted.get('a')!.position_x).toBe(2)
     expect(merged.itemsUpserted.get('b')!.position_x).toBe(1)
@@ -21,10 +23,22 @@ describe('mergeFailedDelta', () => {
     const merged = mergeFailedDelta(
       delta({ itemsUpserted: new Map([pos('a', 1), pos('b', 1)]), edgesCreated: [edge('a', 'c'), edge('c', 'b'), edge('c', 'd')] }),
       delta({ itemsRemoved: new Set(['a']) }),
-      new Set(['b']),
+      new Set(['a', 'b']),
+      new Set(),
     )
     expect(merged.itemsUpserted.size).toBe(0)
     expect(merged.edgesCreated).toEqual([edge('c', 'd')])
     expect([...merged.itemsRemoved]).toEqual(['a'])
+  })
+
+  it('drops a removal that was undone while it was in flight', () => {
+    const merged = mergeFailedDelta(
+      delta({ itemsRemoved: new Set(['a', 'b']), edgesRemoved: new Set(['e1', 'e2']) }),
+      emptyDelta(),
+      new Set(['b']),
+      new Set(['e2']),
+    )
+    expect([...merged.itemsRemoved]).toEqual(['b'])
+    expect([...merged.edgesRemoved]).toEqual(['e2'])
   })
 })
