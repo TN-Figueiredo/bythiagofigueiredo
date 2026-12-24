@@ -126,3 +126,129 @@ describe('PlaylistCanvas: a server action that throws', () => {
     expect(screen.queryByText('confirm cascade')).toBeNull()
   })
 })
+
+type Delta = {
+  itemsUpserted: Array<{ id: string; position_x: number }>
+  itemsRemoved: string[]
+}
+const move = (id: string, x: number) => act(() => drag.move([{ itemId: id, x, y: 0 }]))
+const fail = async () => ({ ok: false as const, error: 'db down' })
+const saver = (...results: boolean[]) => {
+  const sent: Delta[] = []
+  const fn = vi.fn(async (_s: string, d: Delta) => {
+    sent.push(d)
+    return (results[sent.length - 1] ?? results.at(-1)) ? ok() : fail()
+  })
+  return { fn, sent }
+}
+const xs = (d: Delta | undefined) => Object.fromEntries(d!.itemsUpserted.map((i) => [i.id, i.position_x]))
+const leaving = () => {
+  const e = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(e)
+  return e.defaultPrevented
+}
+
+describe('PlaylistCanvas: a save that fails keeps the change', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('sends the same change again after a wait and only then says saved', async () => {
+    const { fn, sent } = saver(false, true)
+    renderCanvas({ onSaveDelta: fn })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    expect(state()).toBe('error')
+    await flush(2100)
+    expect(sent).toHaveLength(2)
+    expect(xs(sent[1])).toEqual({ i1: 5 })
+    expect(state()).toBe('saved')
+  })
+
+  it('gives up after three retries, keeps the error, and the next change carries the old one', async () => {
+    const { fn, sent } = saver(false, false, false, false, true)
+    renderCanvas({ onSaveDelta: fn })
+    await flush()
+    move('i1', 5)
+    await flush(120_000)
+    expect(sent).toHaveLength(4)
+    expect(state()).toBe('error')
+    move('i2', 700)
+    await flush(1600)
+    expect(xs(sent[4])).toEqual({ i1: 5, i2: 700 })
+    expect(state()).toBe('saved')
+  })
+
+  it('a change made while the failing send was in flight wins', async () => {
+    let release = () => {}
+    const sent: Delta[] = []
+    const onSaveDelta = vi.fn((_s: string, d: Delta) => {
+      sent.push(d)
+      if (sent.length > 1) return ok()
+      return new Promise((resolve) => { release = () => resolve({ ok: false, error: 'x' }) })
+    })
+    renderCanvas({ onSaveDelta })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    move('i1', 9)
+    await act(async () => { release() })
+    await flush(5000)
+    expect(xs(sent.at(-1))).toEqual({ i1: 9 })
+    expect(state()).toBe('saved')
+  })
+
+  it('an item removed after the failed send is not sent again', async () => {
+    const { fn, sent } = saver(false, true)
+    renderCanvas({ onSaveDelta: fn })
+    await flush()
+    move('i1', 5)
+    move('i2', 700)
+    await flush(1600)
+    fireEvent.click(screen.getByText('remove'))
+    await flush(5000)
+    expect(xs(sent.at(-1))).toEqual({ i2: 700 })
+    expect(state()).toBe('saved')
+  })
+
+  it('a failed removal is queued and retried', async () => {
+    const { fn, sent } = saver(true)
+    renderCanvas({ onSaveDelta: fn, onRemoveItem: boom })
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush()
+    expect(state()).toBe('error')
+    await flush(2100)
+    expect(sent[0]!.itemsRemoved).toEqual(['i1'])
+    expect(state()).toBe('saved')
+  })
+
+  it('a successful position save does not hide a failed edge', async () => {
+    renderCanvas({ onCreateEdge: boom })
+    await flush()
+    move('i1', 5)
+    act(() => drag.edge('i1', 'i2'))
+    fireEvent.click(screen.getByText('pick type'))
+    await flush(1600)
+    expect(state()).toBe('error')
+  })
+
+  it('asks before leaving only while a change is not stored', async () => {
+    renderCanvas({ onSaveDelta: fail })
+    await flush()
+    expect(leaving()).toBe(false)
+    move('i1', 5)
+    await flush(120_000)
+    expect(leaving()).toBe(true)
+  })
+
+  it('a same-address history update does not open the leave dialog', async () => {
+    renderCanvas({ onSaveDelta: fail })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    act(() => window.history.replaceState(null, '', window.location.href))
+    await flush()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

@@ -63,6 +63,10 @@ export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardPr
     }
 
     function guardedReplaceState(data: unknown, unused: string, url?: string | URL | null) {
+      // Same address is not leaving: the router rewrites it after a refresh or revalidation.
+      if (url != null && new URL(url, window.location.href).href === window.location.href) {
+        return origReplace(data, unused, url)
+      }
       const targetPath = typeof url === 'string'
         ? new URL(url, window.location.origin).pathname
         : url?.pathname
