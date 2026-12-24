@@ -110,6 +110,8 @@ const noopSaveFn = async () => ({ ok: true as const })
 const VIEW_ONLY = new Set<EditorAction['type']>([
   'SET_STAGE', 'SET_LANG', 'TOGGLE_FOCUS', 'TOGGLE_INSPECTOR', 'SET_EDIT_MODE',
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
+  // Idioma recém-criado não tem título: o servidor recusaria.
+  'ADD_VERSION',
 ])
 
 /* ------------------------------------------------------------------ */

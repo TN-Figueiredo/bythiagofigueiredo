@@ -502,48 +502,48 @@ describe('blog/[id]: flush antes de publicar ou agendar', () => {
 
 /* ── blog/[id]: trocar de idioma ─────────────────────────────────────────── */
 
-describe('blog/[id]: trocar de idioma com edição pendente', () => {
-  async function mount(status: string) {
-    const ctx = await import('@/app/cms/(authed)/blog/[id]/edit/context')
-    const { LangToggle } = await import('@/app/cms/(authed)/blog/[id]/edit/lang-toggle')
-    const { EMPTY_VERSION } = await import('@/app/cms/(authed)/blog/[id]/edit/types')
-    const save = vi.fn().mockResolvedValue({ ok: true })
-    const initialState = {
-      postId: 'p1', code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
-      activeStage: 'rascunho', activeLang: 'pt', focus: false, inspectorOpen: false, categories: [],
-      content: {
-        pt: { ...EMPTY_VERSION, title: 'Antigo', slug: 'a' },
-        en: { ...EMPTY_VERSION, title: 'Old', slug: 'o' },
-      },
-      shared: {
-        status, category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
-        plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
-        pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
-      },
-      saveStatus: 'idle', scrollToImageId: null,
-    } as Parameters<typeof ctx.EditorProvider>[0]['initialState']
-    let dispatch!: ReturnType<typeof ctx.useEditorDispatch>
-    let lang = ''
-    let dirty = false
-    function Probe() {
-      dispatch = ctx.useEditorDispatch()
-      lang = ctx.useEditorState().activeLang
-      dirty = ctx.useAutosaveState().hasUnsavedChanges
-      return null
-    }
-    render(
-      <ctx.EditorProvider initialState={initialState} saveAction={save}>
-        <Probe />
-        <LangToggle />
-      </ctx.EditorProvider>,
-    )
-    const act_ = (a: Parameters<typeof dispatch>[0]) => act(async () => { dispatch(a) })
-    const toEn = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /🇺🇸 EN/ })) })
-    return { save, dispatch: act_, toEn, lang: () => lang, dirty: () => dirty }
+const DUAS = { pt: { title: 'Antigo', slug: 'a' }, en: { title: 'Old', slug: 'o' } }
+async function mountLang(status: string, langs: Record<string, { title: string; slug: string }> = DUAS) {
+  const ctx = await import('@/app/cms/(authed)/blog/[id]/edit/context')
+  const { LangToggle } = await import('@/app/cms/(authed)/blog/[id]/edit/lang-toggle')
+  const { EMPTY_VERSION } = await import('@/app/cms/(authed)/blog/[id]/edit/types')
+  const save = vi.fn().mockResolvedValue({ ok: true })
+  const initialState = {
+    postId: 'p1', code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
+    activeStage: 'rascunho', activeLang: 'pt', focus: false, inspectorOpen: false, categories: [],
+    content: Object.fromEntries(Object.entries(langs).map(([k, v]) => [k, { ...EMPTY_VERSION, ...v }])),
+    shared: {
+      status, category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
+      plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
+      pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
+    },
+    saveStatus: 'idle', scrollToImageId: null,
+  } as Parameters<typeof ctx.EditorProvider>[0]['initialState']
+  let dispatch!: ReturnType<typeof ctx.useEditorDispatch>
+  let lang = ''
+  let dirty = false
+  function Probe() {
+    dispatch = ctx.useEditorDispatch()
+    lang = ctx.useEditorState().activeLang
+    dirty = ctx.useAutosaveState().hasUnsavedChanges
+    return null
   }
+  render(
+    <ctx.EditorProvider initialState={initialState} saveAction={save}>
+      <Probe />
+      <LangToggle />
+    </ctx.EditorProvider>,
+  )
+  const act_ = (a: Parameters<typeof dispatch>[0]) => act(async () => { dispatch(a) })
+  const toEn = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /🇺🇸 EN/ })) })
+  const toPt = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /🇧🇷 PT-BR/ })) })
+  const addEn = () => act(async () => { fireEvent.click(screen.getByTestId('lang-add')) })
+  return { save, dispatch: act_, toEn, toPt, addEn, lang: () => lang, dirty: () => dirty }
+}
 
+describe('blog/[id]: trocar de idioma com edição pendente', () => {
   it('grava o idioma atual antes de trocar', async () => {
-    const m = await mount('draft')
+    const m = await mountLang('draft')
     await m.dispatch({ type: 'SET_TITLE', title: 'Texto novo' })
     await m.toEn()
 
@@ -555,7 +555,7 @@ describe('blog/[id]: trocar de idioma com edição pendente', () => {
   })
 
   it('se não gravar, continua no idioma e avisa', async () => {
-    const m = await mount('draft')
+    const m = await mountLang('draft')
     m.save.mockResolvedValue(fail)
     await m.dispatch({ type: 'SET_TITLE', title: 'Texto novo' })
     await m.toEn()
@@ -565,7 +565,7 @@ describe('blog/[id]: trocar de idioma com edição pendente', () => {
   })
 
   it('publicado com mudança: avisa, não grava e não troca', async () => {
-    const m = await mount('published')
+    const m = await mountLang('published')
     await m.dispatch({ type: 'SET_TITLE', title: 'Texto novo' })
     await m.toEn()
 
@@ -575,7 +575,7 @@ describe('blog/[id]: trocar de idioma com edição pendente', () => {
   })
 
   it('ações só de tela não marcam mudança, e o publicado sem edição troca', async () => {
-    const m = await mount('published')
+    const m = await mountLang('published')
     await m.dispatch({ type: 'SET_STAGE', stage: 'publicacao' })
     await m.dispatch({ type: 'TOGGLE_FOCUS' })
     await m.dispatch({ type: 'TOGGLE_INSPECTOR' })
@@ -584,5 +584,49 @@ describe('blog/[id]: trocar de idioma com edição pendente', () => {
     expect(m.lang()).toBe('en')
     expect(m.dirty()).toBe(false)
     expect(m.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('blog/[id]: adicionar idioma', () => {
+  const SO_PT = { pt: { title: 'Antigo', slug: 'a' } }
+  // Como o savePost de verdade: título vazio é recusado.
+  const exigeTitulo = async (_id: string, _locale: string, data: Record<string, unknown>) =>
+    data.title ? { ok: true } : fail
+
+  async function mountEn(status: string) {
+    const ctx = await mountLang(status, SO_PT)
+    ctx.save.mockImplementation(exigeTitulo)
+    await ctx.addEn()
+    return ctx
+  }
+
+  it.each(['draft', 'published'])('%s: criar o idioma vazio não prende nele', async (status) => {
+    const m = await mountEn(status)
+    expect(m.lang()).toBe('en')
+    await m.toPt()
+
+    expect(m.lang()).toBe('pt')
+    expect(m.save).not.toHaveBeenCalled()
+    expect(m.dirty()).toBe(false)
+  })
+
+  it('com título no idioma novo, o salvamento volta a funcionar', async () => {
+    const m = await mountEn('draft')
+    await m.dispatch({ type: 'SET_TITLE', title: 'New' })
+    await m.toPt()
+
+    expect(m.save).toHaveBeenCalledTimes(1)
+    expect(m.save.mock.calls[0]![1]).toBe('en')
+    expect(m.save.mock.calls[0]![2]).toMatchObject({ title: 'New', slug: 'new' })
+    expect(m.lang()).toBe('pt')
+  })
+
+  it('texto sem título: a troca é barrada e ele continua pendente', async () => {
+    const m = await mountEn('draft')
+    await m.dispatch({ type: 'SET_BODY', body: { type: 'doc' }, html: '<p>x</p>', words: 1, readTime: 1 })
+    await m.toPt()
+
+    expect(m.lang()).toBe('en')
+    expect(m.dirty()).toBe(true)
   })
 })
