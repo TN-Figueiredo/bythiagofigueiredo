@@ -322,6 +322,16 @@ describe('publishPost', () => {
     })
   })
 
+  it('revalidate que lança no primeiro idioma não pula o segundo', async () => {
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    publishMock.mockResolvedValueOnce({
+      id: 'p1', site_id: 's1',
+      translations: [{ locale: 'pt-BR', slug: 'hello' }, { locale: 'en', slug: 'hello-en' }],
+    })
+    await publishPost('p1')
+    expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'en', 'hello-en')
+  })
+
   it('falha ao publicar continua falhando', async () => {
     publishMock.mockRejectedValueOnce(new Error('db'))
     await expect(publishPost('p1')).rejects.toThrow('db')
@@ -342,6 +352,16 @@ describe('unpublishPost', () => {
   it('despublicado: revalidate que lança não muda o resultado', async () => {
     revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
     await expect(unpublishPost('p1')).resolves.toBeUndefined()
+  })
+
+  it('despublicado: o segundo idioma revalida mesmo se o primeiro lançar', async () => {
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    unpublishMock.mockResolvedValueOnce({
+      id: 'p1', site_id: 's1',
+      translations: [{ locale: 'pt-BR', slug: 'hello' }, { locale: 'en', slug: 'hello-en' }],
+    })
+    await unpublishPost('p1')
+    expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'en', 'hello-en')
   })
 
   it('falha ao despublicar continua falhando', async () => {

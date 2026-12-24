@@ -504,6 +504,17 @@ describe('movePost', () => {
     expect(syncPipelineOnPostStatusChange).toHaveBeenCalledWith('p1', 'published', 'ready')
   })
 
+  it('pelo hub, o segundo idioma revalida mesmo se o primeiro lançar', async () => {
+    resetMockState({
+      perTable: {
+        blog_posts: [{ id: 'p1', status: 'ready', site_id: 'site-1', blog_translations: [{ locale: 'pt-BR', slug: 'hello' }, { locale: 'en', slug: 'hello-en' }] }],
+      },
+    })
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    await movePost('p1', 'published')
+    expect(revalidateBlogPostSeoMock).toHaveBeenCalledTimes(2)
+  })
+
   it('succeeds for valid transition draft → ready', async () => {
     const result = await movePost('p1', 'ready')
     expect(result).toEqual({ ok: true })

@@ -353,17 +353,16 @@ export async function movePost(
   // O status já mudou no banco: nada daqui para baixo pode fazer a ação falhar.
   let shortUrl: string | undefined
   const translations = (current as { id: string; status: string; site_id: string; blog_translations: Array<{ locale: string; slug: string }> }).blog_translations ?? []
-  await afterWrite('revalidate', postId, () => {
-    const postLocale = (current as { locale?: string }).locale
-    translations.sort((a, b) => {
-      if (a.locale === postLocale) return -1
-      if (b.locale === postLocale) return 1
-      return a.locale.localeCompare(b.locale)
-    })
-    for (const tx of translations) {
-      revalidateBlogPostSeo(siteId, postId, tx.locale, tx.slug)
-    }
+  // O idioma do post vem primeiro: é o que o link curto usa logo abaixo.
+  const postLocale = (current as { locale?: string }).locale
+  translations.sort((a, b) => {
+    if (a.locale === postLocale) return -1
+    if (b.locale === postLocale) return 1
+    return a.locale.localeCompare(b.locale)
   })
+  for (const tx of translations) {
+    await afterWrite('revalidate', postId, () => revalidateBlogPostSeo(siteId, postId, tx.locale, tx.slug))
+  }
 
   // Link lifecycle: create on publish, deactivate on archive
   await afterWrite('links-social', postId, async () => {

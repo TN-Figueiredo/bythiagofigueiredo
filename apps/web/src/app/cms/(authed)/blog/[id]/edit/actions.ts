@@ -287,11 +287,9 @@ export async function publishPost(id: string): Promise<void> {
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
   const post = await postRepo().publish(id)
   // Daqui para baixo o post já está no ar: nada pode fazer a ação falhar.
-  await afterWrite('revalidate', id, () => {
-    for (const tx of post.translations) {
-      revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug)
-    }
-  })
+  for (const tx of post.translations) {
+    await afterWrite('revalidate', id, () => revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug))
+  }
   // Sem await: o publicar não espera o pipeline.
   void afterWrite('pipeline-sync', id, async () => {
     const { syncPipelineOnPostStatusChange } = await import('@/lib/pipeline/blog-sync')
@@ -358,11 +356,9 @@ export async function publishPost(id: string): Promise<void> {
 export async function unpublishPost(id: string): Promise<void> {
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
   const post = await postRepo().unpublish(id)
-  await afterWrite('revalidate', id, () => {
-    for (const tx of post.translations) {
-      revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug)
-    }
-  })
+  for (const tx of post.translations) {
+    await afterWrite('revalidate', id, () => revalidateBlogPostSeo(siteId, id, tx.locale, tx.slug))
+  }
 }
 
 export async function archivePost(id: string): Promise<void> {
