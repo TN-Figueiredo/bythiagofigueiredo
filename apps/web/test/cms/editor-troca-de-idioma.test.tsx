@@ -25,6 +25,7 @@ vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogD
 import * as ctx from '@/app/cms/(authed)/blog/[id]/edit/context'
 import { ActionBar } from '@/app/cms/(authed)/blog/[id]/edit/action-bar'
 import { LangToggle } from '@/app/cms/(authed)/blog/[id]/edit/lang-toggle'
+import { InspDistribuicao } from '@/app/cms/(authed)/blog/[id]/edit/inspector/insp-distribuicao'
 import { DocumentCanvas } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
 import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
 
@@ -32,7 +33,7 @@ const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', con
 
 type Initial = Parameters<typeof ctx.EditorProvider>[0]['initialState']
 
-function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {} } = {}) {
+function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {}, inspector = false } = {}) {
   const save = vi.fn().mockResolvedValue({ ok: true })
   const initialState = {
     postId: 'p1', pipelineItemId: null, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
@@ -64,6 +65,7 @@ function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {
       <ActionBar />
       <LangToggle />
       <DocumentCanvas />
+      {inspector && <InspDistribuicao />}
     </ctx.EditorProvider>,
   )
   return { save, state: () => state, dispatch: (a: Parameters<typeof dispatch>[0]) => dispatch(a) }
@@ -210,6 +212,29 @@ describe('blog/[id]: sair e voltar da etapa durante o publicar', () => {
     await act(async () => { done() })
     expect(publishPost).toHaveBeenCalledTimes(1)
     expect(t.state().editMode).toBe('edit')
+    expect(pencil().disabled).toBe(false)
+  })
+})
+
+describe('blog/[id]: os dois botões de atualizar no site', () => {
+  it.each([
+    ['etapa', 'etapa'],
+    ['inspetor', 'inspetor'],
+  ])('publicar pelo botão do(a) %s trava o outro', async (origem) => {
+    let done!: () => void
+    publishPost.mockReset().mockReturnValue(new Promise<void>((r) => { done = r }))
+    mount({ stage: 'publicacao', coverReady: true, over: { published: true, dirty: true }, inspector: true })
+    const inspetor = () => screen.getByTestId('dist-update') as HTMLButtonElement
+    const etapa = () => screen.getAllByRole('button', { name: /Atualiza/ })
+      .find((b) => b !== inspetor()) as HTMLButtonElement
+    const pencil = () => screen.getByTestId('editmode-toggle') as HTMLButtonElement
+    await waitFor(() => expect(etapa().disabled).toBe(false))
+    await act(async () => { fireEvent.click(origem === 'etapa' ? etapa() : inspetor()) })
+    expect(inspetor().disabled).toBe(true)
+    expect(etapa().disabled).toBe(true)
+    expect(pencil().disabled).toBe(true)
+    await act(async () => { done() })
+    expect(publishPost).toHaveBeenCalledTimes(1)
     expect(pencil().disabled).toBe(false)
   })
 })

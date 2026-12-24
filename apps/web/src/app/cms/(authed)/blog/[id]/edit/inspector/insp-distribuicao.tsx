@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { toast } from 'sonner'
 import type { JSONContent } from '@tiptap/core'
 import { Globe, RefreshCw } from 'lucide-react'
@@ -15,7 +14,8 @@ export function InspDistribuicao() {
   const dispatch = useEditorDispatch()
   const { flush } = useSaveActions()
   const version = useEditorVersion()
-  const [pending, setPending] = useState(false)
+  const pending = !!state.publishing
+  const setPending = (publishing: boolean) => dispatch({ type: 'SET_PUBLISHING', publishing })
 
   if (!version) return null
 
