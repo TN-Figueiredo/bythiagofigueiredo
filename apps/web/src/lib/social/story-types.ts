@@ -56,18 +56,19 @@ export interface FanScore {
 
 export interface SlideMetrics {
   slide_index: number
-  impressions: number
-  reach: number
-  replies: number
+  // null = not measured; 0 = measured zero.
+  impressions: number | null
+  reach: number | null
+  replies: number | null
 }
 
 export interface StoryInsights {
   post_id: string
   aggregate: {
-    impressions: number
-    reach: number
-    replies: number
-    link_clicks: number
+    impressions: number | null
+    reach: number | null
+    replies: number | null
+    link_clicks: number | null
   }
   per_slide: SlideMetrics[]
   drop_off: Array<{
