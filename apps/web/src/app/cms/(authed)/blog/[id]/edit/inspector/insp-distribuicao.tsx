@@ -3,8 +3,9 @@
 import { toast } from 'sonner'
 import type { JSONContent } from '@tiptap/core'
 import { Globe, RefreshCw } from 'lucide-react'
-import { useEditorState, useEditorDispatch, useSaveActions, useEditorVersion } from '../context'
+import { useEditorState, useEditorDispatch, useEditorVersion } from '../context'
 import { publishPost } from '../actions'
+import { useGuardedPublish } from '../use-guarded-publish'
 import { imageStats } from '../helpers'
 
 const EMPTY_DOC: JSONContent = { type: 'doc', content: [] }
@@ -12,10 +13,8 @@ const EMPTY_DOC: JSONContent = { type: 'doc', content: [] }
 export function InspDistribuicao() {
   const state = useEditorState()
   const dispatch = useEditorDispatch()
-  const { flush } = useSaveActions()
   const version = useEditorVersion()
-  const pending = !!state.publishing
-  const setPending = (publishing: boolean) => dispatch({ type: 'SET_PUBLISHING', publishing })
+  const { pending, run } = useGuardedPublish()
 
   if (!version) return null
 
@@ -68,23 +67,17 @@ export function InspDistribuicao() {
               onClick={async () => {
                 const postId = state.postId
                 if (!postId) return
-                setPending(true)
-                try {
-                  if (!(await flush())) {
-                    toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
-                    return
-                  }
+                await run(async () => {
                   await publishPost(postId)
                   dispatch({
                     type: 'UPDATE_PUBLISHED',
                     publishedAt: new Date().toISOString(),
                   })
                   toast.success('Publicação atualizada')
-                } catch {
-                  toast.error('Erro ao atualizar publicação')
-                } finally {
-                  setPending(false)
-                }
+                }, {
+                  unsaved: 'Não foi possível salvar o texto mais recente. Nada foi publicado.',
+                  failed: 'Erro ao atualizar publicação',
+                })
               }}
             >
               <RefreshCw size={13} className="lucide" />

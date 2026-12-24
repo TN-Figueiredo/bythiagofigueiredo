@@ -5,28 +5,27 @@ import { toast } from 'sonner'
 import { Archive } from 'lucide-react'
 import { useEditorState, useEditorDispatch } from '../context'
 import { archivePost } from '../actions'
+import { useGuardedPublish } from '../use-guarded-publish'
 
 export function InspArquivar() {
   const state = useEditorState()
   const dispatch = useEditorDispatch()
   const [confirming, setConfirming] = useState(false)
-  const [pending, setPending] = useState(false)
+  const [archiving, setArchiving] = useState(false)
+  const { pending, run } = useGuardedPublish()
 
   async function handleArchive() {
     const postId = state.postId
     if (!postId) return
 
-    setPending(true)
-    try {
+    setArchiving(true)
+    await run(async () => {
       await archivePost(postId)
       dispatch({ type: 'STATUS_CONFIRMED', status: 'archived' })
       toast.info('Post arquivado')
       setConfirming(false)
-    } catch {
-      toast.error('Erro ao arquivar post')
-    } finally {
-      setPending(false)
-    }
+    }, { failed: 'Erro ao arquivar post' })
+    setArchiving(false)
   }
 
   if (confirming) {
@@ -57,7 +56,7 @@ export function InspArquivar() {
               onClick={handleArchive}
             >
               <Archive size={13} className="lucide" />
-              {pending ? 'Arquivando...' : 'Arquivar'}
+              {archiving ? 'Arquivando...' : 'Arquivar'}
             </button>
           </div>
         </div>

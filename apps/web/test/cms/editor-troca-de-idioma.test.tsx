@@ -16,16 +16,21 @@ vi.mock('next/dynamic', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/blog-cowork-button', () => ({ BlogCoworkButton: () => null }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/use-pipeline-draft-poll', () => ({ usePipelineDraftPoll: () => {} }))
-const publishPost = vi.hoisted(() => vi.fn())
-vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({ publishPost }))
+const { publishPost, archivePost, movePost } = vi.hoisted(() => ({ publishPost: vi.fn(), archivePost: vi.fn(), movePost: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({ publishPost, archivePost }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/hashtag-actions', () => ({ createHashtag: vi.fn() }))
-vi.mock('@/app/cms/(authed)/blog/actions', () => ({ movePost: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/actions', () => ({ movePost }))
+vi.mock('@/app/cms/(authed)/blog/_tabs/editorial/schedule-modal', () => ({
+  ScheduleModal: ({ isOpen, onConfirm }: { isOpen: boolean; onConfirm: (d: string) => void }) =>
+    isOpen ? <button onClick={() => onConfirm('2999-01-01T12:00:00.000Z')}>confirmar-agendamento</button> : null,
+}))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogDirection: vi.fn() }))
 
 import * as ctx from '@/app/cms/(authed)/blog/[id]/edit/context'
 import { ActionBar } from '@/app/cms/(authed)/blog/[id]/edit/action-bar'
 import { LangToggle } from '@/app/cms/(authed)/blog/[id]/edit/lang-toggle'
 import { InspDistribuicao } from '@/app/cms/(authed)/blog/[id]/edit/inspector/insp-distribuicao'
+import { InspArquivar } from '@/app/cms/(authed)/blog/[id]/edit/inspector/insp-arquivar'
 import { DocumentCanvas } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
 import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
 
@@ -66,6 +71,7 @@ function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {
       <LangToggle />
       <DocumentCanvas />
       {inspector && <InspDistribuicao />}
+      {inspector && <InspArquivar />}
     </ctx.EditorProvider>,
   )
   return { save, state: () => state, dispatch: (a: Parameters<typeof dispatch>[0]) => dispatch(a) }
@@ -255,5 +261,51 @@ describe('blog/[id]: texto alternativo na etapa Imagens', () => {
     const [, locale, data] = t.save.mock.calls.at(-1) as [string, string, { content_json: unknown }]
     expect(locale).toBe('pt-BR')
     expect(JSON.stringify(data.content_json)).toContain('"alt":"Um gato"')
+  })
+})
+
+describe('blog/[id]: toda escrita no site deixa o editor só de leitura', () => {
+  const published = { over: { published: true, dirty: true }, inspector: true }
+
+  it.each(['ok', 'erro'])('atualizar pelo inspetor (%s): não dá para digitar e o modo volta', async (fim) => {
+    let done!: () => void
+    let fail!: (e: Error) => void
+    publishPost.mockReset().mockReturnValue(new Promise<void>((r, j) => { done = r; fail = j }))
+    const t = mount(published)
+    await shown('corpo em português')
+    expect(prose().editor.isEditable).toBe(true)
+    await act(async () => { fireEvent.click(screen.getByTestId('dist-update')) })
+    expect(t.state().editMode).toBe('view')
+    expect(prose().editor.isEditable).toBe(false)
+    expect((screen.getByTestId('doc-title') as HTMLTextAreaElement).readOnly).toBe(true)
+    await act(async () => { if (fim === 'ok') done(); else fail(new Error('x')) })
+    expect(t.state().editMode).toBe('edit')
+    expect(prose().editor.isEditable).toBe(true)
+  })
+
+  it('arquivar: só de leitura até terminar, e trava o atualizar', async () => {
+    let done!: () => void
+    archivePost.mockReset().mockReturnValue(new Promise<void>((r) => { done = r }))
+    const t = mount(published)
+    await shown('corpo em português')
+    fireEvent.click(screen.getByTestId('archive-btn'))
+    await act(async () => { fireEvent.click(screen.getByTestId('archive-confirm-yes')) })
+    expect(t.state().editMode).toBe('view')
+    expect((screen.getByTestId('dist-update') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => { done() })
+    expect(t.state().editMode).toBe('edit')
+  })
+
+  it('agendar: só de leitura até terminar', async () => {
+    let done!: (r: { ok: true }) => void
+    movePost.mockReset().mockReturnValue(new Promise((r) => { done = r }))
+    const t = mount({ stage: 'publicacao', coverReady: true })
+    const schedule = () => screen.getByRole('button', { name: /Agendar/ }) as HTMLButtonElement
+    await waitFor(() => expect(schedule().disabled).toBe(false))
+    fireEvent.click(schedule())
+    await act(async () => { fireEvent.click(screen.getByText('confirmar-agendamento')) })
+    expect(t.state().editMode).toBe('view')
+    await act(async () => { done({ ok: true }) })
+    expect(t.state().editMode).toBe('edit')
   })
 })

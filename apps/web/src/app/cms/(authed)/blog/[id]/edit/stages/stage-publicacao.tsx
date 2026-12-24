@@ -7,10 +7,10 @@ import { AlertTriangle, ArrowRight, Calendar, Check, CheckCircle, ExternalLink, 
 import {
   useEditorState,
   useEditorDispatch,
-  useSaveActions,
   useEditorVersion,
 } from '../context'
 import { publishPost } from '../actions'
+import { useGuardedPublish } from '../use-guarded-publish'
 import { createHashtag } from '../hashtag-actions'
 import { movePost } from '@/app/cms/(authed)/blog/actions'
 import { publishGate, LANG_LABEL } from '../helpers'
@@ -151,16 +151,15 @@ function titleCharStatus(count: number): { label: string; cls: string } {
   return { label: 'longo', cls: 'warn' }
 }
 
+const UNSAVED_PUBLISH = 'Não foi possível salvar o texto mais recente. Nada foi publicado.'
+
 export function StagePublicacao() {
   const state = useEditorState()
   const dispatch = useEditorDispatch()
-  const { flush } = useSaveActions()
   const version = useEditorVersion()
   const [showSchedule, setShowSchedule] = useState(false)
 
-  // No estado do editor, não no componente: trocar de etapa remonta esta tela.
-  const pending = !!state.publishing
-  const setPending = (publishing: boolean) => dispatch({ type: 'SET_PUBLISHING', publishing })
+  const { pending, run } = useGuardedPublish()
 
   if (!version) return null
 
@@ -323,24 +322,11 @@ export function StagePublicacao() {
                   onClick={async () => {
                     const postId = state.postId
                     if (!postId) return
-                    setPending(true)
-                    // Digitado durante o publicar entraria no autosave e iria ao ar junto.
-                    const mode = state.editMode
-                    dispatch({ type: 'SET_EDIT_MODE', mode: 'view' })
-                    try {
-                      if (!(await flush())) {
-                        toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
-                        return
-                      }
+                    await run(async () => {
                       await publishPost(postId)
                       dispatch({ type: 'PUBLISH' })
                       toast.success('Post publicado')
-                    } catch {
-                      toast.error('Erro ao publicar post')
-                    } finally {
-                      setPending(false)
-                      dispatch({ type: 'SET_EDIT_MODE', mode })
-                    }
+                    }, { unsaved: UNSAVED_PUBLISH, failed: 'Erro ao publicar post' })
                   }}
                   className="btn primary grow"
                 >
@@ -397,27 +383,14 @@ export function StagePublicacao() {
                   onClick={async () => {
                     const postId = state.postId
                     if (!postId) return
-                    setPending(true)
-                    // Digitado durante o publicar entraria no autosave e iria ao ar junto.
-                    const mode = state.editMode
-                    dispatch({ type: 'SET_EDIT_MODE', mode: 'view' })
-                    try {
-                      if (!(await flush())) {
-                        toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
-                        return
-                      }
+                    await run(async () => {
                       await publishPost(postId)
                       dispatch({
                         type: 'UPDATE_PUBLISHED',
                         publishedAt: new Date().toISOString(),
                       })
                       toast.success('Post atualizado no site')
-                    } catch {
-                      toast.error('Erro ao atualizar post')
-                    } finally {
-                      setPending(false)
-                      dispatch({ type: 'SET_EDIT_MODE', mode })
-                    }
+                    }, { unsaved: UNSAVED_PUBLISH, failed: 'Erro ao atualizar post' })
                   }}
                 >
                   {pending ? <span className="img-spin sm" /> : <RefreshCw size={15} />} {pending ? 'Atualizando…' : 'Atualizar no site'}
@@ -436,12 +409,7 @@ export function StagePublicacao() {
         onConfirm={async (scheduledFor) => {
           const postId = state.postId
           if (!postId) return
-          setPending(true)
-          try {
-            if (!(await flush())) {
-              toast.error('Não foi possível salvar o texto mais recente. Nada foi agendado.')
-              return
-            }
+          await run(async () => {
             const result = await movePost(postId, 'scheduled', scheduledFor)
             if (result.ok) {
               dispatch({ type: 'STATUS_CONFIRMED', status: 'scheduled', publishedAt: scheduledFor })
@@ -450,11 +418,10 @@ export function StagePublicacao() {
             } else {
               toast.error(result.error === 'date_in_past' ? 'Data no passado' : `Erro: ${result.error}`)
             }
-          } catch {
-            toast.error('Erro ao agendar post')
-          } finally {
-            setPending(false)
-          }
+          }, {
+            unsaved: 'Não foi possível salvar o texto mais recente. Nada foi agendado.',
+            failed: 'Erro ao agendar post',
+          })
         }}
         onCancel={() => setShowSchedule(false)}
       />
