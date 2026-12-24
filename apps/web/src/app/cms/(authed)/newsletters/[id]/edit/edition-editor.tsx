@@ -17,9 +17,7 @@ import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
 import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
-import { useLeaveWhenIdle, useReopenCreated, useCaptureFocus } from '../../../_shared/editor/new-item-leave'
-import { useRestoreFocus, type HandoffFocus } from '../../../_shared/editor/new-item-leave'
-import { putHandoff, peekHandoff, clearHandoff, waitSettled } from '../../../_shared/editor/new-item-handoff'
+import { useReopenCreated, useBlankOnNew, LEAVE_FAILED_MESSAGE } from '../../../_shared/editor/new-item-leave'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
@@ -90,22 +88,6 @@ interface EditionEditorProps {
   locale?: 'en' | 'pt-BR'
 }
 
-/** O que a tela de criação tem na mão e passa para a tela do item. */
-interface NewEditionHandoff {
-  subject: string
-  preheader: string
-  contentJson: JSONContent | null
-  contentHtml: string
-  notes: string
-  segment: string
-  selectedTypeId: string | null
-  changedTypeId: string | null | undefined
-  /** Resolve quando a tela de criação não tem mais envio em andamento. */
-  settled: () => Promise<void>
-  /** Campo em foco e cursor na tela de criação. */
-  focus?: HandoffFocus | null
-}
-
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const LOCKED_STATUSES = new Set(['sending', 'sent', 'failed', 'cancelled'])
@@ -149,30 +131,23 @@ export function EditionEditor({
   const [editionId, setEditionId] = useState(edition?.id ?? null)
   const isEphemeral = editionId === null
   const isCreatingRef = useRef(false)
-  // Criada nesta tela: grava o que foi digitado até aqui e só então navega.
+  // Criada nesta tela: grava o que foi digitado até aqui. A tela continua em /new.
   const createdHere = edition === null && editionId !== null
-  const [persisted, setPersisted] = useState(false)
-  const leftRef = useRef(false)
-  // O que a tela de criação passou em memória; é mais novo que o que o servidor releu.
-  const [handoff] = useState(() =>
-    edition && AUTO_SAVE_STATUSES.has(edition.status) ? peekHandoff<NewEditionHandoff>(edition.id) : null,
-  )
-
   const status = edition?.status ?? 'draft'
   const isReadOnly = LOCKED_STATUSES.has(status)
   const saveMode = AUTO_SAVE_STATUSES.has(status) ? 'auto' as const : 'manual' as const
 
   // ── Field state ───────────────────────────────────────────────────────────
-  const [subject, setSubject] = useState(handoff?.subject ?? edition?.subject ?? '')
-  const [preheader, setPreheader] = useState(handoff?.preheader ?? edition?.preheader ?? '')
+  const [subject, setSubject] = useState(edition?.subject ?? '')
+  const [preheader, setPreheader] = useState(edition?.preheader ?? '')
   const [contentJson, setContentJson] = useState<JSONContent | null>(
-    handoff ? handoff.contentJson : edition?.content_json ?? null,
+    edition?.content_json ?? null,
   )
-  const [contentHtml, setContentHtml] = useState(handoff?.contentHtml ?? edition?.content_html ?? '')
-  const [notes, setNotes] = useState(handoff?.notes ?? edition?.notes ?? '')
-  const [segment, setSegment] = useState(handoff?.segment ?? edition?.segment ?? 'all')
+  const [contentHtml, setContentHtml] = useState(edition?.content_html ?? '')
+  const [notes, setNotes] = useState(edition?.notes ?? '')
+  const [segment, setSegment] = useState(edition?.segment ?? 'all')
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(
-    handoff ? handoff.selectedTypeId : edition?.newsletter_type_id ?? initialTypeId ?? types[0]?.id ?? null,
+    edition?.newsletter_type_id ?? initialTypeId ?? types[0]?.id ?? null,
   )
 
   // ── UI state ──────────────────────────────────────────────────────────────
@@ -190,56 +165,35 @@ export function EditionEditor({
 
   // ── Refs ───────────────────────────────────────────────────────────────────
   // Tipo trocado nesta tela: vai em todo envio até gravar. undefined = não mexer no tipo gravado.
-  const changedTypeRef = useRef<string | null | undefined>(handoff?.changedTypeId)
+  const changedTypeRef = useRef<string | null | undefined>(undefined)
   // O tipo na tela agora, para o caso de mudar enquanto a edição é criada.
   const selectedTypeRef = useRef(selectedTypeId)
   selectedTypeRef.current = selectedTypeId
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
-  // Preenchidos mais abaixo; lidos só quando a tela da edição for enviar.
-  const whenIdleRef = useRef<() => Promise<void>>(async () => {})
-  const lateSaveRef = useRef<Promise<unknown>>(Promise.resolve())
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
 
-  const readFocus = useCaptureFocus()
-  const readHandoff = useCallback((): NewEditionHandoff => ({
-    settled: async () => {
-      await lateSaveRef.current
-      await whenIdleRef.current()
-    },
-    ...fieldsRef.current,
-    selectedTypeId: selectedTypeRef.current,
-    changedTypeId: changedTypeRef.current,
-    focus: readFocus(),
-  }), [readFocus])
-  useRestoreFocus(handoff?.focus)
-
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
     if (!editionId) return { ok: false, error: 'ephemeral' }
-    // Esperar aqui dentro segura todo envio desta tela, e o envio sai mesmo se ela for fechada.
-    if (handoff) await waitSettled(handoff.settled)
     const result = await saveEdition(editionId, data as Parameters<typeof saveEdition>[1])
     // Gravado: não reenviar, para não desfazer uma troca feita em outro lugar.
     if (result.ok && data.newsletter_type_id === changedTypeRef.current) changedTypeRef.current = undefined
-    if (result.ok) setPersisted(true)
     return result
-  }, [editionId, handoff])
+  }, [editionId])
 
-  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode, whenIdle } = useAutosave({
+  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode } = useAutosave({
     editionId,
     saveFn,
     enabled: !isReadOnly && !isEphemeral,
     mode: saveMode,
     getPayload: () => getSavePayload(),
   })
-
-  whenIdleRef.current = whenIdle
 
   // ── Payload builder ───────────────────────────────────────────────────────
   function getSavePayload(overrides?: Partial<typeof fieldsRef.current>) {
@@ -260,34 +214,22 @@ export function EditionEditor({
     scheduleSave(getSavePayload())
   }
 
-  // ── Gravar o digitado durante a criação, depois ir para a tela da edição ──
+  // ── Gravar o digitado durante a criação ───────────────────────────────────
   useEffect(() => {
     if (createdHere) void forceSave(getSavePayload())
     // Só na criação.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createdHere])
 
-  const leave = useCallback(() => {
-    if (!editionId || leftRef.current) return
-    leftRef.current = true
-    putHandoff(editionId, readHandoff)
-    router.replace(`/cms/newsletters/${editionId}/edit`)
-  }, [editionId, readHandoff, router])
-
-  // Gravação falhando: fica na tela até a nova tentativa gravar.
-  const canLeave = createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
-  // Só com tudo gravado e a pessoa fora dos campos: trocar de tela perde o que se digita.
-  const holding = useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
+  // Saída pedida pela pessoa: grava antes; sem gravar, fica.
+  async function flushBeforeLeave(): Promise<boolean> {
+    if (!hasUnsavedChanges) return true
+    const { ok } = await forceSave(getSavePayload())
+    if (!ok) toast.error(LEAVE_FAILED_MESSAGE)
+    return ok
+  }
   useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
-
-  // Chegou com texto em memória: ele vai ao servidor.
-  useEffect(() => {
-    if (!handoff || !edition) return
-    clearHandoff(edition.id)
-    saveImmediate(getSavePayload())
-    // Uma vez, na montagem.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  useBlankOnNew(createdHere, flushBeforeLeave)
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
   const handleFirstEdit = useCallback(async () => {
@@ -309,14 +251,12 @@ export function EditionEditor({
         const saved = await saveEdition(result.editionId, { newsletter_type_id: typeNow }).catch(() => null)
         if (!saved?.ok) toast.error('Could not save the newsletter type. Check it before sending.')
       }
-      // Já aqui: vale mesmo se a tela da edição montar antes de gravarmos.
-      putHandoff(result.editionId, readHandoff)
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current) {
         // Recusa ou exceção: o texto fica na cópia local.
         const data = getSavePayload()
         const id = result.editionId
-        lateSaveRef.current = saveEdition(id, data)
+        void saveEdition(id, data)
           .then((r) => { if (!r.ok) writeDraft(id, data) })
           .catch(() => writeDraft(id, data))
       }
@@ -325,7 +265,7 @@ export function EditionEditor({
       toast.error('Failed to create edition')
       isCreatingRef.current = false
     }
-  }, [isEphemeral, selectedTypeId, readHandoff])
+  }, [isEphemeral, selectedTypeId])
 
   function maybeCreateEphemeral() {
     if (isEphemeral && fieldsRef.current.subject.trim().length > 0) {
@@ -410,77 +350,65 @@ export function EditionEditor({
 
   // ── Image upload ──────────────────────────────────────────────────────────
   async function handleImageUpload(file: File): Promise<string | null> {
-    return holding(async () => {
-      if (!editionId) {
-        toast.error('Save the edition first before uploading images')
-        return null
+    if (!editionId) {
+      toast.error('Save the edition first before uploading images')
+      return null
+    }
+    const toastId = toast.loading('Uploading image...')
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('editionId', editionId)
+      const result = await uploadNewsletterImage(fd)
+      if (result.ok) {
+        toast.success('Image uploaded', { id: toastId })
+        return result.url
       }
-      const toastId = toast.loading('Uploading image...')
-      try {
-        const fd = new FormData()
-        fd.append('file', file)
-        fd.append('editionId', editionId)
-        const result = await uploadNewsletterImage(fd)
-        if (result.ok) {
-          toast.success('Image uploaded', { id: toastId })
-          return result.url
-        }
-        toast.error(`Upload failed: ${result.error}`, { id: toastId })
-        return null
-      } catch {
-        toast.error('Upload failed unexpectedly', { id: toastId })
-        return null
-      }
-    })
+      toast.error(`Upload failed: ${result.error}`, { id: toastId })
+      return null
+    } catch {
+      toast.error('Upload failed unexpectedly', { id: toastId })
+      return null
+    }
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
   async function handleSendTest(email: string) {
-    return holding(async () => {
-      if (!editionId) return
-      const result = await sendTestEmail(editionId, email)
-      if (result.ok) toast.success(`Test email sent to ${result.sentTo}`)
-      else toast.error(`Test failed: ${TEST_REFUSALS[result.error] ?? result.error}`)
-      setShowSendTestModal(false)
-    })
+    if (!editionId) return
+    const result = await sendTestEmail(editionId, email)
+    if (result.ok) toast.success(`Test email sent to ${result.sentTo}`)
+    else toast.error(`Test failed: ${TEST_REFUSALS[result.error] ?? result.error}`)
+    setShowSendTestModal(false)
   }
 
   async function handleDuplicate() {
-    return holding(async () => {
-      if (!editionId) return
-      const result = await duplicateEdition(editionId)
-      if (result.ok && result.editionId) {
-        toast.success('Duplicated')
-        leftRef.current = true
-        router.push(`/cms/newsletters/${result.editionId}/edit`)
-      } else {
-        toast.error('Duplicate failed')
-      }
-    })
+    if (!editionId || !(await flushBeforeLeave())) return
+    const result = await duplicateEdition(editionId)
+    if (result.ok && result.editionId) {
+      toast.success('Duplicated')
+      router.push(`/cms/newsletters/${result.editionId}/edit`)
+    } else {
+      toast.error('Duplicate failed')
+    }
   }
 
   async function handleDelete(confirmText?: string) {
-    return holding(async () => {
-      if (!editionId || actionInProgress) return
-      setActionInProgress(true)
-      const wasLeft = leftRef.current
-      leftRef.current = true
-      try {
-        const result = await deleteEdition(editionId, { confirmed: true, confirmText })
-        if (result.ok) {
-          toast.success('Deleted')
-          router.push('/cms/newsletters')
-        } else {
-          leftRef.current = wasLeft
-          toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
-        }
-      } catch {
-          leftRef.current = wasLeft
-          toast.error('Delete failed')
-        } finally {
-        setActionInProgress(false)
+    if (!editionId || actionInProgress) return
+    if (!(await flushBeforeLeave())) return
+    setActionInProgress(true)
+    try {
+      const result = await deleteEdition(editionId, { confirmed: true, confirmText })
+      if (result.ok) {
+        toast.success('Deleted')
+        router.push('/cms/newsletters')
+      } else {
+        toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
       }
-    })
+    } catch {
+      toast.error('Delete failed')
+    } finally {
+      setActionInProgress(false)
+    }
   }
 
   // Agendar e enviar leem o banco: antes, o texto da tela tem de estar gravado.
@@ -497,92 +425,81 @@ export function EditionEditor({
       router.refresh()
       return
     }
-    leftRef.current = true
     router.replace(`/cms/newsletters/${editionId}/edit`)
   }
 
   async function handleSchedule(scheduledAt: string) {
-    return holding(async () => {
-      if (!editionId || actionInProgress) return
-      setActionInProgress(true)
-      try {
-        if (!(await flushBeforeSend())) return
-        const result = await scheduleEdition(editionId, scheduledAt)
-        if (result.ok) {
-          toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
-          setShowScheduleModal(false)
-          showSavedState()
-        } else {
-          toast.error(`Schedule failed: ${result.error}`)
-        }
-      } finally {
-        setActionInProgress(false)
+    if (!editionId || actionInProgress) return
+    setActionInProgress(true)
+    try {
+      if (!(await flushBeforeSend())) return
+      const result = await scheduleEdition(editionId, scheduledAt)
+      if (result.ok) {
+        toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
+        setShowScheduleModal(false)
+        showSavedState()
+      } else {
+        toast.error(`Schedule failed: ${result.error}`)
       }
-    })
+    } finally {
+      setActionInProgress(false)
+    }
   }
 
   async function handleSendNow() {
-    return holding(async () => {
-      if (!editionId || actionInProgress) return
-      setActionInProgress(true)
-      try {
-        if (!(await flushBeforeSend())) return
-        const result = await sendNow(editionId)
-        if (result.ok) {
-          toast.success('Sending to subscribers...')
-          setShowSendNowModal(false)
-          showSavedState()
-        } else {
-          toast.error(`Send failed: ${result.error}`)
-        }
-      } finally {
-        setActionInProgress(false)
+    if (!editionId || actionInProgress) return
+    setActionInProgress(true)
+    try {
+      if (!(await flushBeforeSend())) return
+      const result = await sendNow(editionId)
+      if (result.ok) {
+        toast.success('Sending to subscribers...')
+        setShowSendNowModal(false)
+        showSavedState()
+      } else {
+        toast.error(`Send failed: ${result.error}`)
       }
-    })
+    } finally {
+      setActionInProgress(false)
+    }
   }
 
   async function handleUnschedule() {
-    return holding(async () => {
-      if (!editionId) return
-      const result = await cancelEdition(editionId)
-      if (result.ok) {
-        toast.success('Unscheduled, reverted to draft')
-        router.refresh()
-      } else {
-        toast.error(`Unschedule failed: ${result.error}`)
-      }
-    })
+    if (!editionId) return
+    const result = await cancelEdition(editionId)
+    if (result.ok) {
+      toast.success('Unscheduled, reverted to draft')
+      router.refresh()
+    } else {
+      toast.error(`Unschedule failed: ${result.error}`)
+    }
   }
 
   async function handleRetry() {
-    return holding(async () => {
-      if (!editionId || actionInProgress) return
-      setActionInProgress(true)
-      try {
-        const result = await retryEdition(editionId)
-        if (result.ok) {
-          toast.success('Retrying send...')
-          router.refresh()
-        } else {
-          toast.error(`Retry failed: ${result.error}`)
-        }
-      } finally {
-        setActionInProgress(false)
+    if (!editionId || actionInProgress) return
+    setActionInProgress(true)
+    try {
+      const result = await retryEdition(editionId)
+      if (result.ok) {
+        toast.success('Retrying send...')
+        router.refresh()
+      } else {
+        toast.error(`Retry failed: ${result.error}`)
       }
-    })
+    } finally {
+      setActionInProgress(false)
+    }
   }
 
   async function handleRevertToDraft() {
-    return holding(async () => {
-      if (!editionId) return
-      const result = await revertToDraft(editionId)
-      if (result.ok) {
-        toast.success('Reverted to draft')
-        router.refresh()
-      } else {
-        toast.error(`Revert failed: ${result.error}`)
-      }
-    })
+    if (!editionId) return
+    const result = await revertToDraft(editionId)
+    if (result.ok) {
+      toast.success('Reverted to draft')
+      router.refresh()
+    } else {
+      toast.error(`Revert failed: ${result.error}`)
+    }
   }
 
   // ── NavigationGuard save callback ─────────────────────────────────────────
@@ -658,7 +575,7 @@ export function EditionEditor({
 
   if (showPreview && editionId) {
     return (
-      <div data-holding className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
+      <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
         <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
         <EmailPreview
           editionId={editionId}
@@ -689,7 +606,7 @@ export function EditionEditor({
             href="/cms/newsletters?tab=editorial"
             onClick={(e) => {
               e.preventDefault()
-              router.back()
+              void flushBeforeLeave().then((ok) => { if (ok) router.back() })
             }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
@@ -878,7 +795,6 @@ export function EditionEditor({
             onChange={(e) => handleSubjectChange(e.target.value)}
             onBlur={handleSubjectBlur}
             disabled={isReadOnly}
-            data-handoff-field="subject"
             aria-label="Edition subject"
             className="w-full bg-transparent text-[26px] font-bold tracking-[-0.5px] text-[#f9fafb] placeholder-[#374151] outline-none border-none disabled:opacity-50"
             placeholder="Edition subject..."
@@ -889,7 +805,6 @@ export function EditionEditor({
             value={preheader}
             onChange={(e) => handlePreheaderChange(e.target.value)}
             disabled={isReadOnly}
-            data-handoff-field="preheader"
             aria-label="Preview text"
             className="w-full bg-transparent text-sm text-[#6b7280] placeholder-[#374151] outline-none border-none mt-2 disabled:opacity-50"
             placeholder="Preview text shown in inbox..."
@@ -914,7 +829,7 @@ export function EditionEditor({
 
         {/* TipTap Editor */}
         <div className="px-16 pb-6">
-          <div data-handoff-field="body">
+          <div>
           <TipTapEditor
             content={contentJson}
             onChange={handleEditorChange}
@@ -940,7 +855,6 @@ export function EditionEditor({
               onChange={(e) => handleNotesChange(e.target.value)}
               disabled={isReadOnly}
               className="mt-2 w-full rounded-lg border border-[#1f2937] bg-[#0a0f1a] text-[#d1d5db] px-3 py-2 text-sm h-20 resize-none outline-none focus:border-[#374151] disabled:opacity-50 placeholder-[#374151]"
-              data-handoff-field="notes"
             placeholder="Internal notes (not included in email)"
             />
           </details>

@@ -196,7 +196,6 @@ export function StageRascunho() {
 
       {/* Editable title */}
       <textarea
-        data-handoff-field="title"
         ref={titleRef}
         data-testid="doc-title"
         value={version?.title ?? ''}
@@ -213,7 +212,6 @@ export function StageRascunho() {
           ref={excerptRef}
           className="doc-dek"
           role="textbox"
-          data-handoff-field="excerpt"
             aria-label="Resumo do post"
           aria-multiline="false"
           contentEditable={canEdit}
@@ -266,7 +264,7 @@ export function StageRascunho() {
       )}
 
       {/* TipTap editor */}
-      <div className="doc-prose" data-handoff-field="body">
+      <div className="doc-prose">
         <TipTapEditor
           content={version?.body ?? (version?.bodyHtml || null)}
           onChange={handleEditorChange}

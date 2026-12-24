@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export default async function NewEditionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>
+  searchParams: Promise<{ type?: string; n?: string }>
 }) {
   const ctx = await getSiteContext()
   const res = await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
@@ -66,6 +66,8 @@ export default async function NewEditionPage({
 
   return (
     <EditionEditor
+      // "Novo" clicado estando em /new: chave nova, editor em branco.
+      key={params.n ?? 'new'}
       nowMs={Date.now()}
       displayId={null}
       edition={null}

@@ -136,7 +136,7 @@ function LinkPopover({ editor, onClose }: { editor: Editor; onClose: () => void 
   }
 
   return (
-    <div data-holding ref={popoverRef} className="absolute top-full left-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg p-2 flex items-center gap-2">
+    <div ref={popoverRef} className="absolute top-full left-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg p-2 flex items-center gap-2">
       <form onSubmit={handleSubmit} className="flex items-center gap-2">
         <input
           type="url"
@@ -189,7 +189,7 @@ function MergeTagDropdown({ onSelect }: { onSelect: (tag: string) => void }) {
         <Tags size={16} />
       </ToolbarButton>
       {open && (
-        <div data-holding className="absolute top-full right-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-56">
+        <div className="absolute top-full right-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-56">
           <div className="px-3 py-1.5 text-xs font-medium text-[#6b7280] uppercase tracking-wide">Merge Tags</div>
           {MERGE_TAGS.map((t) => (
             <button
