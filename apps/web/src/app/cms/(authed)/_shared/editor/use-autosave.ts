@@ -37,7 +37,7 @@ interface AutosaveReturn {
 
 const RETRY_DELAYS = [2000, 4000, 8000]
 // Envio sem resposta vira falha comum, para não prender a fila.
-const SAVE_TIMEOUT_MS = 45_000
+export const SAVE_TIMEOUT_MS = 45_000
 const LS_PREFIX = 'editor-draft-'
 // Cópia de uma sessão anterior: sai da chave ativa para não ser enviada nem apagada.
 const LS_RECOVERED_PREFIX = 'editor-recovered-'

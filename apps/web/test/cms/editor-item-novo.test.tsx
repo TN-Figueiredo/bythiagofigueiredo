@@ -334,3 +334,108 @@ describe('blog: o endereço do rascunho acompanha o título', () => {
     expect(lastPost().slug).toBe(`foto-nova${TS}`)
   })
 })
+
+/** Criação com a 1ª gravação velha, o 2º envio preso e a saída pelo teto de 10 s. */
+async function leaveWithSaveInFlight(save: typeof nl.saveEdition, start: () => void) {
+  const finish: ((r: { ok: boolean }) => void)[] = []
+  const hang = () => new Promise((r) => { finish.push(r) })
+  save.mockImplementationOnce(hang).mockImplementationOnce(hang)
+  start()
+  await tick()
+  change(body(), 'velho')
+  await act(async () => { finish[0]!({ ok: true }) })
+  await tick(3100)
+  await tick(10_100)
+  expect(router.replace).toHaveBeenCalledTimes(1)
+  expect(save).toHaveBeenCalledTimes(2)
+  return () => act(async () => { finish[1]!({ ok: true }) })
+}
+
+describe('item novo: gravação velha nunca chega depois da nova', () => {
+  const startNewsletter = () => { change(body(), 'a'); change(subject(), 'Assunto'); fireEvent.blur(subject()) }
+  const startPost = () => {
+    change(screen.getByLabelText('Post title'), 'Título')
+    change(body(), 'a')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+  }
+
+  it('newsletter: a tela nova espera o envio em andamento', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n6' })
+    let view!: ReturnType<typeof render>
+    const finishOld = await leaveWithSaveInFlight(nl.saveEdition, () => { view = render(newsletter(null)); startNewsletter() })
+    change(body(), 'novo')
+    view.rerender(newsletter(staleEdition('n6')))
+    await tick()
+    expect(nl.saveEdition).toHaveBeenCalledTimes(2)
+    // Digitado durante a espera: também não passa na frente.
+    change(body(), 'novo e mais')
+    await tick(3100)
+    expect(nl.saveEdition).toHaveBeenCalledTimes(2)
+    await finishOld()
+    await tick()
+    expect(lastEdition().content_html).toBe('<p>novo e mais</p>')
+  })
+
+  it('newsletter: sair da tela nova durante a espera ainda envia', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n7' })
+    let view!: ReturnType<typeof render>
+    const finishOld = await leaveWithSaveInFlight(nl.saveEdition, () => { view = render(newsletter(null)); startNewsletter() })
+    change(body(), 'novo')
+    view.rerender(newsletter(staleEdition('n7')))
+    await tick()
+    view.unmount()
+    await finishOld()
+    await tick()
+    expect(lastEdition().content_html).toBe('<p>novo</p>')
+  })
+
+  it('blog: a tela do post espera o envio em andamento', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p30', slug: 'titulo-1700000000000' })
+    let view!: ReturnType<typeof render>
+    const finishOld = await leaveWithSaveInFlight(blog.savePost, () => { view = render(postNew()); startPost() })
+    change(body(), 'novo')
+    view.rerender(postEdit('p30'))
+    await tick()
+    expect(blog.savePost).toHaveBeenCalledTimes(2)
+    await finishOld()
+    await tick()
+    expect(lastPost().content_html).toBe('<p>novo</p>')
+  })
+})
+
+describe('item novo: sair da tela antes de a criação responder', () => {
+  it('newsletter: o digitado nesse intervalo vai ao servidor', async () => {
+    const creation = deferred<{ ok: true; editionId: string }>()
+    nl.createEdition.mockReturnValue(creation.promise)
+    const view = render(newsletter(null))
+    change(body(), 'antes')
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
+    change(body(), 'antes durante')
+    view.unmount()
+    await act(async () => { creation.resolve({ ok: true, editionId: 'n8' }) })
+    await tick()
+    expect(nl.saveEdition).toHaveBeenCalledTimes(1)
+    expect(nl.saveEdition.mock.calls[0]![0]).toBe('n8')
+    expect(lastEdition().content_html).toBe('<p>antes durante</p>')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('blog: o digitado nesse intervalo vai ao servidor', async () => {
+    const creation = deferred<{ ok: true; postId: string; slug: string }>()
+    blog.createPost.mockReturnValue(creation.promise)
+    const view = render(postNew())
+    change(screen.getByLabelText('Post title'), 'Título')
+    change(body(), 'antes')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+    change(body(), 'antes durante')
+    view.unmount()
+    await act(async () => { creation.resolve({ ok: true, postId: 'p31', slug: 'titulo-1700000000000' }) })
+    await tick()
+    expect(blog.savePost).toHaveBeenCalledTimes(1)
+    expect(blog.savePost.mock.calls[0]![0]).toBe('p31')
+    expect(lastPost().content_html).toBe('<p>antes durante</p>')
+    expect(lastPost().slug).toBe('titulo-1700000000000')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+})

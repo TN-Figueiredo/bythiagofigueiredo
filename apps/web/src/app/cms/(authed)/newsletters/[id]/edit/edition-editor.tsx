@@ -17,7 +17,7 @@ import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
 import { useAutosave } from '../../../_shared/editor/use-autosave'
-import { putHandoff, peekHandoff, clearHandoff } from '../../../_shared/editor/new-item-handoff'
+import { putHandoff, peekHandoff, clearHandoff, waitSettled } from '../../../_shared/editor/new-item-handoff'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
@@ -98,6 +98,8 @@ interface NewEditionHandoff {
   segment: string
   selectedTypeId: string | null
   changedTypeId: string | null | undefined
+  /** Resolve quando a tela de criação não tem mais envio em andamento. */
+  settled: () => Promise<void>
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -193,7 +195,20 @@ export function EditionEditor({
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
+  // Preenchidos mais abaixo; lidos só quando a tela da edição for enviar.
+  const whenIdleRef = useRef<() => Promise<void>>(async () => {})
+  const lateSaveRef = useRef<Promise<unknown>>(Promise.resolve())
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   const readHandoff = useCallback((): NewEditionHandoff => ({
+    settled: async () => {
+      await lateSaveRef.current
+      await whenIdleRef.current()
+    },
     ...fieldsRef.current,
     selectedTypeId: selectedTypeRef.current,
     changedTypeId: changedTypeRef.current,
@@ -202,20 +217,24 @@ export function EditionEditor({
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
     if (!editionId) return { ok: false, error: 'ephemeral' }
+    // Esperar aqui dentro segura todo envio desta tela, e o envio sai mesmo se ela for fechada.
+    if (handoff) await waitSettled(handoff.settled)
     const result = await saveEdition(editionId, data as Parameters<typeof saveEdition>[1])
     // Gravado: não reenviar, para não desfazer uma troca feita em outro lugar.
     if (result.ok && data.newsletter_type_id === changedTypeRef.current) changedTypeRef.current = undefined
     if (result.ok) setPersisted(true)
     return result
-  }, [editionId])
+  }, [editionId, handoff])
 
-  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode } = useAutosave({
+  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode, whenIdle } = useAutosave({
     editionId,
     saveFn,
     enabled: !isReadOnly && !isEphemeral,
     mode: saveMode,
     getPayload: () => getSavePayload(),
   })
+
+  whenIdleRef.current = whenIdle
 
   // ── Payload builder ───────────────────────────────────────────────────────
   function getSavePayload(overrides?: Partial<typeof fieldsRef.current>) {
@@ -292,6 +311,10 @@ export function EditionEditor({
       }
       // Já aqui: vale mesmo se a tela da edição montar antes de gravarmos.
       putHandoff(result.editionId, readHandoff)
+      // Tela já fechada: não há autosave nem cópia local, então grava daqui.
+      if (!mountedRef.current) {
+        lateSaveRef.current = saveEdition(result.editionId, getSavePayload()).catch(() => null)
+      }
       setEditionId(result.editionId)
     } else {
       toast.error('Failed to create edition')

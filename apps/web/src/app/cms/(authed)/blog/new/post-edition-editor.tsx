@@ -573,8 +573,21 @@ export function PostEditionEditor({
     previousPostId, continuesInNext, hashtags,
   }
 
+  // Preenchidos mais abaixo; lidos só quando a tela do post for enviar.
+  const whenIdleRef = useRef<() => Promise<void>>(async () => {})
+  const lateSaveRef = useRef<Promise<unknown>>(Promise.resolve())
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   const readHandoff = useCallback(
     (): NewPostHandoff => ({
+      settled: async () => {
+        await lateSaveRef.current
+        await whenIdleRef.current()
+      },
       ...fieldsRef.current,
       lang: locale,
       slugTouched: slugEditedRef.current,
@@ -584,9 +597,8 @@ export function PostEditionEditor({
   )
 
   // ── Autosave ──────────────────────────────────────────────────────────────
-  const saveFn = useCallback(async (data: Record<string, unknown>) => {
-    if (!postId) return { ok: false, error: 'ephemeral' }
-    const input: SavePostActionInput = {
+  function toSaveInput(data: Record<string, unknown>): SavePostActionInput {
+    return {
       content_mdx: (data.content_mdx as string) ?? '',
       title: (data.title as string) ?? '',
       slug: (data.slug as string) ?? '',
@@ -607,7 +619,11 @@ export function PostEditionEditor({
       continues_in_next: (data.continues_in_next as boolean) ?? false,
       hashtag_ids: (data.hashtag_ids as string[]) ?? [],
     }
-    const result = await savePost(postId, locale, input)
+  }
+
+  const saveFn = useCallback(async (data: Record<string, unknown>) => {
+    if (!postId) return { ok: false, error: 'ephemeral' }
+    const result = await savePost(postId, locale, toSaveInput(data))
     if (result.ok) setPersisted(true)
     return result
   }, [postId, locale])
@@ -626,6 +642,7 @@ export function PostEditionEditor({
     needsConfirmation,
     confirmSave,
     cancelSave,
+    whenIdle,
   } = useAutosave({
     editionId: postId,
     saveFn,
@@ -633,6 +650,8 @@ export function PostEditionEditor({
     mode: saveMode,
     getPayload: getSavePayload,
   })
+
+  whenIdleRef.current = whenIdle
 
   // ── Payload builder ───────────────────────────────────────────────────────
   function getSavePayload() {
@@ -826,6 +845,10 @@ export function PostEditionEditor({
       }
       // Já aqui: vale mesmo se a tela do post montar antes de gravarmos.
       if (fromTitleRef.current) putHandoff(result.postId, readHandoff)
+      // Tela já fechada: não há autosave nem cópia local, então grava daqui.
+      if (!mountedRef.current && fieldsRef.current.title.trim()) {
+        lateSaveRef.current = savePost(result.postId, locale, toSaveInput(getSavePayload())).catch(() => null)
+      }
       setPostId(result.postId)
       return result.postId
     })()

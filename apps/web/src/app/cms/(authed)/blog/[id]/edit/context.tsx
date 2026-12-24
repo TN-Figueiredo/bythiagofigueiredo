@@ -14,7 +14,7 @@ import {
 import { toast } from 'sonner'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
-import { peekHandoff, clearHandoff } from '@/app/cms/(authed)/_shared/editor/new-item-handoff'
+import { peekHandoff, clearHandoff, waitSettled } from '@/app/cms/(authed)/_shared/editor/new-item-handoff'
 import type { EditorState, EditorAction, VersionContent } from './types'
 import { useAutosave } from '@/app/cms/(authed)/_shared/editor/use-autosave'
 import type { SaveMode } from '@/app/cms/(authed)/_shared/editor/use-autosave'
@@ -99,6 +99,8 @@ export interface NewPostHandoff {
   previousPostId: string | null
   continuesInNext: boolean
   hashtags: EditorState['shared']['hashtags']
+  /** Resolve quando a tela de criação não tem mais envio em andamento. */
+  settled: () => Promise<void>
 }
 
 function applyHandoff([state, handoff]: [EditorState, NewPostHandoff | null]): EditorState {
@@ -253,11 +255,13 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
     const action = saveActionRef.current
     const pid = postIdRef.current
     if (!action || !pid) return { ok: false, error: 'no_save_action' }
+    // Esperar aqui dentro segura todo envio desta tela, e o envio sai mesmo se ela for fechada.
+    if (handoff) await waitSettled(handoff.settled)
     const result = await action(pid, toDbLocale(activeLangRef.current), data)
     saveErrorRef.current = result.ok ? undefined : result.error
     // Recusa de idioma não muda sozinha: repetir não adianta.
     return isLocaleError(result.error) ? { ...result, retry: false } : result
-  }, [])
+  }, [handoff])
 
   const effectiveSaveFn = saveFn ?? (saveAction ? derivedSaveFn : noopSaveFn)
 
