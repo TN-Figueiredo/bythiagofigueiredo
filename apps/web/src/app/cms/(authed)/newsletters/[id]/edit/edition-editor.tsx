@@ -157,7 +157,7 @@ export function EditionEditor({
   const tiptapEditorRef = useRef<any>(null)
 
   // ── Refs ───────────────────────────────────────────────────────────────────
-  // Tipo trocado nesta tela: vai em todo envio. undefined = não mexer no tipo gravado.
+  // Tipo trocado nesta tela: vai em todo envio até gravar. undefined = não mexer no tipo gravado.
   const changedTypeRef = useRef<string | null | undefined>(undefined)
   // O tipo na tela agora, para o caso de mudar enquanto a edição é criada.
   const selectedTypeRef = useRef(selectedTypeId)
@@ -168,7 +168,10 @@ export function EditionEditor({
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
     if (!editionId) return { ok: false, error: 'ephemeral' }
-    return saveEdition(editionId, data as Parameters<typeof saveEdition>[1])
+    const result = await saveEdition(editionId, data as Parameters<typeof saveEdition>[1])
+    // Gravado: não reenviar, para não desfazer uma troca feita em outro lugar.
+    if (result.ok && data.newsletter_type_id === changedTypeRef.current) changedTypeRef.current = undefined
+    return result
   }, [editionId])
 
   const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, setHasUnsavedChanges, mode: currentSaveMode } = useAutosave({

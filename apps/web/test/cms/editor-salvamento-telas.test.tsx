@@ -751,3 +751,17 @@ describe('newsletter nova: trocar o tipo enquanto a edição é criada', () => {
     await waitFor(() => expect(nl.saveEdition).toHaveBeenCalledWith('e9', { newsletter_type_id: 't2' }))
   })
 })
+
+describe('newsletter: o tipo gravado deixa de ser reenviado', () => {
+  it('depois de gravar o tipo, o próximo salvamento não o manda', async () => {
+    renderNewsletter('draft', TYPES)
+    fireEvent.click(screen.getByRole('button', { name: /Tipo um/ }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tipo dois' })) })
+    expect(nl.saveEdition).toHaveBeenCalledTimes(1)
+
+    EDITORS.newsletter.type('Novo texto')
+    await act(async () => { ctrlS() })
+    expect(nl.saveEdition).toHaveBeenCalledTimes(2)
+    expect((nl.saveEdition.mock.calls[1]![1] as Record<string, unknown>).newsletter_type_id).toBeUndefined()
+  })
+})
