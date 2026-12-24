@@ -200,6 +200,47 @@ describe('savePost: gravação do corpo que volta com {error}', () => {
   })
 })
 
+describe('savePost MDX: cada escrita que volta com {error}', () => {
+  const falha = { error: { message: 'boom' } }
+  const ok = { error: null }
+  // O update falha só quando o patch tem a coluna: separa seo_extras do txPatch na mesma tabela.
+  const porColuna = (coluna?: string) => ({
+    update: (patch: Record<string, unknown>) => {
+      const res = Promise.resolve(coluna && coluna in patch ? falha : ok)
+      return { eq: () => Object.assign(res.then((r) => r), { eq: () => res }) }
+    },
+    delete: () => ({ eq: () => Promise.resolve(ok) }),
+    insert: () => Promise.resolve(ok),
+  })
+  const semFalha = porColuna()
+
+  beforeEach(() => {
+    vi.mocked(authGuards.requireSiteAdminForRow).mockResolvedValue({ siteId: 's1' })
+  })
+
+  it.each([
+    ['seo_extras', 'blog_translations', porColuna('seo_extras')],
+    ['txPatch', 'blog_translations', porColuna('colophon')],
+    ['blog_posts.update', 'blog_posts', porColuna('locale')],
+    ['post_hashtags.insert', 'post_hashtags', { ...semFalha, insert: () => Promise.resolve(falha) }],
+  ])('%s', async (_nome, alvo, builder) => {
+    const padrao = fromMock.getMockImplementation()!
+    fromMock.mockImplementation(((table: string) => (table === alvo ? builder : semFalha)) as never)
+    try {
+      const result = await savePost('p1', 'pt-BR', {
+        content_mdx: `---\nseo_extras:\n  faq:\n    - q: "Q1?"\n      a: "A1."\n---\n# Body`,
+        title: 'T',
+        slug: 's',
+        colophon: 'c',
+        hashtag_ids: ['h1'],
+      })
+      expect(result).toEqual({ ok: false, error: 'db_error', message: 'boom' })
+    } finally {
+      fromMock.mockImplementation(padrao)
+    }
+  })
+})
+
 describe('savePost frontmatter parsing', () => {
   beforeEach(() => {
     vi.mocked(authGuards.requireSiteAdminForRow).mockResolvedValue({ siteId: 's1' })
