@@ -1,5 +1,6 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { REFERENCE_USAGE } from '@/lib/pipeline/reference-groups'
 import { API_REGISTRY } from '@/lib/pipeline/api-registry'
@@ -41,8 +42,7 @@ const COLLAPSE_KEY = 'ref-groups-collapsed'
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
-function timeAgo(dateStr: string): string {
-  const now = Date.now()
+function timeAgo(dateStr: string, now: number): string {
   const then = new Date(dateStr).getTime()
   const diffMs = now - then
   if (diffMs < 0) return 'just now'
@@ -61,8 +61,8 @@ function timeAgo(dateStr: string): string {
   return `${months}mo ago`
 }
 
-function isRecentlyEdited(dateStr: string): boolean {
-  return Date.now() - new Date(dateStr).getTime() < 24 * 60 * 60 * 1000
+function isRecentlyEdited(dateStr: string, now: number): boolean {
+  return now - new Date(dateStr).getTime() < 24 * 60 * 60 * 1000
 }
 
 function highlightMatch(text: string, query: string): React.ReactNode {
@@ -82,7 +82,8 @@ function highlightMatch(text: string, query: string): React.ReactNode {
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 
-export function ReferenceEditor({ docs, groups, onUpsert }: { docs: ReferenceDoc[]; groups: GroupDef[]; onUpsert: (key: string, data: { title: string; content_md?: string; content_compact?: Record<string, unknown>; ref_group?: string; sort_order?: number }) => Promise<unknown> }) {
+export function ReferenceEditor({ docs, groups, onUpsert, nowMs }: { nowMs: number; docs: ReferenceDoc[]; groups: GroupDef[]; onUpsert: (key: string, data: { title: string; content_md?: string; content_compact?: Record<string, unknown>; ref_group?: string; sort_order?: number }) => Promise<unknown> }) {
+  const now = useNowMs(nowMs)
   // Tab state
   const [activeTab, setActiveTab] = useState<ActiveTab>('references')
   const totalEndpoints = useMemo(
@@ -592,7 +593,7 @@ export function ReferenceEditor({ docs, groups, onUpsert }: { docs: ReferenceDoc
                       <div style={{ paddingLeft: 12, paddingRight: 4 }}>
                         {groupDocs.map((doc) => {
                           const isSelected = selected === doc.key
-                          const recent = isRecentlyEdited(doc.updated_at)
+                          const recent = isRecentlyEdited(doc.updated_at, now)
 
                           return (
                             <button
@@ -704,7 +705,7 @@ export function ReferenceEditor({ docs, groups, onUpsert }: { docs: ReferenceDoc
                 {currentGroup.label}
               </span>
               <span style={{ fontSize: 11, color: 'var(--gem-muted)' }}>
-                Updated {timeAgo(currentDoc.updated_at)}
+                Updated {timeAgo(currentDoc.updated_at, now)}
               </span>
               <div style={{ flex: 1 }} />
               <button

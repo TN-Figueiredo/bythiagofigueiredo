@@ -35,7 +35,7 @@ function renderGrid(overrides: Record<string, unknown> = {}) {
     strings: en,
     ...overrides,
   }
-  return render(<ConnectionsGrid {...props} />)
+  return render(<ConnectionsGrid nowMs={Date.now()} {...props} />)
 }
 
 describe('ConnectionsGrid', () => {

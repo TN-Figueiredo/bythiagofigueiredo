@@ -43,6 +43,8 @@ import { ResearchCard } from './tab-pesquisas'
 // ---------------------------------------------------------------------------
 
 interface TabFocoProps {
+  /** Server clock at render time. */
+  nowMs: number
   focos: FocoWithRelations[]
   /** All decisions; the split filters these by horizon==='agora' && not archived. */
   decisions?: ResearchDecision[]
@@ -592,7 +594,9 @@ function FocoSplit({
   onEditDecision,
   onOpenDecision,
   onSwitchTab,
+  nowMs,
 }: {
+  nowMs: number
   decisions: ResearchDecision[]
   research: ResearchItemSummary[]
   decisionSources?: Record<string, ResearchBacklink[]>
@@ -621,6 +625,7 @@ function FocoSplit({
           {decisions.length > 0 ? (
             decisions.map((d) => (
               <DecisionCard
+                nowMs={nowMs}
                 key={d.id}
                 decision={d}
                 backlinks={decisionSources?.[d.id] ?? []}
@@ -660,7 +665,7 @@ function FocoSplit({
         <div className="col gap-10">
           {research.length > 0 ? (
             research.map((it) => (
-              <ResearchCard key={it.id} item={it} onOpen={(id) => onOpenItem?.(id)} />
+              <ResearchCard key={it.id} nowMs={nowMs} item={it} onOpen={(id) => onOpenItem?.(id)} />
             ))
           ) : (
             <div className="card card-pad">
@@ -698,6 +703,7 @@ export function TabFoco({
   onReset,
   showExplainer: showExplainerProp,
   onDismissExplainer,
+  nowMs,
 }: TabFocoProps) {
   // "Live" focus = state 'ativo'. Single source of truth: the board renders
   // its live styling from `state`, so the hero must key off the same signal
@@ -789,6 +795,7 @@ export function TabFoco({
 
           {/* Split: decisions + pinned research that sustain the active foco */}
           <FocoSplit
+            nowMs={nowMs}
             decisions={splitDecisions}
             research={splitResearch}
             decisionSources={decisionSources}

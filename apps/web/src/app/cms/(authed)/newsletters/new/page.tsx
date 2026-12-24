@@ -66,6 +66,7 @@ export default async function NewEditionPage({
 
   return (
     <EditionEditor
+      nowMs={Date.now()}
       displayId={null}
       edition={null}
       subscriberCount={subscriberCount}

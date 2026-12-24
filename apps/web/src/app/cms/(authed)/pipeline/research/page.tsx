@@ -132,6 +132,7 @@ export default async function ResearchPage() {
           provides horizontal padding + comfortable bottom breathing room. */}
       <div className="p-4 pb-14 gem-pipeline-theme" style={{ ...GEM_CSS_VARS } as React.CSSProperties}>
         <ResearchModule
+          nowMs={Date.now()}
           items={items}
           stats={stats}
           focos={focosWithThemes}

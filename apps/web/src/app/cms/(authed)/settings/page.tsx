@@ -143,6 +143,7 @@ export default async function SettingsPage({ searchParams }: Props) {
     <div>
       <CmsTopbar title="Settings" />
       <SettingsConnected
+        nowMs={Date.now()}
         site={siteRes.data}
         newsletterTypes={typesRes.data ?? []}
         blogCadence={cadenceRes.data ?? []}

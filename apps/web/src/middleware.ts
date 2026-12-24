@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/nextjs'
 import { createAuthMiddleware } from '@tn-figueiredo/auth-nextjs/middleware'
 import { SupabaseRingContext } from '@tn-figueiredo/cms/ring'
 import { buildCsp, buildLegacyCsp, getCspMode, isNewsletterPreviewPath, NEWSLETTER_PREVIEW_CSP } from '@/lib/security/csp'
+import { safeSiteTimezone } from '@/lib/cms/format-site-datetime'
 import { renovarSessao, type CookieRenovado } from '@/lib/security/renovar-sessao'
 
 /**
@@ -535,7 +536,7 @@ async function resolveSite(
         response: ctx.rewrite(new URL('/cms/disabled', request.url)),
       }
     }
-    const siteTimezone = (site as { timezone?: string }).timezone ?? 'America/Sao_Paulo'
+    const siteTimezone = safeSiteTimezone((site as { timezone?: string | null }).timezone)
     // Mutate the shared request-header copy (keeps the x-nonce / CSP request
     // headers already seeded by the wrapper) instead of rebuilding from the
     // original request — rebuilding would silently drop the nonce.

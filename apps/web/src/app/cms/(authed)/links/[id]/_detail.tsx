@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import { useRouter } from 'next/navigation'
 import { useState, useCallback, useTransition } from 'react'
 import {
@@ -112,8 +114,9 @@ function formatCompact(n: number): string {
   return n.toLocaleString()
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, timeZone: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', {
+    timeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -300,6 +303,7 @@ function DetailRow({
 
 export function LinkDetail({ link, dailyClicks, topCountry, linkId, shortUrl, qrCards }: Props) {
   const router = useRouter()
+  const siteTimezone = useSiteTimezone()
   const [isPending, startTransition] = useTransition()
 
   const periodClicks = dailyClicks.reduce((s, m) => s + m.clicks, 0)
@@ -588,7 +592,7 @@ export function LinkDetail({ link, dailyClicks, topCountry, linkId, shortUrl, qr
         </DetailRow>
 
         <DetailRow label="Criado" icon={<Clock size={15} strokeWidth={1.7} />}>
-          <span style={{ fontSize: '12.5px', color: 'var(--ink-dim)' }}>{formatDate(link.created_at)}</span>
+          <span style={{ fontSize: '12.5px', color: 'var(--ink-dim)' }}>{formatDate(link.created_at, siteTimezone)}</span>
         </DetailRow>
 
         <DetailRow label="Saúde" icon={<Zap size={15} strokeWidth={1.7} />}>

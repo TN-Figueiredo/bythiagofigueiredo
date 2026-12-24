@@ -1,5 +1,7 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
 import { useTransition, useState, useCallback, useMemo, useEffect, useRef, type FormEvent } from 'react'
 import Link from 'next/link'
@@ -88,6 +90,8 @@ export interface ChannelRegistryActions {
 }
 
 interface Props extends ChannelRegistryActions {
+  /** Server clock at render time. */
+  nowMs: number
   channels: ChannelDashboard[]
   uncategorizedCount: number
   /** Os nichos do site, na ordem das abas do Observatório, com quantos canais próprios e concorrentes usam cada um. */
@@ -107,8 +111,8 @@ export function formatCount(n: number): string {
   return String(n)
 }
 
-export function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const diff = now - new Date(iso).getTime()
   const mins = Math.floor(diff / 60_000)
   if (mins < 60) return `${mins}m atrás`
   const hours = Math.floor(mins / 60)
@@ -126,18 +130,18 @@ export function bustCache(url: string | null, syncedAt: string | null): string |
 
 export type PinState = 'active' | 'expiring' | 'expired' | 'none'
 
-export function getPinState(pinnedVideo: PinnedVideo | null): PinState {
+export function getPinState(pinnedVideo: PinnedVideo | null, nowMs: number = Date.now()): PinState {
   if (!pinnedVideo) return 'none'
   const until = new Date(pinnedVideo.pinnedUntil)
-  const now = new Date()
+  const now = new Date(nowMs)
   if (until <= now) return 'expired'
   const daysRemaining = Math.ceil((until.getTime() - now.getTime()) / 86_400_000)
   if (daysRemaining <= 2) return 'expiring'
   return 'active'
 }
 
-export function daysLeft(pinnedUntil: string): number {
-  return Math.ceil((new Date(pinnedUntil).getTime() - Date.now()) / 86_400_000)
+export function daysLeft(pinnedUntil: string, now: number = Date.now()): number {
+  return Math.ceil((new Date(pinnedUntil).getTime() - now) / 86_400_000)
 }
 
 /* ------------------------------------------------------------------ */
@@ -246,7 +250,8 @@ function ReconnectTokenButton() {
   )
 }
 
-function ChannelCard({ channel, niches, identity, identityError, describeLanguageChange, onIdentity, onRemovalImpact, onRemove, onRemoved }: {
+function ChannelCard({ channel, niches, identity, identityError, describeLanguageChange, onIdentity, onRemovalImpact, onRemove, onRemoved, nowMs }: {
+  nowMs: number
   channel: ChannelDashboard
   niches: readonly NicheView[]
   describeLanguageChange: (channelId: string, next: ChannelLocale) => string[]
@@ -270,7 +275,9 @@ function ChannelCard({ channel, niches, identity, identityError, describeLanguag
   const shownNicheSlug = identity ? identity.niche : channel.niche
   // nicho que saiu da lista do site vale "sem nicho", como no Observatório
   const shownNiche = niches.find(n => n.slug === shownNicheSlug) ?? null
-  const pinState = getPinState(channel.pinnedVideo)
+  const now = useNowMs(nowMs)
+  const siteTimezone = useSiteTimezone()
+  const pinState = getPinState(channel.pinnedVideo, now)
   const neverSynced = !channel.lastSyncedAt
 
   const handleSync = () => {
@@ -321,7 +328,7 @@ function ChannelCard({ channel, niches, identity, identityError, describeLanguag
           <div className="flex items-center gap-1.5">
             <span className={`h-2 w-2 rounded-full ${neverSynced ? 'bg-amber-400' : 'bg-emerald-400'}`} />
             <span className={`text-xs ${neverSynced ? 'text-amber-400' : 'text-cms-text-dim'}`}>
-              {neverSynced ? 'Nunca' : timeAgo(channel.lastSyncedAt!)}
+              {neverSynced ? 'Nunca' : timeAgo(channel.lastSyncedAt!, now)}
             </span>
           </div>
           <button
@@ -394,7 +401,7 @@ function ChannelCard({ channel, niches, identity, identityError, describeLanguag
             )}
             {channel.latestVideoAt && (
               <span className="text-xs text-cms-text-dim" title={channel.latestVideoAt}>
-                Mais recente: {timeAgo(channel.latestVideoAt)}
+                Mais recente: {timeAgo(channel.latestVideoAt, now)}
               </span>
             )}
           </div>
@@ -415,8 +422,8 @@ function ChannelCard({ channel, niches, identity, identityError, describeLanguag
                   pinState === 'expiring' ? 'font-medium text-amber-500' : 'text-cms-text-dim'
                 }`}>
                   {pinState === 'expiring'
-                    ? `⚠ Expires ${daysLeft(channel.pinnedVideo.pinnedUntil) <= 1 ? 'tomorrow' : `in ${daysLeft(channel.pinnedVideo.pinnedUntil)} days`}`
-                    : `until ${new Date(channel.pinnedVideo.pinnedUntil).toLocaleDateString('pt-BR', { month: 'short', day: 'numeric' })} (${daysLeft(channel.pinnedVideo.pinnedUntil)}d left)`
+                    ? `⚠ Expires ${daysLeft(channel.pinnedVideo.pinnedUntil, now) <= 1 ? 'tomorrow' : `in ${daysLeft(channel.pinnedVideo.pinnedUntil, now)} days`}`
+                    : `until ${new Date(channel.pinnedVideo.pinnedUntil).toLocaleDateString('pt-BR', { timeZone: siteTimezone, month: 'short', day: 'numeric' })} (${daysLeft(channel.pinnedVideo.pinnedUntil, now)}d left)`
                   }
                 </span>
               )}
@@ -744,7 +751,7 @@ function ChannelScheduleEditor({ channel }: { channel: ChannelDashboard }) {
 }
 
 export function DashboardConnected({
-  channels, uncategorizedCount, niches, nichesAvailable, onLookup, onAdd, onUpdateIdentity, onCreateNiche, onRemovalImpact, onRemove, onSetShowcase, showcaseLoadError,
+  channels, uncategorizedCount, niches, nichesAvailable, onLookup, onAdd, onUpdateIdentity, onCreateNiche, onRemovalImpact, onRemove, onSetShowcase, showcaseLoadError, nowMs,
 }: Props) {
   const router = useRouter()
   // identidade estável: o painel não depende dela (compara por conteúdo), mas não há por que recriar o array a cada render
@@ -880,7 +887,7 @@ export function DashboardConnected({
           <div className="grid gap-6 md:grid-cols-2">
             {channels.map(ch => (
               <ChannelCard
-                key={ch.id} channel={ch} niches={niches} identity={identity[ch.id]} identityError={identityErrors[ch.id] ?? null}
+                key={ch.id} nowMs={nowMs} channel={ch} niches={niches} identity={identity[ch.id]} identityError={identityErrors[ch.id] ?? null}
                 describeLanguageChange={describeLanguageChange}
                 onIdentity={(c, next) => void changeIdentity(c, next)} onRemovalImpact={onRemovalImpact} onRemove={onRemove} onRemoved={refresh}
               />

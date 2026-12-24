@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import { heatmapSlotter } from '@/lib/links/heatmap-slot'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,9 +28,10 @@ interface AggregatedMetrics {
 
 // ─── Data loader ─────────────────────────────────────────────────────────────
 
-async function loadMetrics(linkId: string): Promise<AggregatedMetrics> {
+async function loadMetrics(linkId: string, timeZone: string): Promise<AggregatedMetrics> {
   const supabase = getSupabaseServiceClient()
-  const cutoff = new Date(Date.now() - 30 * 86400 * 1000).toISOString().slice(0, 10)
+  // 30 days counting today, the same as the screen beside it.
+  const cutoff = new Date(Date.now() - 29 * 86400 * 1000).toISOString().slice(0, 10)
 
   const { data: rows, error: metricsErr } = await supabase
     .from('link_daily_metrics')
@@ -45,7 +47,9 @@ async function loadMetrics(linkId: string): Promise<AggregatedMetrics> {
   const metrics = (rows ?? []) as DailyMetricRow[]
 
   const clicksByDay = new Map<string, number>()
+  // Hour of day on the site's clock; rows are stored by UTC date and hour.
   const clicksByHour = new Array<number>(24).fill(0)
+  const slot = heatmapSlotter(timeZone)
   const countryMap = new Map<string, number>()
   let mobileClicks = 0
   let desktopClicks = 0
@@ -78,8 +82,9 @@ async function loadMetrics(linkId: string): Promise<AggregatedMetrics> {
 
     if (row.hourly_clicks) {
       for (const [h, c] of Object.entries(row.hourly_clicks)) {
-        const hour = parseInt(h, 10)
-        if (hour >= 0 && hour < 24) {
+        const utcHour = parseInt(h, 10)
+        if (utcHour >= 0 && utcHour < 24) {
+          const { hour } = slot(new Date(`${row.date}T${String(utcHour).padStart(2, '0')}:00:00Z`))
           clicksByHour[hour] = (clicksByHour[hour] ?? 0) + (c as number)
         }
       }
@@ -175,7 +180,7 @@ function ruleBestTime(metrics: AggregatedMetrics): string | null {
   const share = bestWindow / metrics.total
   if (share >= 0.5) {
     const endHour = (bestStart + 4) % 24
-    return `Best time: ${bestStart}h-${endHour}h UTC concentrates ${(share * 100).toFixed(0)}% of clicks. Schedule publications in this interval for maximum reach.`
+    return `Best time: ${bestStart}h-${endHour}h (site time) concentrates ${(share * 100).toFixed(0)}% of clicks. Schedule publications in this interval for maximum reach.`
   }
 
   return null
@@ -244,8 +249,8 @@ const RULES = [
   ruleLowEngagement,
 ]
 
-async function computeInsights(linkId: string): Promise<string[]> {
-  const metrics = await loadMetrics(linkId)
+async function computeInsights(linkId: string, timeZone: string): Promise<string[]> {
+  const metrics = await loadMetrics(linkId, timeZone)
   const insights: string[] = []
 
   for (const rule of RULES) {
@@ -259,8 +264,8 @@ async function computeInsights(linkId: string): Promise<string[]> {
 // ─── Public API (cached 1h) ───────────────────────────────────────────────────
 
 export const getAiInsightsForLink = unstable_cache(
-  async (linkId: string): Promise<string[]> => {
-    return computeInsights(linkId)
+  async (linkId: string, timeZone: string): Promise<string[]> => {
+    return computeInsights(linkId, timeZone)
   },
   ['links-ai-insights'],
   {

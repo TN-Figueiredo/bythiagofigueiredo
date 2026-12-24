@@ -82,6 +82,7 @@ interface EditionEditorProps {
   initialTypeId?: string | null
   userEmail?: string
   siteTimezone?: string
+  nowMs: number
   siteId?: string
   locale?: 'en' | 'pt-BR'
 }
@@ -114,6 +115,7 @@ export function EditionEditor({
   initialTypeId,
   userEmail = '',
   siteTimezone = 'America/Sao_Paulo',
+  nowMs,
   siteId,
   locale = 'pt-BR',
 }: EditionEditorProps) {
@@ -684,6 +686,8 @@ export function EditionEditor({
         scheduledAt={edition?.scheduled_at ?? null}
         sendProgress={null}
         errorMessage={edition?.error_message ?? null}
+        siteTimezone={siteTimezone}
+        nowMs={nowMs}
       />
 
       {/* ── Stats strip (sent/failed only) ─────────────────────────────────── */}

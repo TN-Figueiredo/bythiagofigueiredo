@@ -1,4 +1,5 @@
 import { headers } from 'next/headers'
+import { safeSiteTimezone } from './format-site-datetime'
 
 export interface SiteContext {
   siteId: string
@@ -29,7 +30,7 @@ export async function getSiteContext(): Promise<SiteContext> {
   const siteId = h.get('x-site-id')
   const orgId = h.get('x-org-id')
   const defaultLocale = h.get('x-default-locale') ?? 'en'
-  const timezone = h.get('x-site-timezone') ?? 'America/Sao_Paulo'
+  const timezone = safeSiteTimezone(h.get('x-site-timezone'))
   // Middleware may set an explicit `x-primary-domain` header (Track A
   // follow-up); until then we derive a best-effort value from the request
   // `host` header (strips port for `dev.localhost:3001`).

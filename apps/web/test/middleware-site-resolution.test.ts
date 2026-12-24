@@ -6,6 +6,8 @@ vi.mock('../lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({ /* not used; SupabaseRingContext is mocked */ }),
 }))
 
+const siteRow = vi.hoisted(() => ({ timezone: 'America/Sao_Paulo' as string | null }))
+
 // Mock SupabaseRingContext from the package — isolate middleware from real DB
 vi.mock('@tn-figueiredo/cms/ring', () => {
   return {
@@ -22,7 +24,7 @@ vi.mock('@tn-figueiredo/cms/ring', () => {
             slug: 'bythiagofigueiredo',
             created_at: '',
             updated_at: '',
-            timezone: 'America/Sao_Paulo',
+            timezone: siteRow.timezone,
           })
         }
         return Promise.resolve(null)
@@ -39,7 +41,11 @@ vi.mock('@tn-figueiredo/auth-nextjs/middleware', () => ({
   },
 }))
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.resetModules() // the middleware caches the site row per host
+  siteRow.timezone = 'America/Sao_Paulo'
+})
 
 describe('middleware site resolution', () => {
   it('sets x-site-id, x-org-id, x-default-locale, x-site-timezone headers for a known host', async () => {
@@ -51,6 +57,16 @@ describe('middleware site resolution', () => {
     expect(res.headers.get('x-site-id')).toBe('site-1')
     expect(res.headers.get('x-org-id')).toBe('org-1')
     expect(res.headers.get('x-default-locale')).toBe('pt-BR')
+    expect(res.headers.get('x-site-timezone')).toBe('America/Sao_Paulo')
+  })
+
+  it.each([null, '', 'Brasil/SP'])('falls back to the default timezone when the column is %j', async (stored) => {
+    siteRow.timezone = stored
+    const { default: middleware } = await import('../src/middleware')
+    const req = new NextRequest(
+      new Request('http://bythiagofigueiredo.com/blog', { headers: { host: 'bythiagofigueiredo.com' } }),
+    )
+    const res = await middleware(req)
     expect(res.headers.get('x-site-timezone')).toBe('America/Sao_Paulo')
   })
 

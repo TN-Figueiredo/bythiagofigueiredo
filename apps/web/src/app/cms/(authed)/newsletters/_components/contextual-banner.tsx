@@ -1,5 +1,6 @@
 'use client'
 
+import { useSyncExternalStore } from 'react'
 import { Info, Clock, Loader2, XCircle } from 'lucide-react'
 import { formatSiteDateTime } from '@/lib/cms/format-site-datetime'
 
@@ -9,6 +10,8 @@ interface ContextualBannerProps {
   sendProgress: { sent: number; total: number } | null
   errorMessage: string | null
   siteTimezone?: string
+  /** Server clock at render time, so both sides count the same days. */
+  nowMs: number
 }
 
 // Reasons the send job records when it refuses an edition.
@@ -23,7 +26,12 @@ const SEND_BLOCKED = new Map([
   ],
 ])
 
-export function ContextualBanner({ status, scheduledAt, sendProgress, errorMessage, siteTimezone }: ContextualBannerProps) {
+const subscribe = () => () => {}
+
+export function ContextualBanner({ status, scheduledAt, sendProgress, errorMessage, siteTimezone, nowMs }: ContextualBannerProps) {
+  // The viewer's own timezone only exists in the browser.
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false)
+
   if (status === null) {
     return (
       <div className="flex items-center gap-2 px-5 py-2.5 border-b" style={{ background: 'rgba(99,102,241,0.04)', borderColor: 'rgba(99,102,241,0.1)' }}>
@@ -37,7 +45,7 @@ export function ContextualBanner({ status, scheduledAt, sendProgress, errorMessa
 
   if (status === 'scheduled' && scheduledAt) {
     const scheduledDate = new Date(scheduledAt)
-    const diff = scheduledDate.getTime() - Date.now()
+    const diff = scheduledDate.getTime() - nowMs
     const days = Math.max(0, Math.ceil(diff / 86_400_000))
     const timeLabel = days === 0 ? 'today' : days === 1 ? 'in 1 day' : `in ${days} days`
     const tz = siteTimezone ?? 'America/Sao_Paulo'
@@ -51,7 +59,7 @@ export function ContextualBanner({ status, scheduledAt, sendProgress, errorMessa
             Scheduled for{' '}
             <strong>{fmt.primary} {fmt.tzAbbr}</strong>
           </span>
-          {fmt.local && (
+          {hydrated && fmt.local && (
             <>
               <span className="text-[#4b5563]">&middot;</span>
               <span className="text-xs text-[#6b7280]">{fmt.local} {fmt.localTzAbbr}</span>

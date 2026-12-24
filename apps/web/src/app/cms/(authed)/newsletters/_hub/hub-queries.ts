@@ -2,7 +2,7 @@ import { unstable_cache } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { generateCadenceSlots, describePattern } from '@/lib/newsletter/cadence-slots'
 import type { CadencePattern } from '@/lib/newsletter/cadence-pattern'
-import { todayInSiteTz, toDateStringInTz } from '@/lib/cms/format-site-datetime'
+import { todayInSiteTz, toDateStringInTz, safeSiteTimezone } from '@/lib/cms/format-site-datetime'
 import { normalizeTime } from '@/lib/newsletter/format'
 import type {
   NewsletterHubSharedData,
@@ -49,7 +49,7 @@ export const fetchSharedData = unstable_cache(
       .gte('last_sent_at', oneDayAgo)
 
     // Compute missed cadence slots (last 30 days) for schedule tab badge
-    const siteTimezone = (site?.timezone as string) ?? 'America/Sao_Paulo'
+    const siteTimezone = safeSiteTimezone(site?.timezone as string | null)
     let scheduleMissed = 0
     const todayStr = todayInSiteTz(siteTimezone)
     const thirtyDaysAgo = toDateStringInTz(new Date(Date.now() - THIRTY_DAYS_MS), siteTimezone)
@@ -449,7 +449,7 @@ export const fetchScheduleData = unstable_cache(
         .order('created_at'),
     ])
 
-    const siteTimezone = (siteRow?.timezone as string) ?? 'America/Sao_Paulo'
+    const siteTimezone = safeSiteTimezone(siteRow?.timezone as string | null)
 
     const typeMap = new Map<string, { name: string; color: string; cadencePattern: CadencePattern | null; paused: boolean }>()
     for (const t of typeRows ?? []) {
@@ -726,7 +726,7 @@ export const fetchAutomationsData = unstable_cache(
     ].map((c) => ({ ...c, lastRuns: (cronMap.get(c.name) ?? []).slice(0, 5) }))
 
     const allCronsHealthy = cronJobs.every((c) => c.lastRuns.length === 0 || c.lastRuns[0]?.success)
-    const autoSiteTimezone = (siteRow?.timezone as string) ?? 'America/Sao_Paulo'
+    const autoSiteTimezone = safeSiteTimezone(siteRow?.timezone as string | null)
     const todayStart = todayInSiteTz(autoSiteTimezone)
     const eventsToday = (cronRuns ?? []).filter((r) => (r.started_at as string).startsWith(todayStart)).length
     const successRate = (cronRuns ?? []).length > 0 ? ((cronRuns ?? []).filter((r) => r.status === 'ok').length / (cronRuns ?? []).length) * 100 : 100

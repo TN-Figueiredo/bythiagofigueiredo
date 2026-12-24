@@ -46,14 +46,14 @@ describe('FeedGrid', () => {
   })
 
   it('renders one card per item', () => {
-    render(<FeedGrid items={[makeItem(), makeItem({ id: 'p2', title: 'Post Two' })]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[makeItem(), makeItem({ id: 'p2', title: 'Post Two' })]} />)
     expect(screen.getAllByRole('listitem').length).toBe(2)
     expect(screen.getByText('Post One')).toBeDefined()
     expect(screen.getByText('Post Two')).toBeDefined()
   })
 
   it('renders the status filter group', () => {
-    render(<FeedGrid items={[makeItem()]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[makeItem()]} />)
     expect(screen.getByRole('group', { name: 'Filtrar por status' })).toBeDefined()
     expect(screen.getByText('Tudo')).toBeDefined()
     expect(screen.getByText('No ar')).toBeDefined()
@@ -62,34 +62,34 @@ describe('FeedGrid', () => {
   })
 
   it('pushes the status param when a filter is clicked', () => {
-    render(<FeedGrid items={[makeItem()]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[makeItem()]} />)
     fireEvent.click(screen.getByText('Agendados'))
     expect(mockPush).toHaveBeenCalledWith('/cms/social?status=scheduled')
   })
 
   it('clears the status param when "Tudo" is clicked', () => {
     mockSearch = new URLSearchParams('status=failed')
-    render(<FeedGrid items={[makeItem()]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[makeItem()]} />)
     fireEvent.click(screen.getByText('Tudo'))
     expect(mockPush).toHaveBeenCalledWith('/cms/social?')
   })
 
   it('marks the active filter with aria-pressed', () => {
     mockSearch = new URLSearchParams('status=published')
-    render(<FeedGrid items={[makeItem()]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[makeItem()]} />)
     expect(screen.getByText('No ar').closest('button')?.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Tudo').closest('button')?.getAttribute('aria-pressed')).toBe('false')
   })
 
   it('renders empty state when there are no items', () => {
-    render(<FeedGrid items={[]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[]} />)
     expect(screen.getByText('Nenhum post encontrado')).toBeDefined()
     expect(screen.getByText('Crie seu primeiro post para comecar')).toBeDefined()
   })
 
   it('renders filter-aware empty state when a filter is active', () => {
     mockSearch = new URLSearchParams('status=failed')
-    render(<FeedGrid items={[]} />)
+    render(<FeedGrid nowMs={Date.now()} items={[]} />)
     expect(screen.getByText('Nenhum post falhas')).toBeDefined()
     expect(screen.getByText('Tente outro filtro ou crie um novo post')).toBeDefined()
   })

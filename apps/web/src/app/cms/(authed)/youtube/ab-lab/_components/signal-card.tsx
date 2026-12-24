@@ -1,8 +1,11 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { Activity } from 'lucide-react'
 
 interface SignalCardProps {
+  /** Server clock at render time. */
+  nowMs: number
   live?: {
     viewsDelta: number
     likesDelta: number
@@ -11,8 +14,8 @@ interface SignalCardProps {
   }
 }
 
-function elapsedText(polledAt: string): string {
-  const elapsed = Date.now() - new Date(polledAt).getTime()
+function elapsedText(polledAt: string, now: number): string {
+  const elapsed = now - new Date(polledAt).getTime()
   const minutes = Math.floor(elapsed / 60_000)
   if (minutes < 1) return 'agora'
   if (minutes < 60) return `há ${minutes} min`
@@ -20,7 +23,8 @@ function elapsedText(polledAt: string): string {
   return `há ${hours}h`
 }
 
-export function SignalCard({ live }: SignalCardProps) {
+export function SignalCard({ live, nowMs }: SignalCardProps) {
+  const now = useNowMs(nowMs)
   return (
     <div className="rounded-[12px] border border-cms-border bg-cms-surface overflow-hidden">
       {/* card-head */}
@@ -33,7 +37,7 @@ export function SignalCard({ live }: SignalCardProps) {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ background: 'var(--cms-green)' }} />
               <span className="relative inline-flex rounded-full h-[5px] w-[5px]" style={{ background: 'var(--cms-green)' }} />
             </span>
-            ao vivo · {elapsedText(live.polledAt)}
+            ao vivo · {elapsedText(live.polledAt, now)}
           </span>
         )}
       </div>

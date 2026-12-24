@@ -4,7 +4,7 @@ import { render, screen, cleanup } from '@testing-library/react'
 import { ContextualBanner } from '@/app/cms/(authed)/newsletters/_components/contextual-banner'
 
 const banner = (errorMessage: string) =>
-  render(<ContextualBanner status="failed" scheduledAt={null} sendProgress={null} errorMessage={errorMessage} />)
+  render(<ContextualBanner nowMs={Date.now()} status="failed" scheduledAt={null} sendProgress={null} errorMessage={errorMessage} />)
 
 describe('ContextualBanner send blocked', () => {
   afterEach(cleanup)

@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import { Download } from 'lucide-react'
 
 type RangeId = '7d' | '30d' | '90d' | '1y'
@@ -20,20 +22,21 @@ interface RangeTabsProps {
   exporting?: boolean
 }
 
-function formatDateRange(rangeId: RangeId): string {
+function formatDateRange(rangeId: RangeId, timeZone: string): string {
   const days = RANGE_DAYS[rangeId]
   const end = new Date()
   const start = new Date(end.getTime() - days * 86_400_000)
-  const fmt = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')
+  const fmt = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short' }).replace('.', '')
   return `${fmt(start)} → ${fmt(end)}`
 }
 
 export function RangeTabs({ value, onChange, onExport, exporting }: RangeTabsProps) {
+  const siteTimezone = useSiteTimezone()
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
       {/* Left: period label */}
       <span style={{ fontSize: '12.5px', color: 'var(--ink-dim)' }}>
-        Comparando com período anterior · <span className="mono">{formatDateRange(value)}</span>
+        Comparando com período anterior · <span className="mono">{formatDateRange(value, siteTimezone)}</span>
       </span>
 
       {/* Right: range tabs + CSV */}

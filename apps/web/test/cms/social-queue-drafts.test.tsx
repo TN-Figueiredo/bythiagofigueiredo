@@ -46,30 +46,30 @@ const queueItems = [
 
 describe('QueueList', () => {
   it('renders one row per queued item', () => {
-    render(<QueueList initialItems={queueItems} />)
+    render(<QueueList nowMs={Date.now()} initialItems={queueItems} />)
     expect(screen.getAllByRole('listitem').length).toBe(2)
   })
 
   it('renders titles linking to the post detail', () => {
-    render(<QueueList initialItems={queueItems} />)
+    render(<QueueList nowMs={Date.now()} initialItems={queueItems} />)
     expect(screen.getByText('First in line').closest('a')?.getAttribute('href')).toBe('/cms/social/q1')
     expect(screen.getByText('Second in line').closest('a')?.getAttribute('href')).toBe('/cms/social/q2')
   })
 
   it('renders position numbers in queue order', () => {
-    render(<QueueList initialItems={queueItems} />)
+    render(<QueueList nowMs={Date.now()} initialItems={queueItems} />)
     expect(screen.getByText('1')).toBeDefined()
     expect(screen.getByText('2')).toBeDefined()
   })
 
   it('renders a drag handle per item', () => {
-    render(<QueueList initialItems={queueItems} />)
+    render(<QueueList nowMs={Date.now()} initialItems={queueItems} />)
     expect(screen.getByLabelText('Arrastar First in line')).toBeDefined()
     expect(screen.getByLabelText('Arrastar Second in line')).toBeDefined()
   })
 
   it('renders the queue explainer copy', () => {
-    render(<QueueList initialItems={queueItems} />)
+    render(<QueueList nowMs={Date.now()} initialItems={queueItems} />)
     expect(screen.getByText(/A fila publica nos seus melhores horarios/)).toBeDefined()
   })
 })

@@ -56,6 +56,7 @@ describe('(b) inbox — notifications/_components/inbox-client.tsx', () => {
   it('renders an Open button that marks read and navigates', async () => {
     render(
       <InboxClient
+        nowMs={Date.now()}
         initialNotifications={[notification()]}
         totalCount={1}
         unreadCount={1}
@@ -73,6 +74,7 @@ describe('(b) inbox — notifications/_components/inbox-client.tsx', () => {
   it('renders no Open button when action_href is null', () => {
     render(
       <InboxClient
+        nowMs={Date.now()}
         initialNotifications={[notification({ action_href: null })]}
         totalCount={1}
         unreadCount={1}
