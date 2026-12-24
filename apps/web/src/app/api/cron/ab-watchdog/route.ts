@@ -9,12 +9,12 @@ import { faseNovaTentativa, zeroNovaTentativa } from '@/lib/youtube/ab-watchdog-
 import type { ResultadoNovaTentativa } from '@/lib/youtube/ab-watchdog-nova-tentativa'
 import { podarRetratosDeCanal } from '@/lib/youtube/competitor-snapshot-prune'
 import * as Sentry from '@sentry/nextjs'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const maxDuration = 60
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

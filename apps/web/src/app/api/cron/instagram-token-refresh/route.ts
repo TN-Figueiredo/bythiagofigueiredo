@@ -24,6 +24,7 @@ import {
   fanOutToSiteAdminsDetailed,
 } from '@/lib/notifications/fan-out-to-admins'
 import type { InstagramAccountRow, SyncResult } from '@/lib/instagram/types'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 export const runtime = 'nodejs'
 // 180: o projeto já entrega quatro crons com 300 no plano Pro.
@@ -71,8 +72,7 @@ function errMessage(err: unknown): string {
 }
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
 

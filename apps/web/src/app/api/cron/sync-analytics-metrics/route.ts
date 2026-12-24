@@ -14,6 +14,7 @@ import { parsePassos, type PassoParcial } from '@/lib/youtube/coleta/passos-parc
 import { conferirBanco, ehSchemaAusente, pushUnico } from '@/lib/youtube/coleta/schema'
 import type { Json } from '@/types/database.types'
 import * as Sentry from '@sentry/nextjs'
+import { isCronAuthorized } from '@/lib/cron/auth'
 
 const YT_ANALYTICS_BASE = 'https://youtubeanalytics.googleapis.com/v2/reports'
 
@@ -362,8 +363,7 @@ function separarAcaoDoDono(resumo: Record<string, unknown>): { resto: Record<str
 const NOME_PARCIAL = 'sync-analytics-metrics-parcial'
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

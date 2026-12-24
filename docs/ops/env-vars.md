@@ -53,6 +53,8 @@ derruba a reconexão de publicação junto. Ligue só depois que as duas permiss
 para o app (App Review / acesso avançado) e reconecte uma vez; enquanto estiver desligado, as
 chamadas a `/insights` do `metrics-poller` falham por entrega e aparecem em `cron_runs`.
 
+`GIPHY_API_KEY` (opcional): chave usada pelo proxy `app/api/giphy` (busca de GIF no editor de QR).
+
 `YT_ANALYTICS_SYNC_WINDOW_DAYS` (opcional, default `90`): controla o tamanho da janela consultada na YouTube Analytics API pelo cron `app/api/cron/sync-analytics-metrics/route.ts`.
 
 `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET` (App Dashboard > Instagram > API setup with Instagram login >
