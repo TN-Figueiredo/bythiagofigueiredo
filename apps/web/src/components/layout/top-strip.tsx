@@ -20,7 +20,7 @@ export function TopStrip() {
 
   return (
     <div
-      className="top-strip-bar"
+      className="top-strip-bar pl-7 pr-[18px] min-[360px]:pr-7"
       style={{
         position: 'fixed',
         top: 0,
@@ -28,14 +28,13 @@ export function TopStrip() {
         right: 0,
         zIndex: 999,
         height: 44,
-        background: 'color-mix(in srgb, var(--pb-bg) 94%, transparent)',
+        background: 'var(--pb-strip)',
         backdropFilter: 'blur(14px)',
         WebkitBackdropFilter: 'blur(14px)',
         borderBottom: '1px solid var(--pb-line)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'flex-end',
-        padding: '0 28px',
       }}
     >
       <div
@@ -43,7 +42,7 @@ export function TopStrip() {
         className="font-jetbrains"
         style={{
           display: 'flex',
-          background: 'color-mix(in srgb, var(--pb-ink) 8%, transparent)',
+          background: 'var(--pb-pill)',
           borderRadius: 999,
           padding: 3,
           fontSize: 11,
@@ -70,10 +69,15 @@ export function TopStrip() {
             hrefLang="pt"
             style={{
               color: 'var(--pb-ink)',
-              borderRadius: 999,
-              padding: '4px 10px',
               textDecoration: 'none',
-              opacity: 0.6,
+              opacity: 0.7,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: 44,
+              position: 'relative',
+              padding: '13.25px 14.5px 14.25px',
+              margin: '-9.25px -4.5px -10.25px',
             }}
           >
             PT
@@ -98,10 +102,15 @@ export function TopStrip() {
             hrefLang="en"
             style={{
               color: 'var(--pb-ink)',
-              borderRadius: 999,
-              padding: '4px 10px',
               textDecoration: 'none',
-              opacity: 0.6,
+              opacity: 0.7,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: 44,
+              position: 'relative',
+              padding: '13.25px 14.5px 14.25px',
+              margin: '-9.25px -4.5px -10.25px',
             }}
           >
             EN

@@ -536,6 +536,10 @@
   --pb-on-cover: #FFF4ED;
 }
 
+/* ─── Faixa do idioma (top-strip.tsx) ─── */
+:root, [data-theme="dark"] { --pb-strip: rgba(26,23,20,.94); --pb-pill: rgba(245,239,230,.08); }
+[data-theme="light"]       { --pb-strip: rgba(247,241,232,.94); --pb-pill: rgba(31,27,23,.08); }
+
 /* ─── Print palette ─── */
 @media print {
   :root, [data-theme="dark"], [data-theme="light"] {
@@ -549,6 +553,8 @@
     --pb-accent:      #1a1a1a;
     --pb-accent-deep: #1a1a1a;
     --pb-accent-text: #1a1a1a;
+    --pb-strip:       #ffffff;
+    --pb-pill:        rgba(0,0,0,.06);
     --pb-surf-yt: #ffffff;
     --pb-polaroid: #ffffff;
     --pb-field: #666666;
@@ -606,6 +612,15 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--pb-accent);
   outline-offset: 3px;
+}
+
+/* Faixa do idioma: o link é maior que a pílula, então o anel é desenhado por dentro. */
+.top-strip-bar a:focus-visible { outline: 2px solid transparent; }
+/* o ::after herda a opacidade do link: opaco no foco, para o anel passar de 3:1 (WCAG 1.4.11). */
+.top-strip-bar a:focus-visible { opacity: 1 !important; }
+.top-strip-bar a:focus-visible::after {
+  content: ''; position: absolute; inset: 7.25px 2.5px 8.25px;
+  border: 2px solid var(--pb-accent); border-radius: 999px; pointer-events: none;
 }
 
 /* Blog editor: content areas use left-border accent, not outline rings */

@@ -23,7 +23,7 @@ export function GlobalHeader({ locale, currentTheme, variant, ctas, t, channelUr
       }}
     >
       <div
-        className="px-[18px] md:px-7 gap-3 md:gap-6"
+        className="pl-[18px] pr-1.5 gap-2 min-[360px]:pr-[18px] min-[360px]:gap-3 md:px-7 md:gap-6"
         style={{
           maxWidth: 1280,
           margin: '0 auto',

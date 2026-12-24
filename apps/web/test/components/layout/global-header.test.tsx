@@ -43,7 +43,7 @@ describe('GlobalHeader', () => {
     expect(inner.style.paddingTop).toBe('8px')
     expect(inner.style.paddingBottom).toBe('8px')
     expect(inner.style.gap).toBe('')
-    expect(inner.className).toContain('gap-3')
+    expect(inner.className).toContain('min-[360px]:gap-3')
     expect(inner.className).toContain('md:gap-6')
   })
 
@@ -137,5 +137,16 @@ describe('GlobalHeader', () => {
     const brand = document.querySelector('header a[aria-label="by Thiago Figueiredo"]')!
     expect(brand.className).toContain('min-h-[44px]')
     expect(brand.className).toContain('inline-flex')
+  })
+
+  it('abaixo de 360 px encurta o espaço à direita, sem padding lateral inline', () => {
+    const { container } = render(<GlobalHeader {...defaultProps} />)
+    const inner = container.querySelector('header')!.firstElementChild as HTMLElement
+    expect(inner.style.padding).toBe('')
+    expect(inner.style.paddingLeft).toBe('')
+    expect(inner.style.paddingRight).toBe('')
+    expect(inner.className.split(' ')).toEqual([
+      'pl-[18px]', 'pr-1.5', 'gap-2', 'min-[360px]:pr-[18px]', 'min-[360px]:gap-3', 'md:px-7', 'md:gap-6',
+    ])
   })
 })
