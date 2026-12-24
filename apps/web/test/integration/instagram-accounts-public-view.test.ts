@@ -31,7 +31,7 @@ import {
   signUserJwt, seedSite, seedRbacScenario, cleanupRbacScenario, type RbacScenario,
 } from '../helpers/db-seed'
 
-const PG_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
 
 /**
  * Colunas que NENHUM papel PostgREST (`authenticated`/`anon`) pode ler.
