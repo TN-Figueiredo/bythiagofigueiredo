@@ -84,7 +84,9 @@ vi.mock('@/lib/pipeline/blog-sync', () => ({ syncPipelineOnPostStatusChange: syn
 // UpdatePostInput.translation type doesn't include seo_extras, so the action
 // applies it via a direct supabase update on blog_translations).
 const { seoExtrasUpdateEqMock, seoExtrasUpdateBuilder, seoExtrasUpdateMock, fromMock } = vi.hoisted(() => {
-  const seoExtrasUpdateEqMock = vi.fn().mockResolvedValue({ data: null, error: null })
+  const seoExtrasUpdateEqMock = vi.fn(() => ({
+    select: () => Promise.resolve({ data: [{ id: 'x' }], error: null }),
+  }))
   const seoExtrasUpdateBuilder = {
     eq: vi.fn(() => ({ eq: seoExtrasUpdateEqMock })),
   }
@@ -101,6 +103,16 @@ const { seoExtrasUpdateEqMock, seoExtrasUpdateBuilder, seoExtrasUpdateMock, from
   }))
   return { seoExtrasUpdateEqMock, seoExtrasUpdateBuilder, seoExtrasUpdateMock, fromMock }
 })
+// Fim de um update: `.select('id')` devolve a linha gravada, ou o erro pedido.
+const { gravou } = vi.hoisted(() => ({
+  gravou: (res: { error: unknown } = { error: null }) => {
+    const q = {
+      eq: () => q,
+      select: () => Promise.resolve({ data: res.error ? null : [{ id: 'x' }], error: res.error }),
+    }
+    return q
+  },
+}))
 // A linha do idioma já existe nestes casos; a criação está em test/cms/blog-novo-idioma.test.ts.
 vi.mock('@/lib/cms/blog-locale', async (orig) => ({
   ...(await orig<typeof import('@/lib/cms/blog-locale')>()),
@@ -167,21 +179,21 @@ describe('savePost', () => {
 describe('savePost: gravação do corpo que volta com {error}', () => {
   const corpo = { content_mdx: '', title: 'T', slug: 's', content_json: { type: 'doc', content: [] } }
   const falha = { error: { message: 'boom' } }
-  const eqDuplo = () => ({ eq: () => Promise.resolve({ error: null }) })
+  const eqDuplo = () => gravou()
 
   beforeEach(() => {
     vi.mocked(authGuards.requireSiteAdminForRow).mockResolvedValue({ siteId: 's1' })
   })
 
   it.each([
-    ['blog_translations.update', 'blog_translations', { update: () => ({ eq: () => ({ eq: () => Promise.resolve(falha) }) }) }],
-    ['blog_posts.update', 'blog_posts', { update: () => ({ eq: () => Promise.resolve(falha) }) }],
+    ['blog_translations.update', 'blog_translations', { update: () => gravou(falha) }],
+    ['blog_posts.update', 'blog_posts', { update: () => gravou(falha) }],
     ['post_hashtags.delete', 'post_hashtags', { delete: () => ({ eq: () => Promise.resolve(falha) }) }],
     ['post_hashtags.insert', 'post_hashtags', { delete: () => ({ eq: () => Promise.resolve({ error: null }) }), insert: () => Promise.resolve(falha) }],
   ])('%s', async (_nome, alvo, builder) => {
     const padrao = fromMock.getMockImplementation()!
     fromMock.mockImplementation(((table: string) =>
-      table === alvo ? builder : { update: () => ({ eq: eqDuplo }) }) as never)
+      table === alvo ? builder : { update: eqDuplo }) as never)
     try {
       const result = await savePost('p1', 'pt-BR', { ...corpo, tag_id: 't1', hashtag_ids: ['h1'] })
       expect(result).toEqual({ ok: false, error: 'db_error', message: 'boom' })
@@ -193,7 +205,7 @@ describe('savePost: gravação do corpo que volta com {error}', () => {
   it('MDX: erro ao gravar seo_extras ou hashtags também volta', async () => {
     const padrao = fromMock.getMockImplementation()!
     fromMock.mockImplementation((() => ({
-      update: () => ({ eq: eqDuplo }),
+      update: eqDuplo,
       delete: () => ({ eq: () => Promise.resolve(falha) }),
     })) as never)
     try {
@@ -211,8 +223,7 @@ describe('savePost MDX: cada escrita que volta com {error}', () => {
   // O update falha só quando o patch tem a coluna: separa seo_extras do txPatch na mesma tabela.
   const porColuna = (coluna?: string) => ({
     update: (patch: Record<string, unknown>) => {
-      const res = Promise.resolve(coluna && coluna in patch ? falha : ok)
-      return { eq: () => Object.assign(res.then((r) => r), { eq: () => res }) }
+      return gravou(coluna && coluna in patch ? falha : ok)
     },
     delete: () => ({ eq: () => Promise.resolve(ok) }),
     insert: () => Promise.resolve(ok),

@@ -67,8 +67,8 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 vi.mock('@/lib/pipeline/blog-sync', () => ({ syncPipelineOnPostStatusChange: async () => {} }))
 
-import { savePost } from '@/app/cms/(authed)/blog/[id]/edit/actions'
-import { addLocale } from '@/app/cms/(authed)/blog/actions'
+import { savePost, saveCoverImage, saveDistributionPlan, savePostField } from '@/app/cms/(authed)/blog/[id]/edit/actions'
+import { addLocale, bulkPublish, bulkArchive, changeTranslationLocale } from '@/app/cms/(authed)/blog/actions'
 
 const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }] }
 const EN = { title: 'Hello', slug: 'hello', content_mdx: '', content_json: doc }
@@ -128,3 +128,25 @@ describe('savePost cria o idioma que não existe', () => {
   })
 })
 
+describe('escrita com 0 linhas não é sucesso', () => {
+  it('capa, plano e campo', async () => {
+    h.posts.length = 0
+    h.txs.length = 0
+    expect((await saveCoverImage('p1', null)).ok).toBe(false)
+    expect((await saveDistributionPlan('p1', {})).ok).toBe(false)
+    expect((await savePostField('p1', 'en', 'category', 'tech')).ok).toBe(false)
+    expect((await savePostField('p1', 'en', 'excerpt', 'x')).ok).toBe(false)
+  })
+
+  it('gravação do texto num post que já não existe', async () => {
+    h.posts.length = 0
+    expect(await savePost('p1', 'pt', { title: 'Novo', slug: 'ola', content_mdx: '', content_json: doc, category: 'tech' }))
+      .toMatchObject({ ok: false, error: 'db_error' })
+  })
+
+  it('ações em lote e troca de idioma', async () => {
+    expect((await bulkPublish(['sumiu'])).ok).toBe(false)
+    expect((await bulkArchive(['sumiu'])).ok).toBe(false)
+    expect(await changeTranslationLocale('p1', 'en', 'es')).toEqual({ ok: false, error: 'not_found' })
+  })
+})

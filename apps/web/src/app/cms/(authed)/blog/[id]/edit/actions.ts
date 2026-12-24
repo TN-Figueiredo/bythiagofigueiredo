@@ -56,6 +56,11 @@ function writeFailed(error: { message: string }) {
   return { ok: false as const, error: 'db_error' as const, message: error.message }
 }
 
+// 0 linhas não vem como erro: sem conferir, o "salvo" seria falso.
+function writeProblem({ data, error }: { data: unknown[] | null; error: { message: string } | null }): string | null {
+  return error?.message ?? (data?.length ? null : 'not_found')
+}
+
 export async function savePost(
   id: string,
   locale: string,
@@ -123,12 +128,13 @@ export async function savePost(
       if (input.notes !== undefined) txPatch.notes = input.notes && input.notes.length > 0 ? input.notes : null
       if (input.pull_quote !== undefined) txPatch.pull_quote = input.pull_quote || null
       if (input.key_points !== undefined) txPatch.key_points = input.key_points && input.key_points.length > 0 ? input.key_points : null
-      const { error } = await supabase
+      const failed = writeProblem(await supabase
         .from('blog_translations')
         .update(txPatch)
         .eq('post_id', id)
         .eq('locale', locale)
-      if (error) return writeFailed(error)
+        .select('id'))
+      if (failed) return writeFailed({ message: failed })
     } catch (e) {
       return { ok: false, error: 'db_error' as const, message: e instanceof Error ? e.message : String(e) }
     }
@@ -141,8 +147,8 @@ export async function savePost(
       if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
       if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
       if (Object.keys(postPatch).length > 0) {
-        const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
-        if (error) return writeFailed(error)
+        const failed = writeProblem(await supabase.from('blog_posts').update(postPatch).eq('id', id).select('id'))
+        if (failed) return writeFailed({ message: failed })
       }
     }
 
@@ -224,8 +230,8 @@ export async function savePost(
     if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
     if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
     if (Object.keys(postPatch).length > 0) {
-      const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
-      if (error) return writeFailed(error)
+      const failed = writeProblem(await supabase.from('blog_posts').update(postPatch).eq('id', id).select('id'))
+      if (failed) return writeFailed({ message: failed })
     }
   }
 
@@ -244,12 +250,13 @@ export async function savePost(
   if (seoExtras !== null) {
     try {
       const supabase = getSupabaseServiceClient()
-      const { error } = await supabase
+      const failed = writeProblem(await supabase
         .from('blog_translations')
         .update({ seo_extras: seoExtras })
         .eq('post_id', id)
         .eq('locale', locale)
-      if (error) return writeFailed(error)
+        .select('id'))
+      if (failed) return writeFailed({ message: failed })
     } catch (e) {
       return {
         ok: false,
@@ -271,12 +278,13 @@ export async function savePost(
 
     if (Object.keys(txPatch).length > 0) {
       const supabase = getSupabaseServiceClient()
-      const { error } = await supabase
+      const failed = writeProblem(await supabase
         .from('blog_translations')
         .update(txPatch)
         .eq('post_id', id)
         .eq('locale', locale)
-      if (error) return writeFailed(error)
+        .select('id'))
+      if (failed) return writeFailed({ message: failed })
     }
   }
 
@@ -432,11 +440,12 @@ export async function saveCoverImage(
     return { ok: false, error: 'invalid_url' }
   }
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const failed = writeProblem(await supabase
     .from('blog_posts')
     .update({ cover_image_url: url })
     .eq('id', postId)
-  if (error) return { ok: false, error: error.message }
+    .select('id'))
+  if (failed) return { ok: false, error: failed }
   return { ok: true }
 }
 
@@ -555,11 +564,12 @@ export async function saveDistributionPlan(
     }
   }
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const failed = writeProblem(await supabase
     .from('blog_posts')
     .update({ distribution_plan: plan })
     .eq('id', postId)
-  if (error) return { ok: false, error: 'db_error' }
+    .select('id'))
+  if (failed) return { ok: false, error: 'db_error' }
   return { ok: true }
 }
 
@@ -591,18 +601,20 @@ export async function savePostField(
   locale = toDbLocale(locale)
 
   if (POST_LEVEL_FIELDS.has(field)) {
-    const { error } = await supabase
+    const failed = writeProblem(await supabase
       .from('blog_posts')
       .update({ [field]: value })
       .eq('id', postId)
-    if (error) return { ok: false, error: 'db_error' }
+      .select('id'))
+    if (failed) return { ok: false, error: 'db_error' }
   } else {
-    const { error } = await supabase
+    const failed = writeProblem(await supabase
       .from('blog_translations')
       .update({ [field]: value })
       .eq('post_id', postId)
       .eq('locale', locale)
-    if (error) return { ok: false, error: 'db_error' }
+      .select('id'))
+    if (failed) return { ok: false, error: 'db_error' }
   }
 
   if (SEO_FIELDS.has(field)) {

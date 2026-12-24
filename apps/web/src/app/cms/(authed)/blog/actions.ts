@@ -43,6 +43,7 @@ export async function bulkPublish(
   if (error) return { ok: false, error: error.message }
 
   const published = data ?? []
+  if (published.length === 0) return { ok: false, error: 'no_posts_updated' }
   for (const post of published) {
     const postLocale = (post as { id: string; locale?: string }).locale
     const translations = (post as { id: string; blog_translations: Array<{ locale: string; slug: string }> }).blog_translations ?? []
@@ -108,6 +109,7 @@ export async function bulkArchive(
   if (error) return { ok: false, error: error.message }
 
   const archived = data ?? []
+  if (archived.length === 0) return { ok: false, error: 'no_posts_updated' }
   for (const post of archived) {
     const translations = (post as { id: string; blog_translations: Array<{ locale: string; slug: string }> }).blog_translations ?? []
     for (const tx of translations) {
@@ -198,9 +200,10 @@ export async function bulkChangeAuthor(
     .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'no_posts_updated' }
 
   revalidatePath('/cms/blog')
-  return { ok: true, count: (data ?? []).length }
+  return { ok: true, count: data.length }
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -553,13 +556,15 @@ export async function changeTranslationLocale(
 
   if (existing) return { ok: false, error: 'locale_exists' }
 
-  const { error: txError } = await supabase
+  const { data: moved, error: txError } = await supabase
     .from('blog_translations')
     .update({ locale: toLocale })
     .eq('post_id', postId)
     .eq('locale', fromLocale)
+    .select('id')
 
   if (txError) return { ok: false, error: txError.message }
+  if (!moved?.length) return { ok: false, error: 'not_found' }
 
   const { data: post } = await supabase
     .from('blog_posts')
@@ -569,11 +574,14 @@ export async function changeTranslationLocale(
     .single()
 
   if (post && post.locale === fromLocale) {
-    await supabase
+    const { data: changed, error: postError } = await supabase
       .from('blog_posts')
       .update({ locale: toLocale })
       .eq('id', postId)
       .eq('site_id', siteId)
+      .select('id')
+    if (postError) return { ok: false, error: postError.message }
+    if (!changed?.length) return { ok: false, error: 'not_found' }
   }
 
   revalidateBlogHub(siteId)
@@ -625,11 +633,14 @@ export async function removeTranslationLocale(
   if (post && post.locale === locale) {
     const remaining = translations.filter(t => t.locale !== locale)
     if (remaining[0]) {
-      await supabase
+      const { data: changed, error: postError } = await supabase
         .from('blog_posts')
         .update({ locale: remaining[0].locale as string })
         .eq('id', postId)
         .eq('site_id', siteId)
+        .select('id')
+      if (postError) return { ok: false, error: postError.message }
+      if (!changed?.length) return { ok: false, error: 'not_found' }
     }
   }
 
@@ -831,8 +842,15 @@ export async function createPostFromPipeline(
   })
   if (!result.ok) return result
 
+  // Conteúdo que não gravou: desfaz o post recém-criado em vez de entregá-lo vazio.
+  const discard = async (error: string) => {
+    const { error: deleteError } = await svc.from('blog_posts').delete().eq('id', result.postId)
+    if (deleteError) Sentry.captureException(deleteError, { tags: { component: 'blog-actions', action: 'pipeline-discard' } })
+    return { ok: false as const, error }
+  }
+
   if (excerpt || contentPatch) {
-    await svc
+    const { data: written, error } = await svc
       .from('blog_translations')
       .update({
         ...(excerpt ? { excerpt } : {}),
@@ -840,14 +858,17 @@ export async function createPostFromPipeline(
       })
       .eq('post_id', result.postId)
       .eq('locale', locale)
+      .select('id')
+    if (error || !written?.length) return discard(error?.message ?? 'content_not_saved')
   }
 
   // Transfer category + cover image to blog post
   if (item.category || item.cover_image_url) {
-    await svc.from('blog_posts').update({
+    const { data: written, error } = await svc.from('blog_posts').update({
       ...(item.category ? { category: item.category } : {}),
       ...(item.cover_image_url ? { cover_image_url: item.cover_image_url } : {}),
-    }).eq('id', result.postId)
+    }).eq('id', result.postId).select('id')
+    if (error || !written?.length) return discard(error?.message ?? 'content_not_saved')
   }
 
   const { linkPostToItem } = await import('@/lib/pipeline/blog-link')
