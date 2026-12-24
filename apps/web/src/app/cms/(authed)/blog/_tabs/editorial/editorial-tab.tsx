@@ -88,7 +88,7 @@ export function EditorialTab({
       pipelineItemId: string,
       loc: string,
       scheduledFor?: string,
-    ): Promise<{ ok: boolean; postId?: string }> => {
+    ): Promise<{ ok: boolean; postId?: string; notScheduled?: true }> => {
       const result = await createPostFromPipeline(sid, pipelineItemId, loc, scheduledFor)
       if (result.ok) {
         router.refresh()
