@@ -16,7 +16,10 @@ vi.mock('next/dynamic', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/blog-cowork-button', () => ({ BlogCoworkButton: () => null }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/use-pipeline-draft-poll', () => ({ usePipelineDraftPoll: () => {} }))
-vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({}))
+const publishPost = vi.hoisted(() => vi.fn())
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({ publishPost }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/hashtag-actions', () => ({ createHashtag: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/actions', () => ({ movePost: vi.fn() }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogDirection: vi.fn() }))
 
 import * as ctx from '@/app/cms/(authed)/blog/[id]/edit/context'
@@ -28,16 +31,16 @@ const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', con
 
 type Initial = Parameters<typeof ctx.EditorProvider>[0]['initialState']
 
-function mount({ withEn = true, stage = 'rascunho' } = {}) {
+function mount({ withEn = true, stage = 'rascunho', coverReady = false } = {}) {
   const save = vi.fn().mockResolvedValue({ ok: true })
   const initialState = {
     postId: 'p1', pipelineItemId: null, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
     activeStage: stage, editMode: 'edit', activeLang: 'pt', focus: false, inspectorOpen: false,
     categories: [],
     content: {
-      pt: { ...EMPTY_VERSION, title: 'Título PT', slug: 'a', excerpt: 'resumo pt', body: doc('corpo em português'), words: 3 },
+      pt: { ...EMPTY_VERSION, title: 'Título PT', slug: 'a', excerpt: 'resumo pt', body: doc('corpo em português'), words: 3, coverReady },
       ...(withEn
-        ? { en: { ...EMPTY_VERSION, title: 'Title EN', slug: 'o', excerpt: 'en summary', body: doc('english body'), words: 2 } }
+        ? { en: { ...EMPTY_VERSION, title: 'Title EN', slug: 'o', excerpt: 'en summary', body: doc('english body'), words: 2, coverReady } }
         : {}),
     },
     shared: {
@@ -139,5 +142,20 @@ describe('blog/[id]: trocar de idioma troca o texto', () => {
     title().textContent = 'sobra'
     await toLang(PT)
     await waitFor(() => expect(title().textContent).toBe('Título PT'))
+  })
+})
+
+describe('blog/[id]: publicar em andamento', () => {
+  it('trocar de idioma não libera um segundo publicar', async () => {
+    publishPost.mockReset().mockReturnValue(new Promise(() => {}))
+    mount({ stage: 'publicacao', coverReady: true })
+    const publish = () => screen.getByRole('button', { name: /Publica/ }) as HTMLButtonElement
+    await waitFor(() => expect(publish().disabled).toBe(false))
+    await act(async () => { fireEvent.click(publish()) })
+    await toLang(EN)
+    await waitFor(() => expect(screen.getByText('Publicação · EN', { exact: false })).toBeTruthy())
+    expect(publish().disabled).toBe(true)
+    await act(async () => { fireEvent.click(publish()) })
+    expect(publishPost).toHaveBeenCalledTimes(1)
   })
 })

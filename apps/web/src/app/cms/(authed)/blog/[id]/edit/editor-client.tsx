@@ -123,8 +123,9 @@ export function DocumentCanvas() {
 
   return (
     <Suspense fallback={<StageSkeleton />}>
-      {/* Idioma na key: o TipTap e os contentEditable só leem o texto ao montar. */}
-      <div key={`${state.activeStage}:${state.activeLang}`} className="stage-fade">
+      {/* Idioma na key: o TipTap e os contentEditable só leem o texto ao montar.
+          SEO e Publicação são controladas; remontar zeraria o publicar em andamento. */}
+      <div key={['ideia', 'rascunho', 'imagens'].includes(state.activeStage) ? `${state.activeStage}:${state.activeLang}` : state.activeStage} className="stage-fade">
         {state.activeStage === 'ideia' && <StageIdeia />}
         {state.activeStage === 'rascunho' && <StageRascunho />}
         {state.activeStage === 'imagens' && <StageImagens />}
