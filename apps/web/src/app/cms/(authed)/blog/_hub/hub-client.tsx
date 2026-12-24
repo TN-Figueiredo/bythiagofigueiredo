@@ -57,7 +57,7 @@ export function HubClient({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit'>('create')
   const [drawerTagId, setDrawerTagId] = useState<string | null>(null)
-  const [creatingPost, setCreatingPost] = useState(false)
+  const [creatingPost, startCreate] = useTransition()
 
   const handleAddTag = useCallback(() => {
     setDrawerMode('create')
@@ -75,49 +75,49 @@ export function HubClient({
 
   const { refreshNow } = useAutoRefresh()
 
+  // Parte dos valores otimistas: a URL pode ainda não ter a escolha anterior.
+  const applyFilters = useCallback(
+    (params: URLSearchParams, tag: string | null, loc: string | null) => {
+      if (tag) params.set('tag', tag)
+      else params.delete('tag')
+      if (loc) params.set('locale', loc)
+      else params.delete('locale')
+      const qs = params.toString()
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+    },
+    [router, pathname],
+  )
+
   const switchTab = useCallback(
     (tab: BlogTabId) => {
       startTransition(() => {
         const params = new URLSearchParams(searchParams.toString())
         if (tab === 'editorial') params.delete('tab')
         else params.set('tab', tab)
-        if (selectedTagId) params.set('tag', selectedTagId)
-        else params.delete('tag')
-        if (selectedLocale) params.set('locale', selectedLocale)
-        else params.delete('locale')
-        const qs = params.toString()
-        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+        applyFilters(params, selectedTagId, selectedLocale)
       })
     },
-    [router, pathname, searchParams, startTransition, selectedTagId, selectedLocale],
+    [applyFilters, searchParams, startTransition, selectedTagId, selectedLocale],
   )
 
   const handleTagSelect = useCallback(
     (tagId: string | null) => {
       startTransition(() => {
         setSelectedTagId(tagId)
-        const params = new URLSearchParams(searchParams.toString())
-        if (tagId) params.set('tag', tagId)
-        else params.delete('tag')
-        const qs = params.toString()
-        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+        applyFilters(new URLSearchParams(searchParams.toString()), tagId, selectedLocale)
       })
     },
-    [router, pathname, searchParams, startTransition, setSelectedTagId],
+    [applyFilters, searchParams, startTransition, setSelectedTagId, selectedLocale],
   )
 
   const handleLocaleSelect = useCallback(
     (loc: string | null) => {
       startTransition(() => {
         setSelectedLocale(loc)
-        const params = new URLSearchParams(searchParams.toString())
-        if (loc) params.set('locale', loc)
-        else params.delete('locale')
-        const qs = params.toString()
-        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+        applyFilters(new URLSearchParams(searchParams.toString()), selectedTagId, loc)
       })
     },
-    [router, pathname, searchParams, startTransition, setSelectedLocale],
+    [applyFilters, searchParams, startTransition, setSelectedLocale, selectedTagId],
   )
 
   useHubShortcuts({
@@ -146,8 +146,8 @@ export function HubClient({
             <button
               onClick={() => {
                 if (creatingPost) return
-                setCreatingPost(true)
-                router.push(newPostHref)
+                // Em transição: se outra navegação substituir esta, o botão volta a ficar livre.
+                startCreate(() => router.push(newPostHref))
               }}
               disabled={creatingPost}
               className="flex items-center gap-1.5 rounded-lg bg-[#ff8240] px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-[rgba(255,130,64,0.2)] hover:bg-[#ff9550] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff8240] disabled:opacity-70 transition-colors"

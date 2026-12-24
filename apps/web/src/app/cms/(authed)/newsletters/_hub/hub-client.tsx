@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, useCallback, useMemo, useState, useTransition } from 'react'
+import { type ReactNode, useCallback, useMemo, useOptimistic, useState, useTransition } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { useRememberHubQuery } from '../../_shared/hub-query'
 import { BarChart3, Kanban, CalendarDays, Workflow, Users, FlaskConical, Plus, Bell, Loader2 } from 'lucide-react'
@@ -42,7 +42,8 @@ export function HubClient({ sharedData, defaultTab, children, tabLabels, allType
   useRememberHubQuery('cms:newsletters-hub', searchParams.toString())
   const [, startTransition] = useTransition()
   const activeTab = (searchParams.get('tab') as TabId) || defaultTab
-  const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
+  // A URL manda; o valor otimista só cobre o intervalo até a navegação terminar.
+  const [selectedTypeId, setSelectedTypeId] = useOptimistic(searchParams.get('type'))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit'>('create')
   const [drawerTypeId, setDrawerTypeId] = useState<string | null>(null)
@@ -82,15 +83,15 @@ export function HubClient({ sharedData, defaultTab, children, tabLabels, allType
   }, [router, pathname, searchParams, startTransition, selectedTypeId])
 
   const handleTypeSelect = useCallback((typeId: string | null) => {
-    setSelectedTypeId(typeId)
     startTransition(() => {
+      setSelectedTypeId(typeId)
       const params = new URLSearchParams(searchParams.toString())
       if (typeId) params.set('type', typeId)
       else params.delete('type')
       const qs = params.toString()
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
     })
-  }, [router, pathname, searchParams, startTransition])
+  }, [router, pathname, searchParams, startTransition, setSelectedTypeId])
 
   useHubShortcuts({
     onNewEdition: () => router.push('/cms/newsletters/new'),
