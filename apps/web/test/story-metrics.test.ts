@@ -66,7 +66,7 @@ describe('getStoryInsights', () => {
 
     const insights = await getStoryInsights(SITE_ID, POST_ID)
 
-    expect(chain.order).toHaveBeenCalledWith('polled_at', { ascending: false })
+    expect(chain.order).toHaveBeenCalledWith('polled_at', { ascending: false, nullsFirst: false })
     expect(insights!.aggregate.reach).toBe(90)
     expect(insights!.per_slide).toEqual([expect.objectContaining({ slide_index: 0, reach: 80 })])
   })

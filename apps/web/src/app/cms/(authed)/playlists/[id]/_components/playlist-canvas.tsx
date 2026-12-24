@@ -108,6 +108,9 @@ export function PlaylistCanvas({
 }: PlaylistCanvasProps) {
   const router = useRouter()
   const [state, dispatch] = useReducer(graphReducer, undefined, initialGraphState)
+  // What is on screen when an answer arrives, not when the request left.
+  const stateRef = useRef(state)
+  stateRef.current = state
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [showSettings, setShowSettings] = useState(false)
   const [showPicker, setShowPicker] = useState(false)
@@ -464,8 +467,10 @@ export function PlaylistCanvas({
       if (!result.ok && result.error === 'edge_already_exists') {
         router.refresh()
         settle()
-      } else if (!result.ok) failAction()
-      else {
+      } else if (!result.ok) {
+        failAction()
+        if (result.error === 'unavailable') router.refresh()
+      } else {
         settle()
         const newEdge: PlaylistEdgeRow = {
           id: result.data.id,
@@ -477,7 +482,11 @@ export function PlaylistCanvas({
           created_at: new Date().toISOString(),
         }
         ownEdgeIdsRef.current.add(newEdge.id)
-        pushSnapshot(state)
+        // An end removed meanwhile, or the edge already read from the server: nothing to add.
+        const shown = stateRef.current
+        const has = (id: string) => shown.items.some(i => i.id === id)
+        if (!has(sourceId) || !has(targetId) || shown.edges.some(e => e.id === newEdge.id)) return
+        pushSnapshot(shown)
         dispatch({ type: 'ADD_EDGE', edge: newEdge })
       }
     },
@@ -539,7 +548,7 @@ export function PlaylistCanvas({
         return
       }
 
-      pushSnapshot(state)
+      pushSnapshot(stateRef.current)
       dispatch({ type: 'REMOVE_ITEM', itemId })
       markItemRemoved(itemId)
       const deleteResult = await runAction(() => onRemoveItem(itemId, siteId).catch(unavailable))

@@ -29,7 +29,7 @@ export async function getStoryInsights(siteId: string, postId: string): Promise<
     .select('slide_index, impressions, reach, likes, comments, shares, link_clicks')
     .eq('post_id', validPostId)
     .order('slide_index', { ascending: true, nullsFirst: true })
-    .order('polled_at', { ascending: false })
+    .order('polled_at', { ascending: false, nullsFirst: false })
 
   if (error || !rows || rows.length === 0) return null
 
