@@ -68,9 +68,14 @@ function edition(status: string): Edition {
   }
 }
 
-function renderNewsletter(status: string | null = 'draft') {
+const TYPES = [
+  { id: 't1', name: 'Tipo um', color: '#111111' },
+  { id: 't2', name: 'Tipo dois', color: '#222222' },
+]
+
+function renderNewsletter(status: string | null = 'draft', types: typeof TYPES = []) {
   return render(
-    <EditionEditor edition={status ? edition(status) : null} subscriberCount={3} types={[]} nowMs={Date.now()} />,
+    <EditionEditor edition={status ? edition(status) : null} subscriberCount={3} types={types} nowMs={Date.now()} />,
   )
 }
 
@@ -269,6 +274,66 @@ describe('newsletter: agendar e enviar', () => {
     expect(guard()).toBeNull()
     expect(window.location.pathname).toBe('/cms/destino')
     expect(nl.saveEdition).not.toHaveBeenCalled()
+  })
+})
+
+describe('newsletter: trocar o tipo', () => {
+  const pickType = () => {
+    fireEvent.click(screen.getByRole('button', { name: /Tipo um/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tipo dois' }))
+  }
+  const lastSent = () => nl.saveEdition.mock.calls.at(-1)![1] as Record<string, unknown>
+  const send = () => {
+    fireEvent.click(screen.getByTitle('More actions'))
+    fireEvent.click(screen.getByRole('button', { name: /Send Now\.\.\./ }))
+    fireEvent.click(screen.getByRole('button', { name: /Send to 3 subscribers/ }))
+  }
+
+  it('com envio em curso e edição depois, o tipo novo ainda é gravado', async () => {
+    let finish!: (r: { ok: boolean }) => void
+    nl.saveEdition.mockImplementationOnce(() => new Promise((r) => { finish = r }))
+    renderNewsletter('draft', TYPES)
+    EDITORS.newsletter.type('Novo texto')
+    ctrlS()
+    pickType()
+    EDITORS.newsletter.type('Novo texto 2')
+
+    await act(async () => finish({ ok: true }))
+    await waitFor(() => expect(nl.saveEdition).toHaveBeenCalledTimes(2))
+    expect(lastSent()).toMatchObject({ subject: 'Novo texto 2', newsletter_type_id: 't2' })
+  })
+
+  it('após falha, o retry leva o tipo novo', async () => {
+    nl.saveEdition.mockResolvedValue(fail)
+    renderNewsletter('draft', TYPES)
+    pickType()
+    await waitFor(() => expect(retryButton()).not.toBeNull())
+
+    nl.saveEdition.mockClear()
+    nl.saveEdition.mockResolvedValue({ ok: true })
+    fireEvent.click(retryButton()!)
+    await waitFor(() => expect(nl.saveEdition).toHaveBeenCalledTimes(1))
+    expect(lastSent().newsletter_type_id).toBe('t2')
+  })
+
+  it('após falha, Send só acontece depois de gravar o tipo novo', async () => {
+    nl.saveEdition.mockResolvedValueOnce(fail)
+    renderNewsletter('draft', TYPES)
+    pickType()
+    await waitFor(() => expect(retryButton()).not.toBeNull())
+    send()
+
+    await waitFor(() => expect(nl.sendNow).toHaveBeenCalledTimes(1))
+    expect(lastSent().newsletter_type_id).toBe('t2')
+    expect(nl.saveEdition.mock.invocationCallOrder.at(-1)!).toBeLessThan(nl.sendNow.mock.invocationCallOrder[0]!)
+  })
+
+  it('sem trocar o tipo, o salvamento não manda tipo', async () => {
+    renderNewsletter('draft', TYPES)
+    EDITORS.newsletter.type('Novo texto')
+    ctrlS()
+    await waitFor(() => expect(nl.saveEdition).toHaveBeenCalled())
+    expect(lastSent().newsletter_type_id).toBeUndefined()
   })
 })
 

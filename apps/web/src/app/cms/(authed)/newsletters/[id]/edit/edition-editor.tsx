@@ -157,6 +157,8 @@ export function EditionEditor({
   const tiptapEditorRef = useRef<any>(null)
 
   // ── Refs ───────────────────────────────────────────────────────────────────
+  // Tipo trocado nesta tela: vai em todo envio. undefined = não mexer no tipo gravado.
+  const changedTypeRef = useRef<string | null | undefined>(undefined)
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
@@ -184,6 +186,7 @@ export function EditionEditor({
       content_html: f.contentHtml || undefined,
       notes: f.notes || undefined,
       segment: f.segment,
+      newsletter_type_id: changedTypeRef.current,
     }
   }
 
@@ -270,10 +273,8 @@ export function EditionEditor({
   function handleTypeChange(typeId: string | null) {
     setSelectedTypeId(typeId)
     if (!isEphemeral && editionId) {
-      saveImmediate({
-        ...getSavePayload(),
-        newsletter_type_id: typeId,
-      })
+      changedTypeRef.current = typeId
+      saveImmediate(getSavePayload())
     }
   }
 
