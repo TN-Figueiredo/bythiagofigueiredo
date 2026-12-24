@@ -342,10 +342,10 @@ describe('StagePublicacao', () => {
     fireEvent.click(updateBtn)
 
     await waitFor(() => {
-      expect(mockDispatch).toHaveBeenCalledTimes(1)
+      expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'UPDATE_PUBLISHED' }))
     })
     expect(mockPublishPost).toHaveBeenCalledWith('p1')
-    const call = mockDispatch.mock.calls[0][0]
+    const call = mockDispatch.mock.calls.map((c) => c[0]).find((a) => a.type === 'UPDATE_PUBLISHED')
     expect(call.type).toBe('UPDATE_PUBLISHED')
     expect(typeof call.publishedAt).toBe('string')
   })

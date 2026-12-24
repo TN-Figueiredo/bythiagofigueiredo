@@ -197,6 +197,7 @@ export function StagePublicacao() {
                   <button
                     key={i}
                     type="button"
+                    disabled={pending}
                     className="title-alt"
                     onClick={() => {
                       dispatch({ type: 'SET_TITLE', title: t })
@@ -218,6 +219,7 @@ export function StagePublicacao() {
               data-testid="pub-excerpt"
               className="finput"
               value={version.excerpt}
+              disabled={pending}
               onChange={(e) => dispatch({ type: 'SET_EXCERPT', excerpt: e.target.value })}
               placeholder="Descrição curta do post"
               rows={3}
@@ -312,6 +314,9 @@ export function StagePublicacao() {
                     const postId = state.postId
                     if (!postId) return
                     setPending(true)
+                    // Digitado durante o publicar entraria no autosave e iria ao ar junto.
+                    const mode = state.editMode
+                    dispatch({ type: 'SET_EDIT_MODE', mode: 'view' })
                     try {
                       if (!(await flush())) {
                         toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
@@ -324,6 +329,7 @@ export function StagePublicacao() {
                       toast.error('Erro ao publicar post')
                     } finally {
                       setPending(false)
+                      dispatch({ type: 'SET_EDIT_MODE', mode })
                     }
                   }}
                   className="btn primary grow"
@@ -382,6 +388,9 @@ export function StagePublicacao() {
                     const postId = state.postId
                     if (!postId) return
                     setPending(true)
+                    // Digitado durante o publicar entraria no autosave e iria ao ar junto.
+                    const mode = state.editMode
+                    dispatch({ type: 'SET_EDIT_MODE', mode: 'view' })
                     try {
                       if (!(await flush())) {
                         toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
@@ -397,6 +406,7 @@ export function StagePublicacao() {
                       toast.error('Erro ao atualizar post')
                     } finally {
                       setPending(false)
+                      dispatch({ type: 'SET_EDIT_MODE', mode })
                     }
                   }}
                 >

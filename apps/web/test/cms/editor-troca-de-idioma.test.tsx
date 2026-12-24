@@ -31,14 +31,14 @@ const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', con
 
 type Initial = Parameters<typeof ctx.EditorProvider>[0]['initialState']
 
-function mount({ withEn = true, stage = 'rascunho', coverReady = false } = {}) {
+function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {} } = {}) {
   const save = vi.fn().mockResolvedValue({ ok: true })
   const initialState = {
     postId: 'p1', pipelineItemId: null, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
     activeStage: stage, editMode: 'edit', activeLang: 'pt', focus: false, inspectorOpen: false,
     categories: [],
     content: {
-      pt: { ...EMPTY_VERSION, title: 'Título PT', slug: 'a', excerpt: 'resumo pt', body: doc('corpo em português'), words: 3, coverReady },
+      pt: { ...EMPTY_VERSION, title: 'Título PT', slug: 'a', excerpt: 'resumo pt', body: doc('corpo em português'), words: 3, coverReady, ...over },
       ...(withEn
         ? { en: { ...EMPTY_VERSION, title: 'Title EN', slug: 'o', excerpt: 'en summary', body: doc('english body'), words: 2, coverReady } }
         : {}),
@@ -51,8 +51,10 @@ function mount({ withEn = true, stage = 'rascunho', coverReady = false } = {}) {
     saveStatus: 'idle', scrollToImageId: null,
   } as Initial
   let state!: ReturnType<typeof ctx.useEditorState>
+  let dispatch!: ReturnType<typeof ctx.useEditorDispatch>
   function Probe() {
     state = ctx.useEditorState()
+    dispatch = ctx.useEditorDispatch()
     return null
   }
   render(
@@ -62,7 +64,7 @@ function mount({ withEn = true, stage = 'rascunho', coverReady = false } = {}) {
       <DocumentCanvas />
     </ctx.EditorProvider>,
   )
-  return { save, state: () => state }
+  return { save, state: () => state, dispatch: (a: Parameters<typeof dispatch>[0]) => dispatch(a) }
 }
 
 const prose = () => document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }
@@ -157,5 +159,28 @@ describe('blog/[id]: publicar em andamento', () => {
     expect(publish().disabled).toBe(true)
     await act(async () => { fireEvent.click(publish()) })
     expect(publishPost).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['publicar', /^Publicar/, {}],
+    ['atualizar no site', /Atualizar no site/, { published: true, dirty: true }],
+  ])('%s: editor e campos ficam só de leitura até terminar', async (_n, label, over) => {
+    let done!: () => void
+    publishPost.mockReset().mockReturnValue(new Promise<void>((r) => { done = r }))
+    const t = mount({ stage: 'publicacao', coverReady: true, over: { titleAlts: ['Outro'], ...over } })
+    const button = () => screen.getByRole('button', { name: label }) as HTMLButtonElement
+    const excerpt = () => screen.getByTestId('pub-excerpt') as HTMLTextAreaElement
+    const alt = () => screen.getByRole('button', { name: /Outro/ }) as HTMLButtonElement
+    await waitFor(() => expect(button().disabled).toBe(false))
+    await act(async () => { fireEvent.click(button()) })
+    expect(t.state().editMode).toBe('view')
+    expect(excerpt().disabled).toBe(true)
+    expect(alt().disabled).toBe(true)
+    act(() => { t.dispatch({ type: 'SET_STAGE', stage: 'rascunho' }) })
+    await shown('corpo em português')
+    expect(prose().editor.isEditable).toBe(false)
+    act(() => { t.dispatch({ type: 'SET_STAGE', stage: 'publicacao' }) })
+    await act(async () => { done() })
+    expect(t.state().editMode).toBe('edit')
   })
 })
