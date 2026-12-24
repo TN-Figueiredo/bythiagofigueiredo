@@ -1,15 +1,15 @@
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import Link from 'next/link'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function TopicPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  await requireCmsPage()
   const supabase = getSupabaseServiceClient()
 
   const { data: pipelineItems } = await supabase

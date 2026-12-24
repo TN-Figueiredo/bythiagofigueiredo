@@ -1,15 +1,15 @@
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { GEM_CSS_VARS } from '@/lib/pipeline/gem-design'
 import { ResearchModule } from './_components/research-module'
 import type { ResearchFoco, FocoWithRelations, ResearchDecision, ResearchTheme, ThemeId } from '@/lib/pipeline/research-types'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ResearchPage() {
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  await requireCmsPage()
   const supabase = getSupabaseServiceClient()
 
   const [itemsRes, focosRes, decisionsRes, themesRes, focoThemesRes] = await Promise.all([

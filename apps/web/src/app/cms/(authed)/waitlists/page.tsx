@@ -3,6 +3,7 @@ import { getSiteContext } from '@/lib/cms/site-context'
 import { listWaitlistsForSite } from './queries'
 import { createWaitlist, updateWaitlist, transitionWaitlistStatus } from './actions'
 import { WaitlistsConnected } from './_components/waitlists-connected'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,7 @@ function Kpi({ label, value, sub }: { label: string; value: number | string; sub
 }
 
 export default async function CmsWaitlistsListPage() {
+  await requireCmsPage()
   const { siteId, defaultLocale } = await getSiteContext()
 
   // WL-R4 / WL-03: `listWaitlistsForSite` rethrows on a DB/RPC failure (it already

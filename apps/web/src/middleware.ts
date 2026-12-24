@@ -42,8 +42,8 @@ import { renovarSessao, type CookieRenovado } from '@/lib/security/renovar-sessa
  * Note: `@tn-figueiredo/auth-nextjs` exports `buildAuthRegex` for consumers
  * that use locale-prefixed routing (next-intl, [locale] segments). apps/web
  * uses /pt/ prefix routing with middleware strip+rewrite — admin/cms paths
- * are excluded from locale prefixing (skipLocale), so plain regex literals
- * suffice for auth route matching.
+ * are excluded from locale prefixing (prefixed forms redirect to the plain
+ * path), so plain regex literals suffice for auth route matching.
  */
 
 const env = {
@@ -116,6 +116,29 @@ function getRingContext(): SupabaseRingContext {
   // the client. In prod the try succeeds and we pass a real client.
   cachedRing = new SupabaseRingContext(anonClient as SupabaseClient)
   return cachedRing
+}
+
+const AREA_RESTRITA = /^\/(cms|admin)(\/|$)/
+
+/**
+ * `/cms` e `/admin` têm um endereço só. Qualquer outra grafia que chegue a eles (prefixo de idioma, caixa,
+ * barra repetida, percent-encoding) devolve o caminho canônico para redirecionar; `null` nos demais casos.
+ */
+function caminhoCanonico(pathname: string): string | null {
+  if (AREA_RESTRITA.test(pathname)) return null
+  let lido: string
+  try {
+    lido = decodeURIComponent(pathname)
+  } catch {
+    lido = pathname.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+  }
+  const semPrefixo = lido.replace(/[\\/]+/g, '/').replace(/^\/pt(-br)?(?=\/)/i, '')
+  const [, area, ...resto] = semPrefixo.split('/')
+  const raiz = `/${area?.toLowerCase()}`
+  if (!AREA_RESTRITA.test(raiz)) return null
+  // Segmento de ponto seria resolvido pelo `new URL` do redirecionamento: nesse caso vai só a área.
+  if (resto.some((s) => s === '.' || s === '..')) return raiz
+  return [raiz, ...resto.map(encodeURIComponent)].join('/')
 }
 
 const SITE_CACHE_TTL_MS = 60_000
@@ -357,6 +380,12 @@ async function handle(ctx: RequestContext): Promise<NextResponse> {
     }
   }
 
+  // Antes da resolução de site e do prefixo de idioma. 307 mantém método e corpo; a query segue junto.
+  const canonico = caminhoCanonico(pathname)
+  if (canonico) {
+    return NextResponse.redirect(new URL(`${canonico}${request.nextUrl.search}`, request.url), 307)
+  }
+
   const skipSiteResolution =
     pathname.startsWith('/api/cron/') ||
     pathname.startsWith('/api/webhooks/') ||
@@ -451,15 +480,7 @@ async function handle(ctx: RequestContext): Promise<NextResponse> {
     })
     res.headers.set('x-locale', detectedLocale)
 
-    // Auth gating for rewritten paths
-    if (effectivePathname.startsWith('/admin')) {
-      const authRes = await adminAuth(request)
-      return mergeSiteHeaders(ctx, authRes, res)
-    }
-    if (effectivePathname.startsWith('/cms')) {
-      const authRes = await cmsAuth(request)
-      return mergeSiteHeaders(ctx, authRes, res)
-    }
+    // Auth gating for rewritten paths (/cms e /admin não chegam aqui: ver `caminhoCanonico`)
     if (effectivePathname.startsWith('/oauth/consentimento')) {
       // K17: renova antes de criar o rewrite (o cookie vai na requisição repassada), sem perder o rewrite do prefixo.
       const novos = await renovarSessao(request, ctx.requestHeaders)
@@ -601,5 +622,9 @@ export default middleware
 export const config = {
   matcher: [
     '/((?!_next/static|_next/image|favicon.ico|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // A exclusão por extensão acima é para arquivo estático; nas áreas, todo caminho passa.
+    '/cms/:path*',
+    '/admin/:path*',
+    '/:locale(pt|pt-BR)/:area(cms|admin)/:path*',
   ],
 }

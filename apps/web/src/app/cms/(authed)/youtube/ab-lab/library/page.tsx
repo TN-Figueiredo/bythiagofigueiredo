@@ -3,11 +3,13 @@ import { getSiteContext } from '@/lib/cms/site-context'
 import { LibraryDashboard } from './_components/library-dashboard'
 import { startAbTest, avisoDeVolumeDoTeste } from '../actions'
 import { getAbSiteSettings, getEligibleVideosForPicker } from '../queries'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const metadata = { title: 'Library: A/B Lab' }
 export const dynamic = 'force-dynamic'
 
 export default async function LibraryPage() {
+  await requireCmsPage()
   const { siteId } = await getSiteContext()
   const supabase = getSupabaseServiceClient()
 

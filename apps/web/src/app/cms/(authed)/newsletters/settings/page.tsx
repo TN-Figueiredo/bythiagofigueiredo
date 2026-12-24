@@ -4,10 +4,12 @@ import { normalizeTime } from '@/lib/newsletter/format'
 import { updateCadence } from '../actions'
 import { NewsletterSettings } from '@tn-figueiredo/newsletter-admin/client'
 import type { NewsletterTypeSettings } from '@tn-figueiredo/newsletter-admin'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function NewsletterSettingsPage() {
+  await requireCmsPage()
   const ctx = await getSiteContext()
   const supabase = getSupabaseServiceClient()
   const { data: types } = await supabase

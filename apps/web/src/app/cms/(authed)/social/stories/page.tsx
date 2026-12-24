@@ -1,16 +1,16 @@
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { getStoryCounts, getStories } from '@/lib/social/actions/stories'
 import { StoriesGallery } from './_components/stories-gallery'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function StoriesPage() {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'view' })
+  await requireCmsPage()
 
   const countsResult = await getStoryCounts(ctx.siteId)
   const counts = countsResult.ok

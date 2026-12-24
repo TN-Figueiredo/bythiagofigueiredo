@@ -10,6 +10,7 @@ import { SignupsTab } from '../_components/signups-tab'
 import { WaitlistExportButton } from '../_components/export-button'
 import { WaitlistEmbedButton } from '../_components/embed-dialog'
 import { WaitlistDetailStatus } from '../_components/detail-status'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default async function WaitlistDetailPage({ params, searchParams }: Props) {
+  await requireCmsPage('edit')
   const { id } = await params
   const { tab, status: statusParam, q, c } = await searchParams
   const { siteId } = await getSiteContext()

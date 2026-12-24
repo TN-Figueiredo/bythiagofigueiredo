@@ -16,6 +16,7 @@ import {
   type SaveCampaignTranslationPatch,
 } from './actions'
 import { DeleteCampaignButton } from '../../_components/delete-campaign-button'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export default async function EditCampaignPage({ params }: Props) {
+  await requireCmsPage()
   const { id } = await params
   const ctx = await getSiteContext()
   // getById is site-scoped: returns null for ids that belong to another

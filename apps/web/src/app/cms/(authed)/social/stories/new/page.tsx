@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { z } from 'zod'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { listTemplates } from '@/lib/social/actions/templates'
@@ -16,6 +15,7 @@ import {
   uploadVideo,
 } from '../_actions/editor-actions'
 import { StoryComposer } from './_components/story-composer'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -26,7 +26,7 @@ interface Props {
 
 export default async function NewStoryPage({ searchParams }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const params = await searchParams
 

@@ -8,7 +8,7 @@ import { WelcomeEmail } from '@/emails/welcome'
 import { Newsletter } from '@/emails/newsletter'
 import { getEmailService } from '@/lib/email/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { takeTestSendSlot, resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
+import { takeTestSendSlot } from '@/lib/newsletter/test-send-limit'
 import { testRecipientRefusal } from '@/lib/newsletter/test-recipient'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 
@@ -23,11 +23,6 @@ type RenderResult =
 type SendResult =
   | { ok: true }
   | { ok: false; error: string }
-
-// Exported for testing — allows tests to clear rate limit state between runs
-export async function _resetRateLimits(): Promise<void> {
-  resetTestSendLimits()
-}
 
 // ─── Auth helper ───────────────────────────────────────────────────────────
 

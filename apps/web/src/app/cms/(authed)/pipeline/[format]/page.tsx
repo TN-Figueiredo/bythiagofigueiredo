@@ -1,12 +1,12 @@
 import { notFound, redirect } from 'next/navigation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { FORMATS, type Format } from '@/lib/pipeline/schemas'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { PipelineBoard } from '../_components/pipeline-board'
 import { GEM_CSS_VARS } from '@/lib/pipeline/gem-design'
 import { computeValidationScore } from '@/lib/pipeline/validation'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +24,7 @@ export default async function FormatBoardPage({
   if (format === 'blog_post') redirect('/cms/blog')
 
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  await requireCmsPage()
   const supabase = getSupabaseServiceClient()
 
   const itemsRes = await supabase

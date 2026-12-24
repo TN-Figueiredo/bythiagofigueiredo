@@ -22,6 +22,7 @@ import { ScheduleTab } from './_tabs/schedule/schedule-tab'
 import { AutomationsTab } from './_tabs/automations/automations-tab'
 import { AudienceTab } from './_tabs/audience/audience-tab'
 import { TestCenterTab } from './_tabs/test-center/test-center-tab'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,7 @@ export default async function NewsletterHubPage({
 }: {
   searchParams: Promise<{ tab?: string; type?: string }>
 }) {
+  await requireCmsPage()
   const params = await searchParams
   const tab = (params.tab as TabId) || 'overview'
   const typeFilter = params.type ?? null

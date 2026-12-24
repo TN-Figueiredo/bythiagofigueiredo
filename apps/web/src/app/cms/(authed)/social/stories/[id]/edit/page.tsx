@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { listTemplates } from '@/lib/social/actions/templates'
@@ -16,6 +15,7 @@ import {
 import { StoryEditorShell } from '../../_components/story-editor-shell'
 import { CardCompositionSchema } from '@tn-figueiredo/links/qr'
 import type { CardComposition } from '@tn-figueiredo/links/qr'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -35,7 +35,7 @@ interface Props {
 
 export default async function StoryEditPage({ params }: Props) {
   const ctx = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId: ctx.siteId, mode: 'edit' })
+  await requireCmsPage()
 
   const { id } = await params
   if (!z.string().uuid().safeParse(id).success) notFound()

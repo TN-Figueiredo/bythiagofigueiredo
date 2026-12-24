@@ -1,6 +1,7 @@
 'use server'
 
 import * as Sentry from '@sentry/nextjs'
+import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { compileMdx, isSafeUrl, type CompiledMdx } from '@tn-figueiredo/cms'
 import { postRepo } from '@/lib/cms/repositories'
@@ -424,6 +425,8 @@ export async function searchPosts(
 ): Promise<Array<{ id: string; title: string; slug: string }>> {
   const ctx = await getSiteContext()
   if (ctx.siteId !== siteId) return []
+  const access = await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  if (!access.ok) return []
   const db = getSupabaseServiceClient()
   let q = db
     .from('blog_translations')

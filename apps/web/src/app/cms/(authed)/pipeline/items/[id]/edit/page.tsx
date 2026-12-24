@@ -1,16 +1,16 @@
 import { notFound } from 'next/navigation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { PipelineBodyEditor } from '../../../_components/pipeline-body-editor'
 import { GEM_CSS_VARS } from '@/lib/pipeline/gem-design'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
 export default async function PipelineEditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  await requireCmsPage()
   const supabase = getSupabaseServiceClient()
 
   const { data: item, error } = await supabase

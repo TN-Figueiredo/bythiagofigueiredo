@@ -1,5 +1,6 @@
 'use server'
 
+import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { requireEditScope, revalidateBlogHub, generateTagSlug } from './_shared/server-utils'
@@ -150,6 +151,8 @@ export async function getTagWithLink(
   linkedNewsletterTypes: Array<{ id: string; name: string; locale: string }>
 } | null> {
   const { siteId } = await getSiteContext()
+  const access = await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  if (!access.ok) return null
 
   const supabase = getSupabaseServiceClient()
 

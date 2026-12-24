@@ -24,7 +24,9 @@ export async function GET(
 ) {
   const { pipelineId } = await params
   const { siteId } = await getSiteContext()
-  await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
+  // mesma regra das páginas (quem vê o site); a criação do post confere edição na própria action
+  const scope = await requireSiteScope({ area: 'cms', siteId, mode: 'view' })
+  if (!scope.ok) return new Response('Forbidden', { status: 403 })
 
   const svc = getSupabaseServiceClient()
   const { data: item } = await svc

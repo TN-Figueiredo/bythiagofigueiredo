@@ -11,6 +11,7 @@ import { canalDaReferencia, lerParamsNovoTeste } from './params'
 import { lerVideoForaDosCem } from './video-fora'
 import { thumbDoVideoDeReferencia, thumbOriginalYtimg } from '@/lib/youtube/ab-referencia'
 import { link } from '@/lib/youtube/observatorio/links'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const metadata = { title: 'Novo Teste: A/B Lab' }
 export const dynamic = 'force-dynamic'
@@ -49,6 +50,7 @@ async function contextoDaReferencia(
 }
 
 export default async function NewAbTestPage({ searchParams }: Props) {
+  await requireCmsPage()
   const { siteId } = await getSiteContext()
   const params = lerParamsNovoTeste(await searchParams)
   const draftId = params.draft

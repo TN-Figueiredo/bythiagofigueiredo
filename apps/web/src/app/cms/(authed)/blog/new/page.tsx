@@ -1,6 +1,7 @@
 import { getSiteContext } from '@/lib/cms/site-context'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { NewPostWithPipelineSource } from './new-post-with-pipeline-source'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,7 @@ export default async function NewPostPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
+  await requireCmsPage()
   const ctx = await getSiteContext()
   const sp = await searchParams
   const locale = typeof sp?.locale === 'string' ? sp.locale : ctx.defaultLocale

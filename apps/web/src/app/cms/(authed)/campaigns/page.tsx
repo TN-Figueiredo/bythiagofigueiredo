@@ -5,6 +5,7 @@ import { getSiteContext } from '@/lib/cms/site-context'
 import { CampaignKpis } from './_components/campaign-kpis'
 import { CampaignsConnected } from './campaigns-connected'
 import type { CampaignRow } from './campaigns-connected'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 export const dynamic = 'force-dynamic'
 
@@ -180,6 +181,7 @@ async function CampaignsContent({
 }
 
 export default async function CmsCampaignsListPage({ searchParams }: Props) {
+  await requireCmsPage()
   const sp = await searchParams
 
   const status = sp.status ?? ''

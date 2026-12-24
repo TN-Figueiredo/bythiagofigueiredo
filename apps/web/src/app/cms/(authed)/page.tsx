@@ -26,6 +26,7 @@ import { BlogHealthSection } from './_components/dashboard-blog-health'
 import { DashboardYoutubeCard } from './_components/dashboard-youtube-card'
 import { DashboardAiInsights } from './_components/dashboard-ai-insights'
 import { SectionErrorBoundary } from './_shared/section-error-boundary'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 
 /* ------------------------------------------------------------------ */
 /*  Page                                                              */
@@ -36,6 +37,7 @@ interface PageProps {
 }
 
 export default async function CmsDashboardPage({ searchParams }: PageProps) {
+  await requireCmsPage()
   const params = await searchParams
   const periodParam = typeof params.period === 'string' ? params.period : '7d'
   const period: DashboardPeriod =
