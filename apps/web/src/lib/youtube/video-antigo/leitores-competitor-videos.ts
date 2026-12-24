@@ -58,6 +58,7 @@ export const LEITORES_NO_CODIGO: readonly LeitorNoCodigo[] = [
   { arquivo: 'apps/web/src/lib/youtube/observatorio/saiu/ler-fila.ts', ocorrencias: 7, trata: 'indiferente', motivo: 'fila de ausentes e comentários: o código nunca marca congelado como ausente (markMissing não o recebe); um ausente que for congelado depois nunca mais é pedido e fica na fila sem desfecho: a elegibilidade exclui missing_since ou a leitura mensal fecha a ausência', pendenteAte: 'M10b' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/saiu/rotulos.ts', ocorrencias: 2, trata: 'indiferente', motivo: 'rótulos das tabelas do diálogo de remoção' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/medidas/ler.ts', ocorrencias: 2, trata: 'inclui_e_rotula', motivo: 'leitura das medidas por canal: o toco entra com a última view lida; "não medido, motivo arquivado" para vídeo pedido por nome é da M10b', pendenteAte: 'M10b' },
+  { arquivo: 'apps/web/src/lib/youtube/observatorio/medidas-telas/ler-saidos-dos-videos.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'só id e data de saída dos removidos, para a consulta marcar a linha; o toco removido também conta' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/arquivo/cli.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'SQL de reter_ate dos alvos da watch; não lê o toco' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/arquivo/sessao.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'E10: miniaturas por canal para o arquivo da A5' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/sinais/projecao.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'só comentário' },
@@ -98,6 +99,7 @@ export const LEITORES_NAS_MIGRATIONS: readonly LeitorNaMigration[] = [
   { arquivo: '20261028000004_manutencao_m6_saida.sql', funcoes: ['obs_archive_detach_month', 'obs_archive_discard_core', 'obs_archive_drop_month', 'obs_archive_gate', 'obs_archive_invariante_faltam', 'obs_archive_reattach_month', 'obs_archive_tally'], trata: 'indiferente', motivo: 'saída do mês (M6a): as funções tocam o vídeo só para achar canal e site do mês ou travar a ordem contra o apagamento; nenhuma lê o toco como dado' },
   { arquivo: '20261029000002_manutencao_m9_expurgo.sql', funcoes: ['obs_archive_item_capture'], trata: 'inclui_e_rotula', motivo: 'expurgo enxuto (M9): a captura lê archive_frozen_at só para achar o toco do mês e bloquear o alvo até a M10b (D-M9-14); as injeções em competitor_*_purge apagam pela E9, sem leitura nova' },
   { arquivo: '20261126000001_a5_reter_leituras_shorts_que_sairam.sql', funcoes: [], trata: 'indiferente', motivo: 'retenção dos Shorts (A5, dono 26/11): update único em yt_watch_alvos que lê o vídeo só por is_short; sem função, sem leitura do toco' },
+  { arquivo: '20261223000001_watch_prova_rodada_completa.sql', funcoes: ['yt_watch_prova'], trata: 'indiferente', motivo: 'redefine a prova da watch; só conta publicações de 30 dias (concorrentes_30d)' },
 ]
 
 export const FUNCOES_VIVAS: readonly FuncaoViva[] = [

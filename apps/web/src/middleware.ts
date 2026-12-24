@@ -285,6 +285,18 @@ async function handle(ctx: RequestContext): Promise<NextResponse> {
         return res
       }
 
+      // Rotas do app que o navegador chama no próprio host go.*: não são código
+      // curto. Lista exata de propósito (nunca todo `/api/`, nunca `/cms`).
+      // `/go/coming-soon` é o destino do link ainda não ativado.
+      if (pathname === '/api/go/linktree/track' || pathname === '/go/coming-soon') {
+        return ctx.next()
+      }
+      if (/^\/go\/[^/]+\/unlock$/.test(pathname)) {
+        // A página lê `x-site-id` do request para buscar o link só neste site.
+        ctx.requestHeaders.set('x-site-id', site.id)
+        return ctx.next()
+      }
+
       // Locale detection for go.* routes
       const localeCookie = request.cookies.get('btf_go_lang')?.value
       const acceptLang = request.headers.get('accept-language') ?? ''

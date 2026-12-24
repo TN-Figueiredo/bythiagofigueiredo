@@ -14,6 +14,7 @@ import { PublishDialogClient } from './_components/publish-dialog-client'
 import type { CardComposition } from '@tn-figueiredo/links/qr'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60 // "publicar agora" espera o provedor dentro da ação desta página
 
 interface Props {
   params: Promise<{ id: string }>

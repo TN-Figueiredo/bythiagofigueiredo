@@ -7,11 +7,11 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, tenta, semearCanal, SITE_TESTE } from '../helpers/m3b'
 import { prepararM6, apagarCanalDeclarando, novoAdmin } from '../helpers/m6'   // emenda 23/10 (N-M6-1): `admin = await novoAdmin(c, SITE_TESTE)` dentro de cada `emTransacao` que apaga canal
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const GATILHOS = [
   'competitor_channels.obs_archive_a_mes_destacado', 'competitor_channels.obs_archive_a_mes_destacado_truncate',
   'competitor_videos.obs_archive_a_mes_destacado', 'competitor_videos.obs_archive_a_mes_destacado_truncate',

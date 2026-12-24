@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({ schema: vi.fn(), conciliar: vi.fn(), lerDevido
 vi.mock('@/lib/youtube/competitor-health', () => ({ schemaTablesReady: mocks.schema }))
 vi.mock('@/lib/youtube/watch/alvos', async orig => ({ ...(await orig<typeof import('@/lib/youtube/watch/alvos')>()), conciliar: mocks.conciliar, lerDevidos: mocks.lerDevidos }))
 
+import type { ResumoConciliar } from '@/lib/youtube/watch/alvos'
 import { rodarLeituraWatch } from '@/lib/youtube/agenda/tarefas/leitura-watch'
 import type { ContextoTarefa } from '@/lib/youtube/agenda/tipos'
 
@@ -37,8 +38,8 @@ function contexto(inicio = 0) {
   const c: ContextoTarefa = { t0: T0, agora: () => state.agora, apiKey: '', sb, linhas: null }
   return { c, state, rpcs }
 }
-const conc = (o: Partial<{ candidatosEsperados: number; alvosAtivos: number; idsDescartados: number }> = {}) =>
-  ({ valor: { candidatosEsperados: 3, alvosAtivos: 3, inseridos: 0, removidos: 0, sites: [SITE], testesVivos: new Set<string>(), idsDescartados: 0, ...o } })
+const conc = (o: Partial<ResumoConciliar> = {}) =>
+  ({ valor: { candidatosEsperados: 3, alvosAtivos: 3, inseridos: 0, removidos: 0, sites: [SITE], testesVivos: new Set<string>(), idsDescartados: 0, saidasPorShortOuSumido: 0, ...o } })
 
 beforeEach(() => {
   mocks.schema.mockReset().mockResolvedValue(null)
@@ -139,6 +140,17 @@ describe('leitura_watch: tarefa', () => {
     mocks.conciliar.mockResolvedValue(conc({ idsDescartados: 3 }))
     const r = await rodarLeituraWatch(contexto().c, deps(async id => res(id, null, T0)))
     expect(r.detalhe).toMatchObject({ ids_descartados: 3 })
+  })
+  it('r2-M1: saidasPorShortOuSumido da conciliação vai ao detalhe', async () => {
+    mocks.conciliar.mockResolvedValue(conc({ saidasPorShortOuSumido: 4 }))
+    const r = await rodarLeituraWatch(contexto().c, deps(async id => res(id, null, T0)))
+    expect(r.detalhe).toMatchObject({ saidas_por_short_ou_sumido: 4 })
+  })
+  it('r2-M1: sem devidos, saidasPorShortOuSumido e ids descartados ainda vão ao detalhe', async () => {
+    mocks.lerDevidos.mockResolvedValue({ valor: [] })
+    mocks.conciliar.mockResolvedValue(conc({ saidasPorShortOuSumido: 2, idsDescartados: 1 }))
+    const r = await rodarLeituraWatch(contexto().c, deps(async id => res(id, null, T0)))
+    expect(r.detalhe).toMatchObject({ saidas_por_short_ou_sumido: 2, ids_descartados: 1 })
   })
   it('gravação que falha por timeout: erro gravacao_falhou', async () => {
     const { c } = contexto()

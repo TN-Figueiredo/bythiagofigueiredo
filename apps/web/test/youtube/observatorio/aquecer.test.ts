@@ -136,7 +136,7 @@ describe('aquecerCanais (núcleo): espera, prazo e confirmação', () => {
   interface C { id: string; last: number | null }
   const canais = (n: number): C[] => Array.from({ length: n }, (_x, i) => ({ id: 'c' + i, last: 1 }))
   /** Um cache de brincadeira: o 1º acesso é frio (contarFrio) e grava; `descartar` perde a gravação; `pendentes` só gravam quando `soltar` roda. */
-  async function nucleo(o: { n?: number; descartar?: Set<string>; adiar?: boolean; lanca2?: boolean; invalidadoEm?: number | null; avanco?: number; prazoMs?: number; vivas?: C[]; descartados?: number } = {}) {
+  async function nucleo(o: { n?: number; descartar?: Set<string>; adiar?: boolean; lanca2?: boolean; invalidadoEm?: number | null; avanco?: number; prazoMs?: number; vivas?: C[]; descartados?: number; direto?: boolean } = {}) {
     vi.resetModules()
     const mod = await import('@/lib/youtube/observatorio/aquecer')
     const med = await import('@/lib/youtube/observatorio/medicao-abertura')
@@ -149,6 +149,7 @@ describe('aquecerCanais (núcleo): espera, prazo e confirmação', () => {
       lidas++
       if (o.lanca2 && quentes.size >= 0 && lidas > (o.n ?? 3)) throw new Error('banco caiu')
       inicios.push(o.prazoMs! - (relogio - NOW))
+      if (o.direto) { med.contarFrio('pacotes_diretos'); return { id: c.id } }
       if (!quentes.has(c.id)) {
         med.contarFrio('pacotes')
         if (o.avanco) relogio += o.avanco
@@ -184,6 +185,14 @@ describe('aquecerCanais (núcleo): espera, prazo e confirmação', () => {
     const x = await nucleo({ n: 8, descartar: new Set(['c0', 'c7']) })
     const r = await x.mod.aquecerCanais(null, x.deps)
     expect(r).toMatchObject({ status: 'ok', N: 8, aquecidos: 8, regravados: 1, regravados_ultimos6: 1 })
+  })
+  it('9a. leitura direta, sem cache (frios.pacotes_diretos): nada foi regravado nem soma bytes', async () => {
+    const x = await nucleo({ n: 3, direto: true })
+    const r = await x.mod.aquecerCanais(null, x.deps)
+    expect(r).toMatchObject({ status: 'ok', aquecidos: 3, regravados: 0, regravados_ultimos6: 0 })
+    // a 1ª passada conta o que leu; a 2ª não soma de novo, como num canal que já veio do cache
+    const normal = await nucleo({ n: 3 })
+    expect(r.bytes_lidos).toBe((await normal.mod.aquecerCanais(null, normal.deps)).bytes_lidos)
   })
   it('9b. 2ª passada que lança: não aquecido, falha', async () => {
     const x = await nucleo({ n: 3, lanca2: true })

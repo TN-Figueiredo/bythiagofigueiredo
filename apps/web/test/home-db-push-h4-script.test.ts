@@ -17,8 +17,10 @@ const TS = NOSSA.split('_')[0]
 const DIR = mkdtempSync(join(tmpdir(), 'h4-lista-'))
 const ENV_OK = join(DIR, 'ok.env')
 writeFileSync(ENV_OK, 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:1\nNEXT_PUBLIC_SUPABASE_ANON_KEY=chave-falsa\n')
+// staging simulado só até a nossa: migrations criadas depois do H4 não entram no portão de ordem
+const ANTERIORES = LOCAIS.filter((f) => f < NOSSA)
 const REMOTAS_OK = join(DIR, 'remotas-ok.txt')
-writeFileSync(REMOTAS_OK, LOCAIS.filter((f) => f !== NOSSA).join('\n'))
+writeFileSync(REMOTAS_OK, ANTERIORES.join('\n'))
 
 let n = 0
 const arquivo = (conteudo: string) => {
@@ -47,13 +49,13 @@ describe('db-push-h4.sh: passos de ordem e portões (lista simulada)', () => {
     expect(r.code).toBe(0)
   })
   it('staging com migration mais nova que a nossa: ERRO no passo 2', () => {
-    const rem = arquivo(`${LOCAIS.filter((f) => f !== NOSSA).join('\n')}\n20261129000001_x.sql`)
+    const rem = arquivo(`${ANTERIORES.join('\n')}\n20261129000001_x.sql`)
     const r = roda([linha(TS, '')], { remotas: rem })
     expect(r.code).toBe(1)
     expect(r.out).toContain('staging tem migration mais nova')
   })
   it('staging com migration que a worktree não tem: ERRO (worktree atrasada)', () => {
-    const rem = arquivo(`${LOCAIS.filter((f) => f !== NOSSA).join('\n')}\n20200101000001_so_no_staging.sql`)
+    const rem = arquivo(`${ANTERIORES.join('\n')}\n20200101000001_so_no_staging.sql`)
     const r = roda([linha(TS, '')], { remotas: rem })
     expect(r.code).toBe(1)
     expect(r.out).toContain('worktree atrasada')

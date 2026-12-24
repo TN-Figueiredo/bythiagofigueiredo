@@ -120,7 +120,11 @@ vi.mock('@/lib/supabase/service', () => ({
       }
       return {
         select: () => ({
-          eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) }),
+          eq: () => ({
+            single: () => Promise.resolve({ data: null, error: null }),
+            // prova de que o conteúdo de origem é do site
+            eq: () => ({ maybeSingle: () => Promise.resolve({ data: { id: SOURCE_ID }, error: null }) }),
+          }),
         }),
       }
     },

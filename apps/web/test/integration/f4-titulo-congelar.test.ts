@@ -10,7 +10,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { apagarSites } from '../helpers/limpa-cena'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -20,7 +20,7 @@ import { askReading, readSent } from '@/lib/pipeline/services/forja-queue'
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const KEY = '00000000-0000-4000-8000-00000000f0f0'
 
 describe.skipIf(skipIfNoLocalDb())('F4 T7: congelar o pacote do titulo-complementar e a corrida do pedido (bythiago_int)', () => {

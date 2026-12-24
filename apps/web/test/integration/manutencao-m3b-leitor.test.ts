@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM2 } from '../helpers/m2'
 import { aplicarM3b, escalar, tenta, semearCanal, semearDiaria, SITE_TESTE } from '../helpers/m3b'
 import { M10A_SQL } from './video-antigo-m10a-caminho'
@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { exportarUnidade, type FonteDaUnidade } from '@/lib/youtube/observatorio/arquivo/exportar'
 import { consultaDoArquivo, lerLinhasDoBanco, INSTRUCOES_DA_LEITURA } from '@/lib/youtube/observatorio/arquivo/sessao'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const SITE2 = '00000000-0000-0000-0000-00000000a3b1'
 
 interface Lida {

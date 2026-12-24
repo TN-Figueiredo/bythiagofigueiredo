@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { montarConjunto } from '@/lib/youtube/observatorio/consulta/conjunto'
 import { METRICAS_DA_CONSULTA } from '@/lib/youtube/observatorio/consulta/catalogo'
 import { RULES } from '@/lib/youtube/observatorio/rules'
+import { spDateStart } from '@/lib/youtube/observatorio/time'
 import { m7Taxa, mundo } from './consulta-fixture'
 import { naoMedido } from '@/lib/youtube/observatorio/medidas/tipos'
 
@@ -137,6 +138,33 @@ describe('montarConjunto', () => {
     const { entrada, p } = mundo(undefined, { info: { 'luke-damant-l1': { missingSince: ms } } })
     const l = achar(montarConjunto(p, entrada), 'luke-damant-l1')
     expect(l.motivos).toContain('saiu do YouTube em 20/10')
+    expect(l.estado).toBe('removido')
+  })
+
+  it('acessoir-35: vídeo removido de canal vivo SEM medidas sai removido pela leitura própria, e não "ativo"', () => {
+    const ms = spDateStart('2026-10-20')
+    const { entrada, p } = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } })
+    const r = montarConjunto(p, { ...entrada, saidos: { canais: new Set(['luke-damant']), videos: { lido: true, dados: new Map([['luke-damant-l1', ms]]) } } })
+    expect(achar(r, 'luke-damant-l1').estado).toBe('removido')
+    expect(achar(r, 'luke-damant-l1').motivos).toContain('saiu do YouTube em 20/10')
+    expect(achar(r, 'luke-damant-l2').estado).toBe('ativo')
+    expect(achar(r, 'luke-damant-l2').motivos.some(m => m.startsWith('saiu do YouTube'))).toBe(false)
+    expect(achar(r, 'luke-damant-l1').motivos.some(m => m.startsWith('não se sabe'))).toBe(false)
+  })
+
+  it('acessoir-35: leitura dos removidos que falha é dita na linha do canal sem medidas, e só nele', () => {
+    const { entrada, p } = mundo(undefined, { naoCarregou: { 'luke-damant': 'tempo_esgotado' } })
+    const r = montarConjunto(p, { ...entrada, saidos: { canais: new Set(['luke-damant']), videos: { lido: false, causa: 'erro_do_banco' } } })
+    const frase = 'não se sabe se o vídeo saiu do YouTube (leitura falhou)'
+    expect(achar(r, 'luke-damant-l1').motivos).toContain(frase)
+    expect(achar(r, 'luke-damant-l1').estado).toBe('nao_se_sabe')
+    expect(todas(r).filter(l => l.canalId !== 'luke-damant').every(l => l.estado === 'ativo')).toBe(true)
+    expect(todas(r).filter(l => l.canalId !== 'luke-damant').some(l => l.motivos.includes(frase))).toBe(false)
+  })
+
+  it('acessoir-35: o `missing_since` do canal é coluna date e sai no próprio dia', () => {
+    const { entrada, p } = mundo(undefined, { canalSaiuEm: { 'luke-damant': '2026-10-20' } })
+    expect(achar(montarConjunto(p, entrada), 'luke-damant-l1').motivos).toContain('canal saiu do YouTube em 20/10')
   })
 
   it('(k) estado vem do motor (arquivo) e ativo é o padrão', () => {

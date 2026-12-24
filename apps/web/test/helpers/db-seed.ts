@@ -11,21 +11,18 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
 import jwt from 'jsonwebtoken'
-import { getLocalJwtSecret, localSupabaseUrl } from './db-skip'
+import { getLocalJwtSecret, localDbUrl, localSupabaseUrl, supabaseUrlDoTeste } from './db-skip'
 import { getSupabaseServiceClient } from '../../lib/supabase/service'
 import { apagarSitesDeTeste } from './limpa-cena'
 
-// Direct postgres URL — matches supabase start local defaults.
-// Used instead of auth.admin.createUser/deleteUser because CI excludes GoTrue.
-const PG_URL =
-  process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+// Conexão direta (localDbUrl): usada em vez de auth.admin.createUser/deleteUser porque a CI exclui o GoTrue.
 
 /**
  * Inserts a row directly into auth.users (bypasses GoTrue, which is excluded
  * in CI via `--exclude gotrue`). Returns the new user's id.
  */
 export async function insertAuthUser(email: string, id: string = randomUUID()): Promise<string> {
-  const client = new Client({ connectionString: PG_URL })
+  const client = new Client({ connectionString: localDbUrl() })
   await client.connect()
   try {
     await client.query(
@@ -47,7 +44,7 @@ export async function insertAuthUser(email: string, id: string = randomUUID()): 
  * Deletes a row directly from auth.users (bypasses GoTrue).
  */
 export async function deleteAuthUser(id: string): Promise<void> {
-  const client = new Client({ connectionString: PG_URL })
+  const client = new Client({ connectionString: localDbUrl() })
   await client.connect()
   try {
     await client.query('DELETE FROM auth.users WHERE id = $1', [id])
@@ -59,7 +56,7 @@ export async function deleteAuthUser(id: string): Promise<void> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Local Supabase CLI default constants (not secrets — published defaults).
 // ─────────────────────────────────────────────────────────────────────────────
-export const SUPABASE_URL = localSupabaseUrl()
+export const SUPABASE_URL = supabaseUrlDoTeste()
 export const ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0'
 export const SERVICE_KEY =
@@ -651,6 +648,7 @@ export async function seedPublishedPost(
   siteId: string,
   opts: { slug: string; locale: string; title?: string; ownerUserId?: string },
 ): Promise<{ postId: string; translationId: string }> {
+  localSupabaseUrl() // o cliente de serviço lê a variável direto: recusa host remoto antes
   const supabase = getSupabaseServiceClient()
   const { data: post, error: pe } = await supabase
     .from('blog_posts')
@@ -685,6 +683,7 @@ export async function seedDraftPost(
   siteId: string,
   opts: { slug: string; locale: string; ownerUserId?: string },
 ): Promise<{ postId: string }> {
+  localSupabaseUrl() // o cliente de serviço lê a variável direto: recusa host remoto antes
   const supabase = getSupabaseServiceClient()
   const { data, error } = await supabase
     .from('blog_posts')
@@ -714,6 +713,7 @@ export async function seedFutureScheduledPost(
   siteId: string,
   opts: { slug: string; locale: string; ownerUserId?: string },
 ): Promise<{ postId: string }> {
+  localSupabaseUrl() // o cliente de serviço lê a variável direto: recusa host remoto antes
   const supabase = getSupabaseServiceClient()
   const future = new Date(Date.now() + 7 * 86400_000).toISOString()
   const { data, error } = await supabase
@@ -802,7 +802,7 @@ export async function seedYoutubeChannelAndVideo(
 
 /** Executa SQL cru no banco de SUPABASE_DB_URL e devolve as linhas (uma conexão por chamada). */
 export async function q<T extends object = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-  const pg = new Client({ connectionString: PG_URL })
+  const pg = new Client({ connectionString: localDbUrl() })
   await pg.connect()
   try {
     const r = await pg.query(sql, params)
@@ -814,7 +814,7 @@ export async function q<T extends object = Record<string, unknown>>(sql: string,
 
 /** Cliente com a chave de serviço local (aponta para NEXT_PUBLIC_SUPABASE_URL). */
 export function clienteServico(): SupabaseClient {
-  return createClient(SUPABASE_URL, SERVICE_KEY, {
+  return createClient(supabaseUrlDoTeste(), SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
 }

@@ -86,4 +86,66 @@ describe('middleware: go.* subdomain', () => {
     const res = await middleware(req)
     expect(res.headers.get('x-middleware-rewrite')).toContain('/go/linktree')
   })
+
+  it.each([
+    '/api/go/linktree/track',
+    '/go/abc/unlock',
+    '/go/AbC-9/unlock',
+    '/go/coming-soon?title=Promo',
+  ])(
+    'lets %s through without rewriting it to a short code',
+    async (path) => {
+      const { default: middleware } = await import('../../src/middleware')
+      const res = await middleware(makeReq(path, 'go.bythiagofigueiredo.com'))
+      expect(res.headers.get('x-middleware-rewrite')).toBeNull()
+      expect(res.headers.get('x-middleware-next')).toBe('1')
+    },
+  )
+
+  it('hands the site id to the unlock page as a request header', async () => {
+    const { default: middleware } = await import('../../src/middleware')
+    const res = await middleware(makeReq('/go/abc/unlock', 'go.bythiagofigueiredo.com'))
+    expect(res.headers.get('x-middleware-request-x-site-id')).toBe('site-1')
+  })
+
+  it.each([
+    'ABC',
+    'abc/def',
+    'api',
+    'api/x',
+    'api/go/linktree',
+    'api/go/linktree/track/x',
+    'API/go/linktree/track',
+    'api/cron/lgpd-cleanup',
+    'cms',
+    'cms/links',
+    'admin',
+    'go/abc',
+    'go/unlock',
+    'go/a/b/unlock',
+    'go/abc/unlock/x',
+    'abc/unlock',
+    'x/go/abc/unlock',
+    'x/go/coming-soon',
+    'go/coming-soon/x',
+    'go/coming-soonx',
+  ])('keeps rewriting /%s as a short code', async (code) => {
+    const { default: middleware } = await import('../../src/middleware')
+    const res = await middleware(makeReq(`/${code}`, 'go.bythiagofigueiredo.com'))
+    expect(new URL(res.headers.get('x-middleware-rewrite')!).pathname).toBe(`/go/${code}`)
+  })
+
+  it('serves coming-soon outside go.* without rewriting or redirecting', async () => {
+    const { default: middleware } = await import('../../src/middleware')
+    const res = await middleware(makeReq('/go/coming-soon?title=Promo', 'bythiagofigueiredo.com'))
+    expect(res.headers.get('x-middleware-rewrite')).toBeNull()
+    expect(res.headers.get('location')).toBeNull()
+    expect(res.headers.get('x-middleware-next')).toBe('1')
+  })
+
+  it('still sends an unknown go.* host to not-found on the passthrough routes', async () => {
+    const { default: middleware } = await import('../../src/middleware')
+    const res = await middleware(makeReq('/api/go/linktree/track', 'go.unknown-domain.com'))
+    expect(res.headers.get('x-middleware-rewrite')).toContain('/go/not-found')
+  })
 })

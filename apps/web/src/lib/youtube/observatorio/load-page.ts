@@ -69,7 +69,8 @@ const cachedPack = (siteId: string, channelId: string) => unstable_cache(comChav
 
 /** One channel's heavy rows: the stored pack when it can be trusted, the database otherwise. */
 export async function readChannel(sb: SupabaseClient, siteId: string, c: Pick<ChannelRow, 'id' | 'video_limit' | 'last_ok_synced_at'>, seriesStartAt: number | null, now: number): Promise<ChannelRows> {
-  const direct = () => loadChannelRows(sb, { channelId: c.id, videoLimit: c.video_limit, seriesStart: seriesStartAt, now })
+  // `pacotes_diretos` no `obs-abertura`: leu o banco sem passar pelo cache (`pacotes` = montou para o cache; nenhum dos dois = veio do cache)
+  const direct = () => { contarFrio('pacotes_diretos'); return loadChannelRows(sb, { channelId: c.id, videoLimit: c.video_limit, seriesStart: seriesStartAt, now }) }
   // A channel that never finished a sync is filling up right now (the first sync runs in after() and writes for up to
   // a minute, invalidating only at its end): a stored pack would freeze "buscando vídeos (N de M)" at the count of the
   // first render. It has few rows, so it is read on every render until its first good sync.
@@ -107,11 +108,11 @@ export async function loadPageRows(siteId: string, now: number): Promise<Observa
  */
 export async function loadChannelDataset(siteId: string, channelId: string, now: number): Promise<Dataset | null> {
   const sb = getSupabaseServiceClient()
-  const found = await loadChannelLiveRows(sb, siteId, channelId, now)
+  const found = await medirEtapa('canal_vivas', () => loadChannelLiveRows(sb, siteId, channelId, now))
   if (!found) return null
   const { seriesStartAt, ...live } = found
-  const parts = await mapLimit(live.channels, 1, c => readChannel(sb, siteId, c, seriesStartAt, now))
-  return rowsToDataset(assembleRows(live, parts, seriesStartAt, now), now)
+  const parts = await medirEtapa('canal_pacote', () => mapLimit(live.channels, 1, c => readChannel(sb, siteId, c, seriesStartAt, now)))
+  return medirEtapa('canal_montar', async () => rowsToDataset(assembleRows(live, parts, seriesStartAt, now), now))
 }
 
 /** Cached rows, fresh clock: the dataset is always built with this render's `now`. */

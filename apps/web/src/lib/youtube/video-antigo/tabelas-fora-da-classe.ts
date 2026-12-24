@@ -18,7 +18,7 @@ export const TABELAS_VIDEO_FORA_DA_CLASSE: readonly TabelaVideoFora[] = [
   // sem FK, chave youtube_video_id (texto), FICA ONLINE: janela de coleta de 30 dias após a publicação, nunca alvo de vídeo congelado
   { tabela: 'yt_watch_alvos', motivo: 'janela de coleta de 30 dias após a publicação; não há alvo de vídeo congelado', fica_online: true },
   { tabela: 'yt_watch_thumbs', motivo: 'janela de coleta de 30 dias após a publicação; não há alvo de vídeo congelado', fica_online: true },
-  { tabela: 'yt_watch_readings', motivo: 'poda própria da A5, 30 dias após saiu_em; não há alvo de vídeo congelado', fica_online: true },
+  { tabela: 'yt_watch_readings', motivo: 'poda própria da A5, 90 dias após saiu_em; não há alvo de vídeo congelado', fica_online: true },
   { tabela: 'ab_native_observados', motivo: 'aprendizado do nicho do teste nativo; nunca sai por idade do vídeo', fica_online: true },
   { tabela: 'ab_native_obs_cursor', motivo: 'cursor do aprendizado do nicho; nunca sai por idade do vídeo', fica_online: true },
   { tabela: 'competitor_playlist_items', motivo: 'mutável; sem saída por enquanto (gatilho 15/11)', fica_online: true },

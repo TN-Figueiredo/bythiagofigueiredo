@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { boundedArray, boundedRecord } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { type Provider } from '@tn-figueiredo/social'
@@ -29,8 +30,9 @@ const connectSchema = z.object({
   expiresAt: z.string().datetime().optional(),
   accountId: z.string().min(1),
   accountName: z.string().min(1),
-  scopes: z.array(z.string()),
-  metadata: z.record(z.unknown()).optional(),
+  // GHSA-mrhx-c7xc-m3w5: o maior hoje (callback OAuth e produção) é 7 escopos e 7 chaves.
+  scopes: boundedArray(z.string(), 50),
+  metadata: boundedRecord(z.string(), z.unknown(), 50).optional(),
 })
 
 export async function connectSocial(

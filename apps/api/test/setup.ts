@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { exigeBancoLocalNoAmbiente } from './helpers/db-skip'
 
 // Load .env.local into process.env for tests (Vitest doesn't auto-load it).
 const envPath = resolve(__dirname, '../.env.local')
@@ -34,3 +35,6 @@ try {
 if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'ci-placeholder-service-role-key'
 }
+
+// Depois do .env.local: com HAS_LOCAL_DB=1, nenhum teste roda apontando para um banco que não seja desta máquina.
+exigeBancoLocalNoAmbiente()

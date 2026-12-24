@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { travarS4, destravarS4 } from '../helpers/a5-s4-trava'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -17,7 +17,7 @@ import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const HORA = 3_600_000
 const DIA = 24 * HORA
 
@@ -84,12 +84,12 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
         o.reterAte === undefined ? null : iso(o.reterAte), iso(o.ativoDesde ?? AGORA - 5 * DIA)])).rows[0].id)
   }
   /** Uma miniatura e `leituras` leituras do vídeo `i` (todas apontando para a miniatura). */
-  async function leituras(i: number, quantas: number, o: { haHoras?: number; erro?: string; semTitulo?: boolean; semOficial?: boolean; rodada?: string } = {}): Promise<void> {
+  async function leituras(i: number, quantas: number, o: { haHoras?: number; erro?: string; semTitulo?: boolean; semOficial?: boolean; rodada?: string; passoMin?: number } = {}): Promise<void> {
     const t = (await pg.query(`insert into public.yt_watch_thumbs (site_id, youtube_video_id, host, variante, http, primeira_vista, ultima_vista)
       values ($1, $2, 'i.ytimg.com', 'hqdefault', 404, now(), now()) on conflict do nothing returning id`, [site, ytId(i)])).rows[0]
     const miniatura = t === undefined ? null : t.id
     for (let k = 0; k < quantas; k++) {
-      const lida = iso(AGORA - ((o.haHoras ?? 1) * HORA) - k * 60_000)
+      const lida = iso(AGORA - ((o.haHoras ?? 1) * HORA) - k * (o.passoMin ?? 1) * 60_000)
       const comErro = o.erro !== undefined
       const vazio = comErro || o.semTitulo === true
       await pg.query(`insert into public.yt_watch_readings (site_id, youtube_video_id, lida_em, rodada_id, origem_rede, versao_leitor, http, erro, idioma, titulo_oficial, titulo_oficial_fonte, titulo_exibido, renderers_presentes, miniatura_id)
@@ -115,9 +115,9 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
   const nAlvo = (i: number): Promise<number> => n(`select count(*)::int as n from public.yt_watch_alvos where site_id = $1 and youtube_video_id = '${ytId(i)}'`)
 
   describe('B4: poda', () => {
-    it('alvo saído há 31 d perde leituras, miniaturas e o próprio alvo; há 29 d, não perde nada', async () => {
-      await alvo(1, { saiuHa: 31 }); await leituras(1, 3, { haHoras: 800 })
-      await alvo(2, { saiuHa: 29 }); await leituras(2, 3, { haHoras: 800 })
+    it('alvo saído há 91 d perde leituras, miniaturas e o próprio alvo; há 89 d, não perde nada', async () => {
+      await alvo(1, { saiuHa: 91 }); await leituras(1, 3, { haHoras: 800 })
+      await alvo(2, { saiuHa: 89 }); await leituras(2, 3, { haHoras: 800 })
       const r = await poda(50000)
       expect(r).toMatchObject({ leituras: 3, miniaturas: 1, alvos: 1, sobrou: false })
       expect([await nLeituras(1), await nThumbs(1), await nAlvo(1)]).toEqual([0, 0, 0])
@@ -125,8 +125,8 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
     })
 
     it('reter_ate no futuro protege; reter_ate vencido não protege; alvo ativo nunca é podado', async () => {
-      await alvo(1, { saiuHa: 31, reterAte: AGORA + HORA }); await leituras(1, 2, { haHoras: 800 })
-      await alvo(2, { saiuHa: 31, reterAte: AGORA - HORA }); await leituras(2, 2, { haHoras: 800 })
+      await alvo(1, { saiuHa: 91, reterAte: AGORA + HORA }); await leituras(1, 2, { haHoras: 800 })
+      await alvo(2, { saiuHa: 91, reterAte: AGORA - HORA }); await leituras(2, 2, { haHoras: 800 })
       await alvo(3); await leituras(3, 2, { haHoras: 800 })
       await poda(50000)
       expect(await nLeituras(1)).toBe(2)
@@ -135,14 +135,14 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
       expect(await nLeituras(3)).toBe(2)
     })
 
-    it('alvo saído há 31 d com reter_ate da extensão (futuro) não perde leituras, e a segunda poda o preserva também', async () => {
-      await alvo(1, { saiuHa: 31, reterAte: AGORA + 2 * DIA }); await leituras(1, 4, { haHoras: 800 })
+    it('alvo saído há 91 d com reter_ate da extensão (futuro) não perde leituras, e a segunda poda o preserva também', async () => {
+      await alvo(1, { saiuHa: 91, reterAte: AGORA + 2 * DIA }); await leituras(1, 4, { haHoras: 800 })
       await poda(50000); await poda(50000)
       expect([await nLeituras(1), await nThumbs(1), await nAlvo(1)]).toEqual([4, 1, 1])
     })
 
     it('lote 2 com 3 leituras: apaga 2, sobrou true, e miniaturas e alvo ficam para a próxima', async () => {
-      await alvo(1, { saiuHa: 31 }); await leituras(1, 3, { haHoras: 800 })
+      await alvo(1, { saiuHa: 91 }); await leituras(1, 3, { haHoras: 800 })
       const r = await poda(2)
       expect(r).toMatchObject({ leituras: 2, miniaturas: 0, alvos: 0, sobrou: true })
       expect(await nLeituras(1)).toBe(1)
@@ -189,6 +189,33 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B4/B5: poda e prova (banco local)', ()
       const p = await prova(true, null)
       expect(p.concorrentes_30d).toBeGreaterThanOrEqual(2)
       expect(Object.keys(p.motivos).sort()).toEqual(['capacidade_curta', 'layout_mudou', 'leitura_bloqueada', 'oficial_sumiu', 'rodadas_faltando', 'sem_alvos'])
+    })
+
+    describe('rodada completa (Phil I2): so rodada de 3 leituras com título conta', () => {
+      const tres = async (i: number, o: { n?: number; erro?: string; passoMin?: number } = {}): Promise<void> => {
+        for (const h of [2, 5, 8]) await leituras(i, o.n ?? 3, { haHoras: h, rodada: randomUUID(), ...(o.erro ? { erro: o.erro } : {}), ...(o.passoMin ? { passoMin: o.passoMin } : {}) })
+      }
+      it('3 rodadas completas com título: rodadas_24h 3, menos 0, longas 0', async () => {
+        await alvo(1, { ativoDesde: AGORA - 30 * HORA }); await tres(1)
+        const p = (await prova(true, null)) as Prova & { rodadas_24h: number; rodadas_longas_24h: number }
+        expect([p.rodadas_24h, p.menos_de_3_rodadas_24h, p.rodadas_longas_24h]).toEqual([3, 0, 0])
+      })
+      it('3 rodadas parciais de 2 leituras: nada conta (count(distinct rodada_id) faria falhar)', async () => {
+        await alvo(1, { ativoDesde: AGORA - 30 * HORA }); await tres(1, { n: 2 })
+        const p = (await prova(true, null)) as Prova & { rodadas_24h: number; rodadas_longas_24h: number }
+        expect([p.rodadas_24h, p.menos_de_3_rodadas_24h, p.rodadas_longas_24h]).toEqual([0, 1, 0])
+      })
+      it('3 rodadas completas todas barradas (sem título): não contam', async () => {
+        await alvo(1, { ativoDesde: AGORA - 30 * HORA }); await tres(1, { erro: 'timeout' })
+        const p = (await prova(true, null)) as Prova & { rodadas_24h: number }
+        expect([p.rodadas_24h, p.menos_de_3_rodadas_24h]).toEqual([0, 1])
+      })
+      it('rodada longa: 3 leituras a 6 min conta em rodadas_longas_24h; com 2 leituras, não', async () => {
+        await alvo(1, { ativoDesde: AGORA - 30 * HORA }); await leituras(1, 3, { haHoras: 2, rodada: randomUUID(), passoMin: 6 })
+        expect(((await prova(true, null)) as unknown as { rodadas_longas_24h: number }).rodadas_longas_24h).toBe(1)
+        await pg.query('delete from public.yt_watch_readings'); await leituras(1, 2, { haHoras: 2, rodada: randomUUID(), passoMin: 12 })
+        expect(((await prova(true, null)) as unknown as { rodadas_longas_24h: number }).rodadas_longas_24h).toBe(0)
+      })
     })
 
     describe('coleta ligada e execuções de hora em hora há 30 h', () => {

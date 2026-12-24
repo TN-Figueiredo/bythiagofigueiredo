@@ -73,7 +73,8 @@ async function dentroDoPrazo<T>(p: Promise<T>, ms: number): Promise<{ valor: T }
 
 async function umCanal<C extends CanalViva>(c: C, deps: DepsAquecer<C>, restanteMs: number): Promise<Passo> {
   const m = novaMedicao('aquecer')
-  const total = (): number => Object.values(m.frios).reduce((a, b) => a + b, 0)
+  // leitura direta (sem cache) não grava entrada: não conta como frio do aquecimento
+  const total = (): number => Object.entries(m.frios).reduce((a, [k, v]) => (k === 'pacotes_diretos' ? a : a + v), 0)
   let r: { valor: [PromiseSettledResult<unknown>, PromiseSettledResult<{ resposta: unknown; parcial: string | null }>] } | 'prazo'
   try {
     r = await dentroDoPrazo(comMedicao(m, () => Promise.all([

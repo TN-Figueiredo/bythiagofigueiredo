@@ -2,13 +2,13 @@
 /** M9 Tarefa 6: o contrato Zod (expurgo-contrato.ts) contra o que as funções SQL da Tarefa 3 devolvem de fato (rascunho m9.sql vigente). begin ... rollback (54422). */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, semearCanal } from '../helpers/m3b'
 import { aplicarM9 } from '../helpers/m9'
 import { travarDdl } from '../helpers/ddl-testes'
 import { CorpoRegistrar, CorpoBloquear, RespostaAbrir, RespostaRegistrar, RespostaBloquear } from '@/lib/youtube/observatorio/arquivo-mensal/expurgo-contrato'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const H = (ch: string): string => ch.repeat(64)
 const DAILY = 'competitor_video_daily'
 const MES = '2026-09-01'

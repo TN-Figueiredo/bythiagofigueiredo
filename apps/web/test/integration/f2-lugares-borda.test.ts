@@ -7,11 +7,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { lerIndiceDeLugar } from '@/lib/youtube/observatorio/sinais/lugares-do-site'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const PREFIXO = 'zzteste-f2t6-'
 
 describe.skipIf(skipIfNoLocalDb())('F2 T6: índice de lugar no banco (1.050 aliases)', () => {

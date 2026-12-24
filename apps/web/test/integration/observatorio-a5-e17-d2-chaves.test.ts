@@ -12,7 +12,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SUPABASE_URL, SERVICE_KEY, seedSite, insertAuthUser, deleteAuthUser } from '../helpers/db-seed'
 import { definirSessao } from '../helpers/mg11'
 import { criarChaveDoPerfil, type DepsDeCriar } from '@/lib/youtube/observatorio/acesso-ia/criar-chave'
@@ -21,7 +21,7 @@ import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const PERFIL = 'observatorio_leitura'
 const RUNBOOK = resolve(__dirname, '..', '..', '..', '..', 'docs', 'ops', 'observatorio-acesso-ia.md')
 

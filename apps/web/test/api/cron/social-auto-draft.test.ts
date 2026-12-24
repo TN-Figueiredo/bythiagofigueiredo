@@ -46,16 +46,20 @@ vi.mock('@/lib/supabase/service', () => ({
 
 vi.mock('@sentry/nextjs', () => ({
   captureException: vi.fn(),
+  captureMessage: vi.fn(),
 }))
 
 import { POST } from '../../../src/app/api/cron/social-auto-draft/route'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import * as Sentry from '@sentry/nextjs'
+import { fakeSiteDb, type Row } from '../../helpers/fake-site-db'
 
 interface SocialCapture {
   blogSelectCols: string | null
   gteCol: string | null
   gteVal: string | null
   blogStatusEq: string | null
+  socialSelectCols: string | null
   socialReadEqCols: string[]
   socialInCalls: Array<[string, unknown]>
   inserts: Array<Record<string, unknown>>
@@ -71,7 +75,7 @@ interface SocialCapture {
  */
 function makeSocialSupabase(opts: {
   blogPosts?: Array<Record<string, unknown>>
-  existingSocial?: Array<{ source_content_id: string }>
+  existingSocial?: Array<{ site_id: string; source_content_id: string }>
   blogError?: { message: string } | null
   insertErrorByKey?: Record<string, { code?: string; message: string }>
 } = {}) {
@@ -83,6 +87,7 @@ function makeSocialSupabase(opts: {
     gteCol: null,
     gteVal: null,
     blogStatusEq: null,
+    socialSelectCols: null,
     socialReadEqCols: [],
     socialInCalls: [],
     inserts: [],
@@ -113,7 +118,12 @@ function makeSocialSupabase(opts: {
     if (table === 'social_posts') {
       let inCount = 0
       const rc: Record<string, ReturnType<typeof vi.fn>> = {
-        select: vi.fn(() => rc),
+        select: vi.fn((cols: string) => {
+          capture.socialSelectCols ??= cols
+          return rc
+        }),
+        // dono da idempotency_key, lido depois de um 23505
+        maybeSingle: vi.fn(async () => ({ data: null, error: null })),
         eq: vi.fn((col: string) => {
           capture.socialReadEqCols.push(col)
           return rc
@@ -316,7 +326,7 @@ describe('POST /api/cron/social-auto-draft — over-generation guards', () => {
         { id: 'p1', site_id: 's1', blog_translations: [{ title: 'First', slug: 'first' }] },
         { id: 'p2', site_id: 's2', blog_translations: [{ title: 'Second', slug: 'second' }] },
       ],
-      existingSocial: [{ source_content_id: 'p1' }],
+      existingSocial: [{ site_id: 's1', source_content_id: 'p1' }],
     })
     vi.mocked(getSupabaseServiceClient).mockReturnValue(supabase as never)
 
@@ -326,6 +336,19 @@ describe('POST /api/cron/social-auto-draft — over-generation guards', () => {
     // p1 must NOT be inserted — only p2.
     expect(supabase._capture.inserts).toHaveLength(1)
     expect(supabase._capture.inserts[0].source_content_id).toBe('p2')
+  })
+
+  // Sem site_id a chave de comparação vira `undefined:<id>` e o conteúdo com post ganha rascunho duplicado.
+  it('reads site_id together with source_content_id from social_posts', async () => {
+    const supabase = makeSocialSupabase({
+      blogPosts: [{ id: 'p1', site_id: 's1', blog_translations: [{ title: 'First', slug: 'first' }] }],
+    })
+    vi.mocked(getSupabaseServiceClient).mockReturnValue(supabase as never)
+
+    await POST(req(CRON_SECRET) as never)
+    const cols = (supabase._capture.socialSelectCols ?? '').split(',').map((c) => c.trim())
+    expect(cols).toContain('site_id')
+    expect(cols).toContain('source_content_id')
   })
 
   it('swallows a unique-index (23505) insert error without counting it', async () => {
@@ -411,5 +434,69 @@ describe('POST /api/cron/social-auto-draft — error handling', () => {
 
     const res = await POST(req(CRON_SECRET) as never)
     expect(res.status).toBe(500)
+  })
+})
+
+describe('POST /api/cron/social-auto-draft — separação por site', () => {
+  const recent = new Date().toISOString()
+  const blog = (id: string, site: string) => ({
+    id,
+    site_id: site,
+    status: 'published',
+    published_at: recent,
+    blog_translations: [{ title: id, slug: id }],
+  })
+
+  it('post social de outro site citando o blog não suprime o rascunho do dono', async () => {
+    const tables: Record<string, Row[]> = {
+      blog_posts: [blog('blog-a', 'site-a'), blog('blog-b', 'site-b')],
+      social_posts: [
+        // site A cita o blog do site B
+        { id: 'x', site_id: 'site-a', source_content_type: 'blog', source_content_id: 'blog-b', status: 'draft' },
+        { id: 'y', site_id: 'site-a', source_content_type: 'blog', source_content_id: 'blog-a', status: 'completed' },
+      ],
+    }
+    vi.mocked(getSupabaseServiceClient).mockReturnValue({
+      ...fakeSiteDb(tables),
+      rpc: vi.fn(async () => ({ data: null, error: null })),
+    } as never)
+
+    const res = await POST(req(CRON_SECRET) as never)
+
+    expect((await res.json()).draftsCreated).toBe(1)
+    expect(tables.social_posts!.slice(2)).toMatchObject([{ site_id: 'site-b', source_content_id: 'blog-b' }])
+  })
+
+  const run = async (socialPosts: Row[]) => {
+    const tables: Record<string, Row[]> = { blog_posts: [blog('blog-b', 'site-b')], social_posts: socialPosts }
+    vi.mocked(getSupabaseServiceClient).mockReturnValue({
+      ...fakeSiteDb(tables),
+      rpc: vi.fn(async () => ({ data: null, error: null })),
+    } as never)
+    const body = await (await POST(req(CRON_SECRET) as never)).json()
+    return { body, rows: tables.social_posts!.slice(socialPosts.length === 0 ? 0 : 1) }
+  }
+  const row = (site: string, status: string, key: string) => ({
+    id: 'x', site_id: site, source_content_type: 'blog', source_content_id: 'outro', status, idempotency_key: key,
+  })
+
+  it('chave ocupada por outro site: avisa e insere com a chave que leva o site', async () => {
+    const { body, rows } = await run([row('site-a', 'draft', 'auto-blog-blog-b')])
+
+    expect(body.draftsCreated).toBe(1)
+    expect(body.errors).toBeUndefined()
+    expect(rows).toMatchObject([
+      { site_id: 'site-b', source_content_id: 'blog-b', idempotency_key: 'auto-blog-site-b-blog-b' },
+    ])
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ level: 'warning' }))
+  })
+
+  it('chave ocupada pelo próprio site (rascunho cancelado): não recria nem avisa', async () => {
+    const { body, rows } = await run([row('site-b', 'cancelled', 'auto-blog-blog-b')])
+
+    expect(body.draftsCreated).toBe(0)
+    expect(body.errors).toBeUndefined()
+    expect(rows).toEqual([])
+    expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
 })

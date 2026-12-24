@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { writeFileSync } from 'node:fs'
-import { skipIfNoLocalDb, localSupabaseUrl } from '../helpers/db-skip'
+import { skipIfNoLocalDb, localSupabaseUrl, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 
 vi.mock('@vercel/blob', () => ({ put: vi.fn(async () => ({ url: 'https://blob.test/x.jpg' })) }))
@@ -446,7 +446,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E1 e E2: a junção do sync com o banco l
   describe('texto com NUL e substituto solitário', () => {
 
     it('o contraste: o Postgres rejeita o texto cru (NUL em text e em jsonb; substituto solitário em jsonb)', async () => {
-      const pg = new Client({ connectionString: process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' })
+      const pg = new Client({ connectionString: dbUrlDoTeste() })
       await pg.connect()
       const attempt = async (sql: string, param: string): Promise<string> => {
         await pg.query('begin')

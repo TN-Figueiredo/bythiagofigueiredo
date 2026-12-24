@@ -96,9 +96,9 @@ export interface ChannelPage {
  */
 export async function openChannelPage(channelId: string): Promise<ChannelPage> {
   const { siteId } = await getSiteContext()
-  const access = await requireSiteScope({ area: 'cms', siteId, mode: 'view' })
+  const access = await medirEtapa('guarda', () => requireSiteScope({ area: 'cms', siteId, mode: 'view' }))
   if (!access.ok) redirect(access.reason === 'unauthenticated' ? '/cms/login' : '/?error=insufficient_access')
-  return carregarCanal({ siteId, now: observatoryNow(), channelId, acesso: acessoPrivado(siteId), meuCanalLembrado: lerMeuCanalLembrado() })
+  return carregarCanal({ siteId, now: observatoryNow(), channelId, acesso: medirEtapa('acesso', () => acessoPrivado(siteId)), meuCanalLembrado: lerMeuCanalLembrado() })
 }
 
 /**
@@ -112,10 +112,10 @@ export async function carregarCanal(a: {
   const [ds, acesso, ownRows, meuCanalLembrado] = await Promise.all([
     loadChannelDataset(siteId, channelId, now),
     a.acesso,
-    loadOwnMenuRows(siteId),
+    medirEtapa('menu_proprio', () => loadOwnMenuRows(siteId)),
     a.meuCanalLembrado,
   ])
-  const obs = ds ? createObservatory(ds) : null
+  const obs = ds ? await medirEtapa('canal_motor', async () => createObservatory(ds)) : null
   // o carregador casa o id sem distinguir maiúsculas (uuid): o canal próprio é achado do mesmo jeito
   // acessoir-15: o conjunto é de UM canal; o carregador já trocou o UC pelo uuid, e é esse uuid que segue
   const canalId = obs?.channels[0]?.id

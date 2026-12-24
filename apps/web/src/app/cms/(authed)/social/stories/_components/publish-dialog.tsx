@@ -49,6 +49,7 @@ export function PublishDialog({
     return toLocalDatetimeStr(d)
   })
   const [errorMessage, setErrorMessage] = useState('')
+  const [lostResponse, setLostResponse] = useState(false)
   const [isPending, startTransition] = useTransition()
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -92,14 +93,21 @@ export function PublishDialog({
     setMode('publishing')
 
     startTransition(async () => {
-      const result = await onPublishNow(slides, content)
+      try {
+        const result = await onPublishNow(slides, content)
 
-      if (result.ok) {
-        setDoneOutcome('published')
-        setMode('done')
-        onSuccess?.('published')
-      } else {
-        setErrorMessage(result.error ?? 'Erro ao publicar.')
+        if (result.ok) {
+          setDoneOutcome('published')
+          setMode('done')
+          onSuccess?.('published')
+        } else {
+          setErrorMessage(result.error ?? 'Erro ao publicar.')
+          setMode('error')
+        }
+      } catch {
+        // Estouro ou resposta perdida: pode ter saído.
+        setLostResponse(true)
+        setErrorMessage('Não sei se saiu. Confira em Social e na rede antes de publicar de novo')
         setMode('error')
       }
     })
@@ -205,10 +213,10 @@ export function PublishDialog({
             </div>
             <button
               type="button"
-              onClick={() => setMode('idle')}
+              onClick={lostResponse ? onClose : () => setMode('idle')}
               className="rounded-lg bg-neutral-800 px-4 py-2 text-sm font-medium text-neutral-200 hover:bg-neutral-700 transition-colors"
             >
-              Tentar novamente
+              {lostResponse ? 'Fechar' : 'Tentar novamente'}
             </button>
           </div>
         ) : isPublishing ? (

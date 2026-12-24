@@ -18,7 +18,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, signUserJwt, SUPABASE_URL, ANON_KEY } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { COLLECTION_KINDS, KIND_RE, ehKind } from '@/lib/youtube/coleta/kinds'
@@ -33,7 +33,7 @@ import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const RAIZ = fileURLToPath(new URL('../../../../', import.meta.url))
 const HOJE = utcDay(new Date())
 const d = (n: number): string => addDays(HOJE, n)

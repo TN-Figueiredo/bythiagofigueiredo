@@ -2,13 +2,13 @@
 // Os leitores aviso-leve, canais-removidos e online-desde (Tarefas 8 e 11) ganham o seu caso real quando existirem; aqui só a página.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearCanal, q1, SITE_TESTE } from '../helpers/m3b'
 import { prepararM5 } from '../helpers/m5'
 import { CHAVES_LINHA_MES, CHAVES_CASA, lerPaginaBruta } from '@/lib/youtube/observatorio/arquivo-mensal/pagina'
 import { montarPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 
-const URL_INT = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const URL_INT = dbUrlDoTeste()
 const bruto = async (c: Client, sql: string, p: unknown[]) => (await q1(c, sql, p)).x // jsonb vem como objeto do `pg`, igual ao PostgREST
 
 describe.skipIf(skipIfNoLocalDb())('as chaves do SQL são as da lista fechada do Zod', () => {

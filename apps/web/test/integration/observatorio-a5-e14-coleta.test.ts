@@ -19,7 +19,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { SERVICE_KEY, seedSite } from '../helpers/db-seed'
 
 const desde = vi.hoisted(() => ({ v: null as string | null }))
@@ -56,7 +56,7 @@ const URL_BANCO = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
 const NA_CI = process.env.CI === 'true'
 const HOST_BANCO = NA_CI ? '127.0.0.1:54321' : '127.0.0.1:54421'
 const PORTA_PG = NA_CI ? ':54322/' : ':54422/'
-const PG_URL = process.env.SUPABASE_DB_URL ?? (NA_CI ? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' : '')
+const PG_URL = process.env.SUPABASE_DB_URL ? dbUrlDoTeste() : (NA_CI ? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' : '')
 const BASE_API = 'http://api-falsa.invalid/youtube/v3'
 const CHAVE = 'CHAVE-FALSA-DE-TESTE-9f8e7d'
 const D = 24 * H

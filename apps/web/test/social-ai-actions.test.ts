@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 
+const { C1, C2 } = vi.hoisted(() => ({
+  C1: '00000000-0000-4000-a000-0000000000c1',
+  C2: '00000000-0000-4000-a000-0000000000c2',
+}))
+
 vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({
   createServerClient: vi.fn().mockReturnValue({ auth: { getUser: () => Promise.resolve({ data: { user: { id: 'user-1', email: 'test@test.com' } } }) } }),
   requireSiteScope: () => ({ ok: true, user: { id: 'u1' } }),
@@ -27,9 +32,11 @@ vi.mock('@/lib/supabase/service', () => ({
       if (table === 'social_connections') {
         return {
           select: () => ({
-            in: () => ({
-              data: [{ id: 'c1', provider: 'youtube' }, { id: 'c2', provider: 'facebook' }],
-              error: null,
+            eq: () => ({
+              in: () => ({
+                data: [{ id: C1, provider: 'youtube' }, { id: C2, provider: 'facebook' }],
+                error: null,
+              }),
             }),
           }),
         }
@@ -42,7 +49,7 @@ vi.mock('@/lib/supabase/service', () => ({
 describe('getBestTimes', () => {
   it('returns configured best times for known providers', async () => {
     const { getBestTimes } = await import('@/lib/social/actions/content')
-    const result = await getBestTimes(['c1', 'c2'])
+    const result = await getBestTimes([C1, C2])
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.data.youtube).toEqual(['10:00', '15:00'])
@@ -74,7 +81,7 @@ describe('getBestTimes edge cases', () => {
   it('returns default times for unknown provider', async () => {
     // Already tested implicitly via facebook, but let's be explicit
     const { getBestTimes } = await import('@/lib/social/actions/content')
-    const result = await getBestTimes(['c2']) // facebook connection
+    const result = await getBestTimes([C2]) // facebook connection
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.data.facebook).toEqual(['09:00', '12:00', '18:00'])

@@ -11,7 +11,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile, unlink, access, readdir } from
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { iniciarComMg6, guardaPorFolhas, semearCena, pausarEEnvelhecer, q1, escalar, tenta, codigoE10, tabelasComIdentidade, type Cena } from '../helpers/mg6'
 import { garantirX3, emTransacaoComX3 } from '../helpers/x3'
 import { exportarCanal, type Disco } from '@/lib/youtube/observatorio/arquivo/exportar'
@@ -21,7 +21,7 @@ import { lerRegistro, consultaDoArquivo, lerCsvDoBanco, colunasDaExpressao, type
 import { comandosDeRecarga } from '@/lib/youtube/observatorio/arquivo/cli'
 import { validarManifesto, type Manifesto } from '@/lib/youtube/observatorio/arquivo/manifesto'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const LOTE = 'canal-teste-x3'
 const CINCO = ['competitor_playlist_reads', 'competitor_playlists', 'competitor_playlist_versions', 'competitor_playlist_items', 'competitor_channel_sections']
 

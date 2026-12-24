@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { travarS4, destravarS4 } from '../helpers/a5-s4-trava'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -22,7 +22,7 @@ import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 300_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const COLUNAS_LEITURA = ['site_id', 'youtube_video_id', 'lida_em', 'rodada_id', 'origem_rede', 'versao_leitor', 'http', 'erro', 'idioma', 'titulo_oficial',
   'titulo_oficial_fonte', 'titulo_exibido', 'renderers_presentes', 'titulos_divergentes', 'rendicoes_sqp', 'jogador_bloqueado'] as const
 const COLUNAS_THUMB = ['site_id', 'youtube_video_id', 'host', 'variante', 'http', 'etag', 'sha16', 'dhash', 'largura', 'altura'] as const

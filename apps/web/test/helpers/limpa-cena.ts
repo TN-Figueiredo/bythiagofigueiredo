@@ -18,12 +18,11 @@
  * `apagarCanaisDeTeste`/`apagarSitesDeTeste` abrem conexão curta em `SUPABASE_DB_URL` (para teardown que antes ia por PostgREST).
  */
 import { Client } from 'pg'
+import { localDbUrl } from './db-skip'
 
 export interface IConexaoDeTeste {
   query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>
 }
-
-const DB_URL = (): string => process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
 
 interface ICanalDeclarado { site_id: string; channel_ref: string; inserida: boolean }
 
@@ -78,7 +77,7 @@ export async function apagarSites(c: IConexaoDeTeste, where: string, params: unk
 }
 
 async function comConexaoCurta(fn: (c: Client) => Promise<void>): Promise<void> {
-  const c = new Client({ connectionString: DB_URL() })
+  const c = new Client({ connectionString: localDbUrl() })
   await c.connect()
   try { await fn(c) } finally { await c.end() }
 }

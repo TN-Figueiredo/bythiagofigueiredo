@@ -4,12 +4,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, semearCanal, escalar } from '../helpers/m3b'
 import { aplicarM9 } from '../helpers/m9'
 import { travarDdl } from '../helpers/ddl-testes'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const DIR = resolve(__dirname, '../../../../supabase/migrations')
 const SQL_T13 = (): string => readFileSync(resolve(DIR, readdirSync(DIR).find(n => n.includes('_manutencao_m9_blobs_remocoes'))!), 'utf8')
 const U = (n: number): string => `https://x.public.blob.vercel-storage.com/observatorio/thumbs/v${n}/h.jpg`

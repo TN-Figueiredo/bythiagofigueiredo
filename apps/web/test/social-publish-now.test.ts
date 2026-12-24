@@ -45,6 +45,7 @@ const { mockSiteId, mockPostInsert, mockConnectionsSelect, mockDeliveryInsert, m
 /* Track all inserted rows */
 const insertedPosts = vi.fn()
 const insertedDeliveries = vi.fn()
+const updatedPosts = vi.fn()
 
 /* ------------------------------------------------------------------ */
 /*  Mock: Supabase service client                                      */
@@ -54,7 +55,12 @@ vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({
     from: (table: string) => {
       if (table === 'social_posts') {
+        const updateChain = { eq: () => updateChain }
         return {
+          update: (patch: unknown) => {
+            updatedPosts(patch)
+            return updateChain
+          },
           insert: (row: unknown) => {
             insertedPosts(row)
             return {
@@ -129,7 +135,7 @@ vi.mock('next/server', () => ({
   after: (...args: unknown[]) => mockAfter(...args),
 }))
 
-const mockPublishSocialPost = vi.fn().mockResolvedValue(undefined)
+const mockPublishSocialPost = vi.fn().mockResolvedValue({ status: 'completed' })
 vi.mock('../src/lib/social/workflows', () => ({
   publishSocialPost: (...args: unknown[]) => mockPublishSocialPost(...args),
 }))
@@ -275,7 +281,7 @@ describe('createSocialPost — publish-now path', () => {
   /*  3. Publish now mode                                              */
   /* ---------------------------------------------------------------- */
 
-  it('sets status to publishing and triggers after(publishSocialPost) when publishNow is true', async () => {
+  it('sets status to publishing and awaits publishSocialPost when publishNow is true', async () => {
     mockConnectionsSelect.data = [
       { id: 'conn-fb', provider: 'facebook' },
     ]
@@ -288,8 +294,9 @@ describe('createSocialPost — publish-now path', () => {
     const row = insertedPosts.mock.calls[0][0]
     expect(row.status).toBe('publishing')
 
-    // after() was called with a Promise (the publishSocialPost(...).catch(...) chain)
-    expect(mockAfter).toHaveBeenCalledTimes(1)
+    // A ação espera o workflow (sem after()) e avisa que o post já está reservado
+    expect(mockAfter).not.toHaveBeenCalled()
+    expect(mockPublishSocialPost.mock.calls[0]![1]).toEqual({ alreadyClaimed: true })
     expect(mockPublishSocialPost).toHaveBeenCalledTimes(1)
 
     // The first arg to publishSocialPost should be a SocialPostWithSlides object
@@ -315,8 +322,8 @@ describe('createSocialPost — publish-now path', () => {
     // No deliveries inserted
     expect(insertedDeliveries).not.toHaveBeenCalled()
 
-    // after() still called for the workflow
-    expect(mockAfter).toHaveBeenCalledTimes(1)
+    // The workflow still runs (it marks the post failed for zero deliveries)
+    expect(mockPublishSocialPost).toHaveBeenCalledTimes(1)
   })
 
   /* ---------------------------------------------------------------- */
@@ -475,7 +482,7 @@ describe('createSocialPost — publish-now path', () => {
 
     // No deliveries or workflow attempted
     expect(insertedDeliveries).not.toHaveBeenCalled()
-    expect(mockAfter).not.toHaveBeenCalled()
+    expect(mockPublishSocialPost).not.toHaveBeenCalled()
   })
 
   it('returns error when connections query fails', async () => {
@@ -486,6 +493,7 @@ describe('createSocialPost — publish-now path', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toBe('connection timeout')
+    expect(updatedPosts).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }))
   })
 
   it('returns error when delivery insert fails', async () => {
@@ -496,6 +504,7 @@ describe('createSocialPost — publish-now path', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toBe('constraint violation')
+    expect(updatedPosts).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }))
   })
 
   it('rejects invalid input (empty platforms)', async () => {
@@ -503,7 +512,7 @@ describe('createSocialPost — publish-now path', () => {
     expect(result.ok).toBe(false)
   })
 
-  it('scheduledAt takes precedence over publishNow (status = scheduled, no after)', async () => {
+  it('scheduledAt takes precedence over publishNow (status = scheduled, no publish)', async () => {
     const scheduledAt = '2026-08-01T12:00:00.000Z'
     const result = await createSocialPost(
       baseInput({ publishNow: true, scheduledAt }),
@@ -513,8 +522,8 @@ describe('createSocialPost — publish-now path', () => {
     const row = insertedPosts.mock.calls[0][0]
     expect(row.status).toBe('scheduled')
 
-    // publishNow true but scheduledAt present => condition is NOT met for after()
-    expect(mockAfter).not.toHaveBeenCalled()
+    // publishNow true but scheduledAt present => condition is NOT met for publishing
+    expect(mockPublishSocialPost).not.toHaveBeenCalled()
   })
 
   it('sets all formats correctly in a multi-platform post with storyMode', async () => {
