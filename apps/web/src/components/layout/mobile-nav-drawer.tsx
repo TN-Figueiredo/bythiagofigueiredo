@@ -44,9 +44,12 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
     const close = () => setOpen(false)
     const desktop = window.matchMedia?.('(min-width: 1120px)')
     const onResize = (e: MediaQueryListEvent) => { if (e.matches) close() }
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) close() }
+    window.addEventListener('pageshow', onShow)
     window.addEventListener('popstate', close)
     desktop?.addEventListener('change', onResize)
     return () => {
+      window.removeEventListener('pageshow', onShow)
       window.removeEventListener('popstate', close)
       desktop?.removeEventListener('change', onResize)
     }
@@ -54,7 +57,11 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
 
   // Volta explícita ao botão: no Safari o clique não foca o botão, e o hook devolveria o foco ao body.
   useEffect(() => {
-    if (wasOpen.current && !open) menuBtnRef.current?.focus()
+    if (wasOpen.current && !open) {
+      if (window.matchMedia?.('(min-width: 1120px)')?.matches) {
+        menuBtnRef.current?.closest('header')?.querySelector<HTMLElement>('a[href]')?.focus() // link da marca, visível nas duas larguras
+      } else menuBtnRef.current?.focus()
+    }
     wasOpen.current = open
   }, [open])
 

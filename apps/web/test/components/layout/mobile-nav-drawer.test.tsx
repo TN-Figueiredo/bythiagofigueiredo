@@ -225,4 +225,37 @@ describe('MobileNavDrawer', () => {
     expect(document.body.style.overflow).toBe('')
     expect(removeEventListener).toHaveBeenCalledWith('change', onChange)
   })
+
+  it('fechar por largura põe o foco no link da marca, não no botão escondido', () => {
+    let onChange: ((e: { matches: boolean }) => void) | undefined
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: true,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => { onChange = fn },
+      removeEventListener: vi.fn(),
+    })))
+    render(<header><a href="/">marca</a><MobileNavDrawer {...defaultProps} /></header>)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    act(() => onChange!({ matches: true }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByText('marca'))
+    vi.stubGlobal('matchMedia', undefined)
+  })
+
+  it('voltar pelo bfcache fecha a gaveta e libera a rolagem', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    const e = new Event('pageshow'); Object.defineProperty(e, 'persisted', { value: true }); act(() => { window.dispatchEvent(e) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('desmontar aberta remove o ouvinte e libera a rolagem', () => {
+    const spy = vi.spyOn(window, 'removeEventListener')
+    const { unmount } = render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    unmount()
+    expect(spy).toHaveBeenCalledWith('popstate', expect.any(Function))
+    expect(document.body.style.overflow).toBe('')
+    spy.mockRestore()
+  })
 })
