@@ -40,6 +40,12 @@ describe('next.config security headers', () => {
     expect(csp.value).toBe("frame-ancestors 'none'");
   });
 
+  it('does not send the referrer from /auth/callback', async () => {
+    const headers = await (nextConfig.headers as any)();
+    const callback = headers.find((h: any) => h.source === '/auth/callback');
+    expect(callback.headers).toEqual([{ key: 'Referrer-Policy', value: 'no-referrer' }]);
+  });
+
   // Waitlists Surface 2 — /embed/waitlists/* must be iframable by third-party
   // sites (frame-ancestors * + NO X-Frame-Options); everything else stays DENY.
   describe('embed frameability exception (/embed/waitlists/*)', () => {

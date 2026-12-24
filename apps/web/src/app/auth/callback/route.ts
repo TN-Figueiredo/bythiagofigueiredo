@@ -5,6 +5,7 @@ import type { CookieOptions } from '@supabase/ssr'
 import { safeRedirect } from '@tn-figueiredo/auth-nextjs/safe-redirect'
 import { semResposta } from '@/lib/auth/has-recovery-session'
 import { callbackSemConexao } from '@/lib/auth/callback-sem-conexao'
+import { captureServerActionError } from '../../../lib/sentry-wrap'
 
 const RESET_PATHS = ['/cms/reset', '/admin/reset']
 
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
     // Sem resposta do Auth não dá para dizer que o link não vale. O verificador do
     // fluxo continua no cookie, então repetir este mesmo pedido ainda funciona.
     if (RESET_PATHS.includes(pathname) && semResposta(error)) {
+      captureServerActionError(new Error('auth sem resposta no callback'), { action: 'auth_callback_sem_resposta', erro: error.name, status: error.status })
       return callbackSemConexao(pathname.startsWith('/cms') ? 'cms' : 'admin')
     }
     // Recuperação de senha: link vencido/usado vai à tela de reset (estado "este link não vale mais"),

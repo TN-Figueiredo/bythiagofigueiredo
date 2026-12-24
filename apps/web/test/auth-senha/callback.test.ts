@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AuthApiError, AuthRetryableFetchError, AuthUnknownError } from '@supabase/supabase-js'
 
 const exchange = vi.fn()
+const { capture } = vi.hoisted(() => ({ capture: vi.fn() }))
+vi.mock('../../src/lib/sentry-wrap', () => ({ captureServerActionError: capture }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: vi.fn() }) }))
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({ auth: { exchangeCodeForSession: exchange } }),
@@ -80,8 +82,12 @@ describe('auth/callback sem resposta do Auth no link de recuperação', () => {
   describe.each(['cms', 'admin'])('%s', (area) => {
     it.each(falhas)('%s: mostra Sem conexão no próprio callback', async (_nome, error) => {
       exchange.mockReset().mockResolvedValue({ error })
+      capture.mockClear()
       const res = await get(`code=segredo-123&next=/${area}/reset`)
       expect(res.status).toBe(503)
+      expect(capture).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(capture.mock.calls)).not.toContain('segredo-123')
+      expect(JSON.stringify(capture.mock.calls)).not.toContain('site.test')
       expect(res.headers.get('location')).toBeNull()
       expect(res.headers.get('cache-control')).toBe('no-store')
       const html = await res.text()

@@ -172,6 +172,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      { source: '/auth/callback', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
       // X-Frame-Options rides on every path EXCEPT /embed/waitlists/* (negative
       // lookahead). XFO has no "allow anyone" value, so the embed path must OMIT
       // the header entirely and rely on its CSP frame-ancestors (which, per the
