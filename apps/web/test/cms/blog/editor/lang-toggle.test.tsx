@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { EditorState, VersionContent } from '@/app/cms/(authed)/blog/[id]/edit/types'
 import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
 
@@ -8,6 +8,7 @@ import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
 /* ------------------------------------------------------------------ */
 
 const mockDispatch = vi.fn()
+const mockRemove = vi.fn().mockResolvedValue({ ok: true })
 let mockState: EditorState
 
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/context', () => ({
@@ -15,7 +16,7 @@ vi.mock('@/app/cms/(authed)/blog/[id]/edit/context', () => ({
   useEditorDispatch: () => mockDispatch,
   useEditorVersion: () => mockState.content[mockState.activeLang] ?? null,
   useAutosaveState: () => ({ state: 'saved', hasUnsavedChanges: false }),
-  useSaveActions: () => ({ saveNow: vi.fn(), flush: vi.fn().mockResolvedValue(true) }),
+  useSaveActions: () => ({ saveNow: vi.fn(), flush: vi.fn().mockResolvedValue(true), removeLocale: mockRemove }),
 }))
 
 /* ------------------------------------------------------------------ */
@@ -191,8 +192,9 @@ describe('LangToggle', () => {
     expect(screen.queryByTestId('lang-remove-pt')).toBeNull()
   })
 
-  it('remove on empty version dispatches immediately (no confirm)', async () => {
+  it('remove on empty version without post dispatches immediately (no confirm)', async () => {
     mockState = makeState({
+      postId: null,
       activeLang: 'pt',
       content: {
         pt: makeVersion(),
@@ -205,7 +207,7 @@ describe('LangToggle', () => {
     fireEvent.click(screen.getByTestId('lang-remove-en'))
 
     // Should dispatch immediately without showing popover
-    expect(mockDispatch).toHaveBeenCalledWith({ type: 'REMOVE_VERSION', lang: 'en' })
+    await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'REMOVE_VERSION', lang: 'en' }))
     expect(screen.queryByTestId('lang-confirm')).toBeNull()
   })
 
@@ -228,25 +230,29 @@ describe('LangToggle', () => {
     // Popover visible
     const popover = screen.getByTestId('lang-confirm')
     expect(popover).toBeDefined()
-    expect(popover.textContent).toContain('não pode ser desfeita')
+    expect(popover.textContent).toContain('Remover a versão em inglês?')
+    expect(popover.textContent).toContain('O texto dela será apagado.')
+    expect(popover.textContent).not.toContain('sai do site')
   })
 
-  it('published version shows specific warning message', async () => {
+  it('com post no servidor, até versão vazia pede confirmação', async () => {
+    mockState = makeState({ content: { pt: makeVersion(), en: makeVersion() } })
+    const LangToggle = await loadLangToggle()
+    render(<LangToggle />)
+    fireEvent.click(screen.getByTestId('lang-remove-en'))
+    expect(screen.getByTestId('lang-confirm')).toBeDefined()
+    expect(mockDispatch).not.toHaveBeenCalled()
+  })
+
+  it('post no ar avisa que o idioma sai do site', async () => {
     mockState = makeState({
-      activeLang: 'pt',
-      content: {
-        pt: makeVersion(),
-        en: makeVersion({ title: 'Published post', published: true }),
-      },
+      content: { pt: makeVersion(), en: makeVersion({ title: 'Published post' }) },
+      shared: { ...makeShared(), status: 'published' },
     })
     const LangToggle = await loadLangToggle()
     render(<LangToggle />)
-
     fireEvent.click(screen.getByTestId('lang-remove-en'))
-
-    const popover = screen.getByTestId('lang-confirm')
-    expect(popover.textContent).toContain('publicada')
-    expect(popover.textContent).toContain('só apaga o rascunho')
+    expect(screen.getByTestId('lang-confirm').textContent).toContain('Ela sai do site.')
   })
 
   it('confirm button dispatches REMOVE_VERSION', async () => {
@@ -267,7 +273,8 @@ describe('LangToggle', () => {
     const confirmBtn = screen.getByRole('button', { name: 'Remover' })
     fireEvent.click(confirmBtn)
 
-    expect(mockDispatch).toHaveBeenCalledWith({ type: 'REMOVE_VERSION', lang: 'en' })
+    await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'REMOVE_VERSION', lang: 'en' }))
+    expect(mockRemove).toHaveBeenCalledWith('en')
   })
 
   it('cancel button closes popover', async () => {
@@ -304,5 +311,16 @@ describe('LangToggle', () => {
 
     expect(screen.queryByTestId('lang-remove-pt')).toBeNull()
     expect(screen.queryByTestId('lang-remove-en')).toBeNull()
+  })
+})
+
+describe('+ EN em post no ar', () => {
+  it.each(['published', 'scheduled', 'queued'] as const)('%s: avisa e não troca de idioma', async (status) => {
+    mockDispatch.mockClear()
+    const LangToggle = await loadLangToggle()
+    mockState = makeState({ content: { pt: makeVersion({ title: 'Olá' }) }, shared: { ...makeShared(), status } })
+    render(<LangToggle />)
+    fireEvent.click(screen.getByTestId('lang-add'))
+    expect(mockDispatch).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
+import { generateTagSlug } from '@/lib/cms/slug'
 import type {
   EditorState,
   VersionContent,
@@ -67,6 +68,24 @@ export function collectBlogImages(node: JSONContent | null): JSONContent[] {
 /* ------------------------------------------------------------------ */
 /*  Public helpers                                                    */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Sufixo do servidor (`-<13 dígitos>` ou vazio) de um endereço derivado do título;
+ * null quando o endereço foi escolhido à mão.
+ */
+export function slugSuffix(title: string, slug: string): string | null {
+  const base = generateTagSlug(title)
+  if (!slug.startsWith(base)) return null
+  const rest = slug.slice(base.length)
+  return rest === '' || /^-\d{13}$/.test(rest) ? rest : null
+}
+
+/** O endereço para o novo título; null = manter o atual. */
+export function followSlug(prevTitle: string, prevSlug: string, nextTitle: string): string | null {
+  const suffix = slugSuffix(prevTitle, prevSlug)
+  const base = generateTagSlug(nextTitle)
+  return suffix === null || !base ? null : base + suffix
+}
 
 /**
  * Derives a URL-safe slug from a title string.

@@ -42,6 +42,8 @@ export interface VersionContent {
   title: string
   slug: string
   slugTouched: boolean
+  /** Sufixo do servidor, mantido quando o endereço acompanha o título. */
+  slugSuffix?: string
   excerpt: string
   body: JSONContent | null
   bodyHtml: string

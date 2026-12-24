@@ -313,6 +313,21 @@ describe('StagePublicacao', () => {
     expect(mockPublishPost).toHaveBeenCalledWith('p1')
   })
 
+  it('idioma incompleto: mostra qual falta e não marca como publicado', async () => {
+    const s = draftPassing()
+    mockState = s
+    mockVersion = s.content.pt!
+    mockDispatch.mockClear()
+    mockPublishPost.mockResolvedValueOnce({ ok: false, error: 'incomplete_language', message: 'EN está sem título' })
+
+    const StagePublicacao = await loadStagePublicacao()
+    render(<StagePublicacao />)
+    fireEvent.click(screen.getByRole('button', { name: /publicar/i }))
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('EN está sem título'))
+    expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'PUBLISH' })
+  })
+
   /* ---- 8. Shows update box when published + dirty ---- */
   it('shows update box when published + dirty', async () => {
     const s = publishedDirty()

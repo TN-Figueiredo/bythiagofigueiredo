@@ -8,14 +8,17 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useState,
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
+import { peekHandoff, clearHandoff, waitSettled } from '@/app/cms/(authed)/_shared/editor/new-item-handoff'
 import type { EditorState, EditorAction, VersionContent } from './types'
 import { useAutosave } from '@/app/cms/(authed)/_shared/editor/use-autosave'
 import type { SaveMode } from '@/app/cms/(authed)/_shared/editor/use-autosave'
+import { isLocaleError, LOCALE_ERROR_MESSAGES, toDbLocale } from '@/lib/cms/blog-locale'
 
 /* ------------------------------------------------------------------ */
 /*  Snapshot helpers                                                  */
@@ -70,6 +73,73 @@ export function buildSavePayload(snap: ReturnType<typeof buildSnapshot>): Record
 }
 
 /* ------------------------------------------------------------------ */
+/*  Post recém-criado em blog/new                                     */
+/* ------------------------------------------------------------------ */
+
+/** O que a tela de criação tem na mão e passa para a tela do post. */
+export interface NewPostHandoff {
+  /** Idioma do banco em que o texto foi digitado. */
+  lang: string
+  title: string
+  slug: string
+  slugTouched: boolean
+  slugSuffix: string
+  excerpt: string
+  contentJson: object | string | null
+  contentHtml: string
+  coverImageUrl: string | null
+  metaTitle: string
+  metaDescription: string
+  ogImageUrl: string
+  selectedTagId: string | null
+  keyPoints: string[]
+  pullQuote: string
+  notes: string[]
+  colophon: string
+  previousPostId: string | null
+  continuesInNext: boolean
+  hashtags: EditorState['shared']['hashtags']
+  /** Resolve quando a tela de criação não tem mais envio em andamento. */
+  settled: () => Promise<void>
+}
+
+function applyHandoff([state, handoff]: [EditorState, NewPostHandoff | null]): EditorState {
+  const version = state.content[state.activeLang]
+  if (!handoff || !version) return state
+  return {
+    ...state,
+    content: {
+      ...state.content,
+      [state.activeLang]: {
+        ...version,
+        title: handoff.title,
+        slug: handoff.slug,
+        slugTouched: handoff.slugTouched,
+        slugSuffix: handoff.slugSuffix,
+        excerpt: handoff.excerpt,
+        body: typeof handoff.contentJson === 'object' && handoff.contentJson ? handoff.contentJson : version.body,
+        bodyHtml: handoff.contentHtml,
+        coverImageUrl: handoff.coverImageUrl ?? version.coverImageUrl,
+        metaTitle: handoff.metaTitle || version.metaTitle,
+        metaDesc: handoff.metaDescription || version.metaDesc,
+        ogImageUrl: handoff.ogImageUrl || version.ogImageUrl,
+      },
+    },
+    shared: {
+      ...state.shared,
+      tagId: handoff.selectedTagId,
+      keyPoints: handoff.keyPoints,
+      pullQuote: handoff.pullQuote,
+      notes: handoff.notes,
+      colophon: handoff.colophon,
+      previousPostId: handoff.previousPostId,
+      continuesInNext: handoff.continuesInNext,
+      hashtags: handoff.hashtags,
+    },
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Contexts                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -89,6 +159,10 @@ interface SaveActionsContextValue {
   saveNow: () => Promise<{ ok: boolean }> | void
   /** Antes de publicar ou agendar: false se o texto mais recente não pôde ser gravado. */
   flush: () => Promise<boolean>
+  /** Larga o idioma recusado por post no ar; false se não houve essa recusa. */
+  dropRefused: () => boolean
+  /** Apaga o idioma no servidor, depois de qualquer salvamento em andamento. */
+  removeLocale: (lang: 'pt' | 'en') => Promise<{ ok: boolean; error?: string }>
 }
 
 const SaveActionsContext = createContext<SaveActionsContextValue | null>(null)
@@ -112,6 +186,8 @@ const NO_SAVE = new Set<EditorAction['type']>([
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
   // Idioma recém-criado não tem título: o servidor recusaria.
   'ADD_VERSION',
+  // A remoção já foi gravada pela própria action.
+  'REMOVE_VERSION',
   'PUBLISH', 'UPDATE_PUBLISHED', 'STATUS_CONFIRMED', 'SET_WORDS',
 ])
 
@@ -128,6 +204,7 @@ interface EditorProviderProps {
     locale: string,
     input: Record<string, unknown>,
   ) => Promise<{ ok: boolean; error?: string }>
+  removeLocaleAction?: (id: string, locale: string) => Promise<{ ok: boolean; error?: string }>
   createPostAction?: (input: {
     title: string
     locale: string
@@ -136,8 +213,15 @@ interface EditorProviderProps {
   children: ReactNode
 }
 
-export function EditorProvider({ initialState, saveFn, saveAction, createPostAction, children }: EditorProviderProps) {
-  const [state, dispatch] = useReducer(editorReducer, initialState)
+export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleAction, createPostAction, children }: EditorProviderProps) {
+  // O que blog/new passou em memória; é mais novo que o que o servidor releu.
+  const [handoff] = useState(() => {
+    const { postId, activeLang, shared } = initialState
+    if (!postId || !AUTO_SAVE_STATUSES.has(shared.status)) return null
+    const found = peekHandoff<NewPostHandoff>(postId)
+    return found && found.lang === toDbLocale(activeLang) ? found : null
+  })
+  const [state, dispatch] = useReducer(editorReducer, [initialState, handoff], applyHandoff)
 
   // Stable dispatch — never changes reference identity across re-renders
   const dispatchRef = useRef(dispatch)
@@ -160,14 +244,24 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
   const postIdRef = useRef(state.postId)
   postIdRef.current = state.postId
 
+  const removeLocaleRef = useRef(removeLocaleAction)
+  removeLocaleRef.current = removeLocaleAction
+
+  // Código da última recusa do servidor; some quando um salvamento dá certo.
+  const saveErrorRef = useRef<string | undefined>(undefined)
+
   // Derive saveFn from saveAction if saveFn is not explicitly provided
   const derivedSaveFn = useCallback(async (data: Record<string, unknown>) => {
     const action = saveActionRef.current
     const pid = postIdRef.current
     if (!action || !pid) return { ok: false, error: 'no_save_action' }
-    const locale = activeLangRef.current === 'pt' ? 'pt-BR' : 'en'
-    return action(pid, locale, data)
-  }, [])
+    // Esperar aqui dentro segura todo envio desta tela, e o envio sai mesmo se ela for fechada.
+    if (handoff) await waitSettled(handoff.settled)
+    const result = await action(pid, toDbLocale(activeLangRef.current), data)
+    saveErrorRef.current = result.ok ? undefined : result.error
+    // Recusa de idioma não muda sozinha: repetir não adianta.
+    return isLocaleError(result.error) ? { ...result, retry: false } : result
+  }, [handoff])
 
   const effectiveSaveFn = saveFn ?? (saveAction ? derivedSaveFn : noopSaveFn)
 
@@ -202,7 +296,31 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       if (!unsavedRef.current) return true
       return (await autosave.forceSave(buildSavePayload(fieldsRef.current))).ok
     },
-  }), [autosave.forceSave])
+    // Idioma que o servidor não cria (post no ar): larga o envio pendente, com cópia local.
+    dropRefused: () => {
+      if (saveErrorRef.current !== 'post_live') return false
+      saveErrorRef.current = undefined
+      autosave.discard()
+      return true
+    },
+    // Um envio em andamento poderia recriar a linha depois de apagada: espera antes.
+    removeLocale: async (lang: 'pt' | 'en') => {
+      const action = removeLocaleRef.current
+      const pid = postIdRef.current
+      if (!action || !pid) return { ok: false, error: 'no_remove_action' }
+      await autosave.whenIdle()
+      return action(pid, toDbLocale(lang))
+    },
+  }), [autosave.forceSave, autosave.discard, autosave.whenIdle])
+
+  // Chegou com texto em memória: ele vai ao servidor.
+  useEffect(() => {
+    if (!handoff || !initialState.postId) return
+    clearHandoff(initialState.postId)
+    void saveActions.saveNow()
+    // Uma vez, na montagem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {
@@ -212,7 +330,9 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       toast.info('Rascunho salvo')
     }
     if (prev !== 'error' && autosave.state === 'error') {
-      toast.error('Erro ao salvar — tente novamente')
+      const code = saveErrorRef.current
+      if (isLocaleError(code)) toast.error(LOCALE_ERROR_MESSAGES[code], { id: code })
+      else toast.error('Erro ao salvar — tente novamente')
     }
   }, [autosave.state])
 
@@ -252,7 +372,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
 
     const promise = actionFn({
       title: version.title,
-      locale: current.activeLang === 'pt' ? 'pt-BR' : 'en',
+      locale: toDbLocale(current.activeLang),
       status: 'draft',
     }).then(result => {
       if (result.ok) {

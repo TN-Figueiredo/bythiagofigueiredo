@@ -19,7 +19,7 @@ const StageSeo = lazy(() => import('./stages/stage-seo').then(m => ({ default: m
 const StagePublicacao = lazy(() => import('./stages/stage-publicacao').then(m => ({ default: m.StagePublicacao })))
 import { NavigationGuard } from '@/app/cms/(authed)/_shared/editor/navigation-guard'
 import { savePost, type SavePostActionInput } from './actions'
-import { createPost } from '../../actions'
+import { createPost, removeTranslationLocale } from '../../actions'
 import './editor-theme.css'
 
 /* ------------------------------------------------------------------ */
@@ -334,6 +334,7 @@ export function EditorClient({ initialState }: EditorClientProps) {
       <EditorProvider
         initialState={initialState}
         saveAction={handleSave}
+        removeLocaleAction={removeTranslationLocale}
         createPostAction={handleCreatePost}
       >
         <EditorLayout />

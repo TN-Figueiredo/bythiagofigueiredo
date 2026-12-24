@@ -5,6 +5,7 @@ import type { JSONContent } from '@tiptap/core'
 import { toast } from 'sonner'
 import { Image, CheckCircle, Info, Layers, ListChecks, RefreshCw, Eye, Copy } from 'lucide-react'
 import { imageStats, collectBlogImages } from '../helpers'
+import { toDbLocale } from '@/lib/cms/blog-locale'
 import { BlogCoworkButton } from '../blog-cowork-button'
 import type { ImageBlockStatus } from '../types'
 import {
@@ -304,13 +305,13 @@ export function StageImagens() {
       <MediaGalleryModal
         {...coverGallery.galleryProps}
         onSelect={handleCoverSelect}
-        locale={lang === 'pt' ? 'pt-BR' : 'en'}
+        locale={toDbLocale(lang)}
         siteId={state.siteId}
       />
       <MediaGalleryModal
         {...inlineGallery.galleryProps}
         onSelect={handleInlineSelect}
-        locale={lang === 'pt' ? 'pt-BR' : 'en'}
+        locale={toDbLocale(lang)}
         siteId={state.siteId}
       />
     </div>

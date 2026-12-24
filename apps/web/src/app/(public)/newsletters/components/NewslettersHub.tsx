@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState, useTransition, useCallback, useMemo, useEffect, memo } from 'react'
+import { Suspense, useState, useTransition, useCallback, useMemo, useEffect, useRef, memo } from 'react'
 import Link from 'next/link'
 import { localePath } from '@/lib/i18n/locale-path'
 import { UtmAttributionCapture } from '@/components/newsletter/utm-hidden-fields'
@@ -141,9 +141,13 @@ const NewsletterCard = memo(function NewsletterCard({
     return () => clearTimeout(timer)
   }, [entranceDelay])
 
+  const pulseTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(pulseTimerRef.current), [])
+
   const handleToggle = useCallback(() => {
     setPulsing(true)
-    setTimeout(() => setPulsing(false), 400)
+    clearTimeout(pulseTimerRef.current)
+    pulseTimerRef.current = setTimeout(() => setPulsing(false), 400)
     onToggle(nl.id)
   }, [nl.id, onToggle])
 

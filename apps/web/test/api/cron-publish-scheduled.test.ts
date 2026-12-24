@@ -23,6 +23,14 @@ import { POST } from '../../src/app/api/cron/publish-scheduled/route';
 import { getSupabaseServiceClient } from '../../lib/supabase/service';
 import { setLogger, resetLogger } from '../../lib/logger';
 
+// Cadeia de consulta: os filtros encadeiam e o await devolve o resultado.
+function query(result: () => Promise<{ data: unknown; error: unknown }>) {
+  const q: Record<string, unknown> = {};
+  for (const m of ['select', 'update', 'eq', 'lte', 'in']) q[m] = vi.fn(() => q);
+  q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => result().then(ok, ko);
+  return q;
+}
+
 function fakeClient(posts: unknown[] = [], camps: unknown[] = [], throwOn?: string) {
   const cronInsert = vi.fn().mockResolvedValue({ data: null, error: null });
   const chain = {
@@ -31,14 +39,9 @@ function fakeClient(posts: unknown[] = [], camps: unknown[] = [], throwOn?: stri
       if (t === 'cron_runs') {
         return { insert: cronInsert };
       }
-      return {
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        lte: vi.fn().mockReturnThis(),
-        select: vi.fn().mockResolvedValue({
-          data: t === 'blog_posts' ? posts : camps, error: null,
-        }),
-      };
+      return query(async () => ({
+        data: t === 'blog_posts' ? posts : t === 'campaigns' ? camps : [], error: null,
+      }));
     }),
     _cronInsert: cronInsert,
   };
@@ -200,16 +203,14 @@ describe('POST /api/cron/publish-scheduled — concurrency', () => {
               cronInserts.push(row); return { data: null, error: null };
             }) };
           }
+          if (t === 'blog_translations') return query(async () => ({ data: [], error: null }));
           const bucket = t === 'blog_posts' ? 'posts' : 'camps';
-          return {
-            update: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockReturnThis(),
-            lte: vi.fn().mockReturnThis(),
-            select: vi.fn(async () => {
-              const claimed = state[bucket as 'posts' | 'camps'].splice(0);
-              return { data: claimed, error: null };
-            }),
-          };
+          let claim = false;
+          const q = query(async () => ({
+            data: claim ? state[bucket].splice(0) : [...state[bucket]], error: null,
+          }));
+          q.update = vi.fn(() => { claim = true; return q; });
+          return q;
         }),
       };
     }
@@ -239,3 +240,54 @@ describe('POST /api/cron/publish-scheduled — concurrency', () => {
   });
 });
 
+
+describe('POST /api/cron/publish-scheduled — idioma incompleto', () => {
+  type Row = { id: string; status: string; site_id: string; social_config: null };
+  const pt = (post_id: string) => ({ post_id, locale: 'pt-BR', title: 'Olá', content_html: '<p>a</p>', content_mdx: null });
+
+  function db(failTranslations = false) {
+    const posts: Row[] = ['ok', 'bad'].map((id) => ({ id, status: 'scheduled', site_id: 's1', social_config: null }));
+    const txs = [pt('ok'), pt('bad'), { ...pt('bad'), locale: 'en', title: '' }];
+    const camps = [{ id: 'c1', status: 'scheduled' }];
+    const cron: Array<Record<string, unknown>> = [];
+    const client = {
+      from: (t: string) => {
+        if (t === 'cron_runs') return { insert: async (r: Record<string, unknown>) => { cron.push(r); return { error: null }; } };
+        const rows = (t === 'blog_posts' ? posts : t === 'campaigns' ? camps : txs) as Array<Record<string, unknown>>;
+        let ids: unknown[] | null = null;
+        let patch: Record<string, unknown> | null = null;
+        const q = query(async () => {
+          if (t === 'blog_translations' && failTranslations) return { data: null, error: { message: 'read boom' } };
+          const hit = rows.filter((r) => !ids || ids.includes(r.id ?? r.post_id));
+          if (patch) hit.forEach((r) => Object.assign(r, patch));
+          return { data: hit.map((r) => ({ ...r })), error: null };
+        });
+        q.in = (_c: string, v: unknown[]) => { ids = v; return q; };
+        q.update = (v: Record<string, unknown>) => { patch = v; return q; };
+        return q;
+      },
+    };
+    vi.mocked(getSupabaseServiceClient).mockReturnValue(client as never);
+    return { posts, camps, cron };
+  }
+
+  const run = () => POST(new Request('http://x/api/cron/publish-scheduled', {
+    method: 'POST', headers: { authorization: 'Bearer topsecret' },
+  }));
+
+  it('o incompleto continua agendado, o completo publica, e o motivo é registrado', async () => {
+    const d = db();
+    await run();
+    expect(d.posts.map((p) => p.status)).toEqual(['published', 'scheduled']);
+    expect(d.camps[0]!.status).toBe('published');
+    expect(d.cron[0]).toMatchObject({ status: 'error', error: expect.stringContaining('bad: Não dá para publicar') });
+  });
+
+  it('leitura dos idiomas falhou: nenhum blog publica, campanha segue', async () => {
+    const d = db(true);
+    await run();
+    expect(d.posts.map((p) => p.status)).toEqual(['scheduled', 'scheduled']);
+    expect(d.camps[0]!.status).toBe('published');
+    expect(d.cron[0]).toMatchObject({ status: 'error', error: expect.stringContaining('read boom') });
+  });
+});
