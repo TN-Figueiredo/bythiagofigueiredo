@@ -133,8 +133,11 @@ function caminhoCanonico(pathname: string): string | null {
   }
   const semPrefixo = lido.replace(/[\\/]+/g, '/').replace(/^\/pt(-br)?(?=\/)/i, '')
   const [, area, ...resto] = semPrefixo.split('/')
-  const canonico = ['', area?.toLowerCase(), ...resto.map(encodeURIComponent)].join('/')
-  return AREA_RESTRITA.test(canonico) ? canonico : null
+  const raiz = `/${area?.toLowerCase()}`
+  if (!AREA_RESTRITA.test(raiz)) return null
+  // Segmento de ponto seria resolvido pelo `new URL` do redirecionamento: nesse caso vai só a área.
+  if (resto.some((s) => s === '.' || s === '..')) return raiz
+  return [raiz, ...resto.map(encodeURIComponent)].join('/')
 }
 
 const SITE_CACHE_TTL_MS = 60_000
@@ -618,5 +621,9 @@ export default middleware
 export const config = {
   matcher: [
     '/((?!_next/static|_next/image|favicon.ico|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // A exclusão por extensão acima é para arquivo estático; nas áreas, todo caminho passa.
+    '/cms/:path*',
+    '/admin/:path*',
+    '/:locale(pt|pt-BR)/:area(cms|admin)/:path*',
   ],
 }

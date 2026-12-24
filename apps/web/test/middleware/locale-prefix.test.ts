@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { NextRequest } from 'next/server'
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 
 /** Áreas /cms e /admin têm um só endereço: variantes com prefixo ou grafia diferente vão para ele. */
 
@@ -101,7 +102,49 @@ describe('endereço único de /cms e /admin', () => {
     expect(new URL(res.headers.get('x-middleware-rewrite') ?? '').pathname).toBe(esperado)
   })
 
-  it.each(['/pt/cmsx', '/pt/blog/admin', '/blog/cms', '/pt/oauth/consentimento-x'])('%s não é redirecionado', async (path) => {
+  it.each(VARIANTES)('%s: o destino não redireciona de novo, salvo para o login', async (path) => {
+    const final = await pedir(destino(await pedir(path)) ?? '')
+    expect([null, '/cms/login', '/admin/login']).toContain(destino(final)?.split('?')[0]?.replace(/\/$/, '') ?? null)
+  })
+
+  it.each([
+    ['/pt/cms/..%2F..%2Fx', '/cms'],
+    ['/pt/cms/..%2fblog', '/cms'],
+    ['/pt/admin/a%2F.%2Fb?q=1', '/admin?q=1'],
+    ['/pt/cms/a%2F%2E%2E', '/cms'],
+    ['/pt/cms%5C..%5Cx', '/cms'],
+  ])('segmento de ponto em %s devolve só a área', async (path, esperado) => {
+    expect(destino(await pedir(path))).toBe(esperado)
+  })
+
+  it.each([
+    '/pt/cmsx', '/pt/blog/admin', '/blog/cms', '/pt/oauth/consentimento-x',
+    '/pt/pt/cms', '/%2563ms', '/pt/%2563ms',
+  ])('%s não é redirecionado', async (path) => {
     expect((await pedir(path)).headers.get('location')).toBeNull()
+  })
+})
+
+describe('matcher: terminação de arquivo não tira as áreas do middleware', () => {
+  it('lista as duas áreas', async () => {
+    const { config } = await import('@/middleware')
+    expect(config.matcher).toContain('/cms/:path*')
+    expect(config.matcher).toContain('/admin/:path*')
+  })
+
+  async function passa(url: string) {
+    const { config } = await import('@/middleware')
+    return unstable_doesMiddlewareMatch({ config, url })
+  }
+
+  it.each([
+    '/cms/waitlists/x.png', '/cms/pipeline/topics/x.webp', '/admin/x.svg',
+    '/pt/cms/waitlists/x.png', '/pt/admin/x.jpg', '/pt-BR/cms/x.gif', '/pt-BR/admin/x.jpeg',
+  ])('%s passa pelo middleware', async (url) => {
+    expect(await passa(url)).toBe(true)
+  })
+
+  it.each(['/logo.png', '/og-default.png', '/brand/x.svg', '/pt/blog/x.png'])('%s continua de fora', async (url) => {
+    expect(await passa(url)).toBe(false)
   })
 })
