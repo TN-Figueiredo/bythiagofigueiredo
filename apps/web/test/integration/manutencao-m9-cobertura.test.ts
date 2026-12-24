@@ -24,13 +24,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, escalar, tenta, semearCanal, semearDiaria } from '../helpers/m3b'
 import { criarUsuario } from '../helpers/mg6'
 import { aplicarM9 } from '../helpers/m9'
 import { travarDdl } from '../helpers/ddl-testes'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const H = (ch: string): string => ch.repeat(64)
 const DAILY = 'competitor_video_daily'
 const COMENT = 'competitor_video_comments'

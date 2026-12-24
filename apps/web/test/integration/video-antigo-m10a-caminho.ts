@@ -1,5 +1,6 @@
 // M10a: o ÚNICO lugar que a Tarefa 5b muda (M10A_SQL aponta para a migration e M10A_EM_MIGRATION vira true).
 // Caminho relativo a este arquivo, nunca ao cwd (muda entre `npm test -w` e `npx vitest` da raiz).
+import { dbUrlDoTeste } from '../helpers/db-skip'
 import path from 'node:path'
 import { readdirSync } from 'node:fs'
 import pg from 'pg'
@@ -10,7 +11,7 @@ export const M10A_EM_MIGRATION = true
 
 /** O rascunho já foi aplicado neste banco? (coluna do toco existe em competitor_videos). Sem banco, false. */
 export async function m10aNoBanco(): Promise<boolean> {
-  const url = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+  const url = dbUrlDoTeste()
   if (!url) return false
   const c = new pg.Client({ connectionString: url })
   await c.connect()

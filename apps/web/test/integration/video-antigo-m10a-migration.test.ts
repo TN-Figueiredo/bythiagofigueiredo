@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import pg from 'pg'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { M10A_SQL, M10A_EM_MIGRATION, m10aNoBanco } from './video-antigo-m10a-caminho'
 
 const pular = skipIfNoLocalDb() || (!M10A_EM_MIGRATION && !(await m10aNoBanco()))
@@ -57,7 +57,7 @@ async function tenta(c: pg.Client, sql: string, params: unknown[] = []): Promise
 describe.skipIf(pular)('M10a: banco (pula até a Tarefa 5b se o rascunho não foi aplicado)', () => {
   let c: pg.Client
   beforeAll(async () => {
-    c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' })
+    c = new pg.Client({ connectionString: dbUrlDoTeste() })
     await c.connect()
   })
   afterAll(async () => { await c.end() })

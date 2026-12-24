@@ -3,11 +3,11 @@
 /** M6 parte 5 (plano M6, Tarefa 5; itens 41, 43, 44, 88, 114, 124, 125, 127): liberar o espaço e a saída em um passo. begin … rollback. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, tenta, semearCanal, semearDiaria } from '../helpers/m3b'
 import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const D = 'competitor_video_daily'
 type Resp = { status: string; codigo?: string; faltam?: Array<{ codigo: string }>; linhas?: number; bytes?: number; liberar_a_partir?: string; descartado_em?: string; descartes?: number }
 

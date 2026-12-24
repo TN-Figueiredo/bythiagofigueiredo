@@ -5,10 +5,10 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { emTransacao, semearCena, q1, escalar, type Cena } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const FUNCOES = [
   'public.competitor_channel_request_removal(uuid, uuid, uuid, text)', 'public.competitor_channel_cancel_removal(uuid, uuid, uuid)',
   'public.competitor_channel_delete_unarchived(uuid, uuid, uuid, text, text)', 'public.obs_unarchived_blobs_done(uuid, bigint, text[])',

@@ -18,14 +18,14 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { garantirMg6, tenta, q1, escalar, criarSite, criarCanal } from '../helpers/mg6'
 import { decidirMarca, type PendenteDeMarca } from '@/lib/youtube/observatorio/medidas/m1'
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { FALTAS_DE_MARCA } from '@/lib/youtube/observatorio/medidas/tipos'
 import { apagarCanais } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 export const MG4_FIXTURE = fileURLToPath(new URL('../fixtures/sql/a5-e4-mg4.sql', import.meta.url))
 const MG4_SQL = (): string => readFileSync(process.env.E4_MG4_ARQUIVO && process.env.E4_MG4_ARQUIVO.length > 0 ? process.env.E4_MG4_ARQUIVO : MG4_FIXTURE, 'utf8')
 

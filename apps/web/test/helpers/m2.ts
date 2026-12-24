@@ -1,4 +1,5 @@
 // apps/web/test/helpers/m2.ts
+import { dbUrlDoTeste } from './db-skip'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -51,7 +52,7 @@ export async function aplicarM2SoFuncoes(c: Client): Promise<void> {
 }
 
 /** A conversão das três séries está confirmada neste banco (`relkind = 'p'`). Banco fora do ar: false (quem chama já pulou por `skipIfNoLocalDb`). */
-export async function m2NoBanco(url: string = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'): Promise<boolean> {
+export async function m2NoBanco(url: string = dbUrlDoTeste()): Promise<boolean> {
   const c = new Client({ connectionString: url })
   try {
     await c.connect()

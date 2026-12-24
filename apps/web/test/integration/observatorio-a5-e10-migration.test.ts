@@ -19,14 +19,14 @@ import { TABELAS_COM_IDENTIDADE } from '@/lib/youtube/observatorio/arquivo/cli'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import {
   MG6_FIXTURE, emTransacao, tenta, codigoE10, q1, escalar, semearCena, criarSite, criarUsuario, criarCanal, criarVideo,
   semearDadosDoVideo, tabelasComIdentidade, pausarEEnvelhecer, registrar, exportarConferirConfirmar, provasDasQuatro, contagemPorTabela, manifestoDoCanal,
   type Cena,
 } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 /** As tabelas do registro que podem não existir no banco (MG4 e MG18 de outras etapas). */
 const DE_OUTRAS_ETAPAS = ['competitor_video_marks', 'competitor_video_mark_misses', 'competitor_missing_baseline']

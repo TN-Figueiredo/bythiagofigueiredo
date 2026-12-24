@@ -15,7 +15,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile, unlink, access, readdir } from
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { emTransacao, semearCena, pausarEEnvelhecer, q1, escalar, tenta, tabelasComIdentidade, type Cena } from '../helpers/mg6'
 import { exportarCanal, type Disco, type ResultadoExport } from '@/lib/youtube/observatorio/arquivo/exportar'
 import { conferirLote } from '@/lib/youtube/observatorio/arquivo/conferir'
@@ -24,7 +24,7 @@ import { lerRegistro, consultaDoArquivo, lerCsvDoBanco, colunasDaExpressao, type
 import { comandosDeRecarga } from '@/lib/youtube/observatorio/arquivo/cli'
 import { validarManifesto, type Manifesto } from '@/lib/youtube/observatorio/arquivo/manifesto'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const LOTE = 'canal-teste-ida-e-volta'
 
 /** Executa tudo, menos o controle de transação: a transação externa (MG6 + semente) é do teste e termina em rollback. */

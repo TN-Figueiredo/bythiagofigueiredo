@@ -9,14 +9,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM2 } from '../helpers/m2'
 import { aplicarM3b, escalar, q1, tenta, semearCanal } from '../helpers/m3b'
 import { M10A_SQL } from './video-antigo-m10a-caminho'
 import { readFileSync } from 'node:fs'
 import { CLASSES, TABELAS_DA_CLASSE } from '@/lib/youtube/observatorio/arquivo-mensal/contrato'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const QUINZE = ['obs_archive_units', 'obs_archive_unit_parts', 'obs_archive_months', 'obs_archive_prechecks', 'obs_archive_restores', 'obs_archive_switch',
   'obs_archive_heartbeat', 'obs_archive_purges', 'obs_archive_unit_attachments', 'obs_archive_summaries', 'obs_archive_channel_removals',
   'obs_archive_b2_runs', 'obs_archive_b2_files', 'obs_archive_canaries', 'obs_archive_sweeps']

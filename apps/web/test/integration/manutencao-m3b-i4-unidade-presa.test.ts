@@ -10,12 +10,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM2 } from '../helpers/m2'
 import { aplicarM3b, escalar, semearCanal, semearDiaria, tenta } from '../helpers/m3b'
 import { M10A_SQL } from './video-antigo-m10a-caminho'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
 const DAILY = 'competitor_video_daily'
 const HEX = (n: string): string => n.repeat(64).slice(0, 64)

@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarCanal, criarSite, criarUsuario } from '../helpers/mg6'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 
@@ -23,7 +23,7 @@ import { roteiro, ok } from '../helpers/banco-roteirizado'
 import type { ContextoTarefa } from '@/lib/youtube/agenda/tipos'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const EV = { outliers: [{ video_id: randomUUID(), canal_id: randomUUID(), published_at: '2026-10-01T00:00:00Z', mult_vpd7: 6, mult_tela: 3, vpd7: 900, formato: 'long' }], outliers_total: 2, canais: 2, proprios: [] }
 const DIA = 86_400_000
 

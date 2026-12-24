@@ -3,11 +3,11 @@
 /** M6 parte 1 (plano M6, Tarefa 1): o hash sobre a partição e sobre a tabela destacada é o MESMO da tabela-mãe. Banco: bythiago_int, begin … rollback. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, q1, tenta, semearCanal, semearDiaria } from '../helpers/m3b'
 import { prepararM6, particaoDe } from '../helpers/m6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
 
 describe.skipIf(skipIfNoLocalDb())('M6 parte 1: hash sobre relação', () => {

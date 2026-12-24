@@ -14,7 +14,7 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { lerEstado, tomar, fechar, esgotar, adiar } from '@/lib/youtube/agenda/estado'
@@ -22,7 +22,7 @@ import { lerProvaHoraria } from '@/lib/youtube/horaria/prova'
 import { lerCandidatos } from '@/lib/youtube/horaria/gravar'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const HORA = 3_600_000
 const DIA = 24 * HORA
 /** P: o "agora" das provas. Uma hora cheia, 10 dias atrás: nada aqui depende do relógio de parede. */

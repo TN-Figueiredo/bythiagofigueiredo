@@ -2,7 +2,7 @@
 // M10a (Tarefa 11): a lista dos leitores bate com o catálogo do banco (funções vivas, views, chaves estrangeiras, gatilho, fold_log).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import pg from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { M10A_EM_MIGRATION, m10aNoBanco } from './video-antigo-m10a-caminho'
 import { FUNCOES_VIVAS, TABELAS_COM_CHAVE_PARA_COMPETITOR_VIDEOS } from '@/lib/youtube/video-antigo/leitores-competitor-videos'
 
@@ -15,7 +15,7 @@ const LEITORES_FOLD_LOG = ['competitor_channel_removal_impact', 'obs_archive_gat
 describe.skipIf(pular)('M10a: listas de leitores contra o catálogo do banco', () => {
   let c: pg.Client
   beforeAll(async () => {
-    c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' })
+    c = new pg.Client({ connectionString: dbUrlDoTeste() })
     await c.connect()
   })
   afterAll(async () => { await c.end() })

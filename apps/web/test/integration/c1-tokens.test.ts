@@ -10,14 +10,14 @@ import { Client } from 'pg'
 import { randomUUID, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, insertAuthUser, deleteAuthUser } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 180_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const CONSULTA = readFileSync(resolve(__dirname, '../../../../docs/ops/observatorio-c1-consulta-4-7.sql'), 'utf8')
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
 const VERIFIER = 'A'.repeat(43)

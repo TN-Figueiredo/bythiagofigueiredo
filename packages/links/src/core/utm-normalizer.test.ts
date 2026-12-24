@@ -195,3 +195,38 @@ describe('UTM Normalizer', () => {
     })
   })
 })
+
+describe('normalizeUtmValue: código de vídeo do YouTube em utm_content', () => {
+  it.each([
+    'dQw4w9WgXcQ',
+    '-Qw4w9WgXcQ',
+    'dQw4w9WgXc-',
+    'dQw4--WgXcQ',
+    '_Qw4w9WgXc_',
+  ])('preserva %s', (code) => {
+    expect(normalizeUtmValue('utm_content', code)).toBe(code)
+  })
+
+  it('decodifica e apara antes de preservar', () => {
+    expect(normalizeUtmValue('utm_content', '  dQw4w9WgXcQ ')).toBe('dQw4w9WgXcQ')
+    expect(normalizeUtmValue('utm_content', '%2DQw4w9WgXcQ')).toBe('-Qw4w9WgXcQ')
+    expect(normalizeAllUtmFields({ utm_content: '-Qw4w9WgXc-' }).utm_content).toBe('-Qw4w9WgXc-')
+  })
+
+  it.each([
+    ['Banner_V2', 'banner_v2'],
+    ['Pinned Comment', 'pinned-comment'],
+    ['-Promo--Natal-', 'promo-natal'],
+    ['dQw4w9WgXcQx', 'dqw4w9wgxcqx'],
+    ['dQw4w9WgXc', 'dqw4w9wgxc'],
+    ['Edição Hoje', 'edicao-hoje'],
+    ['Versão.Nova', 'versao.nova'],
+  ])('continua normalizando o rótulo %s', (input, expected) => {
+    expect(normalizeUtmValue('utm_content', input)).toBe(expected)
+  })
+
+  it('nos outros campos, 11 caracteres continuam normalizados', () => {
+    expect(normalizeUtmValue('utm_campaign', 'dQw4w9WgXcQ')).toBe('dqw4w9wgxcq')
+    expect(normalizeUtmValue('utm_source', '-Qw4--WgXc-')).toBe('qw4-wgxc')
+  })
+})

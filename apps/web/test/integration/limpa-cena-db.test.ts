@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { readFileSync } from 'node:fs'
 import { M3B_SQL_CAMINHO, escalar, semearCanal } from '../helpers/m3b'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
@@ -23,7 +23,7 @@ function recorteDoGatilho(): string {
   return sql.slice(t0, t1) + '\n' + sql.slice(g0, g2)
 }
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('limpa-cena: declara o destino quando a M3b está no banco e apaga a declaração', () => {
   let c: Client
