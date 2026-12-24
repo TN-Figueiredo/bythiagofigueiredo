@@ -41,3 +41,25 @@ export function mergeFailedDelta(
     edgesRemoved: new Set([...[...failed.edgesRemoved].filter((id) => removedEdgeIds.has(id)), ...newer.edgesRemoved]),
   }
 }
+
+/**
+ * A graph read from the server, with what is not stored there yet applied on top:
+ * removed things stay out and waiting positions win (later maps win over earlier ones).
+ */
+export function applyPending<
+  I extends { id: string; position_x: number; position_y: number; sort_order: number },
+  E extends { id: string; source_item_id: string; target_item_id: string },
+>(
+  graph: { items: I[]; edges: E[] },
+  removedItemIds: ReadonlySet<string>,
+  removedEdgeIds: ReadonlySet<string>,
+  upserts: ReadonlyArray<PendingDelta['itemsUpserted']>,
+): { items: I[]; edges: E[] } {
+  const positions = new Map(upserts.flatMap((map) => [...map]))
+  return {
+    items: graph.items.filter((i) => !removedItemIds.has(i.id)).map((i) => ({ ...i, ...positions.get(i.id) })),
+    edges: graph.edges.filter(
+      (e) => !removedEdgeIds.has(e.id) && !removedItemIds.has(e.source_item_id) && !removedItemIds.has(e.target_item_id),
+    ),
+  }
+}

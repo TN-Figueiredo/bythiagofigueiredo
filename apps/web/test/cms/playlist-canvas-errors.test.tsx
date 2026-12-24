@@ -360,3 +360,62 @@ describe('PlaylistCanvas: undo cancels a removal', () => {
     expect(xs(sent.at(-1))).toEqual({ i1: 0 })
   })
 })
+
+describe('PlaylistCanvas: reload and refusal', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  const base = (over: Record<string, unknown>) => ({
+    graph, siteId: 's1', onRemoveItem: ok, onDeleteEdge: ok, onSaveViewport: ok, onSaveDelta: ok,
+    onGetItemEdgeCount: async () => ({ ok: true, data: { count: 0, edges: [] } }),
+    onCreateSnapshot: async () => ({ ok: true, data: { id: null, deduplicated: true } }),
+    ...over,
+  }) as unknown as React.ComponentProps<typeof PlaylistCanvas>
+
+  it('a reload does not bring back an item whose removal is queued', async () => {
+    const { fn, sent } = saver(false, false, false, true)
+    const props = base({ onSaveDelta: fn, onRemoveItem: boom })
+    const view = render(<PlaylistCanvas {...props} />)
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush(60_000)
+    view.rerender(<PlaylistCanvas {...props} graph={{ ...graph }} />)
+    await flush()
+    expect(nodes()).toBe(1)
+    move('i2', 700)
+    await flush(1600)
+    expect(sent.at(-1)!.itemsRemoved).toEqual(['i1'])
+    expect(xs(sent.at(-1))).toEqual({ i2: 700 })
+  })
+
+  it('a reload keeps a position that is still waiting to be stored', async () => {
+    const { fn, sent } = saver(false, false, false, false, true)
+    const props = base({ onSaveDelta: fn })
+    const view = render(<PlaylistCanvas {...props} />)
+    await flush()
+    move('i1', 5)
+    await flush(60_000)
+    view.rerender(<PlaylistCanvas {...props} graph={{ ...graph }} />)
+    await flush()
+    move('i2', 700)
+    await flush(1600)
+    expect(xs(sent.at(-1))).toEqual({ i1: 5, i2: 700 })
+    expect(document.querySelector('[data-node-id="i1"]')!.getAttribute('data-pos-x')).toBe('5')
+  })
+
+  it('a refusal for an item that no longer exists is not repeated', async () => {
+    const onSaveDelta = vi.fn(async (_: string, d: Delta) =>
+      d.itemsUpserted.every((i) => i.id === 'i1') ? { ok: false, error: 'not_found' } : ok())
+    renderCanvas({ onSaveDelta })
+    await flush()
+    move('i1', 5)
+    await flush(60_000)
+    expect(onSaveDelta).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('error')
+    expect(leaving()).toBe(false)
+    move('i2', 700)
+    await flush(1600)
+    expect(onSaveDelta).toHaveBeenCalledTimes(2)
+    expect(state()).toBe('saved')
+  })
+})

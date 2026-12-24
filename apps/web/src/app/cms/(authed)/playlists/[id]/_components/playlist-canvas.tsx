@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
-import { emptyDelta, hasPending, mergeFailedDelta, type PendingDelta } from '@/lib/playlists/delta-queue'
+import { applyPending, emptyDelta, hasPending, mergeFailedDelta, type PendingDelta } from '@/lib/playlists/delta-queue'
 import {
   useCanvas,
   useDragNode,
@@ -179,10 +179,21 @@ export function PlaylistCanvas({
   const ownItemIdsRef = useRef(new Set<string>())
   const ownEdgeIdsRef = useRef(new Set<string>())
   const pendingDeltaRef = useRef<PendingDelta>(emptyDelta())
+  const inFlightDeltaRef = useRef<PendingDelta | null>(null)
+
+  // Every read from the server is shown with what it does not have yet.
+  const loadServerGraph = useCallback((server: Pick<PlaylistGraph, 'items' | 'edges'>) => {
+    const upserts = [inFlightDeltaRef.current?.itemsUpserted, pendingDeltaRef.current.itemsUpserted]
+    dispatch({
+      type: 'LOAD',
+      ...applyPending(server, removedItemIdsRef.current, removedEdgeIdsRef.current, upserts.filter(u => u !== undefined)),
+    })
+  }, [])
+
   // Initialize state from server data
   useEffect(() => {
-    dispatch({ type: 'LOAD', items: graph.items, edges: graph.edges })
-  }, [graph])
+    loadServerGraph(graph)
+  }, [graph, loadServerGraph])
 
   // Canvas hooks
   const {
@@ -278,6 +289,7 @@ export function PlaylistCanvas({
     isSavingRef.current = true
     setSaveState('saving')
     pendingDeltaRef.current = emptyDelta()
+    inFlightDeltaRef.current = delta
 
     const payload = {
       playlistId: graph.playlist.id,
@@ -288,8 +300,16 @@ export function PlaylistCanvas({
     }
     const result = await onSaveDelta(siteId, payload).catch(unavailable)
     isSavingRef.current = false
+    inFlightDeltaRef.current = null
 
-    if (!result.ok) {
+    // "not_found": the server stored every part that still exists; sending again cannot help.
+    const refused = !result.ok && result.error === 'not_found'
+    if (refused) {
+      actionFailedRef.current = true
+      router.refresh()
+    }
+
+    if (!result.ok && !refused) {
       // The write may or may not have happened; updates and deletes are safe to repeat.
       pendingDeltaRef.current = mergeFailedDelta(delta, pendingDeltaRef.current, removedItemIdsRef.current, removedEdgeIdsRef.current)
       refreshIfUndone(payload.itemsRemoved, payload.edgesRemoved)
@@ -304,7 +324,7 @@ export function PlaylistCanvas({
       if (hasPending(pendingDeltaRef.current) && !saveTimerRef.current) armSave(SAVE_DEBOUNCE_MS)
     }
     settle()
-  }, [graph.playlist.id, onSaveDelta, siteId, armSave, settle, confirmRemovals, refreshIfUndone])
+  }, [graph.playlist.id, onSaveDelta, siteId, armSave, settle, confirmRemovals, refreshIfUndone, router])
   flushDeltaRef.current = flushDelta
 
   const scheduleSave = useCallback(() => {
@@ -851,9 +871,9 @@ export function PlaylistCanvas({
     isPreviewModeRef.current = false
     setPreviewSnapshot(null)
     setShowRestoreDialog(false)
-    dispatch({ type: 'LOAD', items: graph.items, edges: graph.edges })
+    loadServerGraph(graph)
     if (hasPending(pendingDeltaRef.current)) armSave(SAVE_DEBOUNCE_MS)
-  }, [graph.items, graph.edges, armSave])
+  }, [graph, loadServerGraph, armSave])
 
   const handleRestore = useCallback(async (mode: RestoreMode) => {
     if (!previewSnapshot) return
