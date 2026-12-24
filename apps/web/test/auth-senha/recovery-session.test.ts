@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { AuthRetryableFetchError } from '@supabase/supabase-js'
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 
 const getSession = vi.fn()
 const getUser = vi.fn()
@@ -25,6 +25,7 @@ describe('hasRecoverySession', () => {
   beforeEach(() => {
     getSession.mockReset()
     getUser.mockReset()
+    captura.mockReset()
   })
 
   it('aceita recuperação recente e valida o mesmo token que lê', async () => {
@@ -66,6 +67,25 @@ describe('hasRecoverySession', () => {
     await expect(getRecoverySession()).rejects.toBe(error)
     expect(await hasRecoverySession()).toBeNull()
     expect(captura).toHaveBeenCalledWith(error, { action: 'reset_password_check_session' })
+  })
+  it.each([
+    ['getSession', 500],
+    ['getSession', 429],
+    ['getUser', 500],
+    ['getUser', 429],
+  ])('erro do Auth em %s com status %i não vira recusa', async (etapa, status) => {
+    sessao([{ method: 'recovery', timestamp: agora() }])
+    const error = new AuthApiError('indisponível', status, undefined)
+    if (etapa === 'getSession') getSession.mockResolvedValue({ data: { session: null }, error })
+    else getUser.mockResolvedValue({ data: { user: null }, error })
+    await expect(getRecoverySession()).rejects.toBe(error)
+    expect(await hasRecoverySession()).toBeNull()
+    expect(captura).toHaveBeenCalledWith(error, { action: 'reset_password_check_session' })
+  })
+  it('recusa quando o Auth responde que o token não vale', async () => {
+    sessao([{ method: 'recovery', timestamp: agora() }])
+    getUser.mockResolvedValue({ data: { user: null }, error: new AuthApiError('token', 401, undefined) })
+    expect(await hasRecoverySession()).toBe(false)
   })
   it('recusa quando o servidor de Auth não valida o token', async () => {
     sessao([{ method: 'recovery', timestamp: agora() }])

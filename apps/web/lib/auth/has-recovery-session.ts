@@ -1,4 +1,4 @@
-import { isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { isAuthApiError, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createServerClient } from '@tn-figueiredo/auth-nextjs'
 import { cookies } from 'next/headers'
 import { captureServerActionError } from '../../src/lib/sentry-wrap'
@@ -11,6 +11,10 @@ export const RECOVERY_MAX_AGE_SECONDS = 15 * 60
 
 /** Diferença tolerada entre o relógio do Auth e o do servidor do app. */
 const CLOCK_SKEW_SECONDS = 60
+
+/** O Auth não respondeu sobre a sessão: rede, erro do servidor ou limite de pedidos. */
+const semResposta = (e: unknown) =>
+  isAuthRetryableFetchError(e) || (isAuthApiError(e) && (e.status >= 500 || e.status === 429))
 
 /** Cliente da sessão do pedido. Em Server Component os cookies são só leitura. */
 export async function createRequestAuthClient() {
@@ -49,19 +53,19 @@ function recoveredAt(accessToken: string): number | null {
 /**
  * A sessão do pedido, se ela autoriza definir uma senha nova: validada no
  * servidor de Auth, aberta por link de recuperação, dentro do prazo e ainda
- * não usada para trocar a senha. Lança em falha de rede com o Auth: sem resposta
+ * não usada para trocar a senha. Lança quando o Auth não responde: sem resposta
  * não dá para dizer que o link não vale.
  */
 export async function getRecoverySession(): Promise<{ userId: string; recoveredAt: number } | null> {
   const supabase = await createRequestAuthClient()
   const { data: stored, error: sessionError } = await supabase.auth.getSession()
-  if (sessionError && isAuthRetryableFetchError(sessionError)) throw sessionError
+  if (sessionError && semResposta(sessionError)) throw sessionError
   const token = stored.session?.access_token
   if (!token) return null
 
   // getUser(token) valida exatamente o token que é lido abaixo.
   const { data, error } = await supabase.auth.getUser(token)
-  if (error && isAuthRetryableFetchError(error)) throw error
+  if (error && semResposta(error)) throw error
   if (error || !data.user) return null
 
   const at = recoveredAt(token)
@@ -79,7 +83,7 @@ export async function hasRecoverySession(): Promise<boolean | null> {
   try {
     return (await getRecoverySession()) !== null
   } catch (error) {
-    if (!isAuthRetryableFetchError(error)) throw error
+    if (!semResposta(error)) throw error
     captureServerActionError(error, { action: 'reset_password_check_session' })
     return null
   }

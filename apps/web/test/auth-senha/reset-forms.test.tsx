@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 vi.mock('@tn-figueiredo/cms/login', () => ({
   CmsResetPassword: (p: { redirectTo: string; footer?: React.ReactNode }) => (
@@ -59,6 +60,25 @@ describe('reset sem sessão (Logan A2)', () => {
     expect(screen.queryByText(/não vale mais|valem por tempo limitado/)).toBeNull()
     expect(screen.getByText('Pedir novo link').getAttribute('href')).toBe(`/${area}/forgot`)
     expect(screen.getByText('Voltar para o login').getAttribute('href')).toBe(`/${area}/login`)
+  })
+  // React não foca <a> no cliente; o foco vem do atributo no HTML do servidor.
+  const focados = (area: string, canReset: boolean | null, Form: React.ComponentType<{ canReset: boolean | null }>) => {
+    const caixa = document.createElement('div')
+    caixa.innerHTML = renderToStaticMarkup(<Form canReset={canReset} />)
+    return Array.from(caixa.querySelectorAll('a[autofocus]'), (a) => `${a.textContent} ${a.getAttribute('href')}`)
+  }
+  it.each(['cms', 'admin'])('%s: sem conexão, a ação em destaque é tentar de novo', async (area) => {
+    const { ResetForm } = await import(`../../src/app/${area}/reset/reset-form`)
+    expect(focados(area, null, ResetForm)).toEqual(['Tentar de novo '])
+    render(<ResetForm canReset={null} />)
+    expect(screen.getByText('Tentar de novo').style.background).not.toBe('')
+    expect(screen.getByText('Pedir novo link').style.background).toBe('')
+  })
+  it('link vencido não oferece tentar de novo e foca pedir outro', async () => {
+    const { ResetForm } = await import('../../src/app/cms/reset/reset-form')
+    expect(focados('cms', false, ResetForm)).toEqual(['Pedir novo link /cms/forgot'])
+    render(<ResetForm canReset={false} />)
+    expect(screen.queryByText('Tentar de novo')).toBeNull()
   })
   it('aviso de envio do link explica que precisa ser o mesmo navegador', async () => {
     const { FORGOT_STRINGS } = await import('../../src/app/_auth/strings')

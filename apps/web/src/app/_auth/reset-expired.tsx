@@ -15,6 +15,18 @@ export function ResetExpired({
   loginHref: string
   offline?: boolean
 }) {
+  const principal = {
+    display: 'block',
+    textAlign: 'center',
+    minHeight: 44,
+    lineHeight: '44px',
+    borderRadius: 8,
+    background: AUTH_THEME.accent,
+    color: '#fff',
+    fontWeight: 600,
+    textDecoration: 'none',
+  } as const
+  const simples = { display: 'block', textAlign: 'center', marginTop: 16, color: AUTH_THEME.text } as const
   return (
     <main
       style={{
@@ -45,28 +57,22 @@ export function ResetExpired({
             Links de redefinição valem por tempo limitado e só funcionam uma vez. Peça um novo; leva menos de um minuto. Abra o link no mesmo navegador em que você fez o pedido.
           </p>
         )}
+        {offline && (
+          // href vazio recarrega a própria página.
+          // eslint-disable-next-line jsx-a11y/no-autofocus
+          <a href="" autoFocus style={principal}>
+            Tentar de novo
+          </a>
+        )}
         <a
           href={forgotHref}
           // eslint-disable-next-line jsx-a11y/no-autofocus
-          autoFocus
-          style={{
-            display: 'block',
-            textAlign: 'center',
-            minHeight: 44,
-            lineHeight: '44px',
-            borderRadius: 8,
-            background: AUTH_THEME.accent,
-            color: '#fff',
-            fontWeight: 600,
-            textDecoration: 'none',
-          }}
+          autoFocus={!offline}
+          style={offline ? simples : principal}
         >
           Pedir novo link
         </a>
-        <a
-          href={loginHref}
-          style={{ display: 'block', textAlign: 'center', marginTop: 16, color: AUTH_THEME.text }}
-        >
+        <a href={loginHref} style={simples}>
           Voltar para o login
         </a>
       </section>
