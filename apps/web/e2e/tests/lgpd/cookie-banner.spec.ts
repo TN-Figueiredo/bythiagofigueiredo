@@ -8,14 +8,14 @@ test.describe('LGPD / Cookie Banner', () => {
   test.beforeEach(async ({ page }) => {
     // Clear localStorage before each test to ensure banner shows
     await page.addInitScript(() => {
-      localStorage.removeItem('lgpd_consent')
+      localStorage.removeItem('lgpd_consent_v1')
     })
   })
 
   test('banner aparece na primeira visita com botões de igual proeminência', async ({ page }) => {
     await page.goto('/')
-    const acceptBtn = page.getByTestId('lgpd-cookie-banner-accept-button')
-    const rejectBtn = page.getByTestId('lgpd-cookie-banner-reject-button')
+    const acceptBtn = page.getByTestId('cookie-banner-accept')
+    const rejectBtn = page.getByTestId('cookie-banner-reject')
 
     await expect(acceptBtn).toBeVisible({ timeout: 10_000 })
     await expect(rejectBtn).toBeVisible()
@@ -28,30 +28,30 @@ test.describe('LGPD / Cookie Banner', () => {
 
   test('aceitar tudo esconde banner e salva consent com analytics=true', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByTestId('lgpd-cookie-banner-accept-button')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('cookie-banner-accept')).toBeVisible({ timeout: 10_000 })
 
-    await page.getByTestId('lgpd-cookie-banner-accept-button').click()
+    await page.getByTestId('cookie-banner-accept').click()
 
     // Banner should disappear
-    await expect(page.getByTestId('lgpd-cookie-banner-accept-button')).not.toBeVisible({ timeout: 5_000 })
+    await expect(page.getByTestId('cookie-banner-accept')).not.toBeVisible({ timeout: 5_000 })
 
     // Consent stored in localStorage
     const consent = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem('lgpd_consent') ?? '{}')
+      JSON.parse(localStorage.getItem('lgpd_consent_v1') ?? '{}')
     )
     expect(consent).toMatchObject({ functional: true, analytics: true, marketing: true })
   })
 
   test('rejeitar tudo esconde banner e salva apenas functional=true', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByTestId('lgpd-cookie-banner-reject-button')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('cookie-banner-reject')).toBeVisible({ timeout: 10_000 })
 
-    await page.getByTestId('lgpd-cookie-banner-reject-button').click()
+    await page.getByTestId('cookie-banner-reject').click()
 
-    await expect(page.getByTestId('lgpd-cookie-banner-reject-button')).not.toBeVisible({ timeout: 5_000 })
+    await expect(page.getByTestId('cookie-banner-reject')).not.toBeVisible({ timeout: 5_000 })
 
     const consent = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem('lgpd_consent') ?? '{}')
+      JSON.parse(localStorage.getItem('lgpd_consent_v1') ?? '{}')
     )
     expect(consent.functional).toBe(true)
     expect(consent.analytics).not.toBe(true)
@@ -61,7 +61,7 @@ test.describe('LGPD / Cookie Banner', () => {
   test.fixme('re-prompt em version bump exibe banner mesmo com consent existente', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem(
-        'lgpd_consent',
+        'lgpd_consent_v1',
         JSON.stringify({
           functional: true,
           analytics: true,
@@ -83,13 +83,13 @@ test.describe('LGPD / Cookie Banner', () => {
     })
 
     await page.goto('/')
-    await expect(page.getByTestId('lgpd-cookie-banner-accept-button')).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByTestId('cookie-banner-accept')).toBeVisible({ timeout: 5_000 })
   })
 
   test.describe('a11y', () => {
     test('sem violations críticas no cookie banner', async ({ page }) => {
       await page.goto('/')
-      await expect(page.getByTestId('lgpd-cookie-banner-accept-button')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('cookie-banner-accept')).toBeVisible({ timeout: 10_000 })
       const results = await new AxeBuilder({ page }).analyze()
       const critical = results.violations.filter(
         v => v.impact === 'critical' || v.impact === 'serious'

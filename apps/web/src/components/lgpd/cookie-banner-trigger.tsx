@@ -36,7 +36,7 @@ export function CookieBannerTrigger({ localeOverride, className }: CookieBannerT
       aria-label={label}
       className={
         className ??
-        'fixed bottom-4 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--bg-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2'
+        'fixed bottom-4 left-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text)] shadow-sm transition-colors hover:bg-[var(--bg-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2'
       }
     >
       {label}

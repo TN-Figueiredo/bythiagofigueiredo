@@ -5,6 +5,7 @@ import { renderToString } from 'react-dom/server'
 import { HomeSubscribeForm, type FormKey } from '../../../src/app/(public)/components/home/home-subscribe-form'
 import type { InlineState } from '../../../src/app/(public)/actions/newsletter-inline'
 import ptBr from '../../../src/locales/pt-BR.json'
+import en from '../../../src/locales/en.json'
 
 const refresh = vi.fn()
 const captureMessage = vi.fn()
@@ -23,6 +24,11 @@ const t = Object.fromEntries(
 type Action = (prev: InlineState | undefined, fd: FormData) => Promise<InlineState>
 const mk = (fn: Action = async () => ({ success: true })) => vi.fn<Action>(fn)
 
+const consentOf = (d: Record<string, string>, href: string) => ({
+  text: d['newsletter.consent']!,
+  linkLabel: d['newsletter.landing.privacy']!,
+  href,
+})
 type Over = Partial<Parameters<typeof HomeSubscribeForm>[0]>
 function ui(action: Action, over: Over = {}) {
   return (
@@ -34,6 +40,7 @@ function ui(action: Action, over: Over = {}) {
       hasSentLetter={false}
       action={action}
       t={t}
+      consent={consentOf(ptBr, '/pt/privacy')}
       {...over}
     />
   )
@@ -48,6 +55,21 @@ async function typeAndSubmit(email = 'ana@exemplo.com') {
     fireEvent.submit(field().closest('form')!)
   })
 }
+
+// o jsdom não tem matchMedia; `narrow` decide de que lado dos 760 px o teste está
+let narrow = true
+let listeners: Array<() => void> = []
+const original = window.matchMedia
+beforeEach(() => {
+  narrow = true
+  listeners = []
+  window.matchMedia = ((query: string) => ({
+    get matches() { return query === '(max-width: 760px)' && narrow },
+    addEventListener: (_: string, fn: () => void) => { listeners.push(fn) },
+    removeEventListener: (_: string, fn: () => void) => { listeners = listeners.filter((l) => l !== fn) },
+  })) as unknown as typeof window.matchMedia
+})
+afterEach(() => { window.matchMedia = original })
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -528,5 +550,86 @@ describe('HomeSubscribeForm: variant close', () => {
     await flush()
     await typeAndSubmit()
     expect(screen.getByRole('alert').className).toContain('hm-msg--err')
+  })
+})
+
+describe('HomeSubscribeForm: frase de consentimento', () => {
+  const phrases = () => Array.from(document.querySelectorAll('.hm-consent'))
+  const resize = (isNarrow: boolean) => act(() => { narrow = isNarrow; listeners.forEach((l) => l()) })
+  const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it.each([
+    ['pt-BR', ptBr, '/pt/privacy', 'Ao se inscrever você concorda com nossa Política de Privacidade.', 'Política de Privacidade'],
+    ['en', en, '/privacy', 'By subscribing you agree to our Privacy Policy.', 'Privacy Policy'],
+  ] as const)('%s: texto exato, link para a política em aba nova', async (locale, dict, href, text, label) => {
+    render(ui(mk(), { locale, consent: consentOf(dict, href) }))
+    await flush()
+    expect(phrases()).toHaveLength(1)
+    expect(phrases()[0]!.textContent).toBe(text)
+    const link = screen.getByRole('link', { name: label })
+    expect(link.getAttribute('href')).toBe(href)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('o campo é descrito pela frase', async () => {
+    render(ui(mk()))
+    await flush()
+    expect(phrases()[0]!.id).not.toBe('')
+    expect(field().getAttribute('aria-describedby')).toContain(phrases()[0]!.id)
+  })
+
+  it('HTML do servidor: a frase está dentro do form, entre campo e botão', () => {
+    narrow = false // o servidor não pode consultar matchMedia
+    const doc = new DOMParser().parseFromString(renderToString(ui(mk())), 'text/html')
+    const p = doc.querySelector('form .hm-consent')!
+    expect(p).not.toBeNull()
+    expect(follows(doc.querySelector('input[type="email"]')!, p)).toBe(true)
+    expect(follows(p, doc.querySelector('form button')!)).toBe(true)
+  })
+
+  it('até 760 px fica entre campo e botão; acima vai para depois do form, sem duplicar', async () => {
+    render(ui(mk()))
+    await flush()
+    const button = () => screen.getByRole('button')
+    expect(phrases()[0]!.closest('form')).not.toBeNull()
+    expect(follows(field(), phrases()[0]!)).toBe(true)
+    expect(follows(phrases()[0]!, button())).toBe(true)
+    resize(false)
+    expect(phrases()).toHaveLength(1)
+    expect(phrases()[0]!.closest('form')).toBeNull()
+    expect(follows(button(), phrases()[0]!)).toBe(true)
+    resize(true)
+    expect(phrases()).toHaveLength(1)
+    expect(phrases()[0]!.closest('form')).not.toBeNull()
+  })
+
+  it('foco no link da frase sobrevive ao cruzar os 760 px', async () => {
+    render(ui(mk()))
+    await flush()
+    const link = () => screen.getByRole('link', { name: 'Política de Privacidade' })
+    link().focus()
+    resize(false)
+    expect(document.activeElement).toBe(link())
+    resize(true)
+    expect(document.activeElement).toBe(link())
+  })
+
+  it('continua no erro; some no sucesso, pausado e falha de leitura', async () => {
+    render(ui(mk(async () => ({ error: 'x', code: 'rate_limited' }))))
+    await flush()
+    await typeAndSubmit()
+    expect(phrases()).toHaveLength(1)
+    cleanup()
+    render(ui(mk()))
+    await flush()
+    await typeAndSubmit()
+    expect(phrases()).toHaveLength(0)
+    cleanup()
+    render(ui(mk(), { status: 'paused' }))
+    expect(phrases()).toHaveLength(0)
+    cleanup()
+    render(ui(mk(), { status: 'load_failed' }))
+    expect(phrases()).toHaveLength(0)
   })
 })

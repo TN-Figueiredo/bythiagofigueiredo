@@ -1,5 +1,6 @@
 import './home.css'
 import { DICTIONARIES } from '../../../../locales/dictionary'
+import { localePath } from '../../../../../lib/i18n/locale-path'
 import { getFeaturedPost, getLatestPosts, getHomeChannels, getWeeklyPick, getHomeVideos } from '../../../../../lib/home/queries'
 import { getHomeInstagram } from '../../../../../lib/home/instagram'
 import { getHomeNewsletters, getLatestPublicEdition, pickPrimaryNewsletter } from '../../../../../lib/home/last-letter'
@@ -73,6 +74,11 @@ export async function HomePage({ locale, siteId, action }: Props) {
       hasSentLetter={letter !== null}
       action={action}
       t={formT}
+      consent={{
+        text: t['newsletter.consent'] ?? '',
+        linkLabel: t['newsletter.landing.privacy'] ?? '',
+        href: localePath('/privacy', locale),
+      }}
     />
   )
 

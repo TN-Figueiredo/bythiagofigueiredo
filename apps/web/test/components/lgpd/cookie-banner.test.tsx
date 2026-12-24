@@ -124,4 +124,27 @@ describe('CookieBanner', () => {
     // Focus moves to the dialog's first focusable on mount.
     expect(document.activeElement === focused || dialog.contains(document.activeElement)).toBe(true)
   })
+
+  it.each(['pt-BR', 'en'])('%s: todo alvo tem 44 px ou mais', (locale) => {
+    setup(locale)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /personalizar|customize/i }))
+    const targets = [...dialog.querySelectorAll('a, button, label')]
+    expect(targets).toHaveLength(8)
+    for (const el of targets) expect(el.className, el.textContent ?? '').toMatch(/(^|\s)min-h-11(\s|$)/)
+  })
+
+  it('ordem do Tab: link, personalizar, rejeitar, aceitar; salvar antes de rejeitar', () => {
+    setup('pt-BR')
+    const dialog = screen.getByRole('dialog')
+    const order = () => [...dialog.querySelectorAll('a, button')].map((el) => el.textContent)
+    expect(order()).toEqual(['Política de Privacidade', 'Personalizar', 'Rejeitar todos', 'Aceitar todos'])
+    fireEvent.click(screen.getByRole('button', { name: /personalizar/i }))
+    // com as caixas no seletor: elas vêm antes do link
+    const all = [...dialog.querySelectorAll('input:not([disabled]), a, button')]
+      .map((el) => el.getAttribute('aria-label') ?? el.textContent)
+    expect(all).toEqual([expect.any(String), expect.any(String), 'Política de Privacidade', 'Personalizar',
+      'Salvar preferências', 'Rejeitar todos', 'Aceitar todos'])
+    expect([...dialog.querySelectorAll('input:not([disabled]), a')].at(-1)?.tagName).toBe('A')
+  })
 })

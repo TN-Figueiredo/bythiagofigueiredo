@@ -180,3 +180,21 @@ describe('home.css T14 (parser postcss)', () => {
     expect(decls('.hm-band .hm-nl input[type="email"]').flex).toBe('1 1 200px')
   })
 })
+
+describe('home.css: consentimento e campo do fecho', () => {
+  it('a frase ganha alvo de 44 px no link sem abrir a entrelinha', () => {
+    expect(has('.hm-consent a', /padding-block:\s*15px/)).toBe(true)
+    expect(has('.hm-consent a', /white-space:\s*nowrap/)).toBe(true)
+  })
+  it('no fecho usa a cor sobre o botão', () => {
+    expect(has('.hm-form--close .hm-consent', /color:\s*var\(--pb-on-btn\)/)).toBe(true)
+  })
+  it('até 760 px o campo do fecho não estica (flex: none, depois da regra flex de 200px)', () => {
+    expect(decls('.hm-band .hm-nl input[type="email"]', '(max-width: 760px)').flex).toBe('none')
+  })
+
+  it('order: dentro do form, a frase vai para o fim acima de 760 px e fica no lugar no celular', () => {
+    expect(decls('.hm-nl .hm-consent').order).toBe('1')
+    expect(decls('.hm-nl .hm-consent', '(max-width: 760px)').order).toBe('0')
+  })
+})
