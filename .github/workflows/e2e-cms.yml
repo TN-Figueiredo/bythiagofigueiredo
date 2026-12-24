@@ -61,9 +61,10 @@ jobs:
             /tmp/cms-junto-rede.log
 
   home:
-    name: Home, 3 vezes seguidas
+    name: Home
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # uma passada por push (~20 min no pior caso); 3 no disparo manual (~38 min)
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 45 || 30 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -78,7 +79,10 @@ jobs:
       - run: npx --yes supabase@2.98.2 db reset --local
       - run: bash apps/web/e2e/cms-junto/env-ci.sh
       - run: docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 < apps/web/e2e/cms-junto/sem-cron.sql
-      - run: H4_REPETICOES=3 bash apps/web/e2e/h4-home/rodar.sh start
+      - run: docker exec -i supabase_db_bythiagofigueiredo psql -U postgres -d postgres -v ON_ERROR_STOP=1 < apps/web/e2e/h4-home/semente-ci.sql
+      - run: bash apps/web/e2e/h4-home/rodar.sh start
+        env:
+          H4_REPETICOES: ${{ github.event_name == 'workflow_dispatch' && 3 || 1 }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

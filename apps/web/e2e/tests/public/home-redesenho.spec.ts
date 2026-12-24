@@ -73,8 +73,8 @@ async function open(page: Page, url: string, width: number, theme: 'light' | 'da
     document.documentElement.classList.toggle('dark', th === 'dark')
   }, theme)
   await expect(page.locator('h1').first()).toBeVisible()
-  // formulário hidratado: o botão só habilita depois do useEffect
-  await expect(page.locator('.hm-nl .hm-btn').first()).toBeEnabled()
+  // formulário hidratado (só a home tem): o botão só habilita depois do useEffect
+  if (url === HOME.pt || url === HOME.en) await expect(page.locator('.hm-nl .hm-btn').first()).toBeEnabled()
   // medir só com a fonte final: a troca muda a quebra do h1 e a altura do cabeçalho
   await page.evaluate(() => document.fonts.ready)
 }
@@ -90,7 +90,14 @@ for (const lang of LANGS) {
         const cs = getComputedStyle(el)
         if (cs.visibility === 'hidden' || cs.display === 'none') continue
         const r = el.getBoundingClientRect()
-        if (r.width <= 1 || r.height <= 1) continue // skip-link e .hm-sr recortados
+        if (r.width <= 1 || r.height <= 1) continue // .hm-sr recortados
+        // link de pular (o padding infla a caixa recortada): só sai da conta se o foco o fizer aparecer
+        if (cs.clipPath === 'inset(50%)') {
+          el.focus()
+          const apareceNoFoco = getComputedStyle(el).clipPath !== 'inset(50%)'
+          el.blur()
+          if (apareceNoFoco) continue
+        }
         if (r.bottom < 0 || r.right < 0) continue
         if (r.width < 43.5 || r.height < 43.5) {
           out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}" ${r.width.toFixed(1)}x${r.height.toFixed(1)}`)
@@ -184,7 +191,8 @@ for (const lang of LANGS) {
           await open(page, HOME[lang], width, theme)
           if (menu) {
             await page.getByRole('button', { name: /open menu|abrir menu/i }).click()
-            await expect(page.getByRole('dialog')).toBeVisible()
+            // nome exato: o aviso de cookies também é um dialog
+            await expect(page.getByRole('dialog', { name: 'Navigation menu', exact: true })).toBeVisible()
           }
           const m = await page.evaluate(() => ({
             sw: document.documentElement.scrollWidth,
@@ -208,6 +216,27 @@ test('(c) a lista de posts com título de 80 caracteres sem espaço não estoura
   }
 })
 
+/**
+ * O iframe do Turnstile do formulário. O api.js da Cloudflare o monta num shadow root FECHADO, onde seletor
+ * não entra: acha pelo frame e sobe do elemento (atravessando os hosts) até o `.hm-widget` daquele formulário.
+ */
+async function widgetIframe(page: Page, form: 'hero' | 'close') {
+  for (const frame of page.frames()) {
+    if (!frame.url().startsWith('https://challenges.cloudflare.com/')) continue
+    const el = await frame.frameElement().catch(() => null) // frame trocado no meio: o poll tenta de novo
+    const dentro = await el?.evaluate((node, sel) => {
+      let n: Node | null = node as Node
+      while (n) {
+        if (n instanceof Element && n.matches(sel)) return true
+        n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null)
+      }
+      return false
+    }, `.hm-form--${form} .hm-widget`)
+    if (el && dentro) return el
+  }
+  return null
+}
+
 // ───────── (g) com o campo em FOCO (widget do Turnstile renderizado): sem estouro a 320, 360 e 375 ─────────
 for (const lang of LANGS) {
   for (const form of ['hero', 'close'] as const) {
@@ -218,23 +247,25 @@ for (const lang of LANGS) {
       await field.scrollIntoViewIfNeeded()
       await field.focus()
       // o widget só existe depois do foco: iframe da Cloudflare dentro de .hm-widget (precisa de rede)
-      const frame = page.locator(`.hm-form--${form} .hm-widget iframe`)
-      await expect(frame, 'widget do Turnstile renderizou').toBeVisible({ timeout: 20_000 })
-      await expect.poll(async () => (await frame.boundingBox())?.width ?? 0, { message: 'iframe com largura' }).toBeGreaterThan(0)
+      await expect
+        .poll(async () => (await (await widgetIframe(page, form))?.isVisible()) ?? false, { message: 'widget do Turnstile renderizou', timeout: 20_000 })
+        .toBe(true)
+      await expect.poll(async () => (await (await widgetIframe(page, form))?.boundingBox())?.width ?? 0, { message: 'iframe com largura' }).toBeGreaterThan(0)
+      const iframe = await widgetIframe(page, form)
+      expect(iframe, 'iframe do Turnstile continua na página').not.toBeNull()
+      const iframeRight = await iframe!.evaluate((el) => (el as Element).getBoundingClientRect().right)
       const m = await page.evaluate((f) => {
         const w = document.querySelector<HTMLElement>(`.hm-form--${f} .hm-widget`)
-        const ifr = w?.querySelector('iframe')
         return {
           sw: document.documentElement.scrollWidth,
           cw: document.documentElement.clientWidth,
           widgetRight: w ? w.getBoundingClientRect().right : null,
-          iframeRight: ifr ? ifr.getBoundingClientRect().right : null,
           size: w?.dataset.size ?? null,
         }
       }, form)
-      const msg = `scrollWidth ${m.sw} > clientWidth ${m.cw} (widget ${m.size}, right ${m.widgetRight}, iframe ${m.iframeRight})`
+      const msg = `scrollWidth ${m.sw} > clientWidth ${m.cw} (widget ${m.size}, right ${m.widgetRight}, iframe ${iframeRight})`
       expect(m.sw, msg).toBeLessThanOrEqual(m.cw)
-      expect(m.iframeRight ?? 0, msg).toBeLessThanOrEqual(m.cw)
+      expect(iframeRight, msg).toBeLessThanOrEqual(m.cw)
     })
    }
   }
