@@ -30,6 +30,8 @@ interface AutosaveReturn {
 }
 
 const RETRY_DELAYS = [2000, 4000, 8000]
+// Envio sem resposta vira falha comum, para não prender a fila.
+const SAVE_TIMEOUT_MS = 45_000
 const LS_PREFIX = 'editor-draft-'
 // Cópia de uma sessão anterior: sai da chave ativa para não ser enviada nem apagada.
 const LS_RECOVERED_PREFIX = 'editor-recovered-'
@@ -134,13 +136,25 @@ export function useAutosave({
       }
 
       setState('saving')
+      // Antes do envio: fechar a aba durante a espera não perde o texto.
+      writeDraft(id, latestRef.current ?? data)
       let ok = false
+      let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        ok = (await save(data))?.ok === true
+        // A resposta que chegar depois do limite é ignorada.
+        const result = await Promise.race([
+          save(data),
+          new Promise<{ ok: false }>((resolve) => {
+            timer = setTimeout(() => resolve({ ok: false }), SAVE_TIMEOUT_MS)
+          }),
+        ])
+        ok = result?.ok === true
       } catch {
         // Sessão encerrada, rede ou resposta inesperada. Nenhuma das actions destes
         // editores chama redirect(), então não há redirecionamento a repassar.
         ok = false
+      } finally {
+        clearTimeout(timer)
       }
       const stale = version !== versionRef.current
 

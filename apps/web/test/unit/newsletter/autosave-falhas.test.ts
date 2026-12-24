@@ -206,3 +206,53 @@ describe('useAutosave: falhas e concorrência', () => {
     expect(result.current.state).toBe('offline')
   })
 })
+
+describe('useAutosave: envio que nunca responde', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    store.clear()
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, writable: true, configurable: true })
+    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a cópia local é escrita antes do envio', async () => {
+    const { saveFn } = deferred()
+    const { result } = setup(saveFn)
+    act(() => { result.current.saveNow({ t: 'a' }) })
+    expect(JSON.parse(store.get(KEY)!)).toEqual({ t: 'a' })
+  })
+
+  it('após 45 s vira falha, libera a fila e o próximo envio sai', async () => {
+    const { saveFn } = deferred()
+    const { result } = setup(saveFn)
+    let done: Result | undefined
+    act(() => { void result.current.forceSave({ t: 'a' }).then((r) => { done = r }) })
+    await tick(44_000)
+    expect(result.current.state).toBe('saving')
+    await tick(1000)
+    expect(result.current.state).toBe('error')
+    expect(done).toEqual({ ok: false })
+    expect(JSON.parse(store.get(KEY)!)).toEqual({ t: 'a' })
+    act(() => { result.current.saveNow({ t: 'b' }) })
+    expect(saveFn).toHaveBeenCalledTimes(2)
+    expect(saveFn.mock.calls[1]![0]).toEqual({ t: 'b' })
+  })
+
+  it('resposta que chega depois do limite não marca Salvo nem solta a fila', async () => {
+    const { saveFn, pending } = deferred()
+    const { result } = setup(saveFn)
+    act(() => { result.current.saveNow({ t: 'a' }) })
+    await tick(45_000)
+    act(() => { result.current.saveNow({ t: 'b' }) })
+    await act(async () => { pending[0]!.resolve({ ok: true }) })
+    expect(result.current.state).toBe('saving')
+    expect(result.current.hasUnsavedChanges).toBe(true)
+    expect(JSON.parse(store.get(KEY)!)).toEqual({ t: 'b' })
+    // A fila continua presa ao segundo envio: um terceiro espera por ele.
+    act(() => { result.current.saveNow({ t: 'c' }) })
+    expect(saveFn).toHaveBeenCalledTimes(2)
+    await act(async () => { pending[1]!.resolve({ ok: true }) })
+    expect(saveFn).toHaveBeenCalledTimes(3)
+  })
+})
