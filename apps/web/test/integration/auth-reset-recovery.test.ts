@@ -114,6 +114,8 @@ describe.skipIf(skipIfNoGoTrue())('reset de senha pelo link do e-mail', () => {
   it('recuperação velha não troca', async () => {
     const u = await usuario()
     await entrarPeloLink(u)
+    // Renovar o token não renova o prazo: o carimbo do link continua o mesmo.
+    expect((await app().auth.refreshSession()).error).toBeNull()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + (RECOVERY_MAX_AGE_SECONDS + 60) * 1000)
     expect(await hasRecoverySession()).toBe(false)

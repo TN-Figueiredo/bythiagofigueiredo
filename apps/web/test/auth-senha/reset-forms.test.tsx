@@ -52,6 +52,14 @@ describe('reset sem sessão (Logan A2)', () => {
     render(<ResetForm canReset={false} />)
     expect(screen.getByText(/Abra o link no mesmo navegador em que você fez o pedido\./)).toBeTruthy()
   })
+  it.each(['cms', 'admin'])('%s: sem conexão não diz que o link venceu e mantém pedir outro', async (area) => {
+    const { ResetForm } = await import(`../../src/app/${area}/reset/reset-form`)
+    render(<ResetForm canReset={null} />)
+    expect(screen.getByText('Sem conexão. Tente de novo.')).toBeTruthy()
+    expect(screen.queryByText(/não vale mais|valem por tempo limitado/)).toBeNull()
+    expect(screen.getByText('Pedir novo link').getAttribute('href')).toBe(`/${area}/forgot`)
+    expect(screen.getByText('Voltar para o login').getAttribute('href')).toBe(`/${area}/login`)
+  })
   it('aviso de envio do link explica que precisa ser o mesmo navegador', async () => {
     const { FORGOT_STRINGS } = await import('../../src/app/_auth/strings')
     expect(FORGOT_STRINGS.successBody).toContain('Abra o link no mesmo navegador em que você fez o pedido.')

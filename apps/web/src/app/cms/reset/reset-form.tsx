@@ -6,11 +6,13 @@ import { AUTH_THEME } from '@/lib/auth/auth-theme'
 import { ResetExpired } from '../../_auth/reset-expired'
 import { RESET_STRINGS } from '../../_auth/strings'
 
-export function ResetForm({ canReset }: { canReset: boolean }) {
+export function ResetForm({ canReset }: { canReset: boolean | null }) {
   // Vale a resposta da abertura: a action gasta a recuperação e a página é relida
   // antes do redirecionamento. Quem decide a troca é a action.
   const [allowed] = useState(canReset)
-  if (!allowed) return <ResetExpired forgotHref="/cms/forgot" loginHref="/cms/login" />
+  if (!allowed) {
+    return <ResetExpired forgotHref="/cms/forgot" loginHref="/cms/login" offline={allowed === null} />
+  }
   return (
     <CmsResetPassword
       actions={{ resetPassword }}

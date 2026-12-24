@@ -1,5 +1,6 @@
 import { resetPassword as resetPasswordBase } from '@tn-figueiredo/auth-nextjs/actions'
 import type { ResetPasswordInput, ActionResult } from '@tn-figueiredo/auth-nextjs/actions'
+import { RESET_STRINGS } from '../../src/app/_auth/strings'
 import { captureServerActionError } from '../../src/lib/sentry-wrap'
 import { getSupabaseServiceClient } from '../supabase/service'
 import { createRequestAuthClient, getRecoverySession } from './has-recovery-session'
@@ -10,7 +11,13 @@ import { createRequestAuthClient, getRecoverySession } from './has-recovery-sess
  * sessões da conta. A senha já trocou, então falha aqui só é registrada.
  */
 export async function resetPasswordWithRecovery(input: ResetPasswordInput): Promise<ActionResult> {
-  const recovery = await getRecoverySession()
+  let recovery
+  try {
+    recovery = await getRecoverySession()
+  } catch (error) {
+    captureServerActionError(error, { action: 'reset_password_check_session' })
+    return { ok: false, error: RESET_STRINGS.errorGeneric }
+  }
   if (!recovery) {
     return { ok: false, error: 'Este link não vale mais. Peça um novo para trocar a senha.' }
   }
@@ -19,6 +26,9 @@ export async function resetPasswordWithRecovery(input: ResetPasswordInput): Prom
   if (!result.ok) return result
 
   // app_metadata só é gravável pelo servidor: a marca não depende do navegador.
+  // Sem trava: se a gravação falhar (vai ao Sentry), a mesma sessão ainda troca
+  // até o fim do prazo, e dois envios simultâneos passam os dois (vale a última
+  // senha). Nos dois casos é o mesmo dono de sessão; aceito.
   await registrarFalha('reset_password_mark_used', async () =>
     getSupabaseServiceClient().auth.admin.updateUserById(recovery.userId, {
       app_metadata: { recovery_used_at: recovery.recoveredAt },

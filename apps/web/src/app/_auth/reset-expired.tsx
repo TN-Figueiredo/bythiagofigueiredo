@@ -1,8 +1,20 @@
 'use client'
 import { AUTH_THEME } from '@/lib/auth/auth-theme'
+import { FORGOT_STRINGS } from './strings'
 
-/** Reset sem sessão de recuperação (link vencido, já usado ou aberto direto). Logan A2. */
-export function ResetExpired({ forgotHref, loginHref }: { forgotHref: string; loginHref: string }) {
+/**
+ * Reset sem sessão de recuperação (link vencido, já usado ou aberto direto). Logan A2.
+ * `offline`: não foi possível conferir, então a tela não afirma nada sobre o link.
+ */
+export function ResetExpired({
+  forgotHref,
+  loginHref,
+  offline = false,
+}: {
+  forgotHref: string
+  loginHref: string
+  offline?: boolean
+}) {
   return (
     <main
       style={{
@@ -25,10 +37,14 @@ export function ResetExpired({ forgotHref, loginHref }: { forgotHref: string; lo
           border: `1px solid ${AUTH_THEME.border}`,
         }}
       >
-        <h1 style={{ fontSize: 22, fontWeight: 600, margin: 0 }}>Este link não vale mais</h1>
-        <p style={{ color: AUTH_THEME.muted, margin: '12px 0 20px', lineHeight: 1.5 }}>
-          Links de redefinição valem por tempo limitado e só funcionam uma vez. Peça um novo; leva menos de um minuto. Abra o link no mesmo navegador em que você fez o pedido.
-        </p>
+        <h1 style={{ fontSize: 22, fontWeight: 600, margin: offline ? '0 0 20px' : 0 }}>
+          {offline ? FORGOT_STRINGS.errorGeneric : 'Este link não vale mais'}
+        </h1>
+        {!offline && (
+          <p style={{ color: AUTH_THEME.muted, margin: '12px 0 20px', lineHeight: 1.5 }}>
+            Links de redefinição valem por tempo limitado e só funcionam uma vez. Peça um novo; leva menos de um minuto. Abra o link no mesmo navegador em que você fez o pedido.
+          </p>
+        )}
         <a
           href={forgotHref}
           // eslint-disable-next-line jsx-a11y/no-autofocus

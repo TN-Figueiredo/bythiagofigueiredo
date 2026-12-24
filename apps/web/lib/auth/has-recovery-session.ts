@@ -1,11 +1,16 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createServerClient } from '@tn-figueiredo/auth-nextjs'
 import { cookies } from 'next/headers'
+import { captureServerActionError } from '../../src/lib/sentry-wrap'
 
 /**
  * Prazo para definir a senha depois de abrir o link do e-mail. Menor que o do
  * próprio link (1 h): quem já abriu o link só precisa preencher o formulário.
  */
 export const RECOVERY_MAX_AGE_SECONDS = 15 * 60
+
+/** Diferença tolerada entre o relógio do Auth e o do servidor do app. */
+const CLOCK_SKEW_SECONDS = 60
 
 /** Cliente da sessão do pedido. Em Server Component os cookies são só leitura. */
 export async function createRequestAuthClient() {
@@ -44,26 +49,38 @@ function recoveredAt(accessToken: string): number | null {
 /**
  * A sessão do pedido, se ela autoriza definir uma senha nova: validada no
  * servidor de Auth, aberta por link de recuperação, dentro do prazo e ainda
- * não usada para trocar a senha.
+ * não usada para trocar a senha. Lança em falha de rede com o Auth: sem resposta
+ * não dá para dizer que o link não vale.
  */
 export async function getRecoverySession(): Promise<{ userId: string; recoveredAt: number } | null> {
   const supabase = await createRequestAuthClient()
-  const { data: stored } = await supabase.auth.getSession()
+  const { data: stored, error: sessionError } = await supabase.auth.getSession()
+  if (sessionError && isAuthRetryableFetchError(sessionError)) throw sessionError
   const token = stored.session?.access_token
   if (!token) return null
 
   // getUser(token) valida exatamente o token que é lido abaixo.
   const { data, error } = await supabase.auth.getUser(token)
+  if (error && isAuthRetryableFetchError(error)) throw error
   if (error || !data.user) return null
 
   const at = recoveredAt(token)
-  if (at === null || Date.now() / 1000 - at > RECOVERY_MAX_AGE_SECONDS) return null
+  if (at === null) return null
+  const age = Date.now() / 1000 - at
+  if (age < -CLOCK_SKEW_SECONDS || age > RECOVERY_MAX_AGE_SECONDS) return null
   const usedAt: unknown = data.user.app_metadata?.recovery_used_at
   if (typeof usedAt === 'number' && at <= usedAt) return null
 
   return { userId: data.user.id, recoveredAt: at }
 }
 
-export async function hasRecoverySession(): Promise<boolean> {
-  return (await getRecoverySession()) !== null
+/** Para as páginas: `null` quando o Auth não respondeu. */
+export async function hasRecoverySession(): Promise<boolean | null> {
+  try {
+    return (await getRecoverySession()) !== null
+  } catch (error) {
+    if (!isAuthRetryableFetchError(error)) throw error
+    captureServerActionError(error, { action: 'reset_password_check_session' })
+    return null
+  }
 }

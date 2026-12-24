@@ -18,4 +18,10 @@ describe('/cms/reset page', () => {
     const el = await Page()
     expect((el.props as { canReset: boolean }).canReset).toBe(false)
   })
+  it('sem resposta do Auth: canReset null', async () => {
+    has.mockResolvedValue(null)
+    const { default: Page } = await import('../../src/app/cms/reset/page')
+    const el = await Page()
+    expect((el.props as { canReset: boolean | null }).canReset).toBeNull()
+  })
 })

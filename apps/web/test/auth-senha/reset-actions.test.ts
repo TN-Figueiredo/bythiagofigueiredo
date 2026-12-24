@@ -5,6 +5,8 @@ const base = vi.fn()
 const recuperacao = vi.fn()
 const signOut = vi.fn()
 const updateUserById = vi.fn()
+const captura = vi.fn()
+vi.mock('../../src/lib/sentry-wrap', () => ({ captureServerActionError: (...a: unknown[]) => captura(...a) }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: vi.fn() }) }))
 vi.mock('@tn-figueiredo/auth-nextjs/actions', () => ({ resetPassword: (i: unknown) => base(i) }))
 vi.mock('../../lib/auth/has-recovery-session', () => ({
@@ -29,6 +31,7 @@ describe.each([
     recuperacao.mockReset().mockResolvedValue({ userId: 'u1', recoveredAt: 111 })
     signOut.mockReset().mockResolvedValue({ error: null })
     updateUserById.mockReset().mockResolvedValue({ error: null })
+    captura.mockReset()
   })
 
   it('sem prova de recuperação não troca a senha', async () => {
@@ -48,10 +51,25 @@ describe.each([
     expect(updateUserById).not.toHaveBeenCalled()
     expect(signOut).not.toHaveBeenCalled()
   })
-  it('falha ao marcar ou encerrar não vira "senha não trocada"', async () => {
-    updateUserById.mockRejectedValue(new Error('x'))
-    signOut.mockRejectedValue(new Error('y'))
+  it.each(['exceção', 'erro devolvido'])('falha ao marcar ou encerrar (%s) não vira "senha não trocada"', async (forma) => {
+    const marcar = new Error('x')
+    const encerrar = new Error('y')
+    if (forma === 'exceção') {
+      updateUserById.mockRejectedValue(marcar)
+      signOut.mockRejectedValue(encerrar)
+    } else {
+      updateUserById.mockResolvedValue({ error: marcar })
+      signOut.mockResolvedValue({ error: encerrar })
+    }
     expect(await action(input)).toEqual({ ok: true })
-    expect(signOut).toHaveBeenCalled()
+    expect(captura).toHaveBeenCalledWith(marcar, { action: 'reset_password_mark_used' })
+    expect(captura).toHaveBeenCalledWith(encerrar, { action: 'reset_password_sign_out_others' })
+  })
+  it('falha de rede ao conferir a sessão pede nova tentativa e não troca', async () => {
+    const error = new Error('rede')
+    recuperacao.mockRejectedValue(error)
+    expect(await action(input)).toEqual({ ok: false, error: 'Sem conexão. Sua senha não foi alterada. Tente de novo.' })
+    expect(base).not.toHaveBeenCalled()
+    expect(captura).toHaveBeenCalledWith(error, { action: 'reset_password_check_session' })
   })
 })
