@@ -6,6 +6,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { skipIfNoLocalDb } from '../helpers/db-skip'
 import { seedSite, SUPABASE_URL, SERVICE_KEY } from '../helpers/db-seed'
+import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 import { rewriteLinksUnified } from '../../lib/newsletter/link-tracking'
 import { _clearLinkCacheForTesting } from '../../src/lib/links/resolver'
 
@@ -64,7 +65,7 @@ describe.skipIf(skipIfNoLocalDb())('newsletter short links (local database)', ()
     if (!siteId) return
     await db.from('link_clicks').delete().eq('site_id', siteId)
     await db.from('tracked_links').delete().eq('site_id', siteId)
-    await db.from('sites').delete().eq('id', siteId)
+    await apagarSitesDeTeste('id = $1', [siteId])
     if (createdOrgId) await db.from('organizations').delete().eq('id', createdOrgId)
   })
 
