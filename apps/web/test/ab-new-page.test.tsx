@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   maybeSingle: vi.fn(),
 }))
 vi.mock('@/lib/cms/site-context', () => ({ getSiteContext: async () => ({ siteId: 's1' }) }))
+vi.mock('@/lib/cms/require-cms-page', () => ({ requireCmsPage: async () => ({ siteId: 's1', userId: 'u1' }) }))
 vi.mock('@/app/cms/(authed)/youtube/ab-lab/queries', () => ({ getAbSiteSettings: m.settings, getEligibleVideosForPicker: m.eligible, getAbDraftById: m.draft }))
 vi.mock('../src/app/cms/(authed)/youtube/ab-lab/queries', () => ({ getAbSiteSettings: m.settings, getEligibleVideosForPicker: m.eligible, getAbDraftById: m.draft }))
 vi.mock('@/lib/supabase/service', () => ({ getSupabaseServiceClient: () => { m.cliente(); return cadeia } }))
