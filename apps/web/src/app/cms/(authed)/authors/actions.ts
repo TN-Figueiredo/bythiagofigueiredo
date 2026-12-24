@@ -158,12 +158,13 @@ export async function deleteAuthor(id: string): Promise<ActionResult> {
   const supabase = getSupabaseServiceClient()
 
   // Check if this is the default author — cannot be deleted
-  const { data: authorRow } = await supabase
+  const { data: authorRow, error: authorError } = await supabase
     .from('authors')
     .select('id, is_default')
     .eq('id', id)
     .eq('site_id', siteId)
     .single()
+  if (authorError) return { ok: false, error: authorError.message }
 
   if (authorRow?.is_default) {
     return {
@@ -173,12 +174,13 @@ export async function deleteAuthor(id: string): Promise<ActionResult> {
   }
 
   // Check for posts assigned to this author
-  const { data: posts } = await supabase
+  const { data: posts, error: postsError } = await supabase
     .from('blog_posts')
     .select('id')
     .eq('author_id', id)
     .eq('site_id', siteId)
     .limit(1)
+  if (postsError) return { ok: false, error: postsError.message }
 
   if (posts && posts.length > 0) {
     return {
@@ -187,12 +189,15 @@ export async function deleteAuthor(id: string): Promise<ActionResult> {
     }
   }
 
-  const { error } = await supabase
+  const { data: removed, error } = await supabase
     .from('authors')
     .delete()
     .eq('id', id)
     .eq('site_id', siteId)
+    .eq('is_default', false)
+    .select('id')
   if (error) return { ok: false, error: error.message }
+  if (!removed?.length) return { ok: false, error: 'Author was not deleted.' }
   revalidateAuthor(id)
   revalidatePath('/cms/authors')
   return { ok: true }

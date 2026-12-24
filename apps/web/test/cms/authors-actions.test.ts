@@ -18,6 +18,7 @@ const mockInsert = vi.fn()
 const mockDelete = vi.fn()
 const mockLimit = vi.fn()
 const mockIn = vi.fn()
+let deleted: unknown[] = []
 
 function makeChain() {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -33,7 +34,7 @@ function makeChain() {
   chain.insert = mockInsert.mockResolvedValue({ error: null })
   chain.delete = mockDelete.mockReturnValue(chain)
   chain.order = vi.fn().mockReturnValue(chain)
-  chain.then = (resolve: (v: unknown) => void) => resolve({ error: null })
+  chain.then = (resolve: (v: unknown) => void) => resolve({ data: deleted, error: null })
   return chain
 }
 
@@ -220,7 +221,33 @@ describe('updateAuthor', () => {
 /* ------------------------------------------------------------------ */
 
 describe('deleteAuthor', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    deleted = [{ id: 'author-1' }]
+  })
+
+  it('não apaga se a leitura do autor falhar', async () => {
+    mockSingle.mockResolvedValueOnce({ data: null, error: { message: 'guard_author' } })
+    const { deleteAuthor } = await import('@/app/cms/(authed)/authors/actions')
+    expect(await deleteAuthor('author-1')).toEqual({ ok: false, error: 'guard_author' })
+    expect(mockDelete).not.toHaveBeenCalled()
+  })
+
+  it('não apaga se a leitura dos posts falhar', async () => {
+    mockSingle.mockResolvedValueOnce({ data: { id: 'author-1', is_default: false }, error: null })
+    mockLimit.mockResolvedValueOnce({ data: null, error: { message: 'guard_posts' } })
+    const { deleteAuthor } = await import('@/app/cms/(authed)/authors/actions')
+    expect(await deleteAuthor('author-1')).toEqual({ ok: false, error: 'guard_posts' })
+    expect(mockDelete).not.toHaveBeenCalled()
+  })
+
+  it('o delete filtra is_default e zero linhas não conta como apagado', async () => {
+    mockSingle.mockResolvedValueOnce({ data: { id: 'author-1', is_default: false }, error: null })
+    deleted = []
+    const { deleteAuthor } = await import('@/app/cms/(authed)/authors/actions')
+    expect((await deleteAuthor('author-1')).ok).toBe(false)
+    expect(mockEq).toHaveBeenCalledWith('is_default', false)
+  })
 
   it('returns ok when no posts assigned', async () => {
     // mockSingle resolves the is_default check — not default
