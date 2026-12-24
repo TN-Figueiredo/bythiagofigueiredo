@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Toaster, toast } from 'sonner'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { applyPending, emptyDelta, hasPending, mergeFailedDelta, type PendingDelta } from '@/lib/playlists/delta-queue'
 import {
@@ -178,6 +179,19 @@ export function PlaylistCanvas({
   // Removals the server confirmed: undo cannot bring these back.
   const deletedItemIdsRef = useRef(new Set<string>())
   const deletedEdgeIdsRef = useRef(new Set<string>())
+  // Removals undo was already asked to bring back, and the person was told it cannot.
+  const warnedRef = useRef(new Set<string>())
+  // A second Toaster would show every message twice.
+  const [needsToaster, setNeedsToaster] = useState(false)
+  useEffect(() => {
+    setNeedsToaster(!document.querySelector('section[aria-label^="Notifications"]'))
+  }, [])
+  const warnIrreversible = useCallback((ids: string[]) => {
+    const fresh = ids.filter(id => !warnedRef.current.has(id))
+    if (fresh.length === 0) return
+    for (const id of fresh) warnedRef.current.add(id)
+    toast.warning('This removal was already saved and can\'t be undone. Add it again.', { id: 'removal-saved' })
+  }, [])
   // What undo and redo may delete again; anything else on screen arrived later and stays.
   const ownItemIdsRef = useRef(new Set<string>())
   const ownEdgeIdsRef = useRef(new Set<string>())
@@ -222,7 +236,7 @@ export function PlaylistCanvas({
       : undefined,
   })
 
-  const { pushSnapshot, undo, redo, canUndo, canRedo } = useGraphHistory<GraphState>()
+  const { pushSnapshot, undo, redo, canUndo, canRedo, clear: clearHistory } = useGraphHistory<GraphState>()
 
   useAutoSnapshot({
     playlistId: graph.playlist.id,
@@ -259,9 +273,11 @@ export function PlaylistCanvas({
 
   // The server removed these. An undo made meanwhile no longer holds.
   const confirmRemovals = useCallback((itemIds: string[], edgeIds: string[]) => {
+    const undone: string[] = []
     for (const id of itemIds) {
       deletedItemIdsRef.current.add(id)
       if (removedItemIdsRef.current.has(id)) continue
+      undone.push(id)
       removedItemIdsRef.current.add(id)
       pendingDeltaRef.current.itemsUpserted.delete(id)
       dispatch({ type: 'REMOVE_ITEM', itemId: id })
@@ -269,10 +285,12 @@ export function PlaylistCanvas({
     for (const id of edgeIds) {
       deletedEdgeIdsRef.current.add(id)
       if (removedEdgeIdsRef.current.has(id)) continue
+      undone.push(id)
       removedEdgeIdsRef.current.add(id)
       dispatch({ type: 'REMOVE_EDGE', edgeId: id })
     }
-  }, [])
+    warnIrreversible(undone)
+  }, [warnIrreversible])
 
   // An undone removal with no answer may still have happened: ask the server what exists.
   const refreshIfUndone = useCallback((itemIds: string[], edgeIds: string[]) => {
@@ -309,12 +327,18 @@ export function PlaylistCanvas({
       edgesCreated: delta.edgesCreated,
       edgesRemoved: Array.from(delta.edgesRemoved),
     }
+    // What queued behind this request. Off screen no timer will run again, so it goes now.
+    const sendWaiting = () => {
+      if (!hasPending(pendingDeltaRef.current)) return
+      if (!mountedRef.current) void flushDeltaRef.current()
+      else if (!saveTimerRef.current) armSave(SAVE_DEBOUNCE_MS)
+    }
     const result = await onSaveDelta(siteId, payload).catch(unavailable)
     isSavingRef.current = false
     inFlightDeltaRef.current = null
     if (epoch !== epochRef.current) {
       router.refresh()
-      if (hasPending(pendingDeltaRef.current)) armSave(SAVE_DEBOUNCE_MS)
+      sendWaiting()
       settle()
       return
     }
@@ -338,7 +362,7 @@ export function PlaylistCanvas({
     } else {
       confirmRemovals(payload.itemsRemoved, payload.edgesRemoved)
       retryCountRef.current = 0
-      if (hasPending(pendingDeltaRef.current) && !saveTimerRef.current) armSave(SAVE_DEBOUNCE_MS)
+      sendWaiting()
     }
     settle()
   }, [graph.playlist.id, onSaveDelta, siteId, armSave, settle, confirmRemovals, refreshIfUndone, router])
@@ -663,11 +687,18 @@ export function PlaylistCanvas({
       }
     }
 
+    warnIrreversible([
+      ...target.items.filter(i => deletedItemIdsRef.current.has(i.id)),
+      ...target.edges.filter(e => deletedEdgeIdsRef.current.has(e.id)),
+    ].map(x => x.id))
     dispatch({ type: 'LOAD', items, edges })
+    // Something coming back may no longer exist there (a removal sent and never answered): ask.
+    const shownEdgeIds = new Set(state.edges.map(e => e.id))
+    if (items.some(i => !shownNow.has(i.id)) || edges.some(e => !shownEdgeIds.has(e.id))) router.refresh()
     retryCountRef.current = 0
     if (hasPending(pending)) armSave(SAVE_DEBOUNCE_MS)
     settle()
-  }, [state, armSave, settle, markItemRemoved])
+  }, [state, armSave, settle, markItemRemoved, warnIrreversible, router])
 
   const handleUndo = useCallback(() => {
     if (isPreviewModeRef.current) return
@@ -904,20 +935,31 @@ export function PlaylistCanvas({
     setPreviewSnapshot(null)
     setShowRestoreDialog(false)
     loadServerGraph(graph)
+    // The graph in hand is from the last read: what was saved since is only on the server.
+    router.refresh()
     if (hasPending(pendingDeltaRef.current)) armSave(SAVE_DEBOUNCE_MS)
-  }, [graph, loadServerGraph, armSave])
+  }, [graph, loadServerGraph, armSave, router])
 
   const handleRestore = useCallback(async (mode: RestoreMode) => {
     if (!previewSnapshot) return
-    const result = await onRestoreSnapshot(siteId, graph.playlist.id, previewSnapshot.id, mode)
-    if (result.ok) {
+    const result = await onRestoreSnapshot(siteId, graph.playlist.id, previewSnapshot.id, mode).catch(unavailable)
+    if (!result.ok && result.error === 'unavailable') {
+      // It may have happened: confirmed removals may be back, and earlier states no longer hold.
+      for (const id of deletedItemIdsRef.current) removedItemIdsRef.current.delete(id)
+      for (const id of deletedEdgeIdsRef.current) removedEdgeIdsRef.current.delete(id)
+      for (const ref of [deletedItemIdsRef, deletedEdgeIdsRef, warnedRef]) ref.current.clear()
+      clearHistory()
+      handleExitPreview()
+    } else if (result.ok) {
       // The restored version replaces whatever was still waiting to be sent.
       epochRef.current++
       pendingDeltaRef.current = emptyDelta()
       inFlightDeltaRef.current = null
-      for (const ref of [removedItemIdsRef, removedEdgeIdsRef, deletedItemIdsRef, deletedEdgeIdsRef, ownItemIdsRef, ownEdgeIdsRef]) {
+      for (const ref of [removedItemIdsRef, removedEdgeIdsRef, deletedItemIdsRef, deletedEdgeIdsRef, ownItemIdsRef, ownEdgeIdsRef, warnedRef]) {
         ref.current.clear()
       }
+      // Earlier states describe the playlist before the restore.
+      clearHistory()
       retryCountRef.current = 0
       actionFailedRef.current = false
       settle()
@@ -927,7 +969,7 @@ export function PlaylistCanvas({
       setShowRestoreDialog(false)
       router.refresh()
     }
-  }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router, settle])
+  }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router, settle, clearHistory, handleExitPreview])
 
   // ── Reorder ──────────────────────────────────────────────────────────
 
@@ -1173,6 +1215,7 @@ export function PlaylistCanvas({
   return (
     <>
     <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} />
+    {needsToaster && <Toaster theme="dark" position="bottom-right" />}
     <div className="flex h-full flex-col bg-[#0a0a12] print:hidden">
       {/* Toolbar */}
       <PlaylistToolbar

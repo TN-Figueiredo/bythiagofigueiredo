@@ -69,5 +69,7 @@ export function useGraphHistory<T>() {
   const canUndo = useCallback(() => historyRef.current.canUndo(), [])
   const canRedo = useCallback(() => historyRef.current.canRedo(), [])
 
-  return { pushSnapshot, undo, redo, canUndo, canRedo }
+  const clear = useCallback(() => historyRef.current.clear(), [])
+
+  return { pushSnapshot, undo, redo, canUndo, canRedo, clear }
 }
