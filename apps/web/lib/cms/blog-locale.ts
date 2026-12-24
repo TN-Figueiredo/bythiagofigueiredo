@@ -52,7 +52,7 @@ export async function ensureTranslation(
   const inserted = await db
     .from('blog_translations')
     .insert({ post_id: postId, locale, ...row })
-    .select('id')
+    .select('id, updated_at')
     .single()
   if (inserted.error) {
     if (inserted.error.code !== '23505') return dbError(inserted.error.message)
@@ -62,10 +62,12 @@ export async function ensureTranslation(
     return again.data ? { ok: true, created: false } : { ok: false, error: 'slug_taken' }
   }
 
-  // O post pode ter ido ao ar entre a leitura e o insert: desfaz só a linha criada aqui.
+  // O post pode ter ido ao ar entre a leitura e o insert: desfaz só a linha criada aqui,
+  // e só se ninguém gravou nela depois (o gatilho muda updated_at).
   const after = await readStatus()
   if (!after.error && after.data && !isLivePost(after.data.status as string)) return { ok: true, created: true }
-  const undone = await db.from('blog_translations').delete().eq('id', (inserted.data as { id: string }).id)
+  const nova = inserted.data as { id: string; updated_at: string }
+  const undone = await db.from('blog_translations').delete().eq('id', nova.id).eq('updated_at', nova.updated_at)
   if (undone.error) return dbError(undone.error.message)
   if (after.error || !after.data) return dbError(after.error?.message ?? 'post_not_found')
   return { ok: false, error: 'post_live' }
@@ -82,7 +84,7 @@ const semTexto = (v: string | null) => !(v ?? '').replace(/<p>(\s|&nbsp;|<br[^>]
 export async function findIncompleteLanguages(
   db: ReturnType<typeof getSupabaseServiceClient>,
   postIds: string[],
-): Promise<{ ok: true; problems: Map<string, string> } | { ok: false; error: string }> {
+): Promise<{ ok: true; problems: Map<string, string>; titles: Map<string, string> } | { ok: false; error: string }> {
   const { data, error } = await db
     .from('blog_translations')
     .select('post_id, locale, title, content_html, content_mdx')
@@ -90,6 +92,7 @@ export async function findIncompleteLanguages(
   if (error) return { ok: false, error: error.message }
   const rows = (data ?? []) as Traducao[]
   const problems = new Map<string, string>()
+  const titles = new Map<string, string>()
   for (const id of postIds) {
     const txs = rows.filter((r) => r.post_id === id)
     if (txs.length < 2) continue
@@ -100,7 +103,10 @@ export async function findIncompleteLanguages(
       ].filter(Boolean)
       return falta.length ? [`${t.locale.split('-')[0]!.toUpperCase()} está sem ${falta.join(' e ')}`] : []
     })
-    if (faltas.length) problems.set(id, `Não dá para publicar: ${faltas.join('; ')}. Complete o idioma ou remova-o.`)
+    if (!faltas.length) continue
+    problems.set(id, `Não dá para publicar: ${faltas.join('; ')}. Complete o idioma ou remova-o.`)
+    const comTitulo = txs.filter((t) => (t.title ?? '').trim())
+    titles.set(id, (comTitulo.find((t) => t.locale === 'pt-BR') ?? comTitulo[0])?.title?.trim() ?? 'sem título')
   }
-  return { ok: true, problems }
+  return { ok: true, problems, titles }
 }

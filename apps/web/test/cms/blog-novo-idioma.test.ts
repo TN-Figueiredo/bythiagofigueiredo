@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   posts: [] as Array<Record<string, unknown>>,
   txs: [] as Array<Record<string, unknown>>,
   depoisDoInsert: null as null | (() => void),
+  carimbo: undefined as string | undefined,
 }))
 
 function from(nome: string) {
@@ -20,10 +21,11 @@ function from(nome: string) {
       if (tabela().some((r) => r.locale === valor.locale && (r.post_id === valor.post_id || r.slug === valor.slug))) {
         return { data: null, error: { code: '23505', message: 'duplicate' } }
       }
-      const nova = { id: `tx-${tabela().length + 1}`, ...valor }
+      const nova: Linha = { id: `tx-${tabela().length + 1}`, updated_at: h.carimbo, ...valor }
       tabela().push(nova)
+      const devolvida = { ...nova }
       h.depoisDoInsert?.()
-      return { data: [nova], error: null }
+      return { data: [devolvida], error: null }
     }
     const alvo = tabela().filter((r) => filtros.every((f) => f(r)))
     if (op === 'update') alvo.forEach((r) => Object.assign(r, valor))
@@ -68,7 +70,7 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 vi.mock('@/lib/pipeline/blog-sync', () => ({ syncPipelineOnPostStatusChange: async () => {} }))
 
 import { savePost, publishPost, saveCoverImage, saveDistributionPlan, savePostField } from '@/app/cms/(authed)/blog/[id]/edit/actions'
-import { addLocale, bulkPublish, bulkArchive, changeTranslationLocale, movePost } from '@/app/cms/(authed)/blog/actions'
+import { addLocale, bulkPublish, bulkArchive, changeTranslationLocale, movePost, removeTranslationLocale } from '@/app/cms/(authed)/blog/actions'
 
 const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }] }
 const EN = { title: 'Hello', slug: 'hello', content_mdx: '', content_json: doc }
@@ -78,6 +80,7 @@ beforeEach(() => {
   h.posts.length = 0
   h.txs.length = 0
   h.depoisDoInsert = null
+  h.carimbo = undefined
   h.posts.push({ id: 'p1', site_id: 's1', status: 'draft', locale: 'pt-BR' })
   h.txs.push({ id: 'tx-pt', post_id: 'p1', locale: 'pt-BR', title: 'Olá', slug: 'ola', content_mdx: 'corpo' })
 })
@@ -193,5 +196,48 @@ describe('publicar com dois idiomas', () => {
     h.posts[0]!.status = 'published'
     h.txs.push({ id: 'tx-en', post_id: 'p1', locale: 'en', slug: 'hello', title: '', content_mdx: '' })
     expect(await publishPost('p1')).toBeUndefined()
+  })
+})
+
+describe('remover idioma no servidor', () => {
+  it('idioma nunca salvo: locale_not_found, mesmo sendo a única linha', async () => {
+    expect(await removeTranslationLocale('p1', 'en')).toEqual({ ok: false, error: 'locale_not_found' })
+    expect(h.txs).toHaveLength(1)
+  })
+
+  it('a única linha que existe não é apagada', async () => {
+    expect(await removeTranslationLocale('p1', 'pt')).toEqual({ ok: false, error: 'last_locale' })
+    expect(h.txs).toHaveLength(1)
+  })
+
+  it('aceita o código da tela', async () => {
+    h.txs.push({ id: 'tx-2', post_id: 'p1', locale: 'en', title: 'Hi', slug: 'hi', content_mdx: 'b' })
+    expect(await removeTranslationLocale('p1', 'pt')).toEqual({ ok: true })
+    expect(h.txs.map((r) => r.locale)).toEqual(['en'])
+    expect(h.posts[0]!.locale).toBe('en')
+  })
+})
+
+describe('lote barrado diz qual post', () => {
+  it('a mensagem começa pelo título', async () => {
+    h.txs.push({ id: 'tx-2', post_id: 'p1', locale: 'en', title: '', slug: 'x', content_mdx: 'b' })
+    const r = await bulkPublish(['p1'])
+    expect(r).toMatchObject({ ok: false, error: 'incomplete_language' })
+    expect((r as { message: string }).message).toMatch(/^"Olá": Não dá para publicar: EN está sem título/)
+  })
+})
+
+describe('compensação só apaga a linha intocada', () => {
+  it('linha regravada por outro salvamento antes de desfazer fica', async () => {
+    h.depoisDoInsert = () => {
+      h.posts[0]!.status = 'published'
+      const nova = h.txs.find((r) => r.locale === 'en')!
+      nova.updated_at = 'depois'
+      nova.title = 'do outro salvamento'
+    }
+    h.carimbo = 'antes'
+    expect(await savePost('p1', 'en', EN)).toEqual({ ok: false, error: 'post_live' })
+    expect(en()).toHaveLength(1)
+    expect(en()[0]!.title).toBe('do outro salvamento')
   })
 })

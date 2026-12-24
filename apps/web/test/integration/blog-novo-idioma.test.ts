@@ -17,7 +17,9 @@ vi.mock('@/lib/seo/cache-invalidation', () => ({ revalidateBlogPostSeo: vi.fn() 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 
-import { savePost } from '../../src/app/cms/(authed)/blog/[id]/edit/actions'
+import { savePost, publishPost } from '../../src/app/cms/(authed)/blog/[id]/edit/actions'
+
+import { removeTranslationLocale } from '../../src/app/cms/(authed)/blog/actions'
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
 const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }] }
@@ -86,5 +88,16 @@ describe.skipIf(skipIfNoLocalDb())('segundo idioma do post', () => {
     const r = await savePost(id, 'en', { title: 'Hi', slug: `hi-${suffix}`, content_mdx: '', content_json: doc })
     expect(r).toEqual({ ok: false, error: 'post_live' })
     expect((await linhas(id)).map((l) => l.locale)).toEqual(['pt-BR'])
+  })
+
+  it('remover o EN e publicar deixa só o pt-BR', async () => {
+    const id = await novoPost('draft')
+    const en = { title: 'Bye', slug: `bye-${suffix}`, content_mdx: '', content_json: doc }
+    expect(await savePost(id, 'en', en)).toMatchObject({ ok: true })
+    expect(await removeTranslationLocale(id, 'en')).toEqual({ ok: true })
+    expect(await publishPost(id)).toBeUndefined()
+    expect((await linhas(id)).map((l) => l.locale)).toEqual(['pt-BR'])
+    const { data: post } = await db.from('blog_posts').select('status').eq('id', id).single()
+    expect(post!.status).toBe('published')
   })
 })

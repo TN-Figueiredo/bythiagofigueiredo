@@ -27,6 +27,8 @@ interface AutosaveReturn {
   setHasUnsavedChanges: (v: boolean) => void
   /** Larga o envio pendente sem mandá-lo; o texto fica em cópia local. */
   discard: () => void
+  /** Resolve quando não há envio em andamento nem na fila. */
+  whenIdle: () => Promise<void>
   needsConfirmation: boolean
   confirmSave: () => void
   cancelSave: () => void
@@ -295,6 +297,10 @@ export function useAutosave({
     setState('saved')
   }, [clearDebounce, clearRetry, setHasUnsavedChanges])
 
+  const whenIdle = useCallback(async () => {
+    while (runningRef.current) await (queuedRef.current ?? runningRef.current)
+  }, [])
+
   // Mode transition effects
   const prevModeRef = useRef(mode)
   useEffect(() => {
@@ -373,7 +379,7 @@ export function useAutosave({
   return {
     state, lastSavedAt, hasUnsavedChanges,
     scheduleSave, saveNow, forceSave,
-    setHasUnsavedChanges, discard,
+    setHasUnsavedChanges, discard, whenIdle,
     needsConfirmation, confirmSave, cancelSave,
     mode,
   }

@@ -44,7 +44,8 @@ export async function bulkPublish(
       .in('status', publishable)
     if (blockedError) return { ok: false, error: blockedError.message }
     if (blocked?.length) {
-      return { ok: false, error: 'incomplete_language', message: check.problems.get(blocked[0]!.id as string) }
+      const id = blocked[0]!.id as string
+      return { ok: false, error: 'incomplete_language', message: `"${check.titles.get(id)}": ${check.problems.get(id)}` }
     }
   }
 
@@ -622,6 +623,7 @@ export async function removeTranslationLocale(
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  locale = toDbLocale(locale)
 
   // Verify post belongs to this site
   const { data: postCheck } = await supabase
@@ -632,12 +634,15 @@ export async function removeTranslationLocale(
     .maybeSingle()
   if (!postCheck) return { ok: false, error: 'not_found' }
 
-  const { data: translations } = await supabase
+  const { data: translations, error: readError } = await supabase
     .from('blog_translations')
     .select('locale')
     .eq('post_id', postId)
+  if (readError) return { ok: false, error: readError.message }
 
-  if (!translations || translations.length <= 1) {
+  // Antes do último idioma: o que nunca foi salvo não tem linha a proteger.
+  if (!translations?.some(t => t.locale === locale)) return { ok: false, error: 'locale_not_found' }
+  if (translations.length <= 1) {
     return { ok: false, error: 'last_locale' }
   }
 

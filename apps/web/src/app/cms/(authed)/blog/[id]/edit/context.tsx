@@ -155,6 +155,8 @@ interface SaveActionsContextValue {
   flush: () => Promise<boolean>
   /** Larga o idioma recusado por post no ar; false se não houve essa recusa. */
   dropRefused: () => boolean
+  /** Apaga o idioma no servidor, depois de qualquer salvamento em andamento. */
+  removeLocale: (lang: 'pt' | 'en') => Promise<{ ok: boolean; error?: string }>
 }
 
 const SaveActionsContext = createContext<SaveActionsContextValue | null>(null)
@@ -178,6 +180,8 @@ const NO_SAVE = new Set<EditorAction['type']>([
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
   // Idioma recém-criado não tem título: o servidor recusaria.
   'ADD_VERSION',
+  // A remoção já foi gravada pela própria action.
+  'REMOVE_VERSION',
   'PUBLISH', 'UPDATE_PUBLISHED', 'STATUS_CONFIRMED', 'SET_WORDS',
 ])
 
@@ -194,6 +198,7 @@ interface EditorProviderProps {
     locale: string,
     input: Record<string, unknown>,
   ) => Promise<{ ok: boolean; error?: string }>
+  removeLocaleAction?: (id: string, locale: string) => Promise<{ ok: boolean; error?: string }>
   createPostAction?: (input: {
     title: string
     locale: string
@@ -202,7 +207,7 @@ interface EditorProviderProps {
   children: ReactNode
 }
 
-export function EditorProvider({ initialState, saveFn, saveAction, createPostAction, children }: EditorProviderProps) {
+export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleAction, createPostAction, children }: EditorProviderProps) {
   // O que blog/new passou em memória; é mais novo que o que o servidor releu.
   const [handoff] = useState(() => {
     const { postId, activeLang, shared } = initialState
@@ -232,6 +237,9 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
   activeLangRef.current = state.activeLang
   const postIdRef = useRef(state.postId)
   postIdRef.current = state.postId
+
+  const removeLocaleRef = useRef(removeLocaleAction)
+  removeLocaleRef.current = removeLocaleAction
 
   // Código da última recusa do servidor; some quando um salvamento dá certo.
   const saveErrorRef = useRef<string | undefined>(undefined)
@@ -287,7 +295,15 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       autosave.discard()
       return true
     },
-  }), [autosave.forceSave, autosave.discard])
+    // Um envio em andamento poderia recriar a linha depois de apagada: espera antes.
+    removeLocale: async (lang: 'pt' | 'en') => {
+      const action = removeLocaleRef.current
+      const pid = postIdRef.current
+      if (!action || !pid) return { ok: false, error: 'no_remove_action' }
+      await autosave.whenIdle()
+      return action(pid, toDbLocale(lang))
+    },
+  }), [autosave.forceSave, autosave.discard, autosave.whenIdle])
 
   // Chegou com texto em memória: ele vai ao servidor.
   useEffect(() => {

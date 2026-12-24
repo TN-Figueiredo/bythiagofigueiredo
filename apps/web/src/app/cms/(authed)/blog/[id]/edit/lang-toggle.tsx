@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { useEditorState, useEditorDispatch, useAutosaveState, useSaveActions } from './context'
 import { isEmptyVersion } from './helpers'
 import { isLivePost, LOCALE_ERROR_MESSAGES } from '@/lib/cms/blog-locale'
-import type { VersionContent } from './types'
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                         */
@@ -29,16 +28,13 @@ function otherLang(lang: Lang): Lang {
 
 interface ConfirmPopoverProps {
   lang: Lang
-  version: VersionContent
+  live: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
-function ConfirmPopover({ lang, version, onConfirm, onCancel }: ConfirmPopoverProps) {
-  const isPublished = version.published
-  const message = isPublished
-    ? 'Esta versão está publicada no site. Removê-la aqui só apaga o rascunho — despublique no site antes, se preciso.'
-    : 'Esta versão tem conteúdo. Essa ação não pode ser desfeita.'
+function ConfirmPopover({ lang, live, onConfirm, onCancel }: ConfirmPopoverProps) {
+  const message = `O texto dela será apagado.${live ? ' Ela sai do site.' : ''}`
 
   return (
     <>
@@ -46,7 +42,7 @@ function ConfirmPopover({ lang, version, onConfirm, onCancel }: ConfirmPopoverPr
       <div className="lang-confirm" role="dialog" aria-modal="true" aria-labelledby="lang-confirm-title" data-testid="lang-confirm">
         <div className="lc-title" id="lang-confirm-title">
           <AlertTriangle className="lucide" size={14} />
-          Remover versão {LANG_META[lang].label}?
+          Remover a versão em {lang === 'en' ? 'inglês' : 'português'}?
         </div>
         <div className="lc-tx">{message}</div>
         <div className="lc-actions">
@@ -77,11 +73,13 @@ export function LangToggle() {
   const [confirmLang, setConfirmLang] = useState<Lang | null>(null)
 
   const { hasUnsavedChanges } = useAutosaveState()
-  const { flush, dropRefused } = useSaveActions()
+  const { flush, dropRefused, removeLocale } = useSaveActions()
   const switchingRef = useRef(false)
 
   // Trocar de idioma descarta o que não foi gravado do atual: grava antes.
   async function leaveLang(change: () => void) {
+    // Durante uma troca ou remoção em andamento, a tela fica como está.
+    if (switchingRef.current) return
     if (!hasUnsavedChanges) return change()
     // Sem isto a troca ficaria barrada; o texto segue na tela e em cópia local.
     if (dropRefused()) return change()
@@ -95,11 +93,26 @@ export function LangToggle() {
       toast.error('Salve antes de trocar de idioma.')
       return
     }
-    if (switchingRef.current) return
     switchingRef.current = true
     try {
       if (await flush()) change()
       else toast.error('Não foi possível salvar este idioma. Tente de novo antes de trocar.')
+    } finally {
+      switchingRef.current = false
+    }
+  }
+
+  // Apaga no servidor antes de tirar da tela; idioma nunca salvo só sai da tela.
+  async function removeLang(lang: Lang) {
+    if (switchingRef.current) return
+    switchingRef.current = true
+    try {
+      const result = state.postId ? await removeLocale(lang) : { ok: true as const }
+      if (!result.ok && result.error !== 'locale_not_found') throw new Error(result.error)
+      dispatch({ type: 'REMOVE_VERSION', lang })
+      toast.info('Versão removida')
+    } catch {
+      toast.error('Não foi possível remover o idioma. Nada mudou.')
     } finally {
       switchingRef.current = false
     }
@@ -147,9 +160,9 @@ export function LangToggle() {
 
   function tryRemove(lang: Lang) {
     const version = state.content[lang]
-    if (!version || isEmptyVersion(version)) {
-      dispatch({ type: 'REMOVE_VERSION', lang })
-      toast.info('Versão removida')
+    // Com post no servidor a tela vazia não garante que não há texto gravado: confirma sempre.
+    if (!state.postId && (!version || isEmptyVersion(version))) {
+      void removeLang(lang)
     } else {
       setConfirmLang(lang)
     }
@@ -199,10 +212,9 @@ export function LangToggle() {
       {confirmLang && state.content[confirmLang] && (
         <ConfirmPopover
           lang={confirmLang}
-          version={state.content[confirmLang]!}
+          live={state.shared.status === 'published'}
           onConfirm={() => {
-            dispatch({ type: 'REMOVE_VERSION', lang: confirmLang })
-            toast.info('Versão removida')
+            void removeLang(confirmLang)
             setConfirmLang(null)
           }}
           onCancel={() => setConfirmLang(null)}
