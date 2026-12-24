@@ -77,6 +77,9 @@ vi.mock('@/lib/social/distribution-to-config', () => ({ distributionToSocialConf
 
 vi.mock('next/cache', () => ({ updateTag: vi.fn(), revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 
+const { syncPipelineMock } = vi.hoisted(() => ({ syncPipelineMock: vi.fn(() => Promise.resolve()) }))
+vi.mock('@/lib/pipeline/blog-sync', () => ({ syncPipelineOnPostStatusChange: syncPipelineMock }))
+
 // Service-client mock used for the seo_extras workaround (the cms package's
 // UpdatePostInput.translation type doesn't include seo_extras, so the action
 // applies it via a direct supabase update on blog_translations).
@@ -302,6 +305,21 @@ describe('publishPost', () => {
     fromMock.mockImplementationOnce((() => ({ select: () => chain })) as never)
     await publishPost('p1')
     expect(createSocialMock).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'p1', origin: 'publish_modal' }))
+  })
+
+  it('social auto e pipeline-sync acontecem mesmo com o revalidate lançando', async () => {
+    createSocialMock.mockClear()
+    syncPipelineMock.mockClear()
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+    publishMock.mockResolvedValueOnce({
+      id: 'p1', site_id: 's1', translations: [{ locale: 'pt-BR', slug: 'hello' }],
+      social_config: { enabled: true, platforms: [] },
+    })
+    await publishPost('p1')
+    await vi.waitFor(() => {
+      expect(createSocialMock).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'p1', origin: 'auto' }))
+      expect(syncPipelineMock).toHaveBeenCalledWith('p1', 'published', 'draft')
+    })
   })
 
   it('falha ao publicar continua falhando', async () => {

@@ -172,6 +172,9 @@ import {
 
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { ensureTrackedLink, deactivateSourceLinks } from '@/lib/links/auto-link'
+import { createSocialPostFromContent } from '@/lib/social/create-from-content'
+import { syncPipelineOnPostStatusChange } from '@/lib/pipeline/blog-sync'
+import { revalidateTag } from 'next/cache'
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -480,6 +483,25 @@ describe('movePost', () => {
         blog_posts: [{ id: 'p1', status: 'draft', site_id: 'site-1', tag_id: 'tag-1', blog_translations: [{ locale: 'pt-BR', slug: 'hello' }] }],
       },
     })
+  })
+
+  it('publicar pelo hub: link, social, hub e pipeline-sync acontecem com o revalidate lançando', async () => {
+    resetMockState({
+      perTable: {
+        blog_posts: [{
+          id: 'p1', status: 'ready', site_id: 'site-1', blog_translations: [{ locale: 'pt-BR', slug: 'hello' }],
+          social_config: { enabled: true, platforms: [] },
+        }],
+      },
+    })
+    revalidateBlogPostSeoMock.mockImplementationOnce(() => { throw new Error('revalidate') })
+
+    expect(await movePost('p1', 'published')).toMatchObject({ ok: true })
+
+    expect(ensureTrackedLink).toHaveBeenCalledWith(expect.anything(), 'site-1', 'p1', 'blog', expect.stringContaining('/pt-BR/blog/hello'), 'hello')
+    await vi.waitFor(() => expect(createSocialPostFromContent).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'p1', origin: 'auto' })))
+    expect(revalidateTag).toHaveBeenCalledWith('blog-hub', { expire: 0 })
+    expect(syncPipelineOnPostStatusChange).toHaveBeenCalledWith('p1', 'published', 'ready')
   })
 
   it('succeeds for valid transition draft → ready', async () => {
