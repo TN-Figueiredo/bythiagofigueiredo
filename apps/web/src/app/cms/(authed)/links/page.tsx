@@ -19,9 +19,9 @@ interface Props {
   searchParams: Promise<Record<string, string | undefined>>
 }
 
-function fmtDate(d: string): string {
+function fmtDate(d: string, timeZone: string): string {
   try {
-    return new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+    return new Date(d).toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short', year: 'numeric' })
   } catch {
     return d
   }
@@ -159,7 +159,7 @@ const fetchLinksDashboardCached = unstable_cache(
       scans: 0,
       topCountry: 'BR',
       ctr: 0,
-      created: fmtDate(l.created_at),
+      created: fmtDate(l.created_at, timezone),
       health: toHealth(l.health_status),
       redirect: (l.redirect_type === 302 ? 302 : 301) as 301 | 302,
       clickIds: l.pass_click_ids,
@@ -419,14 +419,14 @@ const fetchLinksDashboardCached = unstable_cache(
 
     const latestContentPost = latestPost ? {
       title: latestPost.title,
-      meta: `${new Date(latestPost.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestPost.readingTimeMin} min${latestPost.tagName ? ` · ${latestPost.tagName}` : ''}`,
+      meta: `${new Date(latestPost.publishedAt).toLocaleDateString('pt-BR', { timeZone: timezone, day: '2-digit', month: 'short', year: 'numeric' })} · ${latestPost.readingTimeMin} min${latestPost.tagName ? ` · ${latestPost.tagName}` : ''}`,
     } : null
 
     // Painel do CMS: o vídeo mais recente (por publishedAt) entre os canais vitrine.
     const latestVideo = pickLatestVideo(latestVideos)
     const latestContentVideo = latestVideo ? {
       title: latestVideo.title,
-      meta: `${new Date(latestVideo.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestVideo.duration} · ${latestVideo.viewCount.toLocaleString('pt-BR')} views`,
+      meta: `${new Date(latestVideo.publishedAt).toLocaleDateString('pt-BR', { timeZone: timezone, day: '2-digit', month: 'short', year: 'numeric' })} · ${latestVideo.duration} · ${latestVideo.viewCount.toLocaleString('pt-BR')} views`,
     } : null
 
     return { tree, links, analytics, latestPost: latestContentPost, latestVideo: latestContentVideo }

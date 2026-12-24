@@ -72,6 +72,7 @@ export default async function PlaylistsPage({
               key={playlist.id}
               playlist={playlist}
               itemCount={itemCounts.get(playlist.id) ?? 0}
+              timezone={ctx.timezone}
             />
           ))}
         </div>
@@ -83,9 +84,11 @@ export default async function PlaylistsPage({
 function PlaylistCard({
   playlist,
   itemCount,
+  timezone,
 }: {
   playlist: PlaylistRow
   itemCount: number
+  timezone: string
 }) {
   const statusColors: Record<PlaylistStatus, string> = {
     draft: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
@@ -119,7 +122,7 @@ function PlaylistCard({
         <span>{itemCount} items</span>
         {playlist.category && <span>{playlist.category}</span>}
         <span className="ml-auto">
-          {new Date(playlist.updated_at).toLocaleDateString()}
+          {new Date(playlist.updated_at).toLocaleDateString('en-US', { timeZone: timezone })}
         </span>
       </div>
     </Link>

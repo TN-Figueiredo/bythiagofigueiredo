@@ -84,6 +84,7 @@ export default async function StoryDetailPage({ params }: Props) {
   function formatDate(iso: string | null): string {
     if (!iso) return '-'
     return new Date(iso).toLocaleString('pt-BR', {
+      timeZone: ctx.timezone,
       day: '2-digit',
       month: 'short',
       year: 'numeric',
