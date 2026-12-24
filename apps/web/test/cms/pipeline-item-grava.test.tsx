@@ -428,15 +428,17 @@ describe('clique repetido nos botões de etapa', () => {
   })
 
   it.each([
-    ['recusa', () => h.advance.mockResolvedValueOnce({ ok: false, error: 'Falhou' })],
-    ['exceção', () => h.advance.mockRejectedValueOnce(new Error('net'))],
-  ])('depois de %s, um clique novo envia', async (_, fail) => {
+    ['recusa', /Avancar/, h.advance, () => h.advance.mockResolvedValueOnce({ ok: false, error: 'Falhou' })],
+    ['exceção', /Avancar/, h.advance, () => h.advance.mockRejectedValueOnce(new Error('net'))],
+    ['recusa', /Recuar/, h.retreat, () => h.retreat.mockResolvedValueOnce({ ok: false, error: 'Falhou' })],
+    ['exceção', /Recuar/, h.retreat, () => h.retreat.mockRejectedValueOnce(new Error('net'))],
+  ])('depois de %s, um clique novo em %s envia', async (_, name, action, fail) => {
     fail()
-    h.advance.mockResolvedValue(saved(2, { stage: 'roteiro' }))
-    detail()
-    await click(/Avancar/)
-    await click(/Avancar/)
-    expect(h.advance.mock.calls).toEqual([['a', 1], ['a', 1]])
+    action.mockResolvedValue(saved(2, { stage: 'roteiro' }))
+    detailOf({ stage: 'roteiro' })
+    await click(name)
+    await click(name)
+    expect(action.mock.calls).toEqual([['a', 1], ['a', 1]])
   })
 
   it('depois de sucesso, um clique novo envia com a versão nova', async () => {
