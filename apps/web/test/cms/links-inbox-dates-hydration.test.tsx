@@ -29,7 +29,7 @@ describe('campaigns, links, inbox and fans: dates hydrate in the site timezone',
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText.match(/12\/23\/2026/g)).toHaveLength(2)
+    expect(r.serverText.match(/23\/12\/2026/g)).toHaveLength(2)
   })
 
   it('link detail: creation date', async () => {

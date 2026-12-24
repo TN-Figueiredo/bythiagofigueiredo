@@ -130,6 +130,6 @@ describe('youtube, pipeline and instagram: hydrate with the server "now" and the
     }
     const r = await serverThenBrowser(<InstagramSection nowMs={NOW_MS} accounts={[account] as never} readOnly={false} oauthConfigured />)
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('12/23/2026')
+    expect(r.serverText).toContain('23/12/2026')
   })
 })

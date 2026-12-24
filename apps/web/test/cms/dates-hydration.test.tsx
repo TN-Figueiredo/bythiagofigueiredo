@@ -96,7 +96,7 @@ describe('CMS dates across server and browser timezones', () => {
   it('pipeline card title uses the site timezone and a fixed locale', async () => {
     const { serverHtml, errors } = await serverThenBrowser(<PipelineCard item={pipelineItem} laneId="draft" />)
     expect(errors).toEqual([])
-    expect(serverHtml).toContain('title="12/23/2026, 9:10:00 PM"')
+    expect(serverHtml).toContain('title="23/12/2026, 21:10:00"')
   })
 
   it('cadence card: last published day', async () => {

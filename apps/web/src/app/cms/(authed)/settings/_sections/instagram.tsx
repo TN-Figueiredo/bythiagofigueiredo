@@ -853,7 +853,7 @@ function InstagramAccountCard({
           <div className="space-y-1">
             {account.sync_logs.slice(0, 5).map((log, i) => (
               <div key={i} className="flex items-center gap-2 text-xs">
-                <span className="text-slate-500">{new Date(log.created_at).toLocaleDateString('en-US', { timeZone: siteTimezone })}</span>
+                <span className="text-slate-500">{new Date(log.created_at).toLocaleDateString('pt-BR', { timeZone: siteTimezone })}</span>
                 <span className={log.status === 'completed' ? 'text-green-400' : log.status === 'failed' ? 'text-red-400' : 'text-slate-400'}>
                   {log.status}
                 </span>

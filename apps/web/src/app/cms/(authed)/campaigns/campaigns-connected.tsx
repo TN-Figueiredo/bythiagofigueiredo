@@ -321,7 +321,7 @@ function MobileCard({
             <div className="mt-2 flex gap-4 text-xs text-cms-text-dim">
               <span>{campaign.submission_count} subs</span>
               <span>{campaign.conversion_rate.toFixed(1)}% conv</span>
-              <span>{new Date(campaign.created_at).toLocaleDateString('en-US', { timeZone: siteTimezone })}</span>
+              <span>{new Date(campaign.created_at).toLocaleDateString('pt-BR', { timeZone: siteTimezone })}</span>
             </div>
             {campaign.author_name && (
               <p className="mt-1 text-xs text-cms-text-dim">
@@ -698,7 +698,7 @@ export function CampaignsConnected({
                     {c.conversion_rate.toFixed(1)}%
                   </td>
                   <td className="px-4 py-3 text-cms-text-muted">
-                    {new Date(c.created_at).toLocaleDateString('en-US', { timeZone: siteTimezone })}
+                    {new Date(c.created_at).toLocaleDateString('pt-BR', { timeZone: siteTimezone })}
                   </td>
                   <td className="px-4 py-3 text-cms-text-muted">
                     {c.author_name ?? '—'}

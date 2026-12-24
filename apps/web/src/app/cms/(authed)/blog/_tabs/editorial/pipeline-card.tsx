@@ -104,7 +104,7 @@ export const PipelineCard = memo(function PipelineCard({
         <div className="flex items-center gap-1.5 text-[10px]">
           <span className="font-mono text-gray-500">{item.code}</span>
           <span aria-hidden="true" className="text-sm leading-none">{getLanguageFlags(item)}</span>
-          <span className="text-gray-600" title={new Date(item.updated_at).toLocaleString('en-US', { timeZone: siteTimezone })}>
+          <span className="text-gray-600" title={new Date(item.updated_at).toLocaleString('pt-BR', { timeZone: siteTimezone })}>
             {formatRelativeDate(item.updated_at)}
           </span>
           {item.priority > 0 && (
