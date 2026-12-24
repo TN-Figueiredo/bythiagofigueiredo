@@ -904,8 +904,9 @@ export function PostEditionEditor({
       return
     }
 
-    if (hasUnsavedChanges) {
-      await forceSave(getSavePayload())
+    if (hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
+      toast.error('Could not save the latest changes. Status not changed.')
+      return
     }
 
     const result = await movePost(postId, newStatus)
@@ -932,8 +933,9 @@ export function PostEditionEditor({
     if (!postId) return
     setShowScheduleModal(false)
 
-    if (hasUnsavedChanges) {
-      await forceSave(getSavePayload())
+    if (hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
+      toast.error('Could not save the latest changes. Status not changed.')
+      return
     }
 
     const result = await movePost(postId, 'scheduled', scheduledFor)
@@ -964,7 +966,7 @@ export function PostEditionEditor({
   // ── NavigationGuard save callback ─────────────────────────────────────────
   const handleGuardSave = useCallback(async () => {
     if (postId) {
-      await forceSave(getSavePayload())
+      return forceSave(getSavePayload())
     }
   }, [postId, forceSave])
 
@@ -1121,7 +1123,7 @@ export function PostEditionEditor({
           )}
 
           {!isEphemeral && (
-            <AutosaveIndicator state={saveState} lastSavedAt={lastSavedAt} mode={saveMode} />
+            <AutosaveIndicator state={saveState} lastSavedAt={lastSavedAt} mode={saveMode} onRetry={() => saveImmediate(getSavePayload())} />
           )}
 
           {!isEphemeral && postId && (

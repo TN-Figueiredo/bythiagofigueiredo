@@ -31,6 +31,31 @@ interface AutosaveReturn {
 
 const RETRY_DELAYS = [2000, 4000, 8000]
 const LS_PREFIX = 'editor-draft-'
+// Cópia de uma sessão anterior: sai da chave ativa para não ser enviada nem apagada.
+const LS_RECOVERED_PREFIX = 'editor-recovered-'
+
+// localStorage pode estar bloqueado ou cheio; a cópia local é um extra, nunca quebra o salvamento.
+function writeDraft(editionId: string, data: Record<string, unknown>) {
+  try {
+    localStorage.setItem(`${LS_PREFIX}${editionId}`, JSON.stringify(data))
+  } catch {
+    /* sem cópia local */
+  }
+}
+
+function removeDraft(editionId: string) {
+  try {
+    localStorage.removeItem(`${LS_PREFIX}${editionId}`)
+  } catch {
+    /* idem */
+  }
+}
+
+/** `stale`: o servidor aceitou, mas já há texto mais novo na tela. */
+interface AttemptResult {
+  ok: boolean
+  stale?: boolean
+}
 
 export function useAutosave({
   editionId,
@@ -43,86 +68,161 @@ export function useAutosave({
 }: AutosaveOptions): AutosaveReturn {
   const [state, setState] = useState<SaveState>('saved')
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [hasUnsavedChanges, setDirtyState] = useState(false)
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryCountRef = useRef(0)
-  const pendingDataRef = useRef<Record<string, unknown> | null>(null)
+  // O texto mais recente e um contador que diz se um envio ficou velho.
+  const latestRef = useRef<Record<string, unknown> | null>(null)
+  const versionRef = useRef(0)
+  const dirtyRef = useRef(false)
+  const runningRef = useRef<Promise<AttemptResult> | null>(null)
+  const queuedRef = useRef<Promise<AttemptResult> | null>(null)
+  const mountedRef = useRef(true)
+  const optionsRef = useRef({ editionId, saveFn, enabled, maxRetries })
+  optionsRef.current = { editionId, saveFn, enabled, maxRetries }
   const getPayloadRef = useRef(getPayload)
   getPayloadRef.current = getPayload
 
-  const doSave = useCallback(async (data: Record<string, unknown>): Promise<{ ok: boolean }> => {
-    if (!editionId) return { ok: false }
-    if (!enabled) return { ok: false }
-    if (typeof window !== 'undefined' && !navigator.onLine) {
-      localStorage.setItem(`${LS_PREFIX}${editionId}`, JSON.stringify(data))
-      setState('offline')
-      return { ok: false }
+  const setHasUnsavedChanges = useCallback((v: boolean) => {
+    dirtyRef.current = v
+    setDirtyState(v)
+  }, [])
+
+  const clearDebounce = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = null
+  }, [])
+
+  const clearRetry = useCallback(() => {
+    if (retryRef.current) clearTimeout(retryRef.current)
+    retryRef.current = null
+  }, [])
+
+  const setLatest = useCallback((data: Record<string, unknown>) => {
+    latestRef.current = data
+    versionRef.current++
+    setHasUnsavedChanges(true)
+    clearRetry()
+  }, [setHasUnsavedChanges, clearRetry])
+
+  // Um envio por vez: quem chega durante um envio espera e sai com o texto mais recente.
+  // Nunca rejeita.
+  const requestSave = useCallback((): Promise<AttemptResult> => {
+    if (queuedRef.current) return queuedRef.current
+    if (runningRef.current) {
+      const queued = runningRef.current.then(() => {
+        queuedRef.current = null
+        return requestSave()
+      })
+      queuedRef.current = queued
+      return queued
     }
 
-    setState('saving')
-    const result = await saveFn(data)
+    const attempt = async (): Promise<AttemptResult> => {
+      const { editionId: id, saveFn: save, enabled: on } = optionsRef.current
+      const data = latestRef.current
+      if (!id || !on || !data || !mountedRef.current) return { ok: false }
+      const version = versionRef.current
+      clearRetry()
 
-    if (result.ok) {
-      setState('saved')
-      setLastSavedAt(new Date())
-      setHasUnsavedChanges(false)
-      retryCountRef.current = 0
-      if (typeof window !== 'undefined') localStorage.removeItem(`${LS_PREFIX}${editionId}`)
-      return { ok: true }
-    } else {
-      if (retryCountRef.current < maxRetries) {
+      if (typeof window !== 'undefined' && !navigator.onLine) {
+        writeDraft(id, data)
+        setState('offline')
+        return { ok: false }
+      }
+
+      setState('saving')
+      let ok = false
+      try {
+        ok = (await save(data))?.ok === true
+      } catch {
+        // Sessão encerrada, rede ou resposta inesperada. Nenhuma das actions destes
+        // editores chama redirect(), então não há redirecionamento a repassar.
+        ok = false
+      }
+      const stale = version !== versionRef.current
+
+      if (ok) {
+        retryCountRef.current = 0
+        setLastSavedAt(new Date())
+        if (stale) {
+          setState('unsaved')
+        } else {
+          setState('saved')
+          setHasUnsavedChanges(false)
+          removeDraft(id)
+        }
+        return { ok: true, stale }
+      }
+
+      writeDraft(id, latestRef.current ?? data)
+      setState('error')
+      // Edição mais nova manda: o debounce ou a fila cuidam dela.
+      if (!stale && mountedRef.current && retryCountRef.current < optionsRef.current.maxRetries) {
         const delay = RETRY_DELAYS[retryCountRef.current] ?? 8000
         retryCountRef.current++
-        setTimeout(() => doSave(data), delay)
-        setState('error')
-      } else {
-        setState('error')
-        if (typeof window !== 'undefined') localStorage.setItem(`${LS_PREFIX}${editionId}`, JSON.stringify(data))
+        retryRef.current = setTimeout(() => void requestSave(), delay)
       }
       return { ok: false }
     }
-  }, [editionId, saveFn, enabled, maxRetries])
+
+    const running = attempt().finally(() => {
+      runningRef.current = null
+    })
+    runningRef.current = running
+    return running
+  }, [clearRetry, setHasUnsavedChanges])
+
+  const sendNow = useCallback((data: Record<string, unknown>) => {
+    if (!optionsRef.current.editionId || !optionsRef.current.enabled) return
+    clearDebounce()
+    retryCountRef.current = 0
+    setLatest(data)
+    void requestSave()
+  }, [clearDebounce, setLatest, requestSave])
 
   const scheduleSave = useCallback((data: Record<string, unknown>) => {
     if (!enabled) return
     if (!editionId) return
-    pendingDataRef.current = data
-    setHasUnsavedChanges(true)
+    retryCountRef.current = 0
+    setLatest(data)
     setState('unsaved')
-    if (debounceRef.current) clearTimeout(debounceRef.current)
+    clearDebounce()
     if (mode === 'auto') {
-      debounceRef.current = setTimeout(() => doSave(data), debounceMs)
+      debounceRef.current = setTimeout(() => void requestSave(), debounceMs)
     }
-  }, [doSave, debounceMs, enabled, editionId, mode])
+  }, [requestSave, debounceMs, enabled, editionId, mode, setLatest, clearDebounce])
 
   const saveNow = useCallback((data: Record<string, unknown>) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    retryCountRef.current = 0
     if (mode === 'guarded') {
-      pendingDataRef.current = data
-      setHasUnsavedChanges(true)
+      clearDebounce()
+      retryCountRef.current = 0
+      setLatest(data)
       setNeedsConfirmation(true)
       return
     }
-    doSave(data)
-  }, [doSave, mode])
+    sendNow(data)
+  }, [mode, sendNow, setLatest, clearDebounce])
 
   const forceSave = useCallback(async (data: Record<string, unknown>): Promise<{ ok: boolean }> => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    retryCountRef.current = 0
     setNeedsConfirmation(false)
-    return doSave(data)
-  }, [doSave])
+    if (!optionsRef.current.editionId || !optionsRef.current.enabled) return { ok: false }
+    clearDebounce()
+    retryCountRef.current = 0
+    setLatest(data)
+    let result = await requestSave()
+    // Houve edição durante o envio: reenvia, para publicar não sair com texto antigo.
+    for (let i = 0; i < 3 && result.ok && result.stale; i++) result = await requestSave()
+    return { ok: result.ok && !result.stale }
+  }, [clearDebounce, setLatest, requestSave])
 
   const confirmSave = useCallback(() => {
     setNeedsConfirmation(false)
-    const data = getPayloadRef.current ? getPayloadRef.current() : pendingDataRef.current
-    if (data) {
-      retryCountRef.current = 0
-      doSave(data)
-    }
-  }, [doSave])
+    const data = getPayloadRef.current ? getPayloadRef.current() : latestRef.current
+    if (data) sendNow(data)
+  }, [sendNow])
 
   const cancelSave = useCallback(() => {
     setNeedsConfirmation(false)
@@ -136,50 +236,56 @@ export function useAutosave({
     if (prev === mode) return
 
     if (prev === 'auto' && mode !== 'auto') {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
+      clearDebounce()
     }
     if (prev === 'guarded') {
       setNeedsConfirmation(false)
     }
-    if (prev !== 'auto' && mode === 'auto' && hasUnsavedChanges && pendingDataRef.current) {
-      debounceRef.current = setTimeout(() => doSave(pendingDataRef.current!), debounceMs)
+    if (prev !== 'auto' && mode === 'auto' && dirtyRef.current && latestRef.current) {
+      clearDebounce()
+      debounceRef.current = setTimeout(() => void requestSave(), debounceMs)
     }
-  }, [mode, hasUnsavedChanges, doSave, debounceMs])
+  }, [mode, requestSave, debounceMs, clearDebounce])
 
-  // localStorage recovery
+  // localStorage recovery: a cópia NÃO vira pendente (a tela mostra o texto do servidor,
+  // e só o que está na tela vai ao servidor). Ela é guardada à parte, sem ser apagada.
   useEffect(() => {
-    if (!editionId) return
-    if (typeof window === 'undefined') return
-    const stored = localStorage.getItem(`${LS_PREFIX}${editionId}`)
-    if (stored && enabled) {
+    if (!editionId || !enabled) return
+    try {
+      const key = `${LS_PREFIX}${editionId}`
+      const stored = localStorage.getItem(key)
+      if (!stored) return
       try {
-        const data = JSON.parse(stored) as Record<string, unknown>
-        pendingDataRef.current = data
-        setHasUnsavedChanges(true)
-        setState('unsaved')
+        JSON.parse(stored)
       } catch {
-        localStorage.removeItem(`${LS_PREFIX}${editionId}`)
+        localStorage.removeItem(key)
+        return
       }
+      localStorage.setItem(`${LS_RECOVERED_PREFIX}${editionId}-${Date.now()}`, stored)
+      localStorage.removeItem(key)
+    } catch {
+      /* bloqueado ou cheio: a cópia fica onde está */
     }
   }, [editionId, enabled])
 
   // Online recovery
   useEffect(() => {
     function handleOnline() {
-      if (mode === 'auto' && pendingDataRef.current) {
-        doSave(pendingDataRef.current)
-      }
+      if (mode === 'auto' && dirtyRef.current) void requestSave()
     }
     window.addEventListener('online', handleOnline)
     return () => window.removeEventListener('online', handleOnline)
-  }, [doSave, mode])
+  }, [requestSave, mode])
 
   // Cleanup
   useEffect(() => {
+    mountedRef.current = true
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
+      mountedRef.current = false
+      clearDebounce()
+      clearRetry()
     }
-  }, [])
+  }, [clearDebounce, clearRetry])
 
   return {
     state, lastSavedAt, hasUnsavedChanges,

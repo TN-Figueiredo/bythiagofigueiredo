@@ -249,11 +249,12 @@ describe('useAutosave hook', () => {
   })
 
   // ── Restores from localStorage on mount ───────────────────────────────────
-  it('restores unsaved state from localStorage on mount', () => {
+  it('keeps a leftover draft aside without marking the screen dirty', () => {
     localStorage.setItem(LS_KEY, JSON.stringify({ subject: 'Recovered' }))
     const { result } = setup()
-    expect(result.current.hasUnsavedChanges).toBe(true)
-    expect(result.current.state).toBe('unsaved')
+    expect(result.current.hasUnsavedChanges).toBe(false)
+    expect(result.current.state).toBe('saved')
+    expect([...store.values()]).toEqual([JSON.stringify({ subject: 'Recovered' })])
   })
 
   // ── enabled=false disables saving ─────────────────────────────────────────
@@ -366,13 +367,13 @@ describe('useAutosave hook', () => {
   })
 
   // ── Manual mode: online recovery only marks dirty ─────────────────────────
-  it('manual mode: localStorage recovery marks dirty but does not auto-save', () => {
+  it('manual mode: localStorage recovery does not mark dirty nor auto-save', () => {
     localStorage.setItem('editor-draft-ed-1', JSON.stringify({ subject: 'Recovered' }))
     const saveFn = vi.fn().mockResolvedValue({ ok: true })
     const { result } = setup(saveFn, { mode: 'manual' })
 
-    expect(result.current.hasUnsavedChanges).toBe(true)
-    expect(result.current.state).toBe('unsaved')
+    expect(result.current.hasUnsavedChanges).toBe(false)
+    expect(result.current.state).toBe('saved')
     expect(saveFn).not.toHaveBeenCalled()
   })
 

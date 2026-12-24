@@ -166,7 +166,7 @@ export function EditionEditor({
     return saveEdition(editionId, data as Parameters<typeof saveEdition>[1])
   }, [editionId])
 
-  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, setHasUnsavedChanges, mode: currentSaveMode } = useAutosave({
+  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, setHasUnsavedChanges, mode: currentSaveMode } = useAutosave({
     editionId,
     saveFn,
     enabled: !isReadOnly && !isEphemeral,
@@ -345,10 +345,19 @@ export function EditionEditor({
     }
   }
 
+  // Agendar e enviar leem o banco: antes, o texto da tela tem de estar gravado.
+  async function flushBeforeSend(): Promise<boolean> {
+    if (!hasUnsavedChanges) return true
+    const { ok } = await forceSave(getSavePayload())
+    if (!ok) toast.error('Could not save the latest changes. Nothing was sent or scheduled.')
+    return ok
+  }
+
   async function handleSchedule(scheduledAt: string) {
     if (!editionId || actionInProgress) return
     setActionInProgress(true)
     try {
+      if (!(await flushBeforeSend())) return
       const result = await scheduleEdition(editionId, scheduledAt)
       if (result.ok) {
         toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
@@ -366,6 +375,7 @@ export function EditionEditor({
     if (!editionId || actionInProgress) return
     setActionInProgress(true)
     try {
+      if (!(await flushBeforeSend())) return
       const result = await sendNow(editionId)
       if (result.ok) {
         toast.success('Sending to subscribers...')
@@ -420,9 +430,9 @@ export function EditionEditor({
   // ── NavigationGuard save callback ─────────────────────────────────────────
   const handleGuardSave = useCallback(async () => {
     if (editionId) {
-      saveImmediate(getSavePayload())
+      return forceSave(getSavePayload())
     }
-  }, [editionId, saveImmediate])
+  }, [editionId, forceSave])
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
   useEffect(() => {
@@ -544,7 +554,7 @@ export function EditionEditor({
             {isEphemeral ? 'new' : status}
           </span>
           {!isEphemeral && (
-            <AutosaveIndicator state={saveState} lastSavedAt={lastSavedAt} mode={currentSaveMode} />
+            <AutosaveIndicator state={saveState} lastSavedAt={lastSavedAt} mode={currentSaveMode} onRetry={() => saveImmediate(getSavePayload())} />
           )}
         </div>
 

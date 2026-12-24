@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import type { JSONContent } from '@tiptap/core'
 import { Globe, RefreshCw } from 'lucide-react'
-import { useEditorState, useEditorDispatch, useEditorVersion } from '../context'
+import { useEditorState, useEditorDispatch, useSaveActions, useEditorVersion } from '../context'
 import { publishPost } from '../actions'
 import { imageStats } from '../helpers'
 
@@ -13,6 +13,7 @@ const EMPTY_DOC: JSONContent = { type: 'doc', content: [] }
 export function InspDistribuicao() {
   const state = useEditorState()
   const dispatch = useEditorDispatch()
+  const { flush } = useSaveActions()
   const version = useEditorVersion()
   const [pending, setPending] = useState(false)
 
@@ -69,6 +70,10 @@ export function InspDistribuicao() {
                 if (!postId) return
                 setPending(true)
                 try {
+                  if (!(await flush())) {
+                    toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
+                    return
+                  }
                   await publishPost(postId)
                   dispatch({
                     type: 'UPDATE_PUBLISHED',

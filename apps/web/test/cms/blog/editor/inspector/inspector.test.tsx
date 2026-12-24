@@ -11,6 +11,7 @@ const mockDispatch = vi.fn()
 let mockState: EditorState
 
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/context', () => ({
+  useSaveActions: () => ({ flush: async () => true, saveNow: vi.fn() }),
   useEditorState: () => mockState,
   useEditorDispatch: () => mockDispatch,
   useEditorVersion: () => mockState.content[mockState.activeLang] ?? null,

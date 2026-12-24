@@ -87,6 +87,8 @@ const AutosaveContext = createContext<AutosaveContextValue | null>(null)
 
 interface SaveActionsContextValue {
   saveNow: () => Promise<{ ok: boolean }> | void
+  /** Antes de publicar ou agendar: false se o texto mais recente não pôde ser gravado. */
+  flush: () => Promise<boolean>
 }
 
 const SaveActionsContext = createContext<SaveActionsContextValue | null>(null)
@@ -175,6 +177,9 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
     debounceMs: 3000,
   })
 
+  const unsavedRef = useRef(autosave.hasUnsavedChanges)
+  unsavedRef.current = autosave.hasUnsavedChanges
+
   const saveActions = useMemo(() => ({
     saveNow: () => {
       const payload = buildSavePayload(fieldsRef.current)
@@ -182,6 +187,10 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       // guarded-mode prompt so published-post saves never silently dead-end.
       // Returns the promise so callers (e.g. "Salvar e sair") can await it.
       return autosave.forceSave(payload)
+    },
+    flush: async () => {
+      if (!unsavedRef.current) return true
+      return (await autosave.forceSave(buildSavePayload(fieldsRef.current))).ok
     },
   }), [autosave.forceSave])
 

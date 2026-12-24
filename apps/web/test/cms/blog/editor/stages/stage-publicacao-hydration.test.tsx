@@ -15,6 +15,7 @@ let mockVersion: VersionContent
 let mockSiteTimezone: string
 
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/context', () => ({
+  useSaveActions: () => ({ flush: async () => true, saveNow: vi.fn() }),
   useEditorState: () => ({
     activeLang: 'pt',
     siteTimezone: mockSiteTimezone,

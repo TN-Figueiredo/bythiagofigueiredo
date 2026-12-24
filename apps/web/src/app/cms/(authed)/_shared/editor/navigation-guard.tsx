@@ -6,7 +6,8 @@ import { useModalFocusTrap } from './use-modal-focus-trap'
 
 interface NavigationGuardProps {
   hasUnsavedChanges: boolean
-  onSave?: () => Promise<void>
+  /** `{ ok: false }` mantém a pessoa na tela: sair perderia o texto. */
+  onSave?: () => Promise<{ ok: boolean } | void>
 }
 
 export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardProps) {
@@ -26,17 +27,19 @@ export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardPr
     }
   }, [])
 
-  const handleSaveAndLeave = useCallback(async () => {
-    if (onSave) {
-      await onSave()
-    }
-    handleDiscard()
-  }, [onSave, handleDiscard])
-
   const handleCancel = useCallback(() => {
     setShowDialog(false)
     pendingNavRef.current = null
   }, [])
+
+  const handleSaveAndLeave = useCallback(async () => {
+    const result = await onSave?.()
+    if (result && !result.ok) {
+      handleCancel()
+      return
+    }
+    handleDiscard()
+  }, [onSave, handleDiscard, handleCancel])
 
   useModalFocusTrap(dialogRef, showDialog, handleCancel)
 

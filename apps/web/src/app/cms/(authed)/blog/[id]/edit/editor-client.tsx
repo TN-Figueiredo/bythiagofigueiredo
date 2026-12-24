@@ -281,7 +281,7 @@ function EditorLayout() {
       </div>
 
       {/* Navigation guard */}
-      <NavigationGuard hasUnsavedChanges={autosaveState.hasUnsavedChanges} onSave={async () => { await saveNow() }} />
+      <NavigationGuard hasUnsavedChanges={autosaveState.hasUnsavedChanges} onSave={async () => await saveNow()} />
 
       {/* Toast provider */}
       <Toaster

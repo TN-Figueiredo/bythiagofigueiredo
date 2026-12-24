@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowRight, Calendar, Check, CheckCircle, ExternalLink, 
 import {
   useEditorState,
   useEditorDispatch,
+  useSaveActions,
   useEditorVersion,
 } from '../context'
 import { publishPost } from '../actions'
@@ -151,6 +152,7 @@ function titleCharStatus(count: number): { label: string; cls: string } {
 export function StagePublicacao() {
   const state = useEditorState()
   const dispatch = useEditorDispatch()
+  const { flush } = useSaveActions()
   const version = useEditorVersion()
   const [showSchedule, setShowSchedule] = useState(false)
   const [pending, setPending] = useState(false)
@@ -311,6 +313,10 @@ export function StagePublicacao() {
                     if (!postId) return
                     setPending(true)
                     try {
+                      if (!(await flush())) {
+                        toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
+                        return
+                      }
                       await publishPost(postId)
                       dispatch({ type: 'PUBLISH' })
                       toast.success('Post publicado')
@@ -377,6 +383,10 @@ export function StagePublicacao() {
                     if (!postId) return
                     setPending(true)
                     try {
+                      if (!(await flush())) {
+                        toast.error('Não foi possível salvar o texto mais recente. Nada foi publicado.')
+                        return
+                      }
                       await publishPost(postId)
                       dispatch({
                         type: 'UPDATE_PUBLISHED',
@@ -408,6 +418,10 @@ export function StagePublicacao() {
           if (!postId) return
           setPending(true)
           try {
+            if (!(await flush())) {
+              toast.error('Não foi possível salvar o texto mais recente. Nada foi agendado.')
+              return
+            }
             const result = await movePost(postId, 'scheduled', scheduledFor)
             if (result.ok) {
               dispatch({ type: 'SET_SHARED', field: 'status', value: 'scheduled' })
