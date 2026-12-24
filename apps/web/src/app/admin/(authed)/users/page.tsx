@@ -67,10 +67,6 @@ export default async function AdminUsersPage({ searchParams }: Props) {
     .select('user_id, role')
     .eq('org_id', ctx.orgId)
 
-  const { data: siteMembers } = await supabase
-    .from('site_memberships')
-    .select('user_id, site_id, role, site:sites(name, primary_domain)')
-
   const { data: invites } = await supabase
     .from('invitations')
     .select('id, email, role, role_scope, site_id, token, expires_at, last_sent_at, resend_count')
@@ -89,6 +85,11 @@ export default async function AdminUsersPage({ searchParams }: Props) {
     name: s.name as string,
     primary_domain: (s.primary_domain as string | null) ?? '',
   }))
+
+  const { data: siteMembers } = await supabase
+    .from('site_memberships')
+    .select('user_id, site_id, role, site:sites(name, primary_domain)')
+    .in('site_id', sites.map((s) => s.id))
 
   // E-mail (e nome, se houver) de todo mundo numa leitura só; UUID só se nada existir.
   const identities = await resolveUserIdentities(supabase, [

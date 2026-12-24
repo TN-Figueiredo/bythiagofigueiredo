@@ -65,6 +65,10 @@ const {
   }
 })
 
+vi.mock('@/lib/cms/auth-guards', () => ({
+  requireSiteAdminScope: vi.fn(async () => ({ ok: true, user: { id: 'user-1' } })),
+}))
+
 vi.mock('@/lib/seo/cache-invalidation', () => ({
   revalidateSiteBranding: revalidateSiteBrandingMock,
   revalidateBlogPostSeo: vi.fn(),

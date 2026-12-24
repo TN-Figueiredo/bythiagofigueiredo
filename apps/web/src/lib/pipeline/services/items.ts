@@ -1220,6 +1220,24 @@ async function graduateToCourse(
     }
   }
 
+  // Lesson references must be items of this site, checked before anything is written
+  const refs = [...new Set(eligibleModules.flatMap((m) => m.lessons.flatMap((l) => l.pipeline_ref ?? [])))]
+  if (refs.length > 0) {
+    const { data: own, error } = await supabase
+      .from('content_pipeline')
+      .select('id')
+      .eq('site_id', ctx.siteId)
+      .in('id', refs)
+    if (error) throw new PipelineServiceError('DB_ERROR', error.message, 500)
+    if ((own ?? []).length !== refs.length) {
+      throw new PipelineServiceError(
+        'VALIDATION_ERROR',
+        'Referenced lesson item not found or belongs to another site',
+        403,
+      )
+    }
+  }
+
   const existingPlaylistId = (
     item.format_metadata as Record<string, unknown> | null
   )?.playlist_id as string | undefined

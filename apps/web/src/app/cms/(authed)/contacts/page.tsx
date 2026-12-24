@@ -1,7 +1,5 @@
-import { redirect } from 'next/navigation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
-import { getSiteContext } from '@/lib/cms/site-context'
-import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
+import { requireCmsPage } from '@/lib/cms/require-cms-page'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
 import { ContactsConnected, type ContactKpis } from './contacts-connected'
 
@@ -19,15 +17,8 @@ interface Props {
 
 export default async function CmsContactsPage({ searchParams }: Props) {
   const params = await searchParams
-  const { siteId } = await getSiteContext()
-
-  // RBAC: require at least view access
-  const authRes = await requireSiteScope({ area: 'cms', siteId, mode: 'view' })
-  if (!authRes.ok) redirect('/cms')
-
-  // Reporters get read-only
-  const editRes = await requireSiteScope({ area: 'cms', siteId, mode: 'edit' })
-  const readOnly = !editRes.ok
+  // Submissions carry e-mail, IP and message: edit access, not just view.
+  const { siteId } = await requireCmsPage('edit')
 
   const supabase = getSupabaseServiceClient()
   const page = Math.max(1, parseInt(params.page || '1', 10) || 1)
@@ -167,7 +158,7 @@ export default async function CmsContactsPage({ searchParams }: Props) {
       <ContactsConnected
         submissions={submissions}
         kpis={kpis}
-        readOnly={readOnly}
+        readOnly={false}
         page={page}
         totalPages={totalPages}
       />

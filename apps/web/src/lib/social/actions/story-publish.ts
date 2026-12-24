@@ -140,6 +140,7 @@ export async function saveStoryDraft(
       .from('social_posts')
       .update(patch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('id')
       .maybeSingle()
@@ -159,6 +160,7 @@ export async function saveStoryDraft(
       .from('social_posts')
       .select('status')
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .maybeSingle()
 
     if (existing) {
@@ -178,6 +180,7 @@ export async function saveStoryDraft(
       .select('id')
       .single()
 
+    if (insertError?.code === '23505') return { ok: false, error: 'Post não encontrado' }
     if (insertError) {
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'saveStoryDraft' } })
       return { ok: false, error: insertError.message }
@@ -238,6 +241,7 @@ export async function publishStoryNow(
       .from('social_posts')
       .update(publishPatch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('*')
       .maybeSingle()
@@ -255,6 +259,7 @@ export async function publishStoryNow(
         .from('social_posts')
         .select('status')
         .eq('id', postIdParsed.data)
+        .eq('site_id', authorizedSiteId)
         .maybeSingle()
 
       if (existing) {
@@ -274,6 +279,7 @@ export async function publishStoryNow(
         .select('*')
         .single()
 
+      if (insertError?.code === '23505') return { ok: false, error: 'Post não encontrado' }
       if (insertError) {
         Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'publishStoryNow' } })
         return { ok: false, error: insertError.message }
@@ -384,6 +390,7 @@ export async function scheduleStory(
       .from('social_posts')
       .update(patch)
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .not('status', 'in', '("publishing","completed")')
       .select('id')
       .maybeSingle()
@@ -404,6 +411,7 @@ export async function scheduleStory(
       .from('social_posts')
       .select('status')
       .eq('id', postIdParsed.data)
+      .eq('site_id', authorizedSiteId)
       .maybeSingle()
 
     if (existing) {
@@ -423,6 +431,7 @@ export async function scheduleStory(
       .select('id')
       .single()
 
+    if (insertError?.code === '23505') return { ok: false, error: 'Post não encontrado' }
     if (insertError) {
       Sentry.captureException(insertError, { tags: { ...SENTRY_TAG, action: 'scheduleStory' } })
       return { ok: false, error: insertError.message }

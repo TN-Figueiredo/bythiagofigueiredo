@@ -248,7 +248,7 @@ describe('POST /api/lgpd/confirm-deletion', () => {
       email: 'attacker@example.com',
     });
     // confirm returns user-1, but auth is user-2
-    setupContainer({ userId: 'user-1' });
+    setupContainer({ confirmError: new Error('token_ownership_mismatch') });
 
     const res = await POST(req({ token: 'phished-token' }));
     expect(res.status).toBe(403);

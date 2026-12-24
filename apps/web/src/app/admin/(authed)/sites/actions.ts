@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { requireArea } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { revalidateSiteBranding } from '@/lib/seo/cache-invalidation'
+import { requireSiteAdminScope } from '@/lib/cms/auth-guards'
 
 /**
  * Sprint 5b PR-C Task C.9 — admin site branding/identity/SEO-defaults actions.
@@ -92,6 +93,7 @@ export async function updateSiteBranding(
   try {
     // Redirects on denial — treat as an unrecoverable control-flow signal.
     await requireArea('admin')
+    if (!(await requireSiteAdminScope(parsed.data.siteId)).ok) return { ok: false, error: 'forbidden' }
 
     const patch: Record<string, unknown> = {}
     if (parsed.data.primaryColor !== undefined) {
@@ -145,6 +147,7 @@ export async function updateSiteIdentity(
 
   try {
     await requireArea('admin')
+    if (!(await requireSiteAdminScope(parsed.data.siteId)).ok) return { ok: false, error: 'forbidden' }
 
     const patch: Record<string, unknown> = {
       identity_type: parsed.data.identityType,
@@ -187,6 +190,7 @@ export async function updateSiteCmsEnabled(
 
   try {
     await requireArea('admin')
+    if (!(await requireSiteAdminScope(parsed.data.siteId)).ok) return { ok: false, error: 'forbidden' }
 
     const supabase = getSupabaseServiceClient()
     const { error } = await supabase
@@ -221,6 +225,7 @@ export async function updateSiteSeoDefaults(
 
   try {
     await requireArea('admin')
+    if (!(await requireSiteAdminScope(parsed.data.siteId)).ok) return { ok: false, error: 'forbidden' }
 
     const patch: Record<string, unknown> = {}
     if (parsed.data.defaultOgImage !== undefined) {

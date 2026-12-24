@@ -15,6 +15,7 @@ import {
   type PlaylistGraph,
 } from '@/lib/playlists/types'
 import { getPlaylistGraph, getPlaylistBySlug, getNextSortOrder } from '@/lib/playlists/queries'
+import { playlistBelongsToSite, itemsBelongToPlaylist, contentBelongsToSite } from '@/lib/playlists/ownership'
 import { createSnapshot, withSnapshot } from '@/lib/playlists/snapshot-middleware'
 import type { SnapshotType, SnapshotRow, RestoreMode } from '@/lib/playlists/types'
 
@@ -41,7 +42,8 @@ export async function createPlaylist(
   siteId: string,
   input: unknown,
 ): Promise<ActionResult<PlaylistRow>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const parsed = CreatePlaylistSchema.safeParse(input)
   if (!parsed.success) {
@@ -82,7 +84,8 @@ export async function updatePlaylist(
   siteId: string,
   input: unknown,
 ): Promise<ActionResult<PlaylistRow>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const parsed = UpdatePlaylistSchema.safeParse(input)
   if (!parsed.success) {
@@ -107,7 +110,7 @@ export async function updatePlaylist(
     .select('*')
     .single()
 
-  if (error) return { ok: false, error: error.message }
+  if (error) return { ok: false, error: error.code === 'PGRST116' ? 'not_found' : error.message }
   if (!data) return { ok: false, error: 'not_found' }
 
   revalidatePlaylists()
@@ -118,18 +121,22 @@ export async function deletePlaylist(
   playlistId: string,
   siteId: string,
 ): Promise<ActionResult<void>> {
-  const { userId } = await requireEditScope()
+  const { siteId: authSiteId, userId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
 
   return withSnapshot(playlistId, siteId, userId, 'pre_destructive', 'Antes de deletar playlist', async () => {
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('playlists')
       .delete()
       .eq('id', playlistId)
       .eq('site_id', siteId)
+      .select('id')
 
     if (error) return { ok: false, error: error.message } as ActionResult<void>
+    if (!deleted?.length) return { ok: false, error: 'not_found' } as ActionResult<void>
 
     revalidatePlaylists()
     return { ok: true, data: undefined } as ActionResult<void>
@@ -142,7 +149,8 @@ export async function addItemToPlaylist(
   siteId: string,
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const parsed = AddItemSchema.safeParse(input)
   if (!parsed.success) {
@@ -152,6 +160,11 @@ export async function addItemToPlaylist(
   const { playlistId, blogPostId, newsletterEditionId, pipelineId, sortOrder, positionX, positionY } = parsed.data
 
   const supabase = getSupabaseServiceClient()
+
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
+  if (!(await contentBelongsToSite(supabase, siteId, { blogPostId, newsletterEditionId, pipelineId }))) {
+    return { ok: false, error: 'not_found' }
+  }
 
   // Check if already in playlist
   let dupCheck = supabase.from('playlist_items').select('id').eq('playlist_id', playlistId)
@@ -188,7 +201,8 @@ export async function removeItemFromPlaylist(
   playlistItemId: string,
   siteId: string,
 ): Promise<ActionResult<void>> {
-  const { userId } = await requireEditScope()
+  const { siteId: authSiteId, userId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
 
@@ -201,21 +215,18 @@ export async function removeItemFromPlaylist(
 
   if (!item) return { ok: false, error: 'not_found' }
 
-  const { data: playlist } = await supabase
-    .from('playlists')
-    .select('site_id')
-    .eq('id', item.playlist_id)
-    .single()
-
-  if (!playlist || playlist.site_id !== siteId) return { ok: false, error: 'forbidden' }
+  if (!(await playlistBelongsToSite(supabase, item.playlist_id, siteId))) return { ok: false, error: 'not_found' }
 
   return withSnapshot(item.playlist_id, siteId, userId, 'pre_destructive', 'Antes de remover item', async () => {
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('playlist_items')
       .delete()
       .eq('id', playlistItemId)
+      .eq('playlist_id', item.playlist_id)
+      .select('id')
 
     if (error) return { ok: false, error: error.message } as ActionResult<void>
+    if (!deleted?.length) return { ok: false, error: 'not_found' } as ActionResult<void>
 
     revalidatePlaylists()
     return { ok: true, data: undefined } as ActionResult<void>
@@ -228,7 +239,8 @@ export async function createEdge(
   siteId: string,
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const parsed = CreateEdgeSchema.safeParse(input)
   if (!parsed.success) {
@@ -242,6 +254,9 @@ export async function createEdge(
   }
 
   const supabase = getSupabaseServiceClient()
+
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
+  if (!(await itemsBelongToPlaylist(supabase, playlistId, [sourceItemId, targetItemId]))) return { ok: false, error: 'not_found' }
 
   // Check duplicate edge
   const { data: existingEdge } = await supabase
@@ -282,7 +297,8 @@ export async function deleteEdge(
   edgeId: string,
   siteId: string,
 ): Promise<ActionResult<void>> {
-  const { userId } = await requireEditScope()
+  const { siteId: authSiteId, userId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
 
@@ -295,21 +311,18 @@ export async function deleteEdge(
 
   if (!edge) return { ok: false, error: 'not_found' }
 
-  const { data: edgePlaylist } = await supabase
-    .from('playlists')
-    .select('site_id')
-    .eq('id', edge.playlist_id)
-    .single()
-
-  if (!edgePlaylist || edgePlaylist.site_id !== siteId) return { ok: false, error: 'forbidden' }
+  if (!(await playlistBelongsToSite(supabase, edge.playlist_id, siteId))) return { ok: false, error: 'not_found' }
 
   return withSnapshot(edge.playlist_id, siteId, userId, 'pre_destructive', 'Antes de remover edge', async () => {
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('playlist_edges')
       .delete()
       .eq('id', edgeId)
+      .eq('playlist_id', edge.playlist_id)
+      .select('id')
 
     if (error) return { ok: false, error: error.message } as ActionResult<void>
+    if (!deleted?.length) return { ok: false, error: 'not_found' } as ActionResult<void>
 
     revalidatePlaylists()
     return { ok: true, data: undefined } as ActionResult<void>
@@ -322,7 +335,8 @@ export async function savePlaylistDelta(
   siteId: string,
   input: unknown,
 ): Promise<ActionResult<void>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const parsed = SaveDeltaSchema.safeParse(input)
   if (!parsed.success) {
@@ -348,7 +362,13 @@ export async function savePlaylistDelta(
 
   if (!playlist) return { ok: false, error: 'not_found' }
 
+  // Edge ends must be in this playlist, checked before writing. Positions are not checked here:
+  // the update is filtered by playlist, and an item already removed must not sink the batch.
+  const referenced = edgesCreated.flatMap((e) => [e.source_item_id, e.target_item_id])
+  if (!(await itemsBelongToPlaylist(supabase, playlistId, referenced))) return { ok: false, error: 'not_found' }
+
   const errors: string[] = []
+  let positioned = 0
 
   // Batch update item positions
   await Promise.all(
@@ -358,7 +378,11 @@ export async function savePlaylistDelta(
         .update({ position_x: item.position_x, position_y: item.position_y, sort_order: item.sort_order })
         .eq('id', item.id)
         .eq('playlist_id', playlistId)
-        .then(({ error }) => { if (error) errors.push(error.message) }),
+        .select('id')
+        .then(({ data, error }) => {
+          if (error) errors.push(error.message)
+          positioned += data?.length ?? 0
+        }),
     ),
   )
 
@@ -401,6 +425,7 @@ export async function savePlaylistDelta(
   if (errors.length > 0) return { ok: false, error: errors[0]! }
 
   revalidatePlaylists()
+  if (itemsUpserted.length > 0 && positioned === 0) return { ok: false, error: 'not_found' }
   return { ok: true, data: undefined }
 }
 
@@ -411,16 +436,19 @@ export async function saveViewportState(
   siteId: string,
   viewport: { zoom: number; x: number; y: number },
 ): Promise<ActionResult<void>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('playlists')
     .update({ viewport_state: viewport, updated_at: new Date().toISOString() })
     .eq('id', playlistId)
     .eq('site_id', siteId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'not_found' }
 
   // No cache invalidation needed — viewport is ephemeral UI state
   return { ok: true, data: undefined }
@@ -433,7 +461,8 @@ export async function reorderPlaylistItems(
   playlistId: string,
   itemIds: string[],
 ): Promise<ActionResult<void>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   if (itemIds.length === 0) return { ok: true, data: undefined }
 
@@ -448,8 +477,8 @@ export async function reorderPlaylistItems(
     .maybeSingle()
 
   if (!playlist) return { ok: false, error: 'not_found' }
-
   const errors: string[] = []
+  let reordered = 0
   await Promise.all(
     itemIds.map((id, index) =>
       supabase
@@ -457,11 +486,16 @@ export async function reorderPlaylistItems(
         .update({ sort_order: (index + 1) * 1000 })
         .eq('id', id)
         .eq('playlist_id', playlistId)
-        .then(({ error }) => { if (error) errors.push(error.message) }),
+        .select('id')
+        .then(({ data, error }) => {
+          if (error) errors.push(error.message)
+          reordered += data?.length ?? 0
+        }),
     ),
   )
 
   if (errors.length > 0) return { ok: false, error: errors[0]! }
+  if (reordered === 0) return { ok: false, error: 'not_found' }
 
   revalidatePlaylists()
   return { ok: true, data: undefined }
@@ -492,9 +526,11 @@ export async function getAvailableContent(
   siteId: string,
   playlistId: string,
 ): Promise<ActionResult<PickerItem[]>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
 
   const [blogRes, newsletterRes, pipelineRes, existingRes] = await Promise.all([
     supabase
@@ -574,16 +610,19 @@ export async function updatePlaylistNotes(
   siteId: string,
   notes: Record<string, unknown> | null,
 ): Promise<ActionResult<void>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('playlists')
     .update({ notes, updated_at: new Date().toISOString() })
     .eq('id', playlistId)
     .eq('site_id', siteId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'not_found' }
   return { ok: true, data: undefined }
 }
 
@@ -602,9 +641,11 @@ export async function getReuseCandidates(
   siteId: string,
   playlistId: string,
 ): Promise<ActionResult<ReuseCandidateItem[]>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
 
   const [pipelineRes, playlistItemsRes] = await Promise.all([
     supabase
@@ -675,7 +716,8 @@ export async function getPlaylistWithItems(
   playlistId: string,
   siteId: string,
 ): Promise<ActionResult<PlaylistGraph>> {
-  await requireEditScope()
+  const { siteId: authSiteId } = await requireEditScope()
+  if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const graph = await getPlaylistGraph(playlistId, siteId)
   if (!graph) return { ok: false, error: 'not_found' }
@@ -693,6 +735,8 @@ export async function createPlaylistSnapshot(
 ): Promise<ActionResult<{ id: string | null; deduplicated: boolean }>> {
   const { siteId: authSiteId, userId } = await requireEditScope()
   if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
+
+  if (!(await playlistBelongsToSite(getSupabaseServiceClient(), playlistId, siteId))) return { ok: false, error: 'not_found' }
 
   const result = await createSnapshot(playlistId, siteId, userId, type, label)
   return { ok: true, data: result }
@@ -752,6 +796,8 @@ export async function restorePlaylistSnapshot(
 
   const supabase = getSupabaseServiceClient()
 
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
+
   await createSnapshot(playlistId, siteId, userId, 'pre_destructive', `Antes de restaurar (${mode})`)
 
   const { error } = await supabase.rpc('restore_playlist_snapshot', {
@@ -775,13 +821,15 @@ export async function renamePlaylistSnapshot(
   if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('playlist_snapshots')
     .update({ label })
     .eq('id', snapshotId)
     .eq('site_id', siteId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'not_found' }
   return { ok: true, data: undefined }
 }
 
@@ -793,14 +841,16 @@ export async function deletePlaylistSnapshot(
   if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('playlist_snapshots')
     .delete()
     .eq('id', snapshotId)
     .eq('site_id', siteId)
     .in('type', ['manual', 'session_start'])
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'not_found' }
   return { ok: true, data: undefined }
 }
 
@@ -814,6 +864,7 @@ export async function getItemEdgeCount(
   if (!UUID_RE.test(itemId)) return { ok: false, error: 'invalid_item_id' }
 
   const supabase = getSupabaseServiceClient()
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
 
   const { data: edges, error } = await supabase
     .from('playlist_edges')
@@ -832,6 +883,7 @@ export async function getItemEdgeCount(
     const { data: items } = await supabase
       .from('playlist_items')
       .select('id, blog_post_id, pipeline_id, newsletter_edition_id')
+      .eq('playlist_id', playlistId)
       .in('id', connectedItemIds.slice(0, 5))
 
     edgeDetails = (edges ?? []).slice(0, 5).map(e => {
@@ -853,6 +905,7 @@ export async function ensureSessionSnapshot(
   if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
 
   const supabase = getSupabaseServiceClient()
+  if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
 
   const oneHourAgo = new Date(Date.now() - 3600000).toISOString()
   const { data: recent } = await supabase

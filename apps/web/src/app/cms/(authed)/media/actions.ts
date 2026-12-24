@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { boundedArray } from '../../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { rowInSite } from '@/lib/cms/row-in-site'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import {
@@ -374,7 +375,9 @@ export async function trackMediaUsageAction(
   try {
     if (!z.string().uuid().safeParse(assetId).success || !z.string().uuid().safeParse(resourceId).success)
       return { ok: false, error: 'invalid_id' }
-    await requireEditScope()
+    const { siteId } = await requireEditScope()
+    if (!(await rowInSite(getSupabaseServiceClient(), 'media_assets', assetId, siteId)))
+      return { ok: false, error: 'not_found' }
 
     const rtParsed = z.enum(UsageResourceTypes).safeParse(resourceType)
     if (!rtParsed.success)
@@ -408,7 +411,9 @@ export async function removeMediaUsageAction(
   try {
     if (!z.string().uuid().safeParse(assetId).success || !z.string().uuid().safeParse(resourceId).success)
       return { ok: false, error: 'invalid_id' }
-    await requireEditScope()
+    const { siteId } = await requireEditScope()
+    if (!(await rowInSite(getSupabaseServiceClient(), 'media_assets', assetId, siteId)))
+      return { ok: false, error: 'not_found' }
 
     const rtParsed = z.enum(UsageResourceTypes).safeParse(resourceType)
     if (!rtParsed.success)
@@ -463,7 +468,9 @@ export async function getAssetUsagesAction(
 ): Promise<ActionResult<{ usages: Array<{ resourceType: string; resourceId: string; fieldName: string }> }>> {
   try {
     if (!z.string().uuid().safeParse(assetId).success) return { ok: false, error: 'invalid_id' }
-    await requireViewScope()
+    const { siteId } = await requireViewScope()
+    if (!(await rowInSite(getSupabaseServiceClient(), 'media_assets', assetId, siteId)))
+      return { ok: false, error: 'not_found' }
     const usages = await getAssetUsages(assetId)
     return { ok: true, usages }
   } catch (err) {

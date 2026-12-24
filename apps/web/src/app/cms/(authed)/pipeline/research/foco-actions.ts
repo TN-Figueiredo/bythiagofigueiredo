@@ -57,9 +57,21 @@ async function syncFocoThemes(
   }
 
   if (toAdd.length > 0) {
-    await supabase
-      .from('research_foco_themes')
-      .insert(toAdd.map((theme_id) => ({ foco_id: focoId, theme_id, site_id: siteId })))
+    // Verify all themes belong to the same site to prevent cross-site linking
+    const { data: validThemes } = await supabase
+      .from('research_themes')
+      .select('id')
+      .eq('site_id', siteId)
+      .in('id', toAdd)
+
+    const validIds = new Set((validThemes ?? []).map((r: { id: string }) => r.id))
+    const safeToAdd = toAdd.filter((id) => validIds.has(id))
+
+    if (safeToAdd.length > 0) {
+      await supabase
+        .from('research_foco_themes')
+        .insert(safeToAdd.map((theme_id) => ({ foco_id: focoId, theme_id, site_id: siteId })))
+    }
   }
 }
 

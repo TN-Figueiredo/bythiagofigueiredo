@@ -326,6 +326,15 @@ describe('accountDeletion.confirm', () => {
     sendFn.mockResolvedValue();
   });
 
+  it('rejects a caller who does not own the token, changing nothing', async () => {
+    const { admin, state } = makeAdminMock({
+      'select:lgpd_requests:maybeSingle': { result: { id: 'req-1', user_id: 'u1', metadata: {} } },
+    });
+    const c = await loadWith(admin);
+    await expect(c.accountDeletion.confirm('raw-token-xyz', 'u2')).rejects.toThrow('token_ownership_mismatch');
+    expect(state.updates).toEqual([]);
+  });
+
   it('happy path: phase1Cleanup + transitions row to processing/phase=1', async () => {
     const futureIso = new Date(Date.now() + 3600_000).toISOString();
     const { admin, state } = makeAdminMock({
@@ -343,7 +352,7 @@ describe('accountDeletion.confirm', () => {
       'update:lgpd_requests': { result: null },
     });
     const c = await loadWith(admin);
-    const res = await c.accountDeletion.confirm('raw-token-xyz');
+    const res = await c.accountDeletion.confirm('raw-token-xyz', 'u1');
     expect(res.requestId).toBe('req-1');
     expect(res.userId).toBe('u1');
     expect(res.scheduledPurgeAt.getTime()).toBeGreaterThan(Date.now());
@@ -361,7 +370,7 @@ describe('accountDeletion.confirm', () => {
       'select:lgpd_requests:maybeSingle': { result: null },
     });
     const c = await loadWith(admin);
-    await expect(c.accountDeletion.confirm('bad')).rejects.toThrow(/invalid_token/);
+    await expect(c.accountDeletion.confirm('bad', 'u1')).rejects.toThrow(/invalid_token/);
   });
 
   it('throws expired when confirmation_expires_at is in the past', async () => {
@@ -376,7 +385,7 @@ describe('accountDeletion.confirm', () => {
       },
     });
     const c = await loadWith(admin);
-    await expect(c.accountDeletion.confirm('stale')).rejects.toThrow(/expired/);
+    await expect(c.accountDeletion.confirm('stale', 'u1')).rejects.toThrow(/expired/);
   });
 });
 

@@ -4,7 +4,6 @@ import { API_REGISTRY } from '@/lib/pipeline/api-registry'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { buildRateLimitHeaders } from '@/lib/pipeline/auth'
 import { authenticateRead } from '@/lib/pipeline/helpers'
-import { getSiteContext } from '@/lib/cms/site-context'
 
 async function loadDirectives(siteId: string): Promise<Record<string, { version: number; value: unknown }>> {
   const supabase = getSupabaseServiceClient()
@@ -27,13 +26,7 @@ export async function GET(req: NextRequest) {
   if (result instanceof Response) return result
   const { auth } = result
 
-  let directives: Record<string, { version: number; value: unknown }> = {}
-  try {
-    const { siteId } = await getSiteContext()
-    directives = await loadDirectives(siteId)
-  } catch {
-    directives = await loadDirectives(auth.siteId)
-  }
+  const directives = await loadDirectives(auth.siteId)
 
   const headers = buildRateLimitHeaders(auth)
   return NextResponse.json({

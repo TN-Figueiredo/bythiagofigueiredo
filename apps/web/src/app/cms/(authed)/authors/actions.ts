@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { rowInSite } from '@/lib/cms/row-in-site'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { revalidateAuthor, revalidateAbout } from '@/lib/newsletter/cache-invalidation'
 import { compileMdx, defaultComponents } from '@tn-figueiredo/cms'
@@ -302,6 +303,7 @@ export async function updateAuthorAbout(
 
   // Validate locale against site's supported_locales
   const sb = getSupabaseServiceClient()
+  if (!(await rowInSite(sb, 'authors', authorId, siteId))) return { ok: false, error: 'not_found' }
   const { data: siteRow } = await sb
     .from('sites')
     .select('supported_locales')
@@ -368,8 +370,9 @@ export async function getAuthorAboutTranslations(
     links: Array<{ type: 'internal' | 'social'; key: string; label: string }>
   } | null
 } | null>> {
-  await requireEditAccess()
+  const siteId = await requireEditAccess()
   const sb = getSupabaseServiceClient()
+  if (!(await rowInSite(sb, 'authors', authorId, siteId))) return {}
 
   const { data } = await sb
     .from('author_about_translations')

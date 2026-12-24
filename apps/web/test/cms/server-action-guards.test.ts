@@ -48,8 +48,19 @@ interface Module {
   unsupported: string[]
 }
 
-function parse(path: string): Module {
-  const sf = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+const sourceOf = (path: string, src: string) => ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true)
+
+/** The directive is read from the syntax tree: comments before it do not count. */
+function isServerModule(src: string): boolean {
+  for (const st of sourceOf('x.tsx', src).statements) {
+    if (!ts.isExpressionStatement(st) || !ts.isStringLiteral(st.expression)) return false
+    if (st.expression.text === 'use server') return true
+  }
+  return false
+}
+
+function parse(path: string, src = readFileSync(path, 'utf8')): Module {
+  const sf = sourceOf(path, src)
   const mod: Module = { exported: new Map(), local: new Map(), unsupported: [] }
   const isExported = (n: ts.Node) =>
     ts.canHaveModifiers(n) && !!ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
@@ -75,31 +86,93 @@ function parse(path: string): Module {
   return mod
 }
 
-function calls(node: ts.Node): { name: string; dropped: boolean }[] {
-  const found: { name: string; dropped: boolean }[] = []
+function calls(node: ts.Node): { name: string; call: ts.CallExpression }[] {
+  const found: { name: string; call: ts.CallExpression }[] = []
   const visit = (n: ts.Node) => {
-    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-      const up = ts.isAwaitExpression(n.parent) ? n.parent.parent : n.parent
-      found.push({ name: n.expression.text, dropped: ts.isExpressionStatement(up) })
-    }
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) found.push({ name: n.expression.text, call: n })
     ts.forEachChild(n, visit)
   }
   visit(node)
   return found
 }
 
+/** `a || b || c` as a list; anything else is a single condition. */
+function alternatives(e: ts.Expression): ts.Expression[] {
+  if (ts.isParenthesizedExpression(e)) return alternatives(e.expression)
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+    return [...alternatives(e.left), ...alternatives(e.right)]
+  }
+  return [e]
+}
+
+function exits(st: ts.Statement): boolean {
+  if (ts.isBlock(st)) return st.statements.some(exits)
+  if (ts.isReturnStatement(st) || ts.isThrowStatement(st)) return true
+  if (!ts.isExpressionStatement(st) || !ts.isCallExpression(st.expression)) return false
+  return ['redirect', 'notFound'].includes(st.expression.expression.getText())
+}
+
+/** `const x = await guard()` followed, in the same block, by an `if` that leaves on refusal. */
+function verdictChecked(name: string, call: ts.CallExpression): boolean {
+  const decl = ts.isAwaitExpression(call.parent) ? call.parent.parent : undefined
+  if (!decl || !ts.isVariableDeclaration(decl) || !ts.isIdentifier(decl.name)) return false
+  const statement = decl.parent.parent
+  const block = statement.parent
+  if (!ts.isVariableStatement(statement) || !(ts.isBlock(block) || ts.isSourceFile(block))) return false
+  // denyUnlessSiteAdmin returns the refusal itself; the others return `{ ok }`.
+  const refusal = name === 'denyUnlessSiteAdmin' ? decl.name.text : `!${decl.name.text}.ok`
+  return block.statements
+    .slice(block.statements.indexOf(statement) + 1)
+    .some(
+      (st) => ts.isIfStatement(st) && alternatives(st.expression).some((c) => c.getText() === refusal) && exits(st.thenStatement),
+    )
+}
+
+/** A guard call that does check: a returned verdict has to be acted on. */
+function checks({ name, call }: { name: string; call: ts.CallExpression }): boolean {
+  return GUARDS.has(name) && (!RETURNS_VERDICT.has(name) || verdictChecked(name, call))
+}
+
 const modules = new Map<string, Module>(
   AREAS.flatMap((area) => walk(join(ROOT, area)))
-    .filter((f) => /^\s*(['"])use server\1/.test(readFileSync(f, 'utf8')))
+    .filter((f) => isServerModule(readFileSync(f, 'utf8')))
     .map((f) => [relative(ROOT, f), parse(f)]),
 )
 
 function guarded(file: string, node: ts.Node): boolean {
   const helpers = HELPERS[file] ?? []
-  return calls(node).some(
-    (c) => helpers.includes(c.name) || (GUARDS.has(c.name) && !(c.dropped && RETURNS_VERDICT.has(c.name))),
-  )
+  return calls(node).some((c) => helpers.includes(c.name) || checks(c))
 }
+
+describe('the checker itself', () => {
+  const action = (body: string) =>
+    parse('x.ts', `'use server'\nexport async function act() {\n${body}\n}\n`).exported.get('act')!
+
+  it.each([
+    'const access = await requireSiteScope(input)\n  return read()',
+    'const access = await requireSiteScope(input)\n  const readOnly = !access.ok\n  return read(readOnly)',
+    'const access = await requireSiteScope(input)\n  if (!access.ok) log()\n  return read()',
+    'const access = await requireSiteScope(input)\n  if (!access.ok && strict) return null\n  return read()',
+    'const denied = await denyUnlessSiteAdmin(siteId)\n  return read()',
+    'await requireSiteAdminScope(siteId)\n  return read()',
+  ])('rejects a verdict that is not acted on: %s', (body) => {
+    expect(guarded('x.ts', action(body))).toBe(false)
+  })
+
+  it.each([
+    "const access = await requireSiteScope(input)\n  if (!access.ok) throw new Error('forbidden')",
+    'const access = await requireSiteAdminScope(siteId)\n  if (!id || !access.ok) {\n    return null\n  }',
+    'const denied = await denyUnlessSiteAdmin(siteId)\n  if (denied) return denied',
+    'await requireEditScope(siteId)\n  return read()',
+  ])('accepts a checked guard: %s', (body) => {
+    expect(guarded('x.ts', action(body))).toBe(true)
+  })
+
+  it('sees the directive after comments', () => {
+    expect(isServerModule("// note\n/* block */\n'use server'\nexport async function a() {}")).toBe(true)
+    expect(isServerModule("export const s = 'use server'")).toBe(false)
+  })
+})
 
 describe("exported functions of 'use server' modules check access", () => {
   it('finds the modules and their exports (guard against a broken walk)', () => {
@@ -128,7 +201,7 @@ describe("exported functions of 'use server' modules check access", () => {
         const node = modules.get(file)?.local.get(name)
         expect(node, `${file}#${name} is gone`).toBeDefined()
         expect(
-          calls(node!).some((c) => GUARDS.has(c.name)),
+          calls(node!).some(checks),
           `${file}#${name} calls no guard`,
         ).toBe(true)
       }

@@ -101,7 +101,7 @@ export { classifyPhase3Error, PHASE3_MAX_ATTEMPTS };
 
 export interface AccountDeletionUseCases {
   request(userId: string): Promise<{ requestId: string; token: string; expiresAt: Date }>;
-  confirm(token: string): Promise<{ userId: string; scheduledPurgeAt: Date; requestId: string }>;
+  confirm(token: string, expectedUserId: string): Promise<{ userId: string; scheduledPurgeAt: Date; requestId: string }>;
   cancel(token: string): Promise<{ userId: string; scheduledPurgeAt: Date }>;
 }
 
@@ -380,7 +380,7 @@ function makeAccountDeletion(deps: UseCaseDeps): AccountDeletionUseCases {
       return { requestId, token, expiresAt };
     },
 
-    async confirm(token) {
+    async confirm(token, expectedUserId) {
       const hash = sha256Hex(token);
       const { data: row, error: selErr } = await admin
         .from('lgpd_requests')
@@ -400,6 +400,11 @@ function makeAccountDeletion(deps: UseCaseDeps): AccountDeletionUseCases {
         user_id: string;
         metadata: Record<string, unknown> | null;
       };
+
+      // Ownership is checked before anything is changed.
+      if (typedRow.user_id !== expectedUserId) {
+        throw new Error('token_ownership_mismatch');
+      }
 
       const metaExpires = typedRow.metadata?.['confirmation_expires_at'];
       if (typeof metaExpires === 'string') {

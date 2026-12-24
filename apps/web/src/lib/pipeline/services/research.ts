@@ -1,4 +1,5 @@
 import { UUID_REGEX } from '@/lib/pipeline/auth'
+import { rowInSite } from '@/lib/cms/row-in-site'
 import {
   ResearchItemCreateSchema,
   ResearchItemUpdateSchema,
@@ -561,6 +562,10 @@ export async function addResearchLink(
 
   if (!researchItem) {
     return err('NOT_FOUND', 'Research item not found', 404)
+  }
+
+  if (!(await rowInSite(supabase, 'content_pipeline', parsed.data.pipeline_item_id, siteId))) {
+    return err('NOT_FOUND', 'Pipeline item not found', 404)
   }
 
   const { data: link, error } = await supabase

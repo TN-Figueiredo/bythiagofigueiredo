@@ -70,21 +70,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const container = createLgpdContainer();
     const { userId, scheduledPurgeAt } =
-      await container.accountDeletion.confirm(parsed.token);
-
-    // Token ownership check: only the account owner may confirm the
-    // deletion of their own account. Defense in depth against leaked
-    // / phished tokens.
-    if (userId !== authed.id) {
-      getLogger().warn('[lgpd_confirm_token_ownership_mismatch]', {
-        authedId: authed.id,
-        resolvedId: userId,
-      });
-      return NextResponse.json(
-        { error: 'token_ownership_mismatch' },
-        { status: 403 },
-      );
-    }
+      await container.accountDeletion.confirm(parsed.token, authed.id);
 
     // Post-phase-1: kill all refresh tokens + future sign-ins via ban.
     // Best-effort — phase 1 already succeeded, so even if the ban fails
@@ -175,6 +161,11 @@ export async function POST(req: Request): Promise<Response> {
     );
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    // Only the account owner may confirm the deletion of their own account.
+    if (msg === 'token_ownership_mismatch') {
+      getLogger().warn('[lgpd_confirm_token_ownership_mismatch]', { authedId: authed.id });
+      return NextResponse.json({ error: 'token_ownership_mismatch' }, { status: 403 });
+    }
     // Token issues (invalid / expired / already consumed) return HTTP 410.
     if (/invalid_token|expired|not_found|already_consumed/i.test(msg)) {
       return NextResponse.json({ error: 'token_invalid' }, { status: 410 });

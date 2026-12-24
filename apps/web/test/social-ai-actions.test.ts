@@ -27,9 +27,11 @@ vi.mock('@/lib/supabase/service', () => ({
       if (table === 'social_connections') {
         return {
           select: () => ({
-            in: () => ({
-              data: [{ id: 'c1', provider: 'youtube' }, { id: 'c2', provider: 'facebook' }],
-              error: null,
+            eq: () => ({
+              in: () => ({
+                data: [{ id: 'c1', provider: 'youtube' }, { id: 'c2', provider: 'facebook' }],
+                error: null,
+              }),
             }),
           }),
         }

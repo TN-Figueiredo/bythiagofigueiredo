@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // ─── Mocks ─────────────────────────────────────────────────────────────────
 
+vi.mock('@/lib/cms/row-in-site', () => ({ rowInSite: vi.fn(async () => true) }))
 vi.mock('next/cache', () => ({
   updateTag: vi.fn(),
   revalidatePath: vi.fn(),
