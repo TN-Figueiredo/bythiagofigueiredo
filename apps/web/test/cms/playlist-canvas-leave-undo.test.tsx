@@ -170,7 +170,7 @@ describe('PlaylistCanvas: leaving and undoing', () => {
     fireEvent.click(screen.getByText('preview version')); await flush()
     fireEvent.click(screen.getByText('Restaurar')); await flush()
     fireEvent.click(screen.getByText('confirm restore')); await flush()
-    const message = `${skipped} item(s) could not be restored because their content was deleted.`
+    const message = `${skipped} item(s) or connection(s) could not be restored because what they depend on is gone.`
     expect(warning.mock.calls.filter(c => c[0] === message)).toHaveLength(warned ? 1 : 0)
     warning.mockRestore()
   })

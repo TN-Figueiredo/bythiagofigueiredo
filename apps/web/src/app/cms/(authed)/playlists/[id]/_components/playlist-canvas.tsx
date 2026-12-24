@@ -1007,7 +1007,7 @@ export function PlaylistCanvas({
       setShowRestoreDialog(false)
       router.refresh()
       const skipped = result.data?.skipped ?? 0
-      if (skipped > 0) toast.warning(`${skipped} item(s) could not be restored because their content was deleted.`)
+      if (skipped > 0) toast.warning(`${skipped} item(s) or connection(s) could not be restored because what they depend on is gone.`)
     }
   }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router, settle, clearHistory, handleExitPreview])
 

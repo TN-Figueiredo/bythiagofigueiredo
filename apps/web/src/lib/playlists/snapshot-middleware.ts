@@ -99,6 +99,20 @@ export async function createSnapshot(
 
   if (error) {
     if (error.code === '23505') {
+      // The existing copy is the one the restore relies on: it must not expire with its old date.
+      if (type === 'pre_destructive') {
+        const { data: renewed, error: renewError } = await supabase
+          .from('playlist_snapshots')
+          .update({ expires_at: expiresAt })
+          .eq('playlist_id', playlistId)
+          .eq('type', type)
+          .eq('content_hash', contentHash)
+          .select('id')
+        if (renewError || !renewed?.length) {
+          console.error('[snapshot] renew error:', renewError?.message ?? 'copy not found')
+          return { id: null, deduplicated: false }
+        }
+      }
       return { id: null, deduplicated: true }
     }
     console.error('[snapshot] insert error:', error.message)

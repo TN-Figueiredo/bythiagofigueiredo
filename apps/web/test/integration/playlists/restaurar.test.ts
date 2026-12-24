@@ -196,6 +196,22 @@ describe.skipIf(skipIfNoLocalDb())('restaurar versão de playlist', () => {
       expect(await read()).toEqual(before)
     })
 
+  it('edges_only: ligação sem uma das pontas não volta e é contada', async () => {
+    await pg.query('delete from playlist_items where id = $1', [ids.items[2]])
+    expect(await restore('edges_only')).toEqual({ ok: true, data: { skipped: 1 } })
+    expect((await read()).edges).toEqual([before.edges.find(e => e.target_item_id === ids.items[1])])
+  })
+
+  it('cópia de segurança reaproveitada ganha validade nova', async () => {
+    expect((await restore('full')).ok).toBe(true)
+    await pg.query(`update playlist_snapshots set expires_at = now() + interval '1 day' where playlist_id = $1 and type = 'pre_destructive'`, [playlistId])
+    expect((await restore('full')).ok).toBe(true)
+    expect(await copies()).toBe(1)
+    const { rows } = await pg.query(
+      `select expires_at > now() + interval '89 days' as renewed from playlist_snapshots where playlist_id = $1 and type = 'pre_destructive'`, [playlistId])
+    expect(rows).toEqual([{ renewed: true }])
+  })
+
   it('só o service_role executa', async () => {
     const { rows } = await pg.query(
       `select has_function_privilege('anon', '${FN}', 'execute') as anon,

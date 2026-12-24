@@ -5,8 +5,8 @@
 -- a tabela `pipelines`, que não existe. Quem pode editar é conferido na action
 -- (requireEditScope + playlistBelongsToSite); aqui só o service_role executa.
 --
--- Passa a retornar quantos itens da versão não voltaram (conteúdo apagado, só no
--- modo full). O tipo de retorno mudou de void, por isso o drop; a migration roda
+-- Passa a retornar quanto da versão não voltou: no modo full, itens (conteúdo
+-- apagado); no edges_only, ligações (item de uma das pontas já não existe). O tipo de retorno mudou de void, por isso o drop; a migration roda
 -- em transação e o código que já está no ar só olha o erro.
 -- =============================================================================
 
@@ -113,6 +113,11 @@ begin
     where (edge->>'source_item_id')::uuid in (select id from public.playlist_items where playlist_id = p_playlist_id)
       and (edge->>'target_item_id')::uuid in (select id from public.playlist_items where playlist_id = p_playlist_id)
     on conflict do nothing;
+
+    if p_mode = 'edges_only' then
+      get diagnostics v_restored = row_count;
+      v_skipped := jsonb_array_length(v_snapshot.graph_data->'edges') - v_restored;
+    end if;
   else
     update public.playlist_items pi
        set position_x = (item->>'position_x')::real,
