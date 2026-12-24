@@ -8,6 +8,18 @@ export const maxDuration = 60
 
 const JOB = 'links-aggregate-metrics'
 const LOCK_KEY = 'cron:links-aggregate-metrics'
+const PAGE_SIZE = 1000
+// Folga para clique que chega atrasado (o clicked_at do webhook é a hora do evento).
+const LOOKBACK_DAYS = 3
+
+// 00:00Z do dia da marca, menos a folga. Sem marca (primeira execução): desde 1970.
+function windowStart(watermark: string | undefined): string {
+  if (!watermark) return new Date(0).toISOString()
+  const d = new Date(watermark)
+  d.setUTCHours(0, 0, 0, 0)
+  d.setUTCDate(d.getUTCDate() - LOOKBACK_DAYS)
+  return d.toISOString()
+}
 
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req)) {
@@ -18,15 +30,22 @@ export async function GET(req: Request): Promise<Response> {
   const runId = newRunId()
 
   return withCronLock(supabase, LOCK_KEY, runId, JOB, async () => {
-    // Read watermark
-    const { data: watermark } = await supabase
+    // Read watermark. A tabela tem uma linha por cron: sem o filtro, a leitura falha.
+    const { data: watermark, error: wmReadErr } = await supabase
       .from('link_aggregation_watermark')
       .select('last_processed_at')
-      .single()
+      .eq('id', 'singleton')
+      .maybeSingle()
 
-    let since = watermark?.last_processed_at ?? new Date(0).toISOString()
+    if (wmReadErr) {
+      Sentry.captureException(wmReadErr, { tags: { links: 'true', component: 'cron-aggregate' } })
+      return { status: 'error' as const, error: `watermark read failed: ${wmReadErr.message}` }
+    }
+
+    // O upsert abaixo SUBSTITUI a linha do dia, então cada dia é relido por inteiro.
+    // Não trocar por `> marca`: a linha passaria a ter só os cliques do último lote.
+    const start = windowStart(watermark?.last_processed_at)
     const until = new Date().toISOString()
-    const PAGE_SIZE = 1000
 
     type Bucket = {
       link_id: string
@@ -50,14 +69,26 @@ export async function GET(req: Request): Promise<Response> {
 
     const buckets = new Map<string, Bucket>()
     let totalFetched = 0
+    // Último clique lido. Paginação por (clicked_at, id) para não pular empates;
+    // clicked_at vai no texto original, que tem microssegundos.
+    let cursor: { clicked_at: string; id: string } | null = null
 
     while (true) {
-      const { data: clicks, error: clicksErr } = await supabase
+      let query = supabase
         .from('link_clicks')
-        .select('link_id, site_id, clicked_at, is_unique, is_bot, country, referrer_domain, device_type, referrer_source')
-        .gt('clicked_at', since)
+        .select('id, link_id, site_id, clicked_at, is_unique, is_bot, country, referrer_domain, device_type, referrer_source')
+        .gte('clicked_at', start)
         .lte('clicked_at', until)
+
+      if (cursor) {
+        query = query.or(
+          `clicked_at.gt."${cursor.clicked_at}",and(clicked_at.eq."${cursor.clicked_at}",id.gt.${cursor.id})`,
+        )
+      }
+
+      const { data: clicks, error: clicksErr } = await query
         .order('clicked_at', { ascending: true })
+        .order('id', { ascending: true })
         .limit(PAGE_SIZE)
 
       if (clicksErr) {
@@ -116,13 +147,8 @@ export async function GET(req: Request): Promise<Response> {
       }
 
       totalFetched += clicks.length
-      since = clicks[clicks.length - 1]!.clicked_at
-
-      if (clicks.length < PAGE_SIZE) break
-    }
-
-    if (buckets.size === 0) {
-      return { status: 'ok' as const, aggregated: 0 }
+      const last: { clicked_at: string; id: string } = clicks[clicks.length - 1]!
+      cursor = { clicked_at: last.clicked_at, id: last.id }
     }
 
     const rows = [...buckets.values()].map((b) => ({
@@ -146,18 +172,26 @@ export async function GET(req: Request): Promise<Response> {
       hourly_clicks: b.hourly_clicks,
     }))
 
-    const { error: upsertErr } = await supabase
-      .from('link_daily_metrics')
-      .upsert(rows, { onConflict: 'link_id,date' })
+    if (rows.length > 0) {
+      const { error: upsertErr } = await supabase
+        .from('link_daily_metrics')
+        .upsert(rows, { onConflict: 'link_id,date' })
 
-    if (upsertErr) {
-      Sentry.captureException(upsertErr, { tags: { links: 'true', component: 'cron-aggregate' } })
-      return { status: 'error' as const, error: upsertErr.message }
+      if (upsertErr) {
+        Sentry.captureException(upsertErr, { tags: { links: 'true', component: 'cron-aggregate' } })
+        return { status: 'error' as const, error: upsertErr.message }
+      }
     }
 
-    await supabase
+    // A marca avança mesmo sem clique, senão a janela cresce a cada hora parada.
+    const { error: wmErr } = await supabase
       .from('link_aggregation_watermark')
       .upsert({ id: 'singleton', last_processed_at: until })
+
+    if (wmErr) {
+      Sentry.captureException(wmErr, { tags: { links: 'true', component: 'cron-aggregate' } })
+      return { status: 'error' as const, error: `watermark update failed: ${wmErr.message}` }
+    }
 
     return { status: 'ok' as const, aggregated: rows.length, clicksProcessed: totalFetched }
   })
