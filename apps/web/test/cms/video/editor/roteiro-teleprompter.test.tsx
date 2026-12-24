@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/react'
 import { toast } from 'sonner'
 
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), info: vi.fn(), success: vi.fn() } }))
 import { VideoEditorProvider } from '@/app/cms/(authed)/video/[id]/edit/context'
 import { VideoDataProvider } from '@/app/cms/(authed)/video/[id]/edit/data-context'
 import { RoteiroStage } from '@/app/cms/(authed)/video/[id]/edit/stages/roteiro-stage'

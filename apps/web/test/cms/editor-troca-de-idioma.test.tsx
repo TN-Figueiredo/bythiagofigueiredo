@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/react'
 
 // Trocar de idioma troca o texto do editor: TipTapEditor e etapas de verdade.
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 // next/dynamic carregando o componente real.
 vi.mock('next/dynamic', () => ({
   default: (loader: () => Promise<{ default: ComponentType<object> }>) => {

@@ -212,7 +212,7 @@ export function StageRascunho() {
           ref={excerptRef}
           className="doc-dek"
           role="textbox"
-          aria-label="Resumo do post"
+            aria-label="Resumo do post"
           aria-multiline="false"
           contentEditable={canEdit}
           aria-readonly={!canEdit}

@@ -43,7 +43,15 @@ vi.mock('@/app/cms/(authed)/pipeline/research/_components/tab-foco', () => ({
 }))
 
 vi.mock('@/app/cms/(authed)/pipeline/research/_components/tab-pesquisas', () => ({
-  TabPesquisas: (props: Record<string, unknown>) => <div data-testid="tab-pesquisas">TabPesquisas</div>,
+  TabPesquisas: ({ onOpenItem }: { onOpenItem: (id: string) => void }) => (
+    <div data-testid="tab-pesquisas">
+      <button type="button" onClick={() => onOpenItem('doc-b')}>abrir doc-b</button>
+    </div>
+  ),
+}))
+
+vi.mock('@/app/cms/(authed)/pipeline/research/actions', () => ({
+  getResearchItemFull: async (id: string) => ({ ok: true, data: { id, title: `titulo ${id}` } }),
 }))
 
 vi.mock('@/app/cms/(authed)/pipeline/research/_components/tab-decisoes', () => ({
@@ -51,7 +59,13 @@ vi.mock('@/app/cms/(authed)/pipeline/research/_components/tab-decisoes', () => (
 }))
 
 vi.mock('@/app/cms/(authed)/pipeline/research/_components/research-doc', () => ({
-  ResearchDoc: (props: Record<string, unknown>) => <div data-testid="research-doc">ResearchDoc</div>,
+  ResearchDoc: ({ item, onItemUpdated }: { item: { id: string; title: string }; onItemUpdated: (u: { id: string; title: string }) => void }) => (
+    <div data-testid="research-doc">
+      {item.id}: {item.title}
+      <button type="button" onClick={() => onItemUpdated({ id: 'doc-a', title: 'de A' })}>resposta de A</button>
+      <button type="button" onClick={() => onItemUpdated({ id: item.id, title: 'novo' })}>resposta do aberto</button>
+    </div>
+  ),
 }))
 
 vi.mock('@/app/cms/(authed)/pipeline/research/_components/foco-drawer', () => ({
@@ -272,5 +286,21 @@ describe('ResearchModule tab structure', () => {
     render(<ResearchModule {...baseProps} />)
     fireEvent.click(screen.getByRole('tab', { name: /Decisões/i }))
     expect(screen.getByTestId('tab-decisoes')).toBeDefined()
+  })
+})
+
+describe('ResearchModule: late answer of another document', () => {
+  it('does not change the open document', async () => {
+    cleanup()
+    window.history.replaceState(null, '', '#pesquisas')
+    render(<ResearchModule items={[]} stats={emptyStats} focos={[]} decisions={[]} themes={[]} decisionSources={{}} nowMs={0} />)
+    fireEvent.click(screen.getByText('abrir doc-b'))
+    const doc = await screen.findByTestId('research-doc')
+    fireEvent.click(screen.getByText('resposta de A'))
+    expect(doc.textContent).toContain('doc-b: titulo doc-b')
+    fireEvent.click(screen.getByText('resposta do aberto'))
+    expect(doc.textContent).toContain('doc-b: novo')
+    cleanup()
+    window.history.replaceState(null, '', '#foco')
   })
 })

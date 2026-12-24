@@ -4,8 +4,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 /*  Mocks                                                             */
 /* ------------------------------------------------------------------ */
 
-const eqMock2 = vi.fn(() => ({ error: null }))
-const eqMock = vi.fn(() => ({ eq: eqMock2, error: null }))
+// O update pede as linhas de volta (`.select('id')`): vazio seria erro.
+const linha = () => Promise.resolve({ data: [{ id: 'x' }], error: null })
+const eqMock2 = vi.fn(() => ({ select: linha }))
+const eqMock = vi.fn(() => ({ eq: eqMock2, select: linha }))
 const updateMock = vi.fn(() => ({ eq: eqMock }))
 const fromMock = vi.fn(() => ({ update: updateMock }))
 
@@ -43,8 +45,8 @@ describe('savePostField', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     // Reset chainable mocks to default success
-    eqMock2.mockReturnValue({ error: null })
-    eqMock.mockReturnValue({ eq: eqMock2, error: null })
+    eqMock2.mockReturnValue({ select: linha })
+    eqMock.mockReturnValue({ eq: eqMock2, select: linha })
     updateMock.mockReturnValue({ eq: eqMock })
     fromMock.mockReturnValue({ update: updateMock })
   })
@@ -65,7 +67,7 @@ describe('savePostField', () => {
     expect(fromMock).toHaveBeenCalledWith('blog_translations')
     expect(updateMock).toHaveBeenCalledWith({ slug: 'new-slug' })
     expect(eqMock).toHaveBeenCalledWith('post_id', 'p1')
-    expect(eqMock2).toHaveBeenCalledWith('locale', 'pt')
+    expect(eqMock2).toHaveBeenCalledWith('locale', 'pt-BR')
   })
 
   it('returns ok:false with invalid_field for unknown field', async () => {
@@ -78,7 +80,7 @@ describe('savePostField', () => {
   it('calls revalidateBlogPostSeo when updating slug', async () => {
     await savePostField('p1', 'pt', 'slug', 'my-new-slug')
 
-    expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'pt', 'my-new-slug')
+    expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'pt-BR', 'my-new-slug')
     expect(revalidateTagMock).toHaveBeenCalledWith('blog-hub', { expire: 0 })
   })
 
@@ -106,7 +108,10 @@ describe('savePostField', () => {
   })
 
   it('returns ok:false with db_error when supabase update fails', async () => {
-    eqMock.mockReturnValueOnce({ eq: eqMock2, error: { message: 'something broke' } })
+    eqMock.mockReturnValueOnce({
+      eq: eqMock2,
+      select: () => Promise.resolve({ data: null, error: { message: 'something broke' } }),
+    } as never)
 
     const result = await savePostField('p1', 'pt', 'tag_id', 'x')
 

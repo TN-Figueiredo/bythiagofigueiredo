@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, screen, act } from '@testing-library/react'
+import { toast } from 'sonner'
 import React from 'react'
 
 // See apps/web/test/admin-layout.test.tsx — mirror setup for the CMS
@@ -60,6 +61,7 @@ vi.mock('@tn-figueiredo/cms-ui/client', () => ({
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
+  usePathname: () => '/cms/blog/new',
 }))
 
 vi.mock('@tn-figueiredo/auth-nextjs', () => ({
@@ -141,6 +143,12 @@ describe('cms/layout', () => {
     const { getByText, getByTestId } = render(el)
     expect(getByText('hello-cms')).toBeTruthy()
     expect(getByTestId('cms-shell')).toBeTruthy()
+  })
+
+  it('mounts the Toaster: a toast fired under the layout is shown', async () => {
+    render(await Layout({ children: <div>x</div> }))
+    act(() => { toast.error('Failed to create post') })
+    expect(await screen.findByText('Failed to create post')).toBeTruthy()
   })
 
   it('passes user email as display name when no metadata', async () => {

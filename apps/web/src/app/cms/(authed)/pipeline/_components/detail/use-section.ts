@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import type { SectionData } from '@/lib/pipeline/sections'
 
 interface UseSectionOptions {
@@ -28,6 +29,8 @@ interface UseSectionReturn {
   setContent: (content: SectionData['content']) => void
   setIsEditing: (editing: boolean) => void
   save: () => Promise<void>
+  /** Larga o que não foi gravado: nada mais sai desta seção até a próxima edição. */
+  discard: () => void
   acceptRemote: () => void
   keepLocal: () => Promise<void>
   dismissConflict: () => void
@@ -61,6 +64,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   // `setContent() + save()` pair landing before React re-renders could slip past it and fire
   // a concurrent PATCH. The ref closes that window; `isSaving` state stays for UI.
   const savingRef = useRef(false)
+  const droppedRef = useRef(false)
   const revRef = useRef(rev)
   revRef.current = rev
   const versionRef = useRef(version)
@@ -69,6 +73,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   const setContent = useCallback((newContent: SectionData['content']) => {
     contentRef.current = newContent // sync: an immediate save() must see the fresh content
     dirtyRef.current = true // sync: an immediate save() must not be gated by stale isDirty
+    droppedRef.current = false
     setContentState(newContent)
     setIsDirty(true)
     setEdited(true)
@@ -93,6 +98,8 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
     const lang = extractLangFromKey(sectionKey)
     const sectionBase = extractSectionBase(sectionKey)
 
+    let retried = false
+
     try {
       // Trailing-save loop. Each PATCH persists a SNAPSHOT of the content taken when it
       // fires. If `setContent()` lands while that PATCH is in flight (e.g. the user tabs
@@ -116,8 +123,11 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
             setVersion(currentVersion)
             versionRef.current = currentVersion
           }
-          // No auto-retry here — the refreshed version is stored above, so the NEXT
-          // save (blur/⌘S) goes through. The copy must not promise a retry.
+          // Uma vez só: se esta seção mudou lá fora, o `rev` devolve 409 e a pessoa decide.
+          if (currentVersion != null && !retried && !droppedRef.current) {
+            retried = true
+            continue
+          }
           toast.error('Versão desatualizada. Salve novamente para aplicar.')
           return
         }
@@ -137,7 +147,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
         }
 
         if (!res.ok) {
-          toast.error('Erro ao salvar seção. Tente novamente.')
+          saveFailedToast(`save-failed:section:${itemId}:${sectionKey}`, 'Não salvou esta seção. O texto continua na tela: salve de novo antes de sair.')
           return
         }
 
@@ -153,19 +163,29 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
         setCoworkRev((data.cowork_rev as number | null) ?? null)
         setUpdatedAt(data.updated_at as string)
         onSaveSuccess?.(newRev, newVersion)
+        if (droppedRef.current) return
 
         if (contentRef.current !== snapshot) continue // edited mid-flight → trailing save with fresh content
 
         dirtyRef.current = false
         setIsDirty(false)
+        toast.dismiss(`save-failed:section:${itemId}:${sectionKey}`)
         if (notify === 'all') toast.success('Seção salva')
         return
       }
+    } catch {
+      saveFailedToast(`save-failed:section:${itemId}:${sectionKey}`, 'Não salvou esta seção. O texto continua na tela: salve de novo antes de sair.')
     } finally {
       savingRef.current = false
       setIsSaving(false)
     }
   }, [itemId, sectionKey, onSaveSuccess, notify, extractLangFromKey, extractSectionBase])
+
+  const discard = useCallback(() => {
+    droppedRef.current = true
+    dirtyRef.current = false
+    setIsDirty(false)
+  }, [])
 
   const acceptRemote = useCallback(() => {
     if (!conflict) return
@@ -195,7 +215,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
   return {
     content, rev, isDirty, isSaving, isEditing, conflict,
-    setContent, setIsEditing, save, acceptRemote, keepLocal, dismissConflict,
+    setContent, setIsEditing, save, discard, acceptRemote, keepLocal, dismissConflict,
     source, edited, coworkRev, updatedAt,
   }
 }

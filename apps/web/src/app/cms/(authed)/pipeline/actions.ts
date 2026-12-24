@@ -8,6 +8,7 @@ import { getSiteContext } from '@/lib/cms/site-context'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { PipelineItemCreateSchema, PipelineItemUpdateSchema } from '@/lib/pipeline/schemas'
 import { generateCode, DEFAULT_CHECKLISTS, getNextStage, getPreviousStage, getStagePosition, WORKFLOWS } from '@/lib/pipeline/workflows'
+import { PIPELINE_ITEM_COLUMNS } from '@/lib/pipeline/item-columns'
 import { findActiveDuplicateTitleId } from '@/lib/pipeline/services/items'
 import type { Format } from '@/lib/pipeline/schemas'
 import type { PipelineItem } from '@/lib/pipeline/graduation'
@@ -135,6 +136,22 @@ export async function createPipelineItem(input: Record<string, unknown>): Promis
   return { ok: true, data: item }
 }
 
+/** Campos que a tela pode apagar: '' vira null (o Cowork e o schema não mudam). */
+const CLEARABLE = new Set(['title_pt', 'title_en', 'hook', 'synopsis'])
+
+/** O item como está agora, para resolver conflito de versão. */
+export async function getPipelineItem(id: string): Promise<ActionResult> {
+  const { siteId } = await requireEditAccess()
+  const { data, error } = await getSupabaseServiceClient()
+    .from('content_pipeline')
+    .select(PIPELINE_ITEM_COLUMNS)
+    .eq('id', id)
+    .eq('site_id', siteId)
+    .single()
+  if (error || !data) return { ok: false, error: 'Item not found' }
+  return { ok: true, data }
+}
+
 export async function updatePipelineItem(id: string, version: number, input: Record<string, unknown>): Promise<ActionResult> {
   const parsed = PipelineItemUpdateSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
@@ -144,7 +161,7 @@ export async function updatePipelineItem(id: string, version: number, input: Rec
 
   const updateData: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(parsed.data)) {
-    if (value !== undefined) updateData[key] = value
+    if (value !== undefined) updateData[key] = value === '' && CLEARABLE.has(key) ? null : value
   }
 
   const { data: updated, error } = await supabase
@@ -156,6 +173,7 @@ export async function updatePipelineItem(id: string, version: number, input: Rec
     .select()
     .single()
 
+  if (error && error.code !== 'PGRST116' && error.code !== '23505') throw new Error(error.message)
   if (error || !updated) return { ok: false, error: 'Version conflict or item not found' }
   revalidatePath('/cms/up-next')
   revalidateTag('pipeline-blog', { expire: 0 })

@@ -323,7 +323,11 @@ export function StagePublicacao() {
                     const postId = state.postId
                     if (!postId) return
                     await run(async () => {
-                      await publishPost(postId)
+                      const refused = await publishPost(postId)
+                      if (refused) {
+                        toast.error(refused.message)
+                        return
+                      }
                       dispatch({ type: 'PUBLISH' })
                       toast.success('Post publicado')
                     }, { unsaved: UNSAVED_PUBLISH, failed: 'Erro ao publicar post' })
@@ -384,7 +388,11 @@ export function StagePublicacao() {
                     const postId = state.postId
                     if (!postId) return
                     await run(async () => {
-                      await publishPost(postId)
+                      const refused = await publishPost(postId)
+                      if (refused) {
+                        toast.error(refused.message)
+                        return
+                      }
                       dispatch({
                         type: 'UPDATE_PUBLISHED',
                         publishedAt: new Date().toISOString(),
@@ -416,7 +424,7 @@ export function StagePublicacao() {
               setShowSchedule(false)
               toast.success('Post agendado')
             } else {
-              toast.error(result.error === 'date_in_past' ? 'Data no passado' : `Erro: ${result.error}`)
+              toast.error(result.error === 'date_in_past' ? 'Data no passado' : result.message ?? `Erro: ${result.error}`)
             }
           }, {
             unsaved: 'Não foi possível salvar o texto mais recente. Nada foi agendado.',

@@ -12,7 +12,6 @@ import {
   fetchAutomationsData,
   fetchAudienceData,
 } from './_hub/hub-queries'
-import { NewsletterToastProvider } from './_components/toast-provider'
 import { ptBR } from './_i18n/pt-BR'
 import { en } from './_i18n/en'
 import type { TabId, NewsletterType } from './_hub/hub-types'
@@ -43,7 +42,6 @@ export default async function NewsletterHubPage({
 
   return (
     <>
-      <NewsletterToastProvider />
       <HubClient
         sharedData={sharedData}
         defaultTab={tab}

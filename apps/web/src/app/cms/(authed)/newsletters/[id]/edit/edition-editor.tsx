@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { useHubHref } from '../../../_shared/hub-query'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import type { JSONContent } from '@tiptap/core'
 import { ArrowLeft, Calendar, Eye, BarChart3, RotateCcw, Command } from 'lucide-react'
 import dynamic from 'next/dynamic'
@@ -16,10 +18,11 @@ import { useMediaGallery } from '../../../_shared/media/use-media-gallery'
 import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
-import { useAutosave } from '../../../_shared/editor/use-autosave'
+import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
+import { useReopenCreated, useWarnUncreated, hasHtmlText, LEAVE_FAILED_MESSAGE } from '../../../_shared/editor/new-item-leave'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
-import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
+import { NavigationGuard, inEditableText } from '../../../_shared/editor/navigation-guard'
 import { ReadOnlyOverlay } from '../../../_shared/editor/read-only-overlay'
 import { DeleteConfirmModal } from '../../../_shared/editor/delete-confirm-modal'
 import { MoreMenu } from '../../../_shared/editor/more-menu'
@@ -105,6 +108,9 @@ const STATUS_PILL: Record<string, string> = {
   queued: 'bg-cyan-500/15 text-[#22d3ee]',
 }
 
+// Só o assunto preenchido: cria depois desta pausa.
+const SUBJECT_IDLE_MS = 3000
+
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function EditionEditor({
@@ -127,7 +133,8 @@ export function EditionEditor({
   const [editionId, setEditionId] = useState(edition?.id ?? null)
   const isEphemeral = editionId === null
   const isCreatingRef = useRef(false)
-
+  // Criada nesta tela: grava o que foi digitado até aqui. A tela continua em /new.
+  const createdHere = edition === null && editionId !== null
   const status = edition?.status ?? 'draft'
   const isReadOnly = LOCKED_STATUSES.has(status)
   const saveMode = AUTO_SAVE_STATUSES.has(status) ? 'auto' as const : 'manual' as const
@@ -135,7 +142,9 @@ export function EditionEditor({
   // ── Field state ───────────────────────────────────────────────────────────
   const [subject, setSubject] = useState(edition?.subject ?? '')
   const [preheader, setPreheader] = useState(edition?.preheader ?? '')
-  const [contentJson, setContentJson] = useState<JSONContent | null>(edition?.content_json ?? null)
+  const [contentJson, setContentJson] = useState<JSONContent | null>(
+    edition?.content_json ?? null,
+  )
   const [contentHtml, setContentHtml] = useState(edition?.content_html ?? '')
   const [notes, setNotes] = useState(edition?.notes ?? '')
   const [segment, setSegment] = useState(edition?.segment ?? 'all')
@@ -145,6 +154,10 @@ export function EditionEditor({
 
   // ── UI state ──────────────────────────────────────────────────────────────
   const [actionInProgress, setActionInProgress] = useState(false)
+  // Agendando ou enviando: o status só muda quando a tela recarrega, e até lá o link pergunta.
+  const [leavingDraft, setLeavingDraft] = useState(false)
+  useEffect(() => setLeavingDraft(false), [status])
+  const hubHref = useHubHref('cms:newsletters-hub', '/cms/newsletters', '/cms/newsletters?tab=editorial')
   const [showPreview, setShowPreview] = useState(false)
   const [showScheduleModal, setShowScheduleModal] = useState(false)
   const [showSendNowModal, setShowSendNowModal] = useState(false)
@@ -165,6 +178,12 @@ export function EditionEditor({
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
     if (!editionId) return { ok: false, error: 'ephemeral' }
@@ -174,7 +193,7 @@ export function EditionEditor({
     return result
   }, [editionId])
 
-  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, setHasUnsavedChanges, mode: currentSaveMode } = useAutosave({
+  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, isDirty, discard, mode: currentSaveMode } = useAutosave({
     editionId,
     saveFn,
     enabled: !isReadOnly && !isEphemeral,
@@ -201,6 +220,27 @@ export function EditionEditor({
     scheduleSave(getSavePayload())
   }
 
+  // ── Gravar o digitado durante a criação ───────────────────────────────────
+  useEffect(() => {
+    if (createdHere) void forceSave(getSavePayload())
+    // Só na criação.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createdHere])
+
+  // Saída pedida pela pessoa: grava antes; sem gravar, fica.
+  async function flushBeforeLeave(): Promise<boolean> {
+    if (!hasUnsavedChanges) return true
+    const { ok } = await forceSave(getSavePayload())
+    if (!ok) toast.error(LEAVE_FAILED_MESSAGE)
+    return ok
+  }
+  useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
+  const confirmLeave = useWarnUncreated(
+    isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || notes.trim() !== '' || hasHtmlText(contentHtml)),
+    // Saída confirmada: o timer do assunto não pode criar o que a pessoa aceitou perder.
+    () => clearSubjectTimer(),
+  )
+
   // ── Ephemeral creation ────────────────────────────────────────────────────
   const handleFirstEdit = useCallback(async () => {
     if (!isEphemeral || isCreatingRef.current) return
@@ -213,22 +253,31 @@ export function EditionEditor({
       newsletter_type_id: selectedTypeId,
       segment: fieldsRef.current.segment,
     }
-    const result = await createEdition(payload)
-    if (result.ok && result.editionId) {
+    // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
+    const result = await createEdition(payload).catch(() => null)
+    if (result?.ok && result.editionId) {
+      toast.dismiss('create-failed:newsletter')
       const typeNow = selectedTypeRef.current
       if (typeNow !== payload.newsletter_type_id) {
         changedTypeRef.current = typeNow
         const saved = await saveEdition(result.editionId, { newsletter_type_id: typeNow }).catch(() => null)
         if (!saved?.ok) toast.error('Could not save the newsletter type. Check it before sending.')
       }
+      // Tela já fechada: não há autosave nem cópia local, então grava daqui.
+      if (!mountedRef.current) {
+        // Recusa ou exceção: o texto fica na cópia local.
+        const data = getSavePayload()
+        const id = result.editionId
+        void saveEdition(id, data)
+          .then((r) => { if (!r.ok) writeDraft(id, data) })
+          .catch(() => writeDraft(id, data))
+      }
       setEditionId(result.editionId)
-      setHasUnsavedChanges(false)
-      router.replace(`/cms/newsletters/${result.editionId}/edit`)
     } else {
-      toast.error('Failed to create edition')
+      saveFailedToast('create-failed:newsletter', "Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.")
       isCreatingRef.current = false
     }
-  }, [isEphemeral, selectedTypeId, router, setHasUnsavedChanges])
+  }, [isEphemeral, selectedTypeId])
 
   function maybeCreateEphemeral() {
     if (isEphemeral && fieldsRef.current.subject.trim().length > 0) {
@@ -236,11 +285,23 @@ export function EditionEditor({
     }
   }
 
+  const subjectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const createIfFilledRef = useRef(maybeCreateEphemeral)
+  createIfFilledRef.current = maybeCreateEphemeral
+  function clearSubjectTimer() {
+    if (subjectTimerRef.current) clearTimeout(subjectTimerRef.current)
+    subjectTimerRef.current = null
+  }
+  useEffect(() => clearSubjectTimer, [])
+
   // ── Field handlers ────────────────────────────────────────────────────────
   function handleSubjectChange(value: string) {
     setSubject(value)
     if (!isEphemeral) {
       scheduleAutosave({ subject: value })
+    } else {
+      clearSubjectTimer()
+      subjectTimerRef.current = setTimeout(() => createIfFilledRef.current(), SUBJECT_IDLE_MS)
     }
   }
 
@@ -292,6 +353,7 @@ export function EditionEditor({
 
   // ── Subject blur triggers creation ────────────────────────────────────────
   function handleSubjectBlur() {
+    clearSubjectTimer()
     if (isEphemeral && subject.trim().length > 0) {
       fieldsRef.current.subject = subject
       handleFirstEdit()
@@ -332,7 +394,7 @@ export function EditionEditor({
   }
 
   async function handleDuplicate() {
-    if (!editionId) return
+    if (!editionId || !(await flushBeforeLeave())) return
     const result = await duplicateEdition(editionId)
     if (result.ok && result.editionId) {
       toast.success('Duplicated')
@@ -344,6 +406,7 @@ export function EditionEditor({
 
   async function handleDelete(confirmText?: string) {
     if (!editionId || actionInProgress) return
+    if (!(await flushBeforeLeave())) return
     setActionInProgress(true)
     try {
       const result = await deleteEdition(editionId, { confirmed: true, confirmText })
@@ -353,6 +416,8 @@ export function EditionEditor({
       } else {
         toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
       }
+    } catch {
+      toast.error('Delete failed')
     } finally {
       setActionInProgress(false)
     }
@@ -366,17 +431,28 @@ export function EditionEditor({
     return ok
   }
 
+  // Em /new o status vem de `edition` (nulo): só a tela da edição mostra o novo.
+  function showSavedState() {
+    if (edition) {
+      router.refresh()
+      return
+    }
+    router.replace(`/cms/newsletters/${editionId}/edit`)
+  }
+
   async function handleSchedule(scheduledAt: string) {
     if (!editionId || actionInProgress) return
     setActionInProgress(true)
     try {
       if (!(await flushBeforeSend())) return
+      setLeavingDraft(true)
       const result = await scheduleEdition(editionId, scheduledAt)
       if (result.ok) {
         toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
         setShowScheduleModal(false)
-        router.refresh()
+        showSavedState()
       } else {
+        setLeavingDraft(false)
         toast.error(`Schedule failed: ${result.error}`)
       }
     } finally {
@@ -389,12 +465,14 @@ export function EditionEditor({
     setActionInProgress(true)
     try {
       if (!(await flushBeforeSend())) return
+      setLeavingDraft(true)
       const result = await sendNow(editionId)
       if (result.ok) {
         toast.success('Sending to subscribers...')
         setShowSendNowModal(false)
-        router.refresh()
+        showSavedState()
       } else {
+        setLeavingDraft(false)
         toast.error(`Send failed: ${result.error}`)
       }
     } finally {
@@ -447,6 +525,17 @@ export function EditionEditor({
     }
   }, [editionId, forceSave])
 
+  const navigationGuard = (
+    <NavigationGuard
+      hasUnsavedChanges={hasUnsavedChanges}
+      onSave={handleGuardSave}
+      onDiscard={() => discard({ keepCopy: false })}
+      holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
+      askOnLinks={saveMode !== 'auto' || leavingDraft}
+      waitingLabel="Saving before leaving…"
+    />
+  )
+
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -465,14 +554,14 @@ export function EditionEditor({
       if (e.key === 'Escape') {
         if (showPreview) {
           setShowPreview(false)
-        } else if (isEphemeral) {
+        } else if (isEphemeral && confirmLeave()) {
           router.push('/cms/newsletters')
         }
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [saveImmediate, isEphemeral, showPreview, router])
+  }, [saveImmediate, isEphemeral, showPreview, router, confirmLeave])
 
   // ── Derived values ────────────────────────────────────────────────────────
   const senderName = edition?.newsletter_types?.sender_name ?? 'Thiago Figueiredo'
@@ -514,7 +603,7 @@ export function EditionEditor({
   if (showPreview && editionId) {
     return (
       <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
-        <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
+        {navigationGuard}
         <EmailPreview
           editionId={editionId}
           renderPreview={renderEmailPreview}
@@ -534,18 +623,14 @@ export function EditionEditor({
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
-      <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
+      {navigationGuard}
 
       {/* ── Top bar ────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between h-12 px-4 border-b border-[#1f2937] bg-[#030712] shrink-0">
+      <div className="flex items-center justify-between h-12 px-4 border-b border-[#1f2937] bg-[#030712] shrink-0 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap">
         {/* Left side */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 max-sm:flex-wrap">
           <Link
-            href="/cms/newsletters?tab=editorial"
-            onClick={(e) => {
-              e.preventDefault()
-              router.back()
-            }}
+            href={hubHref}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
             <ArrowLeft size={14} />
@@ -572,7 +657,7 @@ export function EditionEditor({
         </div>
 
         {/* Right side */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 max-sm:ml-auto">
           {status === 'draft' && !isEphemeral && (
             <>
               <button
@@ -767,6 +852,7 @@ export function EditionEditor({
 
         {/* TipTap Editor */}
         <div className="px-16 pb-6">
+          <div>
           <TipTapEditor
             content={contentJson}
             onChange={handleEditorChange}
@@ -778,6 +864,7 @@ export function EditionEditor({
             onOpenGallery={siteId ? () => inlineGallery.openGallery({ folder: 'newsletters', cropPreset: CROP_PRESETS.free }) : undefined}
             editorInstanceRef={tiptapEditorRef}
           />
+          </div>
         </div>
 
         {/* Notes section */}
@@ -791,7 +878,7 @@ export function EditionEditor({
               onChange={(e) => handleNotesChange(e.target.value)}
               disabled={isReadOnly}
               className="mt-2 w-full rounded-lg border border-[#1f2937] bg-[#0a0f1a] text-[#d1d5db] px-3 py-2 text-sm h-20 resize-none outline-none focus:border-[#374151] disabled:opacity-50 placeholder-[#374151]"
-              placeholder="Internal notes (not included in email)"
+            placeholder="Internal notes (not included in email)"
             />
           </details>
         </div>

@@ -7,7 +7,8 @@ export type SaveMode = 'auto' | 'manual' | 'guarded'
 
 interface AutosaveOptions {
   editionId: string | null
-  saveFn: (data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
+  /** `retry: false`: recusa definitiva, não repete sozinho. */
+  saveFn: (data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; retry?: boolean }>
   debounceMs?: number
   maxRetries?: number
   enabled?: boolean
@@ -24,6 +25,12 @@ interface AutosaveReturn {
   /** `untilLatest: false`: grava só o texto deste chamado, sem levar o digitado depois. */
   forceSave: (data: Record<string, unknown>, opts?: { untilLatest?: boolean }) => Promise<{ ok: boolean }>
   setHasUnsavedChanges: (v: boolean) => void
+  /** Larga o envio pendente sem mandá-lo; o texto fica em cópia local, salvo `keepCopy: false`. */
+  discard: (opts?: { keepCopy?: boolean }) => void
+  /** Há texto não aceito pelo servidor (debounce, fila ou em voo)? Vale já no mesmo instante da tecla. */
+  isDirty: () => boolean
+  /** Resolve quando não há envio em andamento nem na fila. */
+  whenIdle: () => Promise<void>
   needsConfirmation: boolean
   confirmSave: () => void
   cancelSave: () => void
@@ -32,13 +39,13 @@ interface AutosaveReturn {
 
 const RETRY_DELAYS = [2000, 4000, 8000]
 // Envio sem resposta vira falha comum, para não prender a fila.
-const SAVE_TIMEOUT_MS = 45_000
+export const SAVE_TIMEOUT_MS = 45_000
 const LS_PREFIX = 'editor-draft-'
 // Cópia de uma sessão anterior: sai da chave ativa para não ser enviada nem apagada.
 const LS_RECOVERED_PREFIX = 'editor-recovered-'
 
 // localStorage pode estar bloqueado ou cheio; a cópia local é um extra, nunca quebra o salvamento.
-function writeDraft(editionId: string, data: Record<string, unknown>) {
+export function writeDraft(editionId: string, data: Record<string, unknown>) {
   try {
     localStorage.setItem(`${LS_PREFIX}${editionId}`, JSON.stringify(data))
   } catch {
@@ -96,6 +103,8 @@ export function useAutosave({
   const mountedRef = useRef(true)
   // A cópia antiga não pôde ser movida: a chave ativa não pode ser tocada.
   const keepDraftRef = useRef(false)
+  // Versão descartada pela pessoa: um envio anterior a ela não volta a gravar cópia local.
+  const droppedRef = useRef(0)
   const optionsRef = useRef({ editionId, saveFn, enabled, maxRetries, mode })
   optionsRef.current = { editionId, saveFn, enabled, maxRetries, mode }
   const getPayloadRef = useRef(getPayload)
@@ -158,6 +167,7 @@ export function useAutosave({
       // Antes do envio: fechar a aba durante a espera não perde o texto.
       saveDraft(id, latestRef.current ?? data)
       let ok = false
+      let retry = true
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
         // A resposta que chegar depois do limite é ignorada.
@@ -168,6 +178,7 @@ export function useAutosave({
           }),
         ])
         ok = result?.ok === true
+        retry = (result as { retry?: boolean } | undefined)?.retry !== false
       } catch {
         // Sessão encerrada, rede ou resposta inesperada. Nenhuma das actions destes
         // editores chama redirect(), então não há redirecionamento a repassar.
@@ -192,10 +203,11 @@ export function useAutosave({
         return { ok: true, stale }
       }
 
+      if (version < droppedRef.current) return { ok: false }
       saveDraft(id, latestRef.current ?? data)
       setState('error')
       // Edição mais nova manda: o debounce ou a fila cuidam dela.
-      if (!stale && mountedRef.current && retryCountRef.current < optionsRef.current.maxRetries) {
+      if (retry && !stale && mountedRef.current && retryCountRef.current < optionsRef.current.maxRetries) {
         const delay = RETRY_DELAYS[retryCountRef.current] ?? 8000
         retryCountRef.current++
         retryRef.current = setTimeout(() => void requestSave(), delay)
@@ -269,6 +281,33 @@ export function useAutosave({
   const cancelSave = useCallback(() => {
     setNeedsConfirmation(false)
   }, [])
+
+  const discard = useCallback(({ keepCopy = true }: { keepCopy?: boolean } = {}) => {
+    clearDebounce()
+    clearRetry()
+    const id = optionsRef.current.editionId
+    if (id && latestRef.current) {
+      if (keepCopy) try {
+        localStorage.setItem(`${LS_RECOVERED_PREFIX}${id}-${Date.now()}`, JSON.stringify(latestRef.current))
+      } catch {
+        /* cheio ou bloqueado: o texto segue na tela */
+      }
+      if (!keepDraftRef.current) removeDraft(id)
+    }
+    latestRef.current = null
+    confirmedRef.current = null
+    versionRef.current++
+    if (!keepCopy) droppedRef.current = versionRef.current
+    setNeedsConfirmation(false)
+    setHasUnsavedChanges(false)
+    setState('saved')
+  }, [clearDebounce, clearRetry, setHasUnsavedChanges])
+
+  const whenIdle = useCallback(async () => {
+    while (runningRef.current) await (queuedRef.current ?? runningRef.current)
+  }, [])
+
+  const isDirty = useCallback(() => dirtyRef.current, [])
 
   // Mode transition effects
   const prevModeRef = useRef(mode)
@@ -348,7 +387,7 @@ export function useAutosave({
   return {
     state, lastSavedAt, hasUnsavedChanges,
     scheduleSave, saveNow, forceSave,
-    setHasUnsavedChanges,
+    setHasUnsavedChanges, discard, isDirty, whenIdle,
     needsConfirmation, confirmSave, cancelSave,
     mode,
   }

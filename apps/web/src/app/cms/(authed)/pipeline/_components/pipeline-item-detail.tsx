@@ -4,10 +4,13 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { updatePipelineItem, advancePipelineItem, retreatPipelineItem, archivePipelineItem, restorePipelineItem, toggleChecklist, searchBlogPostsAction } from '../actions'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { advancePipelineItem, retreatPipelineItem, archivePipelineItem, restorePipelineItem, toggleChecklist, searchBlogPostsAction } from '../actions'
 import { getFormatIcon, getPriorityConfig } from '@/lib/pipeline/gem-design'
 import { TabContainer } from './detail/tab-container'
 import { useSection } from './detail/use-section'
+import { useItemWriter, CHANGED_ELSEWHERE } from './use-item-writer'
+import { NavigationGuard } from '../../_shared/editor/navigation-guard'
 import { SectionToolbar } from './detail/section-toolbar'
 import { SaveFooter } from './detail/save-footer'
 import { ConflictBanner } from './detail/conflict-banner'
@@ -297,59 +300,64 @@ function CoverImageSection({
   )
 }
 
+// Um aviso por campo: o sucesso de um não apaga a falha de outro.
+const failId = (itemId: string, field: string) => `save-failed:item:${itemId}:${field}`
+
+const TEXT_FAILED = 'Não salvou. O texto continua no campo: mude qualquer letra para salvar de novo, antes de sair.'
+const FIELD_FAILED: Record<string, string> = {
+  social_config: 'Erro ao salvar config social.',
+  category: 'Erro ao salvar categoria',
+  language: 'Erro ao salvar idioma',
+}
+
+function failedMessage(field: string, value: unknown): string {
+  if (field === 'cover_image_url') return value ? 'Erro ao salvar capa' : 'Erro ao remover capa'
+  return FIELD_FAILED[field] ?? TEXT_FAILED
+}
+
+function parseSocialConfig(raw: unknown): SocialConfig | null {
+  if (!raw || typeof raw !== 'object' || typeof (raw as Record<string, unknown>).enabled !== 'boolean') return null
+  return raw as SocialConfig
+}
+
 // ─── PipelineItemDetail ────────────────────────────────────────────────────────
 export function PipelineItemDetail({ item: initialItem, history, dependencies, nowMs }: Props) {
   const router = useRouter()
-  const [item, setItem] = useState(initialItem)
-  const [titlePt, setTitlePt] = useState(item.title_pt || '')
-  const [hook, setHook] = useState(item.hook || '')
-  const [synopsis, setSynopsis] = useState(item.synopsis || '')
+  const [titlePt, setTitlePt] = useState(initialItem.title_pt || '')
+  const [hook, setHook] = useState(initialItem.hook || '')
+  const [synopsis, setSynopsis] = useState(initialItem.synopsis || '')
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(initialItem.cover_image_url)
+  const [socialConfig, setSocialConfig] = useState<SocialConfig | null>(() => parseSocialConfig(initialItem.social_config))
   const [focusedField, setFocusedField] = useState<'hook' | 'synopsis' | null>(null)
-  const debounceRefs = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
-  const itemRef = useRef(item)
-  useEffect(() => { itemRef.current = item }, [item])
+
+  const { item, itemRef, setItem, adopt, refresh, enqueue, edit, writeNow, flush, hasUnsaved, saveBeforeLeaving, discard } = useItemWriter(initialItem, {
+    toastId: (field) => failId(initialItem.id, field),
+    failedMessage,
+    drafted: ['title_pt', 'hook', 'synopsis', 'cover_image_url', 'social_config'],
+    revertible: ['cover_image_url', 'category', 'language'],
+    sync: (field, value) => {
+      const text = (value as string | null) ?? ''
+      if (field === 'title_pt') setTitlePt(text)
+      else if (field === 'hook') setHook(text)
+      else if (field === 'synopsis') setSynopsis(text)
+      else if (field === 'cover_image_url') setCoverImageUrl(text || null)
+      else if (field === 'social_config') setSocialConfig(parseSocialConfig(value))
+    },
+  })
 
   const vvsRef = useRef<ValidationScore>(null!)
-
-  useEffect(() => {
-    return () => {
-      Object.values(debounceRefs.current).forEach(clearTimeout)
-      if (socialConfigDebounceRef.current) clearTimeout(socialConfigDebounceRef.current)
-    }
-  }, [])
 
   const formatIcon = getFormatIcon(item.format)
   const priority = getPriorityConfig(item.priority)
 
-  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(item.cover_image_url)
   const coverGallery = useMediaGallery()
   const inlineGallery = useMediaGallery()
   const pendingInlineSelectRef = useRef<((result: ImageSelectResult) => void) | null>(null)
 
-  const [socialConfig, setSocialConfig] = useState<SocialConfig | null>(() => {
-    const raw = item.social_config
-    if (!raw || typeof raw !== 'object' || typeof (raw as Record<string, unknown>).enabled !== 'boolean') return null
-    return raw as unknown as SocialConfig
-  })
-  const socialConfigDebounceRef = useRef<ReturnType<typeof setTimeout>>(null)
-
   const handleSocialConfigChange = useCallback((config: SocialConfig) => {
     setSocialConfig(config)
-    if (socialConfigDebounceRef.current) clearTimeout(socialConfigDebounceRef.current)
-    socialConfigDebounceRef.current = setTimeout(async () => {
-      const current = itemRef.current
-      const result = await updatePipelineItem(current.id, current.version, { social_config: config })
-      if (result.ok && result.data) setItem(result.data as typeof item)
-      else if (!result.ok) {
-        if (result.error.includes('Version conflict')) {
-          toast.error('Item atualizado por outro processo. Recarregando...')
-          router.refresh()
-        } else {
-          toast.error('Erro ao salvar config social.')
-        }
-      }
-    }, 800)
-  }, [router])
+    edit('social_config', config, 800)
+  }, [edit])
 
   const handleRequestInlineImage = useCallback((onSelect: (result: ImageSelectResult) => void) => {
     pendingInlineSelectRef.current = onSelect
@@ -365,57 +373,24 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
   }, [])
 
   const debouncedSave = useCallback((field: string, value: string) => {
-    if (debounceRefs.current[field]) clearTimeout(debounceRefs.current[field])
-    debounceRefs.current[field] = setTimeout(async () => {
-      const current = itemRef.current
-      const result = await updatePipelineItem(current.id, current.version, { [field]: value || null })
-      if (result.ok && result.data) setItem(result.data as typeof item)
-      else if (!result.ok) {
-        if (result.error.includes('Version conflict')) {
-          toast.error('Item atualizado por outro processo. Recarregando...')
-          router.refresh()
-        } else {
-          toast.error('Erro ao salvar. Tente novamente.')
-        }
-      }
-    }, 500)
-  }, [router])
+    edit(field, value, 500)
+  }, [edit])
 
   const handleCoverSelect = useCallback(async (asset: MediaAssetResult) => {
     setCoverImageUrl(asset.url)
-    const current = itemRef.current
-    const result = await updatePipelineItem(current.id, current.version, { cover_image_url: asset.url })
-    if (result.ok && result.data) setItem(result.data as typeof item)
-    else if (!result.ok) {
-      setCoverImageUrl(current.cover_image_url)
-      if (result.error.includes('Version conflict')) { toast.error('Item atualizado por outro processo. Recarregando...'); router.refresh() }
-      else toast.error('Erro ao salvar capa')
-    }
-    trackMediaUsageAction(asset.id, 'pipeline_item', current.id, 'cover_image').catch(() => {})
-  }, [router])
+    const { id } = itemRef.current
+    await writeNow('cover_image_url', asset.url)
+    trackMediaUsageAction(asset.id, 'pipeline_item', id, 'cover_image').catch(() => {})
+  }, [writeNow, itemRef])
 
   const handleCoverRemove = useCallback(async () => {
     setCoverImageUrl(null)
-    const current = itemRef.current
-    const result = await updatePipelineItem(current.id, current.version, { cover_image_url: null })
-    if (result.ok && result.data) setItem(result.data as typeof item)
-    else if (!result.ok) {
-      setCoverImageUrl(current.cover_image_url)
-      if (result.error.includes('Version conflict')) { toast.error('Item atualizado por outro processo. Recarregando...'); router.refresh() }
-      else toast.error('Erro ao remover capa')
-    }
-  }, [router])
+    await writeNow('cover_image_url', null)
+  }, [writeNow])
 
   const handleCategoryChange = useCallback(async (value: string) => {
-    const newCategory = value || null
-    const current = itemRef.current
-    const result = await updatePipelineItem(current.id, current.version, { category: newCategory })
-    if (result.ok && result.data) setItem(result.data as typeof item)
-    else if (!result.ok) {
-      if (result.error.includes('Version conflict')) { toast.error('Item atualizado por outro processo. Recarregando...'); router.refresh() }
-      else toast.error('Erro ao salvar categoria')
-    }
-  }, [router])
+    await writeNow('category', value || null)
+  }, [writeNow])
 
   const handleLanguageChange = useCallback(async (value: string) => {
     const newLang = value as Language
@@ -424,17 +399,8 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
       const dropping = newLang === 'pt-br' ? 'ingles' : 'portugues'
       if (!window.confirm(`Isso vai marcar o conteudo em ${dropping} como nao necessario. Continuar?`)) return
     }
-    const result = await updatePipelineItem(current.id, current.version, { language: newLang })
-    if (result.ok && result.data) { setItem(result.data as typeof item); toast.success('Idioma atualizado') }
-    else if (!result.ok) {
-      if (result.error.includes('Version conflict')) {
-        toast.error('Item atualizado por outro processo. Recarregando...')
-        router.refresh()
-      } else {
-        toast.error('Erro ao salvar idioma')
-      }
-    }
-  }, [router])
+    if ((await writeNow('language', newLang)) === 'ok') toast.success('Idioma atualizado')
+  }, [writeNow, itemRef])
 
   const [isAdvancing, setIsAdvancing] = useState(false)
   const [isRetreating, setIsRetreating] = useState(false)
@@ -447,6 +413,8 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
   }, [item.site_id])
 
   const handleGraduate = useCallback(async (): Promise<{ entity_id?: string }> => {
+    // Sair com campo pendente gravaria no destino e seria recusado.
+    if (!(await saveBeforeLeaving()).ok) throw new Error('Unsaved fields')
     const res = await fetch(`/api/pipeline/items/${itemRef.current.id}/graduate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -458,58 +426,86 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
       router.push(`/cms/posts/${json.data.entity_id}`)
     }
     return { entity_id: json.data?.entity_id }
-  }, [router])
+  }, [router, itemRef, saveBeforeLeaving])
+
+  const actionDone = useCallback((action: string) => {
+    toast.dismiss(failId(itemRef.current.id, action))
+  }, [itemRef])
+
+  const actionFailed = useCallback((action: string, message: string) => {
+    saveFailedToast(failId(itemRef.current.id, action), message)
+  }, [itemRef])
+
+  // Mudança de etapa: usa a versão mais nova e, em conflito, tenta uma vez se a etapa é a mesma.
+  const changeStage = useCallback(async (run: typeof advancePipelineItem) => {
+    const stage = itemRef.current.stage
+    flush()
+    return enqueue(async () => {
+      const send = () => run(itemRef.current.id, itemRef.current.version)
+      let result = await send()
+      if (!result.ok && result.error.includes('Version conflict')) {
+        const same = (await refresh()) && itemRef.current.stage === stage
+        if (same) result = await send()
+        if (!result.ok && result.error.includes('Version conflict')) return { ok: false as const, error: CHANGED_ELSEWHERE }
+      }
+      if (result.ok && result.data) adopt(result.data as Partial<typeof initialItem>)
+      return result
+    })
+  }, [itemRef, flush, enqueue, refresh, adopt])
 
   const handleAdvance = useCallback(async () => {
     setIsAdvancing(true)
     try {
-      const current = itemRef.current
-      const result = await advancePipelineItem(current.id, current.version)
-      if (result.ok) { toast.success('Avancado!'); router.refresh() }
-      else toast.error(result.error)
+      const result = await changeStage(advancePipelineItem)
+      if (result.ok) { actionDone('advance'); toast.success('Avancado!'); router.refresh() }
+      else actionFailed('advance', result.error)
     } catch {
-      toast.error('Erro ao avancar')
+      actionFailed('advance', 'Erro ao avancar')
     } finally {
       setIsAdvancing(false)
     }
-  }, [router])
+  }, [router, changeStage, actionFailed, actionDone])
 
   const handleRetreat = useCallback(async () => {
     setIsRetreating(true)
     try {
-      const current = itemRef.current
-      const result = await retreatPipelineItem(current.id, current.version)
-      if (result.ok) { toast.success('Recuado'); router.refresh() }
-      else toast.error(result.error)
+      const result = await changeStage(retreatPipelineItem)
+      if (result.ok) { actionDone('retreat'); toast.success('Recuado'); router.refresh() }
+      else actionFailed('retreat', result.error)
     } catch {
-      toast.error('Erro ao recuar')
+      actionFailed('retreat', 'Erro ao recuar')
     } finally {
       setIsRetreating(false)
     }
-  }, [router])
+  }, [router, changeStage, actionFailed, actionDone])
 
   const handleArchive = useCallback(async () => {
     if (!confirm('Arquivar este item?')) return
     try {
+      if (!(await saveBeforeLeaving()).ok) return
       const current = itemRef.current
-      const result = await archivePipelineItem(current.id)
+      const result = await enqueue(() => archivePipelineItem(current.id))
       if (result.ok) { toast.success('Arquivado'); router.push(`/cms/pipeline/${current.format}`) }
-      else toast.error(result.error)
+      else actionFailed('archive', result.error)
     } catch {
-      toast.error('Erro ao arquivar')
+      actionFailed('archive', 'Erro ao arquivar')
     }
-  }, [router])
+  }, [router, itemRef, actionFailed, saveBeforeLeaving, enqueue])
 
   const handleRestore = useCallback(async () => {
     try {
-      const current = itemRef.current
-      const result = await restorePipelineItem(current.id)
-      if (result.ok) { toast.success('Restaurado'); router.refresh() }
-      else toast.error(result.error)
+      const result = await enqueue(() => restorePipelineItem(itemRef.current.id))
+      if (result.ok) {
+        if (result.data) adopt(result.data as Partial<typeof initialItem>)
+        actionDone('restore')
+        toast.success('Restaurado')
+        router.refresh()
+      }
+      else actionFailed('restore', result.error)
     } catch {
-      toast.error('Erro ao restaurar')
+      actionFailed('restore', 'Erro ao restaurar')
     }
-  }, [router])
+  }, [router, itemRef, actionFailed, actionDone, enqueue, adopt])
 
   const handleRepublish = useCallback(async () => {
     setIsRepublishing(true)
@@ -523,26 +519,30 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
         vvsScore: vvsRef.current.overall,
       })
       if (result.ok) {
+        actionDone('republish')
         toast.success('Post atualizado no site')
         router.refresh()
       } else {
-        toast.error(result.message)
+        actionFailed('republish', result.message)
       }
     } catch {
-      toast.error('Erro ao re-publicar')
+      actionFailed('republish', 'Erro ao re-publicar')
     } finally {
       setIsRepublishing(false)
     }
-  }, [router])
+  }, [router, itemRef, actionFailed, actionDone])
 
   const handleToggleChecklist = useCallback(async (index: number, done: boolean) => {
-    const current = itemRef.current
-    const optimistic = { ...current, production_checklist: current.production_checklist.map((c, i) => i === index ? { ...c, done } : c) }
-    setItem(optimistic)
-    const result = await toggleChecklist(current.id, index, done)
-    if (result.ok && result.data) setItem(result.data as typeof item)
-    else setItem(current)
-  }, [])
+    const toastKey = failId(itemRef.current.id, 'production_checklist')
+    const mark = (value: boolean) => setItem((prev) => ({ ...prev, production_checklist: prev.production_checklist.map((c, i) => i === index ? { ...c, done: value } : c) }))
+    mark(done)
+    try {
+      const result = await enqueue(() => toggleChecklist(itemRef.current.id, index, done))
+      if (result.ok && result.data) { adopt(result.data as typeof initialItem); toast.dismiss(toastKey); return }
+    } catch { /* o aviso abaixo cobre */ }
+    mark(!done)
+    saveFailedToast(toastKey, 'Erro ao salvar checklist')
+  }, [itemRef, setItem, enqueue, adopt])
 
   // Normalise sections to a safe Record
   const sectionsMap = (item.sections ?? {}) as Record<string, SectionData>
@@ -565,6 +565,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
 
   return (
     <PipelineMediaProvider onRequestImage={handleRequestInlineImage}>
+    <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnsaved} onSave={saveBeforeLeaving} onDiscard={discard} />
     <div className="flex flex-col lg:flex-row gap-5" style={{ padding: '20px 24px', maxWidth: 1440, margin: '0 auto' }}>
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col gap-3.5">

@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import {
   ChevronLeft,
   Sparkles,
@@ -155,6 +156,9 @@ export function ResearchDoc({
   // resolves, so two concurrent saves can never read the same stale version and
   // race the DB optimistic-concurrency `.eq('version')` guard.
   const inflightRef = useRef<Promise<unknown>>(Promise.resolve())
+  // Para os avisos: numa ref, para o título não mudar a identidade de flushContent.
+  const titleTextRef = useRef(item.title)
+  titleTextRef.current = item.title
   // Guard against setState-after-unmount: post-await content writes check this.
   const mountedRef = useRef(true)
 
@@ -237,6 +241,8 @@ export function ResearchDoc({
       contentFailedRef.current = true
       if (seq === sendSeqRef.current) pendingHtml.current ??= html
       if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+      // Já fora do documento, a mensagem na tela não existe mais.
+      else saveFailedToast(`save-failed:research-content:${item.id}`, 'As últimas mudanças no texto não foram salvas. Abra o documento e confira o final.', { description: titleTextRef.current })
     }
     await enqueueWrite(async () => {
       try {
@@ -251,6 +257,7 @@ export function ResearchDoc({
           const nextVersion = readReturnedVersion(result, versionRef.current)
           versionRef.current = nextVersion
           contentFailedRef.current = false
+          toast.dismiss(`save-failed:research-content:${item.id}`)
           if (mountedRef.current) {
             onItemUpdated({ id: item.id, version: nextVersion })
             setContentError(null)
@@ -273,7 +280,13 @@ export function ResearchDoc({
   )
   const saveBeforeLeaving = useCallback(async () => {
     await flushContent()
-    await inflightRef.current
+    // Espera até a última gravação, inclusive as que entrarem na fila durante a espera.
+    // O limite de tempo da espera inteira é o da NavigationGuard.
+    let tail: Promise<unknown>
+    do {
+      tail = inflightRef.current
+      await tail
+    } while (tail !== inflightRef.current)
     return { ok: !contentFailedRef.current && pendingHtml.current == null }
   }, [flushContent])
 
@@ -424,6 +437,7 @@ export function ResearchDoc({
                           if (!result.ok) throw new Error(result.error)
                           const nextVersion = readReturnedVersion(result, versionRef.current)
                           versionRef.current = nextVersion
+                          toast.dismiss(`save-failed:research-title:${item.id}`)
                           onItemUpdated({ id: item.id, version: nextVersion })
                           router.refresh()
                         } catch {
@@ -432,6 +446,7 @@ export function ResearchDoc({
                             titleRef.current.textContent = item.title
                           }
                           onItemUpdated({ id: item.id, title: item.title })
+                          if (!mountedRef.current) saveFailedToast(`save-failed:research-title:${item.id}`, 'O título novo não foi salvo; ficou o anterior. Escreva de novo.', { description: item.title })
                           setTitleError('Erro ao salvar titulo')
                           setTimeout(() => setTitleError(null), 3000)
                         }

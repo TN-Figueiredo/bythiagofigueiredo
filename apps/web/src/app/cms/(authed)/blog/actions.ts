@@ -14,6 +14,7 @@ import { ensureTrackedLink, deactivateSourceLinks } from '@/lib/links/auto-link'
 import { buildShortUrl } from '@/lib/links/short-url'
 import * as Sentry from '@sentry/nextjs'
 import { afterWrite } from '@/lib/cms/after-write'
+import { ensureTranslation, findIncompleteLanguages, toDbLocale } from '@/lib/cms/blog-locale'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 import { socialConfigSchema } from '@/lib/social/schemas'
@@ -22,13 +23,31 @@ import type { SocialConfig } from '@/lib/social/types'
 
 export async function bulkPublish(
   postIds: string[],
-): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; count: number } | { ok: false; error: string; message?: string }> {
   if (postIds.length === 0) return { ok: true, count: 0 }
 
   const { siteId } = await getSiteContext()
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  const publishable = ['draft', 'ready', 'pending_review']
+
+  // Um post com idioma incompleto barra o lote inteiro.
+  const check = await findIncompleteLanguages(supabase, postIds)
+  if (!check.ok) return { ok: false, error: check.error }
+  if (check.problems.size > 0) {
+    const { data: blocked, error: blockedError } = await supabase
+      .from('blog_posts')
+      .select('id')
+      .in('id', [...check.problems.keys()])
+      .eq('site_id', siteId)
+      .in('status', publishable)
+    if (blockedError) return { ok: false, error: blockedError.message }
+    if (blocked?.length) {
+      const id = blocked[0]!.id as string
+      return { ok: false, error: 'incomplete_language', message: `"${check.titles.get(id)}": ${check.problems.get(id)}` }
+    }
+  }
 
   // CAS: only transition posts that are currently in publishable statuses
   const { data, error } = await supabase
@@ -36,12 +55,13 @@ export async function bulkPublish(
     .update({ status: 'published', published_at: new Date().toISOString() })
     .in('id', postIds)
     .eq('site_id', siteId)
-    .in('status', ['draft', 'ready', 'pending_review'])
+    .in('status', publishable)
     .select('id, locale, social_config, blog_translations(locale, slug)')
 
   if (error) return { ok: false, error: error.message }
 
   const published = data ?? []
+  if (published.length === 0) return { ok: false, error: 'no_posts_updated' }
   for (const post of published) {
     const postLocale = (post as { id: string; locale?: string }).locale
     const translations = (post as { id: string; blog_translations: Array<{ locale: string; slug: string }> }).blog_translations ?? []
@@ -107,6 +127,7 @@ export async function bulkArchive(
   if (error) return { ok: false, error: error.message }
 
   const archived = data ?? []
+  if (archived.length === 0) return { ok: false, error: 'no_posts_updated' }
   for (const post of archived) {
     const translations = (post as { id: string; blog_translations: Array<{ locale: string; slug: string }> }).blog_translations ?? []
     for (const tx of translations) {
@@ -197,9 +218,10 @@ export async function bulkChangeAuthor(
     .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'no_posts_updated' }
 
   revalidatePath('/cms/blog')
-  return { ok: true, count: (data ?? []).length }
+  return { ok: true, count: data.length }
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -230,7 +252,7 @@ export async function createPost(input: {
   locale: string
   tagId?: string | null
   status?: 'idea' | 'draft'
-}): Promise<{ ok: true; postId: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; postId: string; slug: string } | { ok: false; error: string }> {
   const { siteId } = await getSiteContext()
   await requireEditScope(siteId)
 
@@ -297,14 +319,14 @@ export async function createPost(input: {
   }
 
   revalidateBlogHub(siteId)
-  return { ok: true, postId: post.id as string }
+  return { ok: true, postId: post.id as string, slug }
 }
 
 export async function movePost(
   postId: string,
   newStatus: string,
   scheduledFor?: string,
-): Promise<{ ok: true; shortUrl?: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; shortUrl?: string } | { ok: false; error: string; message?: string }> {
   const { siteId } = await getSiteContext()
   await requireEditScope(siteId)
 
@@ -336,6 +358,13 @@ export async function movePost(
     patch.scheduled_for = scheduledFor
   } else if (current.status === 'scheduled') {
     patch.scheduled_for = null
+  }
+
+  if ((newStatus === 'published' || newStatus === 'scheduled') && current.status !== 'published') {
+    const check = await findIncompleteLanguages(supabase, [postId])
+    if (!check.ok) return { ok: false, error: check.error }
+    const message = check.problems.get(postId)
+    if (message) return { ok: false, error: 'incomplete_language', message }
   }
 
   // CAS: only update if status hasn't changed since we read it
@@ -464,13 +493,15 @@ export async function reassignTag(
     if (!tag) return { ok: false, error: 'tag_not_found' }
   }
 
-  const { error } = await supabase
+  const { data: written, error } = await supabase
     .from('blog_posts')
     .update({ tag_id: tagId })
     .eq('id', postId)
     .eq('site_id', siteId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!written?.length) return { ok: false, error: 'not_found' }
 
   revalidateBlogHub(siteId)
   return { ok: true }
@@ -484,6 +515,7 @@ export async function addLocale(
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  locale = toDbLocale(locale)
 
   // Verify post belongs to this site
   const { data: postCheck } = await supabase
@@ -513,22 +545,11 @@ export async function addLocale(
     .eq('slug', baseSlug)
     .maybeSingle()
 
-  const slug = slugConflict ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug
+  const slug = slugConflict ? `${baseSlug}-${Date.now()}` : baseSlug
 
-  const { error } = await supabase
-    .from('blog_translations')
-    .insert({
-      post_id: postId,
-      locale,
-      title: baseTitle,
-      slug,
-      content_mdx: '',
-    })
-
-  if (error) {
-    if (error.code === '23505') return { ok: false, error: 'locale_exists' }
-    return { ok: false, error: error.message }
-  }
+  const ensured = await ensureTranslation(supabase, postId, locale, { title: baseTitle, slug, content_mdx: '' })
+  if (!ensured.ok) return { ok: false, error: ensured.error === 'db_error' ? ensured.message : ensured.error }
+  if (!ensured.created) return { ok: false, error: 'locale_exists' }
 
   revalidateBlogHub(siteId)
   return { ok: true }
@@ -562,13 +583,15 @@ export async function changeTranslationLocale(
 
   if (existing) return { ok: false, error: 'locale_exists' }
 
-  const { error: txError } = await supabase
+  const { data: moved, error: txError } = await supabase
     .from('blog_translations')
     .update({ locale: toLocale })
     .eq('post_id', postId)
     .eq('locale', fromLocale)
+    .select('id')
 
   if (txError) return { ok: false, error: txError.message }
+  if (!moved?.length) return { ok: false, error: 'not_found' }
 
   const { data: post } = await supabase
     .from('blog_posts')
@@ -578,11 +601,14 @@ export async function changeTranslationLocale(
     .single()
 
   if (post && post.locale === fromLocale) {
-    await supabase
+    const { data: changed, error: postError } = await supabase
       .from('blog_posts')
       .update({ locale: toLocale })
       .eq('id', postId)
       .eq('site_id', siteId)
+      .select('id')
+    if (postError) return { ok: false, error: postError.message }
+    if (!changed?.length) return { ok: false, error: 'not_found' }
   }
 
   revalidateBlogHub(siteId)
@@ -597,6 +623,7 @@ export async function removeTranslationLocale(
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  locale = toDbLocale(locale)
 
   // Verify post belongs to this site
   const { data: postCheck } = await supabase
@@ -607,12 +634,15 @@ export async function removeTranslationLocale(
     .maybeSingle()
   if (!postCheck) return { ok: false, error: 'not_found' }
 
-  const { data: translations } = await supabase
+  const { data: translations, error: readError } = await supabase
     .from('blog_translations')
-    .select('locale')
+    .select('locale, slug')
     .eq('post_id', postId)
+  if (readError) return { ok: false, error: readError.message }
 
-  if (!translations || translations.length <= 1) {
+  // Antes do último idioma: o que nunca foi salvo não tem linha a proteger.
+  if (!translations?.some(t => t.locale === locale)) return { ok: false, error: 'locale_not_found' }
+  if (translations.length <= 1) {
     return { ok: false, error: 'last_locale' }
   }
 
@@ -624,6 +654,11 @@ export async function removeTranslationLocale(
 
   if (error) return { ok: false, error: error.message }
 
+  // A linha já saiu: limpa o cache público do idioma removido e dos que ficam.
+  for (const tx of translations) {
+    await afterWrite('revalidate', postId, () => revalidateBlogPostSeo(siteId, postId, tx.locale as string, tx.slug as string))
+  }
+
   const { data: post } = await supabase
     .from('blog_posts')
     .select('locale')
@@ -634,15 +669,18 @@ export async function removeTranslationLocale(
   if (post && post.locale === locale) {
     const remaining = translations.filter(t => t.locale !== locale)
     if (remaining[0]) {
-      await supabase
+      const { data: changed, error: postError } = await supabase
         .from('blog_posts')
         .update({ locale: remaining[0].locale as string })
         .eq('id', postId)
         .eq('site_id', siteId)
+        .select('id')
+      if (postError) return { ok: false, error: postError.message }
+      if (!changed?.length) return { ok: false, error: 'not_found' }
     }
   }
 
-  revalidateBlogHub(siteId)
+  await afterWrite('hub', postId, () => revalidateBlogHub(siteId))
   return { ok: true }
 }
 
@@ -797,7 +835,7 @@ export async function createPostFromPipeline(
   pipelineItemId: string,
   locale: string,
   scheduledFor?: string,
-): Promise<{ ok: true; postId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; postId: string; notScheduled?: true } | { ok: false; error: string }> {
   const ctx = await getSiteContext()
   siteId = ctx.siteId
   await requireEditScope(siteId)
@@ -817,7 +855,10 @@ export async function createPostFromPipeline(
     .single()
 
   if (itemErr || !item) return { ok: false, error: 'Pipeline item not found' }
-  if (item.blog_post_id) return { ok: false, error: 'Item already linked to a blog post' }
+  // Data pedida e não aplicada: a tela precisa avisar em vez de dar o sucesso normal.
+  const existing = (postId: string) =>
+    ({ ok: true as const, postId, ...(scheduledFor ? { notScheduled: true as const } : {}) })
+  if (item.blog_post_id) return existing(item.blog_post_id as string)
 
   const isPt = locale === 'pt-BR'
   const title = (isPt ? item.title_pt : item.title_en) ?? item.title_pt ?? item.title_en ?? 'Untitled'
@@ -840,8 +881,15 @@ export async function createPostFromPipeline(
   })
   if (!result.ok) return result
 
+  // Conteúdo que não gravou: desfaz o post recém-criado em vez de entregá-lo vazio.
+  const discard = async (error: string) => {
+    const { error: deleteError } = await svc.from('blog_posts').delete().eq('id', result.postId)
+    if (deleteError) Sentry.captureException(deleteError, { tags: { component: 'blog-actions', action: 'pipeline-discard' } })
+    return { ok: false as const, error }
+  }
+
   if (excerpt || contentPatch) {
-    await svc
+    const { data: written, error } = await svc
       .from('blog_translations')
       .update({
         ...(excerpt ? { excerpt } : {}),
@@ -849,26 +897,58 @@ export async function createPostFromPipeline(
       })
       .eq('post_id', result.postId)
       .eq('locale', locale)
+      .select('id')
+    if (error || !written?.length) return discard(error?.message ?? 'content_not_saved')
   }
 
   // Transfer category + cover image to blog post
   if (item.category || item.cover_image_url) {
-    await svc.from('blog_posts').update({
+    const { data: written, error } = await svc.from('blog_posts').update({
       ...(item.category ? { category: item.category } : {}),
       ...(item.cover_image_url ? { cover_image_url: item.cover_image_url } : {}),
-    }).eq('id', result.postId)
+    }).eq('id', result.postId).select('id')
+    if (error || !written?.length) return discard(error?.message ?? 'content_not_saved')
   }
 
   const { linkPostToItem } = await import('@/lib/pipeline/blog-link')
   const linkResult = await linkPostToItem(pipelineItemId, result.postId, siteId, user.id)
   if (!linkResult.ok) {
     console.error('[createPostFromPipeline] link failed:', linkResult.error)
+    // Sem vínculo o post fica solto: apaga só o desta chamada, e só se ninguém mexeu nele.
+    // DUPLICATE é o contrário: outro item já usa este post, então ele fica.
+    if (linkResult.code !== 'DUPLICATE') {
+      const { data: removed, error: removeError } = await svc
+        .from('blog_posts')
+        .delete()
+        .eq('id', result.postId)
+        .eq('status', 'idea')
+        .is('published_at', null)
+        .select('id')
+      if (removeError || !removed?.length) {
+        Sentry.captureException(removeError ?? new Error('unlinked post not removed'), {
+          tags: { component: 'blog-actions', action: 'pipeline-unlinked-discard' },
+        })
+      }
+    }
+    revalidateBlogHub(siteId)
+
+    if (linkResult.code === 'ALREADY_LINKED') {
+      const { data: winner } = await svc
+        .from('content_pipeline')
+        .select('blog_post_id')
+        .eq('id', pipelineItemId)
+        .eq('site_id', siteId)
+        .single()
+      if (winner?.blog_post_id) return existing(winner.blog_post_id as string)
+    }
+    return { ok: false, error: linkResult.error }
   }
 
   if (scheduledFor && result.ok) {
     const moveResult = await movePost(result.postId, 'scheduled', scheduledFor)
     if (!moveResult.ok) {
       console.error('[createPostFromPipeline] schedule failed:', moveResult)
+      return { ok: true, postId: result.postId, notScheduled: true }
     }
   }
 

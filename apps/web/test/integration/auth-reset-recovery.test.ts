@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
 import { Client } from 'pg'
-import { skipIfNoGoTrue } from '../helpers/db-skip'
+import { localDbUrl, skipIfNoGoTrue } from '../helpers/db-skip'
 
 const jar = new Map<string, string>()
 vi.mock('next/headers', () => ({
@@ -55,7 +55,7 @@ describe.skipIf(skipIfNoGoTrue())('reset de senha pelo link do e-mail', () => {
     const pedido = await c.auth.resetPasswordForEmail(u.email, { redirectTo: APP })
     if (pedido.error) throw pedido.error
     const pg = new Client({
-      connectionString: process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+      connectionString: localDbUrl(),
     })
     await pg.connect()
     const { rows } = await pg

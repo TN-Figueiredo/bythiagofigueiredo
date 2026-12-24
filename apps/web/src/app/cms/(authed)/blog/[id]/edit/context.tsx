@@ -8,14 +8,17 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useState,
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
 import type { EditorState, EditorAction, VersionContent } from './types'
 import { useAutosave } from '@/app/cms/(authed)/_shared/editor/use-autosave'
 import type { SaveMode } from '@/app/cms/(authed)/_shared/editor/use-autosave'
+import { isLocaleError, LOCALE_ERROR_MESSAGES, toDbLocale } from '@/lib/cms/blog-locale'
 
 /* ------------------------------------------------------------------ */
 /*  Snapshot helpers                                                  */
@@ -53,8 +56,9 @@ export function buildSavePayload(snap: ReturnType<typeof buildSnapshot>): Record
     excerpt: snap.excerpt || undefined,
     content_json: snap.contentJson,
     content_html: snap.contentHtml || null,
-    meta_title: snap.metaTitle || undefined,
-    meta_description: snap.metaDescription || undefined,
+    // null grava vazio: apagado à mão volta a herdar (undefined manteria o antigo).
+    meta_title: snap.metaTitle || null,
+    meta_description: snap.metaDescription || null,
     og_image_url: snap.ogImageUrl || undefined,
     cover_image_url: snap.coverImageUrl || undefined,
     tag_id: snap.selectedTagId ?? undefined,
@@ -81,6 +85,7 @@ const EditorDispatchContext = createContext<
 interface AutosaveContextValue {
   state: string
   hasUnsavedChanges: boolean
+  mode: SaveMode
 }
 
 const AutosaveContext = createContext<AutosaveContextValue | null>(null)
@@ -89,6 +94,14 @@ interface SaveActionsContextValue {
   saveNow: () => Promise<{ ok: boolean }> | void
   /** Antes de publicar ou agendar: false se o texto mais recente não pôde ser gravado. */
   flush: () => Promise<boolean>
+  /** Há texto ainda não gravado, contando o que acabou de ser digitado. */
+  isDirty: () => boolean
+  /** "Descartar" ao sair: larga o pendente sem gravar nem copiar. */
+  discardPending: () => void
+  /** Larga o idioma recusado por post no ar; false se não houve essa recusa. */
+  dropRefused: () => boolean
+  /** Apaga o idioma no servidor, depois de qualquer salvamento em andamento. */
+  removeLocale: (lang: 'pt' | 'en') => Promise<{ ok: boolean; error?: string }>
 }
 
 const SaveActionsContext = createContext<SaveActionsContextValue | null>(null)
@@ -112,6 +125,8 @@ const NO_SAVE = new Set<EditorAction['type']>([
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
   // Idioma recém-criado não tem título: o servidor recusaria.
   'ADD_VERSION',
+  // A remoção já foi gravada pela própria action.
+  'REMOVE_VERSION',
   'PUBLISH', 'UPDATE_PUBLISHED', 'STATUS_CONFIRMED', 'SET_WORDS',
 ])
 
@@ -128,6 +143,7 @@ interface EditorProviderProps {
     locale: string,
     input: Record<string, unknown>,
   ) => Promise<{ ok: boolean; error?: string }>
+  removeLocaleAction?: (id: string, locale: string) => Promise<{ ok: boolean; error?: string }>
   createPostAction?: (input: {
     title: string
     locale: string
@@ -136,7 +152,7 @@ interface EditorProviderProps {
   children: ReactNode
 }
 
-export function EditorProvider({ initialState, saveFn, saveAction, createPostAction, children }: EditorProviderProps) {
+export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleAction, createPostAction, children }: EditorProviderProps) {
   const [state, dispatch] = useReducer(editorReducer, initialState)
 
   // Stable dispatch — never changes reference identity across re-renders
@@ -160,13 +176,21 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
   const postIdRef = useRef(state.postId)
   postIdRef.current = state.postId
 
+  const removeLocaleRef = useRef(removeLocaleAction)
+  removeLocaleRef.current = removeLocaleAction
+
+  // Código da última recusa do servidor; some quando um salvamento dá certo.
+  const saveErrorRef = useRef<string | undefined>(undefined)
+
   // Derive saveFn from saveAction if saveFn is not explicitly provided
   const derivedSaveFn = useCallback(async (data: Record<string, unknown>) => {
     const action = saveActionRef.current
     const pid = postIdRef.current
     if (!action || !pid) return { ok: false, error: 'no_save_action' }
-    const locale = activeLangRef.current === 'pt' ? 'pt-BR' : 'en'
-    return action(pid, locale, data)
+    const result = await action(pid, toDbLocale(activeLangRef.current), data)
+    saveErrorRef.current = result.ok ? undefined : result.error
+    // Recusa de idioma não muda sozinha: repetir não adianta.
+    return isLocaleError(result.error) ? { ...result, retry: false } : result
   }, [])
 
   const effectiveSaveFn = saveFn ?? (saveAction ? derivedSaveFn : noopSaveFn)
@@ -198,11 +222,28 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       // Publicado: vai ao ar só o que estava na tela no clique.
       return autosave.forceSave(payload, { untilLatest: stateRef.current.shared.status !== 'published' })
     },
+    isDirty: autosave.isDirty,
+    discardPending: () => autosave.discard({ keepCopy: false }),
     flush: async () => {
       if (!unsavedRef.current) return true
       return (await autosave.forceSave(buildSavePayload(fieldsRef.current))).ok
     },
-  }), [autosave.forceSave])
+    // Idioma que o servidor não cria (post no ar): larga o envio pendente, com cópia local.
+    dropRefused: () => {
+      if (saveErrorRef.current !== 'post_live') return false
+      saveErrorRef.current = undefined
+      autosave.discard()
+      return true
+    },
+    // Um envio em andamento poderia recriar a linha depois de apagada: espera antes.
+    removeLocale: async (lang: 'pt' | 'en') => {
+      const action = removeLocaleRef.current
+      const pid = postIdRef.current
+      if (!action || !pid) return { ok: false, error: 'no_remove_action' }
+      await autosave.whenIdle()
+      return action(pid, toDbLocale(lang))
+    },
+  }), [autosave.forceSave, autosave.discard, autosave.isDirty, autosave.whenIdle])
 
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {
@@ -212,9 +253,16 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       toast.info('Rascunho salvo')
     }
     if (prev !== 'error' && autosave.state === 'error') {
-      toast.error('Erro ao salvar — tente novamente')
+      const code = saveErrorRef.current
+      if (isLocaleError(code)) toast.error(LOCALE_ERROR_MESSAGES[code], { id: code })
+      else saveFailedToast(`save-failed:blog:${state.postId}`, 'Não salvou. O texto continua na tela: não feche a página até aparecer "Rascunho salvo".')
     }
   }, [autosave.state])
+
+  // Todo envio aceito muda lastSavedAt, inclusive o que já saiu velho (estado 'unsaved').
+  useEffect(() => {
+    if (autosave.lastSavedAt) toast.dismiss(`save-failed:blog:${state.postId}`)
+  }, [autosave.lastSavedAt])
 
   // Keep refs for values used by dispatchAndSave so its identity stays stable
   const scheduleSaveRef = useRef(autosave.scheduleSave)
@@ -252,7 +300,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
 
     const promise = actionFn({
       title: version.title,
-      locale: current.activeLang === 'pt' ? 'pt-BR' : 'en',
+      locale: toDbLocale(current.activeLang),
       status: 'draft',
     }).then(result => {
       if (result.ok) {
@@ -271,7 +319,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
   return (
     <EditorStateContext.Provider value={state}>
       <EditorDispatchContext.Provider value={dispatchAndSave}>
-        <AutosaveContext.Provider value={{ state: autosave.state, hasUnsavedChanges: autosave.hasUnsavedChanges }}>
+        <AutosaveContext.Provider value={{ state: autosave.state, hasUnsavedChanges: autosave.hasUnsavedChanges, mode: saveMode }}>
           <SaveActionsContext.Provider value={saveActions}>
             <EphemeralContext.Provider value={{ isEphemeral, ensurePostCreated }}>
               {children}

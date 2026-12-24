@@ -1,8 +1,9 @@
 'use client'
 
-import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState } from 'react'
+import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState, useRef } from 'react'
+import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import { AutosaveGate, useAutosaveGateRef } from './use-autosave'
-import { Toaster } from 'sonner'
 import type { RoteiroContentV3 } from '@/lib/pipeline/roteiro-schemas'
 import type { SectionData } from '@/lib/pipeline/sections'
 import type { PillarId } from '@/lib/pipeline/pillars'
@@ -103,6 +104,8 @@ export function VideoEditorClient({
   const [ideia, setIdeia] = useState(initial.ideia)
   const [roteiro, setRoteiro] = useState(initial.roteiro)
   const [version, setVersion] = useState(initialState.version)
+  const versionRef = useRef(version)
+  versionRef.current = version
 
   // Autosave pause: mirrors `useCanEditContent()` (view-mode / published-lock) into a ref the
   // save callbacks below read at call time. <AutosaveGate> (inside the provider) keeps it live.
@@ -115,7 +118,8 @@ export function VideoEditorClient({
   const abJoinFacts = initial.abJoinFacts ?? { youtubeVideoId: null, thumbnailHqUrl: null, durationSeconds: null }
   const winnerVariantId = initial.winnerVariantId ?? null
 
-  const onSaveSuccess = useCallback((_rev: number, v: number) => setVersion(v), [])
+  // Na ref também: o envio seguinte sai antes do próximo render.
+  const onSaveSuccess = useCallback((_rev: number, v: number) => { versionRef.current = v; setVersion(v) }, [])
 
   const ideiaPt = useVideoSection({ itemId: initialState.itemId, sectionBase: 'ideia', lang: 'pt', format: 'video', itemVersion: version, initialData: seedWithRev(initial.ideia.pt, initialSections.ideia_pt), onSaveSuccess })
   const ideiaEn = useVideoSection({ itemId: initialState.itemId, sectionBase: 'ideia', lang: 'en', format: 'video', itemVersion: version, initialData: seedWithRev(initial.ideia.en, initialSections.ideia_en), onSaveSuccess })
@@ -137,12 +141,34 @@ export function VideoEditorClient({
     await hook.save()
   }, [ideiaPt, ideiaEn, canEditRef])
 
-  const saveTitle = useCallback(async (lang: 'pt' | 'en', title: string) => {
-    if (!canEditRef.current) return // view mode / published lock — never persist content
-    const res = await saveVideoTitle(initialState.itemId, lang, title, version)
-    if (res.ok) setVersion(res.version)
-    setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
-  }, [initialState.itemId, version, canEditRef])
+  // O título não passa pelas seções: o que ainda não foi aceito fica aqui.
+  const titlePendingRef = useRef<Partial<Record<'pt' | 'en', string>>>({})
+  const titleRunningRef = useRef<Partial<Record<'pt' | 'en', Promise<void>>>>({})
+  const [titleDirty, setTitleDirty] = useState(false)
+  const syncTitleDirty = useCallback(() => setTitleDirty(Object.keys(titlePendingRef.current).length > 0), [])
+
+  const saveTitle = useCallback((lang: 'pt' | 'en', title: string) => {
+    if (!canEditRef.current) return Promise.resolve() // view mode / published lock — never persist content
+    titlePendingRef.current[lang] = title
+    syncTitleDirty()
+    const toastId = `save-failed:video-title:${initialState.itemId}:${lang}`
+    const running = (async () => {
+      // Falhou (recusa ou exceção): segue pendente, e a saída da tela tenta de novo.
+      const res = await saveVideoTitle(initialState.itemId, lang, title, versionRef.current).catch(() => null)
+      if (res?.ok) {
+        setVersion(res.version)
+        versionRef.current = res.version
+        if (titlePendingRef.current[lang] === title) delete titlePendingRef.current[lang]
+        syncTitleDirty()
+        toast.dismiss(toastId)
+      } else if (titlePendingRef.current[lang] === title) {
+        saveFailedToast(toastId, 'Não salvou o título. Ele continua na tela: salve de novo antes de sair.')
+      }
+      setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
+    })()
+    titleRunningRef.current[lang] = running
+    return running
+  }, [initialState.itemId, canEditRef, syncTitleDirty])
 
   const saveRoteiro = useCallback(async (lang: 'pt' | 'en', content: RoteiroContentV3, opts?: { force?: boolean }) => {
     // CREATE-from-empty path passes { force: true }: the seed is dispatched in the SAME tick as
@@ -209,15 +235,36 @@ export function VideoEditorClient({
     return { ok: false as const, error: res.error }
   }, [])
 
-  const anyDirty = ideiaPt.isDirty || ideiaEn.isDirty || roteiroPt.isDirty || roteiroEn.isDirty || postprodPt.isDirty || postprodEn.isDirty || publishPt.isDirty || publishEn.isDirty
+  const anyDirty = ideiaPt.isDirty || ideiaEn.isDirty || roteiroPt.isDirty || roteiroEn.isDirty || postprodPt.isDirty || postprodEn.isDirty || publishPt.isDirty || publishEn.isDirty || titleDirty
   const anySaving = ideiaPt.isSaving || ideiaEn.isSaving || roteiroPt.isSaving || roteiroEn.isSaving || postprodPt.isSaving || postprodEn.isSaving || publishPt.isSaving || publishEn.isSaving
+  const sections = [ideiaPt, ideiaEn, roteiroPt, roteiroEn, postprodPt, postprodEn, publishPt, publishEn]
+  const sectionsRef = useRef(sections)
+  sectionsRef.current = sections
+  const hasPendingChanges = useCallback(
+    () => sectionsRef.current.some((s) => s.isPending()) || Object.keys(titlePendingRef.current).length > 0,
+    [],
+  )
+  /** false: sobrou mudança sem gravar. */
   const saveAll = useCallback(async () => {
-    if (!canEditRef.current) return // ⌘S / nav-guard flush — view mode / published lock never persists
-    await Promise.all([
-      ideiaPt.save(), ideiaEn.save(), roteiroPt.save(), roteiroEn.save(),
-      postprodPt.save(), postprodEn.save(), publishPt.save(), publishEn.save(),
-    ])
-  }, [ideiaPt, ideiaEn, roteiroPt, roteiroEn, postprodPt, postprodEn, publishPt, publishEn, canEditRef])
+    if (!canEditRef.current) return !hasPendingChanges() // ⌘S / nav-guard flush — view mode / published lock never persists
+    // Uma gravação por vez: título e seções sobem a versão do mesmo item, e cada recusa já
+    // deixou a versão nova guardada para a tentativa seguinte.
+    await Promise.all(Object.values(titleRunningRef.current))
+    for (const s of sectionsRef.current) {
+      await s.save()
+      if (s.isPending()) await s.save()
+    }
+    for (const lang of ['pt', 'en'] as const) {
+      const title = titlePendingRef.current[lang]
+      if (title !== undefined) await saveTitle(lang, title)
+    }
+    return !hasPendingChanges()
+  }, [saveTitle, hasPendingChanges, canEditRef])
+  const discardPending = useCallback(() => {
+    titlePendingRef.current = {}
+    setTitleDirty(false)
+    sectionsRef.current.forEach((s) => s.discard())
+  }, [])
 
   // Live section-content map (unwrapped) keyed by getSectionKey output — StageBody reads
   // postprod_<lang>/publish_<lang> off this and parses the content with the section schemas.
@@ -246,7 +293,9 @@ export function VideoEditorClient({
     saveRoteiro,
     appendSiblings,
     hasUnsavedChanges: anyDirty,
+    hasPendingChanges,
     saveAll,
+    discardPending,
     autosaveState: anySaving ? 'saving' : anyDirty ? 'unsaved' : 'saved',
     sections: sectionsContent,
     abJoinFacts: initial.abJoinFacts,
@@ -257,7 +306,7 @@ export function VideoEditorClient({
     publishVideo,
   }), [
     ideia, roteiro, versions, initial.pillar, initial.durationRange, saveIdeia, saveTitle, saveRoteiro, appendSiblings,
-    anyDirty, anySaving, saveAll, sectionsContent, initial.abJoinFacts, initial.winnerVariantId,
+    anyDirty, anySaving, hasPendingChanges, saveAll, discardPending, sectionsContent, initial.abJoinFacts, initial.winnerVariantId,
     savePostprod, savePublish, advanceToRecorded, publishVideo,
   ])
 
@@ -267,12 +316,6 @@ export function VideoEditorClient({
         <AutosaveGate canEditRef={canEditRef} />
         <VideoDataProvider value={data}>
           <EditorShell />
-          <Toaster
-            theme="dark"
-            position="bottom-center"
-            duration={2800}
-            toastOptions={{ style: { borderRadius: '999px', boxShadow: 'var(--shadow-pop)' } }}
-          />
         </VideoDataProvider>
       </VideoEditorProvider>
     </VideoEditorErrorBoundary>

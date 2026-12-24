@@ -93,7 +93,7 @@ function inlineStyles(html: string, css: string): string {
   try {
     return inline(html)
   } catch {
-    const body = DOMPurify.sanitize(html, { ...PURIFY_OPTIONS, RETURN_DOM: true }) as unknown as Element
+    const body = DOMPurify.sanitize(html, { ...PURIFY_OPTIONS, RETURN_DOM: true })
     for (const el of Array.from(body.querySelectorAll('[style]'))) {
       const probe = el.cloneNode(false) as Element
       try {
@@ -122,7 +122,7 @@ export function sanitizeForEmail(html: string, typeColor: string): string {
   // 2. Last cleaning, returning the tree. Everything below edits nodes and
   //    attributes only: never rewrite the serialized HTML as text, a match
   //    inside an attribute value turns that value into new markup.
-  const body = DOMPurify.sanitize(inlined, { ...PURIFY_OPTIONS, RETURN_DOM: true }) as unknown as Element
+  const body = DOMPurify.sanitize(inlined, { ...PURIFY_OPTIONS, RETURN_DOM: true })
 
   for (const el of Array.from(body.querySelectorAll('[style]'))) {
     el.setAttribute('style', compressDeclarations(el.getAttribute('style') ?? ''))

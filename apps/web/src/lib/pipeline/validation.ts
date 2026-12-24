@@ -282,3 +282,29 @@ export function scoreFromRow(row: ScorableRow): number {
     language: row.language ?? undefined,
   }).overall
 }
+
+/** O client sem tipos gerados não prova a forma da linha; quem lê confere aqui. */
+export function isRow(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+/** `scoreFromRow` para uma linha lida com SCORE_SECTIONS_SELECT. */
+export function scoreSelectedRow(row: Record<string, unknown>): number {
+  return scoreFromRow({
+    title_pt: textOrNull(row.title_pt),
+    title_en: textOrNull(row.title_en),
+    hook: textOrNull(row.hook),
+    synopsis: textOrNull(row.synopsis),
+    body_content: textOrNull(row.body_content),
+    tags: Array.isArray(row.tags) ? row.tags.filter((t): t is string => typeof t === 'string') : null,
+    production_checklist: row.production_checklist,
+    format_metadata: row.format_metadata,
+    format: textOrNull(row.format) ?? '',
+    sections: scoreSections(row),
+    language: textOrNull(row.language),
+  })
+}

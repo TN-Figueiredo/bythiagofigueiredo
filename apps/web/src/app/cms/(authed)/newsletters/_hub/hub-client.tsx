@@ -2,6 +2,7 @@
 
 import { type ReactNode, useCallback, useMemo, useState, useTransition } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import { useRememberHubQuery } from '../../_shared/hub-query'
 import { BarChart3, Kanban, CalendarDays, Workflow, Users, FlaskConical, Plus, Bell, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import type { NewsletterHubSharedData, TabId } from './hub-types'
@@ -38,6 +39,7 @@ export function HubClient({ sharedData, defaultTab, children, tabLabels, allType
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  useRememberHubQuery('cms:newsletters-hub', searchParams.toString())
   const [, startTransition] = useTransition()
   const activeTab = (searchParams.get('tab') as TabId) || defaultTab
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)

@@ -33,11 +33,16 @@ export function StageSeo() {
   const lang = state.activeLang
   const audit = version.seoAudit
   const canEdit = state.editMode !== 'view'
-  const titleStatus = charStatus(version.metaTitle.length, [40, 60])
-  const descStatus = charStatus(version.metaDesc.length, [120, 160])
+  // Campo de SEO vazio herda o título/resumo atual (é o que o site usa).
+  const effectiveTitle = version.metaTitle || version.title
+  const effectiveDesc = version.metaDesc || version.excerpt
+  const titleInherited = !version.metaTitle && !!version.title
+  const descInherited = !version.metaDesc && !!version.excerpt
+  const titleStatus = charStatus(effectiveTitle.length, [40, 60])
+  const descStatus = charStatus(effectiveDesc.length, [120, 160])
 
-  const serpTitle = version.metaTitle || version.title || 'Sem título'
-  const serpDesc = version.metaDesc || version.excerpt || 'Sem descrição'
+  const serpTitle = effectiveTitle || 'Sem título'
+  const serpDesc = effectiveDesc || 'Sem descrição'
   const serpUrl = `bythiagofigueiredo.com/blog/${lang}/${version.slug || '...'}`
 
   const useTitle = (t: string) => {
@@ -135,7 +140,8 @@ export function StageSeo() {
         <div className="seo-field-head">
           <label htmlFor="seo-meta-title" className="flabel">Meta título</label>
           <span data-testid="meta-title-counter" className={`charcount ${titleStatus.cls}`}>
-            {version.metaTitle.length} chars · {titleStatus.label}
+            {effectiveTitle.length} chars · {titleStatus.label}
+            {titleInherited ? ' · herdado do título' : ''}
           </span>
         </div>
         <input
@@ -145,7 +151,7 @@ export function StageSeo() {
           onChange={(e) =>
             dispatch({ type: 'SET_FIELD', field: 'metaTitle', value: e.target.value })
           }
-          placeholder="Título para buscadores"
+          placeholder={version.title || 'Título para buscadores'}
           className="finput"
           readOnly={!canEdit}
         />
@@ -156,7 +162,8 @@ export function StageSeo() {
         <div className="seo-field-head">
           <label htmlFor="seo-meta-desc" className="flabel">Meta descrição</label>
           <span data-testid="meta-desc-counter" className={`charcount ${descStatus.cls}`}>
-            {version.metaDesc.length} chars · {descStatus.label}
+            {effectiveDesc.length} chars · {descStatus.label}
+            {descInherited ? ' · herdado do resumo' : ''}
           </span>
         </div>
         <textarea
@@ -166,7 +173,7 @@ export function StageSeo() {
           onChange={(e) =>
             dispatch({ type: 'SET_FIELD', field: 'metaDesc', value: e.target.value })
           }
-          placeholder="Descrição para buscadores"
+          placeholder={version.excerpt || 'Descrição para buscadores'}
           className="finput"
           readOnly={!canEdit}
         />

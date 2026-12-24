@@ -14,6 +14,7 @@ import { revalidateBlogPostSeo } from '@/lib/seo/cache-invalidation'
 import { parseMdxFrontmatter, SeoExtrasValidationError } from '@/lib/seo/frontmatter'
 import { trackMediaUsage } from '@/lib/media/track-usage'
 import { compileJsonContent } from '@/lib/cms/compile-json'
+import { ensureTranslation, findIncompleteLanguages, toDbLocale } from '@/lib/cms/blog-locale'
 import { sanitizeForLike } from '@/lib/pipeline/sanitize'
 import type { JSONContent } from '@tiptap/core'
 import type { ZodIssue } from 'zod'
@@ -48,10 +49,16 @@ export type SavePostActionResult =
   | { ok: false; error: 'compile_failed'; message: string }
   | { ok: false; error: 'invalid_seo_extras'; details: ZodIssue[] }
   | { ok: false; error: 'db_error'; message: string }
+  | { ok: false; error: 'post_live' | 'slug_taken' }
 
 // supabase-js não lança: a falha de escrita volta em `error`.
 function writeFailed(error: { message: string }) {
   return { ok: false as const, error: 'db_error' as const, message: error.message }
+}
+
+// 0 linhas não vem como erro: sem conferir, o "salvo" seria falso.
+function writeProblem({ data, error }: { data: unknown[] | null; error: { message: string } | null }): string | null {
+  return error?.message ?? (data?.length ? null : 'not_found')
 }
 
 export async function savePost(
@@ -73,12 +80,22 @@ export async function savePost(
   }
 
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
+  locale = toDbLocale(locale)
+  // O update do repositório não insere: a linha do idioma tem de existir antes.
+  const ensure = () => ensureTranslation(getSupabaseServiceClient(), id, locale, {
+    title: input.title,
+    slug: input.slug,
+    content_mdx: '',
+  })
 
   // TipTap JSON path — compile JSON to HTML, skip MDX pipeline entirely
   // Deep-clone to strip Next.js client reference proxies that block property access in server actions
   if (input.content_json && Object.keys(input.content_json).length > 0) {
     const plainJson = JSON.parse(JSON.stringify(input.content_json)) as JSONContent
     const compiled = await compileJsonContent(plainJson)
+
+    const ensured = await ensure()
+    if (!ensured.ok) return ensured
 
     try {
       await postRepo().update(id, {
@@ -111,25 +128,28 @@ export async function savePost(
       if (input.notes !== undefined) txPatch.notes = input.notes && input.notes.length > 0 ? input.notes : null
       if (input.pull_quote !== undefined) txPatch.pull_quote = input.pull_quote || null
       if (input.key_points !== undefined) txPatch.key_points = input.key_points && input.key_points.length > 0 ? input.key_points : null
-      const { error } = await supabase
+      const failed = writeProblem(await supabase
         .from('blog_translations')
         .update(txPatch)
         .eq('post_id', id)
         .eq('locale', locale)
-      if (error) return writeFailed(error)
+        .select('id'))
+      if (failed) return writeFailed({ message: failed })
     } catch (e) {
       return { ok: false, error: 'db_error' as const, message: e instanceof Error ? e.message : String(e) }
     }
 
     {
       const supabase = getSupabaseServiceClient()
-      const postPatch: Record<string, unknown> = { locale }
+      const postPatch: Record<string, unknown> = {}
       if (input.tag_id !== undefined) postPatch.tag_id = input.tag_id
       if (input.category !== undefined) postPatch.category = input.category
       if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
       if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
-      const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
-      if (error) return writeFailed(error)
+      if (Object.keys(postPatch).length > 0) {
+        const failed = writeProblem(await supabase.from('blog_posts').update(postPatch).eq('id', id).select('id'))
+        if (failed) return writeFailed({ message: failed })
+      }
     }
 
     if (input.hashtag_ids !== undefined) {
@@ -174,6 +194,9 @@ export async function savePost(
     }
   }
 
+  const ensured = await ensure()
+  if (!ensured.ok) return ensured
+
   try {
     await postRepo().update(id, {
       ...(input.cover_image_url !== undefined ? { cover_image_url: input.cover_image_url } : {}),
@@ -201,13 +224,15 @@ export async function savePost(
 
   {
     const supabase = getSupabaseServiceClient()
-    const postPatch: Record<string, unknown> = { locale }
+    const postPatch: Record<string, unknown> = {}
     if (input.tag_id !== undefined) postPatch.tag_id = input.tag_id
     if (input.category !== undefined) postPatch.category = input.category
     if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
     if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
-    const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
-    if (error) return writeFailed(error)
+    if (Object.keys(postPatch).length > 0) {
+      const failed = writeProblem(await supabase.from('blog_posts').update(postPatch).eq('id', id).select('id'))
+      if (failed) return writeFailed({ message: failed })
+    }
   }
 
   // Workaround: @tn-figueiredo/cms@0.2.0 `UpdatePostInput.translation` does
@@ -225,12 +250,13 @@ export async function savePost(
   if (seoExtras !== null) {
     try {
       const supabase = getSupabaseServiceClient()
-      const { error } = await supabase
+      const failed = writeProblem(await supabase
         .from('blog_translations')
         .update({ seo_extras: seoExtras })
         .eq('post_id', id)
         .eq('locale', locale)
-      if (error) return writeFailed(error)
+        .select('id'))
+      if (failed) return writeFailed({ message: failed })
     } catch (e) {
       return {
         ok: false,
@@ -252,12 +278,13 @@ export async function savePost(
 
     if (Object.keys(txPatch).length > 0) {
       const supabase = getSupabaseServiceClient()
-      const { error } = await supabase
+      const failed = writeProblem(await supabase
         .from('blog_translations')
         .update(txPatch)
         .eq('post_id', id)
         .eq('locale', locale)
-      if (error) return writeFailed(error)
+        .select('id'))
+      if (failed) return writeFailed({ message: failed })
     }
   }
 
@@ -283,8 +310,20 @@ export async function savePost(
   return { ok: true, postId: id }
 }
 
-export async function publishPost(id: string): Promise<void> {
+export async function publishPost(
+  id: string,
+): Promise<void | { ok: false; error: 'incomplete_language'; message: string }> {
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
+  const db = getSupabaseServiceClient()
+  const check = await findIncompleteLanguages(db, [id])
+  if (!check.ok) throw new Error(check.error)
+  const message = check.problems.get(id)
+  if (message) {
+    // Post já no ar segue atualizando: a trava é só para quem vai entrar no ar.
+    const { data: current, error } = await db.from('blog_posts').select('status').eq('id', id).maybeSingle()
+    if (error) throw new Error(error.message)
+    if (current?.status !== 'published') return { ok: false, error: 'incomplete_language', message }
+  }
   const post = await postRepo().publish(id)
   // Daqui para baixo o post já está no ar: nada pode fazer a ação falhar.
   for (const tx of post.translations) {
@@ -413,11 +452,12 @@ export async function saveCoverImage(
     return { ok: false, error: 'invalid_url' }
   }
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const failed = writeProblem(await supabase
     .from('blog_posts')
     .update({ cover_image_url: url })
     .eq('id', postId)
-  if (error) return { ok: false, error: error.message }
+    .select('id'))
+  if (failed) return { ok: false, error: failed }
   return { ok: true }
 }
 
@@ -536,11 +576,12 @@ export async function saveDistributionPlan(
     }
   }
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase
+  const failed = writeProblem(await supabase
     .from('blog_posts')
     .update({ distribution_plan: plan })
     .eq('id', postId)
-  if (error) return { ok: false, error: 'db_error' }
+    .select('id'))
+  if (failed) return { ok: false, error: 'db_error' }
   return { ok: true }
 }
 
@@ -569,20 +610,23 @@ export async function savePostField(
   }
 
   const supabase = getSupabaseServiceClient()
+  locale = toDbLocale(locale)
 
   if (POST_LEVEL_FIELDS.has(field)) {
-    const { error } = await supabase
+    const failed = writeProblem(await supabase
       .from('blog_posts')
       .update({ [field]: value })
       .eq('id', postId)
-    if (error) return { ok: false, error: 'db_error' }
+      .select('id'))
+    if (failed) return { ok: false, error: 'db_error' }
   } else {
-    const { error } = await supabase
+    const failed = writeProblem(await supabase
       .from('blog_translations')
       .update({ [field]: value })
       .eq('post_id', postId)
       .eq('locale', locale)
-    if (error) return { ok: false, error: 'db_error' }
+      .select('id'))
+    if (failed) return { ok: false, error: 'db_error' }
   }
 
   if (SEO_FIELDS.has(field)) {

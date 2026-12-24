@@ -68,7 +68,11 @@ export function InspDistribuicao() {
                 const postId = state.postId
                 if (!postId) return
                 await run(async () => {
-                  await publishPost(postId)
+                  const refused = await publishPost(postId)
+                  if (refused) {
+                    toast.error(refused.message)
+                    return
+                  }
                   dispatch({
                     type: 'UPDATE_PUBLISHED',
                     publishedAt: new Date().toISOString(),

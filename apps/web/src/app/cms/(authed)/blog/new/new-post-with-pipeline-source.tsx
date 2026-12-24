@@ -1,6 +1,7 @@
 'use client'
 
-import { PostEditionEditor } from './post-edition-editor'
+import { useState } from 'react'
+import { PostEditionEditor, type DraftState } from './post-edition-editor'
 import { PipelineSourcePicker } from './pipeline-source-picker'
 import { searchPipelineItems, createPostFromPipeline } from '@/app/cms/(authed)/blog/actions'
 
@@ -21,15 +22,19 @@ export function NewPostWithPipelineSource({
   supportedLocales,
   siteId,
 }: Props) {
+  const [draft, setDraft] = useState<DraftState>('empty')
+
   return (
     <>
-      <PipelineSourcePicker
+      {/* Post já criado: escolher do pipeline criaria um segundo. */}
+      {draft !== 'created' && <PipelineSourcePicker
+        unsavedText={draft === 'text'}
         siteId={siteId}
         supportedLocales={supportedLocales}
         defaultLocale={defaultLocale}
         onSearch={(q) => searchPipelineItems(siteId, q)}
         onCreate={createPostFromPipeline}
-      />
+      />}
       <PostEditionEditor
         locale={locale}
         tagId={tagId}
@@ -37,6 +42,7 @@ export function NewPostWithPipelineSource({
         tags={tags}
         supportedLocales={supportedLocales}
         siteId={siteId}
+        onDraftState={setDraft}
       />
     </>
   )

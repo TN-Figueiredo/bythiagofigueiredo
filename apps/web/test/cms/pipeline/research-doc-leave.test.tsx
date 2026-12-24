@@ -6,7 +6,9 @@ import type { ResearchItemFull } from '@/lib/pipeline/research-types'
 import { ResearchDoc } from '@/app/cms/(authed)/pipeline/research/_components/research-doc'
 
 const save = vi.hoisted(() => vi.fn())
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+// Um objeto só, como o roteador do Next: um novo a cada render reenviaria o texto que falhou.
+const router = vi.hoisted(() => ({ refresh: () => {} }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/app/cms/(authed)/pipeline/research/actions', () => ({ saveResearchItem: save, updateResearchStatus: vi.fn() }))
 vi.mock('@/app/cms/(authed)/pipeline/research/_components/tiptap-editor', () => ({
   TipTapEditor: ({ onChange }: { onChange: (html: string) => void }) => (
@@ -96,5 +98,37 @@ describe('ResearchDoc: leaving with text not stored', () => {
     view.unmount()
     await act(async () => answers[0]!(fail)); await flush(5000)
     expect(sent()).toEqual(['v1'])
+  })
+
+  // v1 sai no clique; v2 é digitado e enfileirado durante a espera.
+  const typeWhileWaiting = async () => {
+    save.mockImplementation(hang)
+    open()
+    type('v1'); await flush(700)
+    leave(); await flush()
+    type('v2'); await flush(700)
+    await act(async () => answers[0]!({ ok: true })); await flush()
+    expect(followed).not.toHaveBeenCalled()
+    expect(sent()).toEqual(['v1', 'v2'])
+  }
+
+  it('waits for the text typed while leaving', async () => {
+    await typeWhileWaiting()
+    await act(async () => answers[1]!({ ok: true })); await flush()
+    expect(followed).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns when the text typed while leaving is not stored', async () => {
+    await typeWhileWaiting()
+    await act(async () => answers[1]!(fail)); await flush()
+    expect(followed).not.toHaveBeenCalled()
+    expect(screen.getByText('Descartar')).toBeTruthy()
+  })
+
+  it('keeps one time limit for the whole wait', async () => {
+    await typeWhileWaiting()
+    await flush(4000 - 700)
+    expect(followed).not.toHaveBeenCalled()
+    expect(screen.getByText('Descartar')).toBeTruthy()
   })
 })

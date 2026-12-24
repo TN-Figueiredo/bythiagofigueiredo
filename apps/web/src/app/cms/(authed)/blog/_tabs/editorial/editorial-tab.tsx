@@ -88,7 +88,7 @@ export function EditorialTab({
       pipelineItemId: string,
       loc: string,
       scheduledFor?: string,
-    ): Promise<{ ok: boolean; postId?: string }> => {
+    ): Promise<{ ok: boolean; postId?: string; notScheduled?: true }> => {
       const result = await createPostFromPipeline(sid, pipelineItemId, loc, scheduledFor)
       if (result.ok) {
         router.refresh()
@@ -108,7 +108,7 @@ export function EditorialTab({
           toast.success(tpl.replace('{count}', String(result.count)))
           router.refresh()
         } else {
-          toast.error(strings?.common?.couldntMove ?? "Couldn't publish")
+          toast.error(result.message ?? strings?.common?.couldntMove ?? "Couldn't publish")
         }
       })
     },

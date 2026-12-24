@@ -5,6 +5,7 @@ import { socialConfigSchema } from '@/lib/social/schemas';
 import type { SocialConfig } from '@/lib/social/types';
 import { ensureTrackedLink } from '@/lib/links/auto-link';
 import { revalidateTag } from 'next/cache';
+import { findIncompleteLanguages } from '@/lib/cms/blog-locale';
 
 const LOCK_KEY = 'cron:publish-scheduled';
 const JOB = 'publish-scheduled';
@@ -21,10 +22,30 @@ export async function POST(req: Request): Promise<Response> {
   const nowIso = new Date().toISOString();
 
   return withCronLock(supabase, LOCK_KEY, runId, JOB, async () => {
+    // Posts que ficaram agendados por idioma incompleto: vão para o registro do cron.
+    const blocked: string[] = [];
+
     async function updateBlogPosts() {
+      const due = await supabase
+        .from('blog_posts')
+        .select('id')
+        .eq('status', 'scheduled')
+        .lte('scheduled_for', nowIso);
+      if (due.error) throw new Error(`blog_posts: ${due.error.message ?? 'read failed'}`);
+      const ids = (due.data ?? []).map((p) => p.id as string);
+      if (ids.length === 0) return [];
+
+      // Sem conseguir ler os idiomas, nenhum blog vai ao ar nesta rodada.
+      const check = await findIncompleteLanguages(supabase, ids);
+      if (!check.ok) throw new Error(`blog_translations: ${check.error}`);
+      for (const [id, message] of check.problems) blocked.push(`blog_posts ${id}: ${message}`);
+      const ready = ids.filter((id) => !check.problems.has(id));
+      if (ready.length === 0) return [];
+
       const res = await supabase
         .from('blog_posts')
         .update({ status: 'published', published_at: nowIso })
+        .in('id', ready)
         .eq('status', 'scheduled')
         .lte('scheduled_for', nowIso)
         .select('id, site_id, locale, social_config, blog_translations(locale, slug)');
@@ -69,6 +90,8 @@ export async function POST(req: Request): Promise<Response> {
       errors.push(reason instanceof Error ? reason.message : String(reason));
       if (reason instanceof Error && reason.stack) stacks.push(reason.stack);
     }
+
+    errors.push(...blocked);
 
     const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 

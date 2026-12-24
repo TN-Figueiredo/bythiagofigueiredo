@@ -12,7 +12,7 @@ const nl = vi.hoisted(() => ({
   sendNow: vi.fn(),
 }))
 const blog = vi.hoisted(() => ({ savePost: vi.fn(), movePost: vi.fn() }))
-const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() }))
+const toast = vi.hoisted(() => ({ dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast }))
 vi.mock('next/navigation', () => ({
@@ -600,7 +600,28 @@ describe('blog/[id]: adicionar idioma', () => {
     return ctx
   }
 
-  it.each(['draft', 'published'])('%s: criar o idioma vazio não prende nele', async (status) => {
+  it('published: o + EN avisa e não troca de idioma', async () => {
+    const m = await mountEn('published')
+
+    expect(m.lang()).toBe('pt')
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('iria ao ar'), { id: 'post_live' })
+  })
+
+  it('servidor recusa o idioma (post no ar): volta ao PT sem repetir nem perder o texto', async () => {
+    const m = await mountEn('draft')
+    m.save.mockResolvedValue({ ok: false, error: 'post_live' })
+    const gravar = vi.spyOn(localStorage, 'setItem')
+    await m.dispatch({ type: 'SET_TITLE', title: 'New' })
+    await m.toPt() // o envio é recusado
+    await m.toPt()
+
+    expect(m.lang()).toBe('pt')
+    expect(m.save).toHaveBeenCalledTimes(1)
+    expect(m.dirty()).toBe(false)
+    expect(gravar).toHaveBeenCalledWith(expect.stringMatching(/^editor-recovered-p1-/), expect.stringContaining('New'))
+  })
+
+  it.each(['draft'])('%s: criar o idioma vazio não prende nele', async (status) => {
     const m = await mountEn(status)
     expect(m.lang()).toBe('en')
     await m.toPt()

@@ -8,7 +8,9 @@ import type {
   CategoryInfo,
 } from './types'
 import { EMPTY_VERSION } from './types'
-import { deriveSlug, STAGE_MAP } from './helpers'
+import { slugSuffix, STAGE_MAP } from './helpers'
+import { generateTagSlug } from '@/lib/cms/slug'
+import { isLivePost } from '@/lib/cms/blog-locale'
 
 /* ------------------------------------------------------------------ */
 /*  ServerData — shape provided by the server page                    */
@@ -167,8 +169,11 @@ export function editorReducer(
       const version = state.content[lang]
       if (!version) return state
       const patch: Partial<VersionContent> = { title: action.title }
-      if (!version.slugTouched) {
-        patch.slug = deriveSlug(action.title)
+      // No ar, agendado ou já publicado: o endereço nunca muda sozinho.
+      const frozen = isLivePost(state.shared.status) || Object.values(state.content).some(v => v?.publishedAt)
+      const base = generateTagSlug(action.title)
+      if (!version.slugTouched && !frozen && base) {
+        patch.slug = base + (version.slugSuffix ?? '')
       }
       return updateActiveVersion(state, patch)
     }
@@ -184,11 +189,16 @@ export function editorReducer(
     case 'SET_WORDS':
       return updateActiveVersion(state, { words: action.words, readTime: action.readTime })
 
-    case 'SET_SLUG':
+    case 'SET_SLUG': {
+      const touched = action.touched ?? true
+      const version = state.content[state.activeLang]
+      // Regenerar do título volta à regra automática, com o sufixo.
+      const base = !touched && version ? generateTagSlug(version.title) : ''
       return updateActiveVersion(state, {
-        slug: action.slug,
-        slugTouched: action.touched ?? true,
+        slug: base ? base + (version?.slugSuffix ?? '') : action.slug,
+        slugTouched: touched,
       })
+    }
 
     case 'SET_EXCERPT':
       return updateActiveVersion(state, { excerpt: action.excerpt })
@@ -272,7 +282,8 @@ export function editorReducer(
         ...state,
         content: {
           ...state.content,
-          [action.lang]: { ...EMPTY_VERSION },
+          // Idioma novo usa o sufixo do post: título repetido não colide.
+          [action.lang]: { ...EMPTY_VERSION, slugSuffix: state.content[state.activeLang]?.slugSuffix },
         },
         activeLang: action.lang,
       }
@@ -344,10 +355,14 @@ export function editorReducer(
 export function buildInitialState(data: ServerData): EditorState {
   const lang: 'pt' | 'en' = data.locale === 'en' ? 'en' : 'pt'
 
+  const frozen = isLivePost(data.status) || !!data.publishedAt
+  const ownSuffix = slugSuffix(data.title, data.slug)
+
   const version: VersionContent = {
     title: data.title,
     slug: data.slug,
-    slugTouched: data.slug.length > 0,
+    slugTouched: data.slug.length > 0 && (frozen || ownSuffix === null),
+    slugSuffix: ownSuffix ?? '',
     excerpt: data.excerpt,
     body: (data.contentJson as JSONContent) ?? null,
     bodyHtml: data.contentHtml ?? '',
@@ -374,10 +389,12 @@ export function buildInitialState(data: ServerData): EditorState {
   for (const sib of data.siblings ?? []) {
     const sibLang: 'pt' | 'en' = sib.locale.startsWith('en') ? 'en' : 'pt'
     if (sibLang === lang) continue
+    const sibSuffix = slugSuffix(sib.title, sib.slug)
     content[sibLang] = {
       title: sib.title,
       slug: sib.slug,
-      slugTouched: sib.slug.length > 0,
+      slugTouched: sib.slug.length > 0 && (frozen || !!sib.publishedAt || sibSuffix === null),
+      slugSuffix: sibSuffix || ownSuffix || '',
       excerpt: sib.excerpt,
       body: (sib.contentJson as JSONContent) ?? null,
       bodyHtml: sib.contentHtml ?? '',

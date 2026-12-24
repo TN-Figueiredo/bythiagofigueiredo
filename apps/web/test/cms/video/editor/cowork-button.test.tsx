@@ -11,7 +11,7 @@ vi.mock('@/lib/pipeline/cowork-deeplink', () => ({
   openCowork: (...args: unknown[]) => openCowork(...args),
 }))
 vi.mock('sonner', () => ({
-  toast: { success: (...args: unknown[]) => toastSuccess(...args) },
+  toast: { dismiss: vi.fn(), success: (...args: unknown[]) => toastSuccess(...args) },
 }))
 
 const seed: VideoEditorState = {
