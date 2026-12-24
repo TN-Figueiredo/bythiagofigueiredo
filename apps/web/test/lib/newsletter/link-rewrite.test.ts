@@ -145,6 +145,21 @@ describe('rewriteLinksUnified', () => {
     expect(result.html).toContain('?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=my-newsletter"')
   })
 
+  it.each([
+    ['&quot;', '"'],
+    ['&lt;', '<'],
+    ['&gt;', '>'],
+    ['&nbsp;', '\u00a0'],
+  ])('decodes %s before storing', async (entity, char) => {
+    await run(`<a href="https://a.test/?q=${entity}x">x</a>`)
+    expect(db.rows[0]!.destination_url).toBe(`https://a.test/?q=${char}x`)
+  })
+
+  it('decodes each entity once', async () => {
+    await run('<a href="https://a.test/?q=&amp;quot;">x</a>')
+    expect(db.rows[0]!.destination_url).toBe('https://a.test/?q=&quot;')
+  })
+
   it('keeps the destination utm values when it already has them', async () => {
     const result = await run('<a href="https://example.com?utm_source=existing">x</a>')
     expect(db.rows[0]).toMatchObject({ utm_source: null, utm_medium: null, utm_campaign: null })

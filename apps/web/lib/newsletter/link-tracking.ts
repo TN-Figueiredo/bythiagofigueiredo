@@ -31,8 +31,9 @@ function replaceAnchorHref(
   return html.replace(TAG, (tag) => tag.replace(ANCHOR_HREF, fn))
 }
 
-// An href read from the HTML still carries the entity; the address it names does not.
-const decodeHref = (href: string) => href.replace(/&amp;/g, '&')
+// An href read from the HTML still carries the entities; the address it names does not.
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&lt;': '<', '&gt;': '>', '&nbsp;': '\u00a0' }
+const decodeHref = (href: string) => href.replace(/&(?:amp|quot|lt|gt|nbsp);/g, (e) => ENTITIES[e]!)
 
 // ---------------------------------------------------------------------------
 // Legacy tracker — encodes the destination URL inline in the click-tracking
