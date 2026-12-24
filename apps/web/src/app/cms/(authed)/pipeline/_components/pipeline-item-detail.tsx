@@ -69,6 +69,8 @@ interface Props {
   item: ItemData
   history: HistoryEntry[]
   dependencies: Dependency[]
+  /** Server clock at render time. */
+  nowMs: number
 }
 
 function hasPendingChanges(item: ItemData): boolean {
@@ -105,6 +107,7 @@ function ActiveTabSync({ activeTab, onTabChange }: { activeTab: string; onTabCha
 
 // ─── SectionPanel ──────────────────────────────────────────────────────────────
 interface SectionPanelProps {
+  nowMs: number
   sectionDef: SectionDefinition
   activeSub: string | null
   lang: string
@@ -142,7 +145,7 @@ function extractMisplacedSeo(sections: Record<string, SectionData>, lang: string
   }
 }
 
-function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCode, itemTitle, sections, format, stage, tags, hook, synopsis, siteId, vvsScore, blogPostId, blogSlug, socialPostId }: SectionPanelProps) {
+function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCode, itemTitle, sections, format, stage, tags, hook, synopsis, siteId, vvsScore, blogPostId, blogSlug, socialPostId, nowMs }: SectionPanelProps) {
   const sectionType = sectionDef.subSections
     ? (activeSub ?? sectionDef.subSections[0]?.key ?? sectionDef.key)
     : sectionDef.key
@@ -239,7 +242,7 @@ function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCo
         <EmptySection sectionLabel={title} itemCode={itemCode} sectionKey={sectionKey} />
       )}
 
-      <SaveFooter isDirty={section.isDirty} updatedAt={section.updatedAt ?? undefined} />
+      <SaveFooter nowMs={nowMs} isDirty={section.isDirty} updatedAt={section.updatedAt ?? undefined} />
     </div>
   )
 }
@@ -295,7 +298,7 @@ function CoverImageSection({
 }
 
 // ─── PipelineItemDetail ────────────────────────────────────────────────────────
-export function PipelineItemDetail({ item: initialItem, history, dependencies }: Props) {
+export function PipelineItemDetail({ item: initialItem, history, dependencies, nowMs }: Props) {
   const router = useRouter()
   const [item, setItem] = useState(initialItem)
   const [titlePt, setTitlePt] = useState(item.title_pt || '')
@@ -700,6 +703,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies }:
                   </div>
                 )}
                 <SectionPanel
+                  nowMs={nowMs}
                   key={`${tabActiveTab}-${activeSub ?? ''}-${tabLang}`}
                   sectionDef={activeDef}
                   activeSub={activeSub}

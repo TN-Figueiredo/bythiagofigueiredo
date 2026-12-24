@@ -1,5 +1,6 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -43,6 +44,8 @@ interface InstagramAccountData {
 }
 
 export interface InstagramSectionProps {
+  /** Server clock at render time. */
+  nowMs: number
   accounts: InstagramAccountData[]
   readOnly: boolean
   oauthConfigured?: boolean
@@ -80,6 +83,7 @@ export function InstagramSection({
   isPreview = false,
   handleMismatch = null,
   siteTimezone = 'America/Sao_Paulo',
+  nowMs,
 }: InstagramSectionProps) {
   const canAdminSite = useCanAdminSite()
   const router = useRouter()
@@ -110,6 +114,7 @@ export function InstagramSection({
       {accounts.map((account) => (
         <InstagramAccountCard
           key={account.id}
+          nowMs={nowMs}
           account={account}
           readOnly={readOnly}
           oauthConfigured={oauthConfigured}
@@ -146,7 +151,9 @@ function InstagramAccountCard({
   siteTimezone,
   existingLocales,
   onRemove,
+  nowMs,
 }: {
+  nowMs: number
   account: InstagramAccountData
   readOnly: boolean
   oauthConfigured: boolean
@@ -220,7 +227,7 @@ function InstagramAccountCard({
       ? oauthErrorText('not_configured')
       : undefined
 
-  const now = Date.now()
+  const now = useNowMs(nowMs)
   const state = resolveCardState(account, now)
   const isSyncing = hasOpenSyncRow(account)
   const showStale = !isSyncing && isStale(account, now, state)
@@ -846,7 +853,7 @@ function InstagramAccountCard({
           <div className="space-y-1">
             {account.sync_logs.slice(0, 5).map((log, i) => (
               <div key={i} className="flex items-center gap-2 text-xs">
-                <span className="text-slate-500">{new Date(log.created_at).toLocaleDateString()}</span>
+                <span className="text-slate-500">{new Date(log.created_at).toLocaleDateString('en-US', { timeZone: siteTimezone })}</span>
                 <span className={log.status === 'completed' ? 'text-green-400' : log.status === 'failed' ? 'text-red-400' : 'text-slate-400'}>
                   {log.status}
                 </span>

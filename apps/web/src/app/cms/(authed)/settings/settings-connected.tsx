@@ -115,6 +115,8 @@ interface InstagramAccountData {
 }
 
 interface Props {
+  /** Server clock at render time. */
+  nowMs: number
   site: SiteData
   newsletterTypes: NewsletterTypeData[]
   blogCadence: BlogCadenceData[]
@@ -1261,6 +1263,7 @@ export function SettingsConnected({
     aiCrawlersBlocked: false,
   },
   readOnly = false,
+  nowMs,
 }: Props) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -1423,6 +1426,7 @@ export function SettingsConnected({
           )}
           {activeSection === 'instagram' && (
             <InstagramSection
+              nowMs={nowMs}
               accounts={instagramAccounts ?? []}
               readOnly={readOnly}
               oauthConfigured={instagramOAuthConfigured}
