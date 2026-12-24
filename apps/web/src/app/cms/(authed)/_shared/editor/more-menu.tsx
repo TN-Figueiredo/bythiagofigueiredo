@@ -75,7 +75,7 @@ export function MoreMenu({ status, onSendTest, onDuplicate, onSendNow, onDelete,
         <MoreVertical size={16} />
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-48">
+        <div data-holding className="absolute top-full right-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-48">
           {items.map((item, i) => {
             if (item === 'separator') return <div key={`sep-${i}`} className="h-px bg-[#1f2937] my-1" />
             if (item.href) {

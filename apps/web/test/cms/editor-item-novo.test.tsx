@@ -8,15 +8,23 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 
 const nl = vi.hoisted(() => ({ saveEdition: vi.fn(), createEdition: vi.fn() }))
 const blog = vi.hoisted(() => ({ savePost: vi.fn(), createPost: vi.fn() }))
-const tiptap = vi.hoisted(() => ({ upload: null as null | ((file: File) => Promise<string | null>) }))
+const tiptap = vi.hoisted(() => ({
+  upload: null as null | ((file: File) => Promise<string | null>),
+  gallery: null as null | (() => void),
+}))
+const act_ = vi.hoisted(() => ({
+  duplicateEdition: vi.fn(), uploadNewsletterImage: vi.fn(),
+  movePost: vi.fn(), deleteHubPost: vi.fn(), duplicatePost: vi.fn(), uploadAsset: vi.fn(),
+}))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/dynamic', () => ({
-  default: () => (props: { content?: unknown; onChange?: (json: object, html: string) => void; onImageUpload?: (file: File) => Promise<string | null> }) => {
+  default: () => (props: { content?: unknown; onChange?: (json: object, html: string) => void; onImageUpload?: (file: File) => Promise<string | null>; onOpenGallery?: () => void }) => {
     if (!('content' in props)) return null
     if (props.onImageUpload) tiptap.upload = props.onImageUpload
+    if (props.onOpenGallery) tiptap.gallery = props.onOpenGallery
     const doc = props.content as { content?: { content?: { text?: string }[] }[] } | null
     return (
       <textarea
@@ -31,22 +39,24 @@ vi.mock('next/dynamic', () => ({
   },
 }))
 vi.mock('@/lib/cms/site-admin-context', () => ({ useCanAdminSite: () => true, AdminOnlyNote: () => null }))
-vi.mock('@/app/cms/(authed)/_shared/media/media-gallery-modal', () => ({ MediaGalleryModal: () => null }))
+vi.mock('@/app/cms/(authed)/_shared/media/media-gallery-modal', () => ({ MediaGalleryModal: (p: { open: boolean; onClose: () => void }) =>
+    p.open ? <div role="dialog"><button type="button" onClick={p.onClose}>Fechar galeria</button></div> : null,
+}))
 vi.mock('@/app/cms/(authed)/media/actions', () => ({ trackMediaUsageAction: vi.fn() }))
 vi.mock('@/app/cms/(authed)/newsletters/actions', () => ({
   ...nl,
-  sendTestEmail: vi.fn(), scheduleEdition: vi.fn(), sendNow: vi.fn(), duplicateEdition: vi.fn(),
+  sendTestEmail: vi.fn(), scheduleEdition: vi.fn(), sendNow: vi.fn(),
   deleteEdition: vi.fn(), cancelEdition: vi.fn(), revertToDraft: vi.fn(), renderEmailPreview: vi.fn(),
-  uploadNewsletterImage: vi.fn(), retryEdition: vi.fn(),
+  duplicateEdition: act_.duplicateEdition, uploadNewsletterImage: act_.uploadNewsletterImage, retryEdition: vi.fn(),
 }))
 
 vi.mock('@/app/cms/(authed)/blog/actions', () => ({
-  createPost: blog.createPost, deleteHubPost: vi.fn(), duplicatePost: vi.fn(),
-  removeTranslationLocale: vi.fn(), movePost: vi.fn(), addLocale: vi.fn(),
+  createPost: blog.createPost, deleteHubPost: act_.deleteHubPost, duplicatePost: act_.duplicatePost,
+  removeTranslationLocale: vi.fn(), movePost: act_.movePost, addLocale: vi.fn(),
 }))
 vi.mock('@/app/cms/(authed)/blog/tag-actions', () => ({ createTag: vi.fn() }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({
-  savePost: blog.savePost, saveCoverImage: vi.fn(), uploadAsset: vi.fn(),
+  savePost: blog.savePost, saveCoverImage: vi.fn(), uploadAsset: act_.uploadAsset,
   searchPosts: vi.fn().mockResolvedValue({ ok: true, posts: [] }),
 }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/hashtag-actions', () => ({ createHashtag: vi.fn() }))
@@ -61,6 +71,7 @@ import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-edit
 import { EditorProvider } from '@/app/cms/(authed)/blog/[id]/edit/context'
 import { DocumentCanvas } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
 import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
+import { captureFocus } from '@/app/cms/(authed)/_shared/editor/new-item-leave'
 
 function deferred<T>() {
   let resolve!: (v: T) => void
@@ -104,7 +115,7 @@ type Edition = NonNullable<Parameters<typeof EditionEditor>[0]['edition']>
 // Strict Mode monta duas vezes, como o next dev.
 const newsletter = (edition: Edition | null) => (
   <StrictMode>
-    <EditionEditor key={edition?.id ?? 'new'} edition={edition} subscriberCount={3} types={[]} nowMs={Date.now()} />
+    <EditionEditor key={edition?.id ?? 'new'} edition={edition} siteId="s1" subscriberCount={3} types={[]} nowMs={Date.now()} />
   </StrictMode>
 )
 const subject = () => screen.getByPlaceholderText(/subject|assunto/i) as HTMLInputElement
@@ -571,7 +582,7 @@ describe('item novo: gravação direta recusada deixa cópia local', () => {
 
 describe('item novo: reload em /new', () => {
   const navigation = (type: string) =>
-    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as unknown as PerformanceEntry])
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type, name: window.location.href } as unknown as PerformanceEntry])
   const marker = (kind: string) => window.sessionStorage.getItem(`cms:new-item:${kind}`)
 
   it('o id é marcado ao criar e apagado ao sair da tela', async () => {
@@ -606,5 +617,246 @@ describe('item novo: reload em /new', () => {
     await tick(3000)
     expect(router.replace).not.toHaveBeenCalled()
     expect(marker(kind)).toBeNull()
+  })
+})
+
+// ─── A troca tem uma trava única ────────────────────────────────────────────
+
+const image = () => new File(['x'], 'a.png', { type: 'image/png' })
+async function readyNewsletter(id: string) {
+  nl.createEdition.mockResolvedValue({ ok: true, editionId: id })
+  const view = render(newsletter(null))
+  change(subject(), 'Assunto')
+  fireEvent.blur(subject())
+  await tick()
+  return view
+}
+async function readyPost(id: string) {
+  blog.createPost.mockResolvedValue({ ok: true, postId: id, slug: 'titulo-1700000000000' })
+  const view = render(postNew())
+  change(screen.getByLabelText('Post title'), 'Título')
+  fireEvent.blur(screen.getByLabelText('Post title'))
+  await tick()
+  return view
+}
+const click = async (name: RegExp | string) => {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+}
+const moreMenu = () => screen.getByRole('button', { name: /more|actions|mais|op[cç]/i })
+const held = async () => {
+  await leaveFields()
+  await tick(5000)
+  expect(router.replace).not.toHaveBeenCalled()
+}
+const released = async () => {
+  await tick(1000)
+  expect(router.replace).toHaveBeenCalledTimes(1)
+}
+
+describe('item novo: ação em curso ou coisa aberta segura a troca', () => {
+  it.each([
+    ['newsletter', readyNewsletter, act_.uploadNewsletterImage, { ok: true, url: 'https://x/a.png' }],
+    ['blog', readyPost, act_.uploadAsset, { url: 'https://x/a.png' }],
+  ] as const)('%s: envio de imagem', async (_kind, ready, upload, result) => {
+    const pending = deferred<unknown>()
+    upload.mockReturnValue(pending.promise)
+    await ready('h1')
+    let done!: Promise<string | null>
+    await act(async () => { done = tiptap.upload!(image()) })
+    await held()
+    await act(async () => { pending.resolve(result); await done })
+    await released()
+  })
+
+  it.each([['newsletter', readyNewsletter], ['blog', readyPost]] as const)('%s: galeria aberta', async (_kind, ready) => {
+    await ready('h2')
+    act(() => tiptap.gallery!())
+    await held()
+    await click('Fechar galeria')
+    await released()
+  })
+
+  it('seletor de arquivo do sistema: segura do clique até escolher ou cancelar', async () => {
+    const input = document.body.appendChild(Object.assign(document.createElement('input'), { type: 'file' }))
+    await readyNewsletter('h3')
+    fireEvent.click(input)
+    await held()
+    fireEvent(input, new Event('cancel', { bubbles: true }))
+    await released()
+    input.remove()
+  })
+
+  it.each([['newsletter', readyNewsletter], ['blog', readyPost]] as const)('%s: menu aberto', async (_kind, ready) => {
+    await ready('h4')
+    const toggle = moreMenu()
+    act(() => { fireEvent.click(toggle) })
+    await held()
+    act(() => { fireEvent.click(toggle) })
+    await released()
+  })
+
+  it('blog: lista de status aberta e mudança de status em curso', async () => {
+    const pending = deferred<{ ok: false; error: string }>()
+    act_.movePost.mockReturnValue(pending.promise)
+    await readyPost('h5')
+    await click(/^draft/i)
+    await held()
+    await click(/idea/i)
+    await held()
+    await act(async () => { pending.resolve({ ok: false, error: 'invalid_transition' }) })
+    await released()
+  })
+
+  it('blog: status que abre outra etapa não troca (os campos não existiriam lá)', async () => {
+    act_.movePost.mockResolvedValue({ ok: true })
+    await readyPost('h6')
+    await click(/^draft/i)
+    await click(/idea/i)
+    await held()
+  })
+
+  it('blog: excluir segura; com exceção, solta', async () => {
+    let fail!: () => void
+    act_.deleteHubPost.mockReturnValue(new Promise((_, reject) => { fail = () => reject(new Error('rede')) }))
+    await readyPost('h7')
+    act(() => { fireEvent.click(moreMenu()) })
+    await click(/delete|excluir/i)
+    const confirm = screen.getByRole('dialog')
+    await act(async () => {
+      fireEvent.click([...confirm.querySelectorAll('button')].at(-1)!)
+    })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /cancel/i })) })
+    await held()
+    await act(async () => { fail() })
+    await released()
+  })
+
+  it.each([
+    ['newsletter', readyNewsletter, act_.duplicateEdition, { ok: true, editionId: 'copia' }],
+    ['blog', readyPost, act_.duplicatePost, { ok: true, newPostId: 'copia' }],
+  ] as const)('%s: duplicar segura e, dando certo, vai só à cópia', async (_kind, ready, duplicate, result) => {
+    const pending = deferred<unknown>()
+    duplicate.mockReturnValue(pending.promise)
+    await ready('h8')
+    act(() => { fireEvent.click(moreMenu()) })
+    await click(/duplicate|duplicar/i)
+    await held()
+    await act(async () => { pending.resolve(result) })
+    await tick(5000)
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+const dek = () => screen.getByTestId('doc-dek')
+function caretAt(el: Element) {
+  const range = window.getSelection()!.getRangeAt(0)
+  expect(el.contains(range.startContainer)).toBe(true)
+  return range.startOffset
+}
+
+describe('item novo: o foco volta ao campo certo', () => {
+  it('resumo do blog, que na tela do post é contenteditable', async () => {
+    const view = await readyPost('f1')
+    change(screen.getByLabelText('Post excerpt'), 'abcdef')
+    await tick(3100)
+    await leaveFields()
+    const before = screen.getByLabelText('Post excerpt') as HTMLTextAreaElement
+    act(() => { before.focus() })
+    before.setSelectionRange(3, 3)
+    view.rerender(postEdit('f1'))
+    await tick(100)
+    expect(document.activeElement).toBe(dek())
+    expect(caretAt(dek())).toBe(3)
+  })
+
+  it('de um contenteditable guarda a posição do cursor', () => {
+    const box = document.body.appendChild(document.createElement('div'))
+    box.setAttribute('data-handoff-field', 'excerpt')
+    box.setAttribute('contenteditable', 'true')
+    box.tabIndex = 0
+    box.textContent = 'abcdef'
+    box.focus()
+    window.getSelection()!.setBaseAndExtent(box.firstChild!, 2, box.firstChild!, 4)
+    expect(captureFocus()).toEqual({ field: 'excerpt', start: 2, end: 4 })
+    box.remove()
+  })
+
+  it('notas da newsletter, recolhidas na tela nova: abre e foca', async () => {
+    const view = await readyNewsletter('f2')
+    await leaveFields()
+    const notes = () => screen.getByPlaceholderText(/internal notes/i) as HTMLTextAreaElement
+    notes().closest('details')!.open = true
+    act(() => { notes().focus() })
+    view.rerender(newsletter(staleEdition('f2')))
+    await tick(100)
+    expect(notes().closest('details')!.open).toBe(true)
+    expect(document.activeElement).toBe(notes())
+  })
+})
+
+describe('item novo: troca logo depois de a pessoa voltar ao campo', () => {
+  const lastPost = () => blog.savePost.mock.calls.at(-1)![2] as { title: string; excerpt: string | null; content_html: string | null }
+
+  it.each([
+    ['título', () => screen.getByLabelText('Post title'), () => screen.getByTestId('doc-title'), () => lastPost().title],
+    ['resumo', () => screen.getByLabelText('Post excerpt'), () => null, () => lastPost().excerpt],
+    ['corpo', () => body(), () => body(), () => lastPost().content_html?.replace(/<\/?p>/g, '')],
+  ] as const)('%s', async (_name, before, after, saved) => {
+    const view = await readyPost('s1')
+    await leaveFields()
+    expect(router.replace).toHaveBeenCalledTimes(1)
+    act(() => { (before() as HTMLElement).focus() })
+    change(before(), 'Texto digitado')
+    view.rerender(postEdit('s1'))
+    await tick(100)
+    const field = after()
+    expect(document.activeElement).toBe(field ?? dek())
+    expect(field ? (field as HTMLTextAreaElement).value : dek().textContent).toBe('Texto digitado')
+    await tick(3100)
+    expect(saved()).toBe('Texto digitado')
+  })
+
+  it('nota', async () => {
+    const view = await readyNewsletter('s2')
+    await leaveFields()
+    const notes = () => screen.getByPlaceholderText(/internal notes/i) as HTMLTextAreaElement
+    act(() => { notes().focus() })
+    change(notes(), 'Nota digitada')
+    view.rerender(newsletter(staleEdition('s2')))
+    await tick(3100)
+    expect(notes().value).toBe('Nota digitada')
+    expect((nl.saveEdition.mock.calls.at(-1)![1] as { notes?: string }).notes).toBe('Nota digitada')
+  })
+
+  it('imagem: o envio termina com a pessoa de volta ao corpo, depois a troca', async () => {
+    const pending = deferred<unknown>()
+    act_.uploadNewsletterImage.mockReturnValue(pending.promise)
+    const view = await readyNewsletter('s3')
+    let done!: Promise<string | null>
+    await act(async () => { done = tiptap.upload!(image()) })
+    await held()
+    act(() => { body().focus() })
+    await act(async () => { pending.resolve({ ok: true, url: 'https://x/a.png' }); change(body(), `foto ${await done}`) })
+    await tick(3100)
+    await leaveFields()
+    act(() => { body().focus() })
+    change(body(), 'foto https://x/a.png legenda')
+    view.rerender(newsletter(staleEdition('s3')))
+    await tick(3100)
+    expect(body().value).toBe('foto https://x/a.png legenda')
+    expect(lastEdition().content_html).toBe('<p>foto https://x/a.png legenda</p>')
+  })
+})
+
+describe('item novo: reload de outra página não reabre o item', () => {
+  it.each([['blog', () => postNew()], ['newsletter', () => newsletter(null)]] as const)('%s', async (kind, screenNew) => {
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { type: 'reload', name: new URL('/cms/outra', window.location.href).href } as unknown as PerformanceEntry,
+    ])
+    window.sessionStorage.setItem(`cms:new-item:${kind}`, 'x1')
+    render(screenNew())
+    await tick(3000)
+    expect(router.replace).not.toHaveBeenCalled()
   })
 })

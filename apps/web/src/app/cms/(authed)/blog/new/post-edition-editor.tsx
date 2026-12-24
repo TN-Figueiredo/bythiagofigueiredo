@@ -200,7 +200,7 @@ function TagSelector({
         <ChevronDown size={10} />
       </button>
       {open && (
-        <div className="absolute top-full left-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-44">
+        <div data-holding className="absolute top-full left-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-44">
           <button
             type="button"
             onClick={() => { onChange(null); setOpen(false) }}
@@ -700,9 +700,17 @@ export function PostEditionEditor({
   }, [postId, readHandoff, router])
 
   // Gravação falhando: fica na tela até a nova tentativa gravar.
-  const canLeave = fromTitle && createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
+  // Fora de 'draft' a tela do post abre noutra etapa, sem os campos onde o foco voltaria.
+  const canLeave = fromTitle && createdHere && persisted && currentStatus === 'draft'
+    && saveState !== 'error' && saveState !== 'offline'
+
+  /** Sair para outro lugar: a troca para a tela do post não pode atropelar. */
+  function goTo(url: string) {
+    leftRef.current = true
+    router.push(url)
+  }
   // Só com tudo gravado e a pessoa fora dos campos: trocar de tela perde o que se digita.
-  useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
+  const holding = useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
   useReopenCreated('blog', !existingPostId, postId, (id) => router.replace(`/cms/blog/${id}/edit`))
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
@@ -778,15 +786,17 @@ export function PostEditionEditor({
   }
 
   async function handleCreateTagInline(name: string): Promise<{ id: string; name: string; color: string; nameTranslations?: Record<string, string> | null } | null> {
-    const result = await createTag({ name })
-    if (!result.ok) {
-      toast.error(result.error === 'name_already_exists' ? 'Tag already exists' : 'Failed to create tag')
-      return null
-    }
-    const newTag = { id: result.tagId, name: name.trim(), color: '#6366f1', nameTranslations: null }
-    setLocalTags(prev => [...prev, newTag])
-    toast.success(`Tag "${name.trim()}" created`)
-    return newTag
+    return holding(async () => {
+      const result = await createTag({ name })
+      if (!result.ok) {
+        toast.error(result.error === 'name_already_exists' ? 'Tag already exists' : 'Failed to create tag')
+        return null
+      }
+      const newTag = { id: result.tagId, name: name.trim(), color: '#6366f1', nameTranslations: null }
+      setLocalTags(prev => [...prev, newTag])
+      toast.success(`Tag "${name.trim()}" created`)
+      return newTag
+    })
   }
 
   function handleMetaTitleChange(value: string) {
@@ -858,29 +868,31 @@ export function PostEditionEditor({
 
   // ── Cover image upload ────────────────────────────────────────────────────
   async function handleCoverUpload(file: File) {
-    const currentPostId = await ensurePostCreated()
-    if (!currentPostId) {
-      toast.error('Cannot upload: post creation failed')
-      return
-    }
+    return holding(async () => {
+      const currentPostId = await ensurePostCreated()
+      if (!currentPostId) {
+        toast.error('Cannot upload: post creation failed')
+        return
+      }
 
-    const toastId = toast.loading('Uploading cover image...')
-    try {
-      const result = await uploadAsset(file, currentPostId)
-      setCoverImageUrl(result.url)
-      fieldsRef.current.coverImageUrl = result.url
-      await saveCoverImage(currentPostId, result.url)
-      toast.success('Cover uploaded', { id: toastId })
-    } catch {
-      toast.error('Upload failed', { id: toastId })
-    }
+      const toastId = toast.loading('Uploading cover image...')
+      try {
+        const result = await uploadAsset(file, currentPostId)
+        setCoverImageUrl(result.url)
+        fieldsRef.current.coverImageUrl = result.url
+        await saveCoverImage(currentPostId, result.url)
+        toast.success('Cover uploaded', { id: toastId })
+      } catch {
+        toast.error('Upload failed', { id: toastId })
+      }
+    })
   }
 
   function handleCoverRemove() {
     setCoverImageUrl(null)
     fieldsRef.current.coverImageUrl = null
     if (postId) {
-      saveCoverImage(postId, null)
+      void holding(() => saveCoverImage(postId, null))
     }
   }
 
@@ -889,7 +901,7 @@ export function PostEditionEditor({
     fieldsRef.current.coverImageUrl = asset.url
     coverGallery.closeGallery()
     if (postId) {
-      saveCoverImage(postId, asset.url)
+      void holding(() => saveCoverImage(postId, asset.url))
       trackMediaUsageAction(asset.id, 'blog_post', postId, 'cover_image').catch(() => {})
     }
   }
@@ -911,18 +923,20 @@ export function PostEditionEditor({
 
   // ── Image upload for TipTap ───────────────────────────────────────────────
   async function handleImageUpload(file: File): Promise<string | null> {
-    const currentPostId = await ensurePostCreated()
-    if (!currentPostId) return null
+    return holding(async () => {
+      const currentPostId = await ensurePostCreated()
+      if (!currentPostId) return null
 
-    const toastId = toast.loading('Uploading image...')
-    try {
-      const result = await uploadAsset(file, currentPostId)
-      toast.success('Image uploaded', { id: toastId })
-      return result.url
-    } catch {
-      toast.error('Upload failed', { id: toastId })
-      return null
-    }
+      const toastId = toast.loading('Uploading image...')
+      try {
+        const result = await uploadAsset(file, currentPostId)
+        toast.success('Image uploaded', { id: toastId })
+        return result.url
+      } catch {
+        toast.error('Upload failed', { id: toastId })
+        return null
+      }
+    })
   }
 
   // ── Preview ───────────────────────────────────────────────────────────────
@@ -938,39 +952,50 @@ export function PostEditionEditor({
 
   // ── Actions ───────────────────────────────────────────────────────────────
   async function handleDuplicate() {
-    if (!postId) return
-    const result = await duplicatePost(postId)
-    if (result.ok) {
-      toast.success('Duplicated')
-      router.push(`/cms/blog/${result.newPostId}/edit`)
-    } else {
-      toast.error('Duplicate failed')
-    }
+    return holding(async () => {
+      if (!postId) return
+      const result = await duplicatePost(postId)
+      if (result.ok) {
+        toast.success('Duplicated')
+        goTo(`/cms/blog/${result.newPostId}/edit`)
+      } else {
+        toast.error('Duplicate failed')
+      }
+    })
   }
 
   async function handleDelete() {
-    if (!postId) return
-    const wasLeft = leftRef.current
-    leftRef.current = true
-    const result = await deleteHubPost(postId)
-    if (result.ok) {
-      toast.success('Deleted')
-      router.push('/cms/blog')
-    } else {
-      leftRef.current = wasLeft
-      toast.error(`Delete failed: ${result.error}`)
-    }
+    return holding(async () => {
+      if (!postId) return
+      const wasLeft = leftRef.current
+      leftRef.current = true
+      try {
+        const result = await deleteHubPost(postId)
+        if (result.ok) {
+          toast.success('Deleted')
+          router.push('/cms/blog')
+        } else {
+          leftRef.current = wasLeft
+          toast.error(`Delete failed: ${result.error}`)
+        }
+      } catch {
+        leftRef.current = wasLeft
+        toast.error('Delete failed')
+      }
+    })
   }
 
   async function handleRemoveLocale() {
-    if (!postId) return
-    const result = await removeTranslationLocale(postId, locale)
-    if (result.ok) {
-      toast.success('Locale removed')
-      router.push(`/cms/blog/${postId}/edit`)
-    } else {
-      toast.error(result.error === 'last_locale' ? 'Cannot remove the only locale' : 'Failed to remove locale')
-    }
+    return holding(async () => {
+      if (!postId) return
+      const result = await removeTranslationLocale(postId, locale)
+      if (result.ok) {
+        toast.success('Locale removed')
+        goTo(`/cms/blog/${postId}/edit`)
+      } else {
+        toast.error(result.error === 'last_locale' ? 'Cannot remove the only locale' : 'Failed to remove locale')
+      }
+    })
   }
 
   const allExistingLocales = initExistingLocales ?? [locale]
@@ -981,63 +1006,67 @@ export function PostEditionEditor({
   const statusTargets = getValidTargets(currentStatus).filter(s => EDITOR_STATUS_TARGETS.has(s))
 
   async function handleStatusChange(newStatus: string) {
-    if (!postId) return
-    setShowStatusDropdown(false)
+    return holding(async () => {
+      if (!postId) return
+      setShowStatusDropdown(false)
 
-    if (newStatus === 'scheduled') {
-      setShowScheduleModal(true)
-      return
-    }
-
-    // Publicado: gravar aqui poria no ar um texto sem a confirmação.
-    if (currentStatus !== 'published' && hasUnsavedChanges) {
-      // Só publicar exige o texto gravado; arquivar ou voltar a rascunho seguem livres.
-      const { ok } = await forceSave(getSavePayload())
-      if (!ok && newStatus === 'published') {
-        toast.error('Could not save the latest changes. Status not changed.')
+      if (newStatus === 'scheduled') {
+        setShowScheduleModal(true)
         return
       }
-    }
 
-    const result = await movePost(postId, newStatus)
-    if (result.ok) {
-      setCurrentStatus(newStatus)
-      if (isLivePost(newStatus)) wasLiveRef.current = true
-      if (newStatus === 'published' && result.shortUrl) {
-        const copied = await navigator.clipboard.writeText(result.shortUrl).then(() => true).catch(() => false)
-        toast.success(
-          copied ? `Published! Link copied: ${result.shortUrl}` : `Published! Link: ${result.shortUrl}`,
-          { duration: 6000 },
-        )
+      // Publicado: gravar aqui poria no ar um texto sem a confirmação.
+      if (currentStatus !== 'published' && hasUnsavedChanges) {
+        // Só publicar exige o texto gravado; arquivar ou voltar a rascunho seguem livres.
+        const { ok } = await forceSave(getSavePayload())
+        if (!ok && newStatus === 'published') {
+          toast.error('Could not save the latest changes. Status not changed.')
+          return
+        }
+      }
+
+      const result = await movePost(postId, newStatus)
+      if (result.ok) {
+        setCurrentStatus(newStatus)
+        if (isLivePost(newStatus)) wasLiveRef.current = true
+        if (newStatus === 'published' && result.shortUrl) {
+          const copied = await navigator.clipboard.writeText(result.shortUrl).then(() => true).catch(() => false)
+          toast.success(
+            copied ? `Published! Link copied: ${result.shortUrl}` : `Published! Link: ${result.shortUrl}`,
+            { duration: 6000 },
+          )
+        } else {
+          toast.success(newStatus === 'published' ? 'Published!' : `Moved to ${newStatus}`)
+        }
+        if (newStatus === 'published') {
+          leftRef.current = true
+          router.push('/cms/blog')
+        }
       } else {
-        toast.success(newStatus === 'published' ? 'Published!' : `Moved to ${newStatus}`)
+        toast.error(result.error === 'invalid_transition' ? 'Invalid transition' : result.message ?? `Failed: ${result.error}`)
       }
-      if (newStatus === 'published') {
-        leftRef.current = true
-        router.push('/cms/blog')
-      }
-    } else {
-      toast.error(result.error === 'invalid_transition' ? 'Invalid transition' : result.message ?? `Failed: ${result.error}`)
-    }
+    })
   }
 
   async function handleScheduleConfirm(scheduledFor: string) {
-    if (!postId) return
-    setShowScheduleModal(false)
+    return holding(async () => {
+      if (!postId) return
+      setShowScheduleModal(false)
 
-    if (hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
-      toast.error('Could not save the latest changes. Status not changed.')
-      return
-    }
+      if (hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
+        toast.error('Could not save the latest changes. Status not changed.')
+        return
+      }
 
-    const result = await movePost(postId, 'scheduled', scheduledFor)
-    if (result.ok) {
-      setCurrentStatus('scheduled')
-      wasLiveRef.current = true
-      toast.success('Scheduled!')
-    } else {
-      toast.error(result.message ?? `Failed: ${result.error}`)
-    }
+      const result = await movePost(postId, 'scheduled', scheduledFor)
+      if (result.ok) {
+        setCurrentStatus('scheduled')
+        wasLiveRef.current = true
+        toast.success('Scheduled!')
+      } else {
+        toast.error(result.message ?? `Failed: ${result.error}`)
+      }
+    })
   }
 
   useEffect(() => {
@@ -1118,7 +1147,7 @@ export function PostEditionEditor({
   // ── Preview render ────────────────────────────────────────────────────────
   if (showPreview && postId) {
     return (
-      <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
+      <div data-holding className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
         <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
         <MdxPreviewPanel html={previewHtml} onClose={() => setShowPreview(false)} />
       </div>
@@ -1138,6 +1167,7 @@ export function PostEditionEditor({
             href="/cms/blog"
             onClick={(e) => {
               e.preventDefault()
+              leftRef.current = true
               router.back()
             }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
@@ -1154,21 +1184,23 @@ export function PostEditionEditor({
             isPostPersisted={!!postId}
             isSaving={saveState === 'saving'}
             onSwitchLocale={(toLocale) => {
-              router.push(`/cms/blog/${postId}/edit?locale=${toLocale}`)
+              goTo(`/cms/blog/${postId}/edit?locale=${toLocale}`)
             }}
             onAddLocale={async (newLocale) => {
-              if (!postId) return
-              const result = await addLocale(postId, newLocale)
-              if (result.ok) {
-                toast.success('Locale added')
-                router.push(`/cms/blog/${postId}/edit?locale=${newLocale}`)
-              } else {
-                toast.error(
-                  result.error === 'locale_exists' ? 'Locale already exists'
-                    : isLocaleError(result.error) ? LOCALE_ERROR_MESSAGES[result.error]
-                      : 'Failed to add locale',
-                )
-              }
+              await holding(async () => {
+                if (!postId) return
+                const result = await addLocale(postId, newLocale)
+                if (result.ok) {
+                  toast.success('Locale added')
+                  goTo(`/cms/blog/${postId}/edit?locale=${newLocale}`)
+                } else {
+                  toast.error(
+                    result.error === 'locale_exists' ? 'Locale already exists'
+                      : isLocaleError(result.error) ? LOCALE_ERROR_MESSAGES[result.error]
+                        : 'Failed to add locale',
+                  )
+                }
+              })
             }}
           />
 
@@ -1200,7 +1232,7 @@ export function PostEditionEditor({
                 <ChevronDown size={10} />
               </button>
               {showStatusDropdown && statusTargets.length > 0 && (
-                <div className="absolute top-full left-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-44">
+                <div data-holding className="absolute top-full left-0 mt-1 z-50 bg-[#111827] border border-[#374151] rounded-lg shadow-lg py-1 min-w-44">
                   {statusTargets.map((target) => (
                     <button
                       key={target}

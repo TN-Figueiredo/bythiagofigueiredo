@@ -49,7 +49,7 @@ function BubbleLinkEditor({ editor, onClose }: { editor: Editor; onClose: () => 
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex items-center gap-1.5 ml-1.5 pl-1.5 border-l border-gray-600">
+    <form data-holding onSubmit={handleSubmit} className="flex items-center gap-1.5 ml-1.5 pl-1.5 border-l border-gray-600">
       <input
         type="url"
         value={url}

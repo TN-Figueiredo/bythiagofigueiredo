@@ -277,7 +277,7 @@ export function EditionEditor({
   // Gravação falhando: fica na tela até a nova tentativa gravar.
   const canLeave = createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
   // Só com tudo gravado e a pessoa fora dos campos: trocar de tela perde o que se digita.
-  useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
+  const holding = useLeaveWhenIdle(canLeave && !hasUnsavedChanges, leave)
   useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
 
   // Chegou com texto em memória: ele vai ao servidor.
@@ -410,65 +410,77 @@ export function EditionEditor({
 
   // ── Image upload ──────────────────────────────────────────────────────────
   async function handleImageUpload(file: File): Promise<string | null> {
-    if (!editionId) {
-      toast.error('Save the edition first before uploading images')
-      return null
-    }
-    const toastId = toast.loading('Uploading image...')
-    try {
-      const fd = new FormData()
-      fd.append('file', file)
-      fd.append('editionId', editionId)
-      const result = await uploadNewsletterImage(fd)
-      if (result.ok) {
-        toast.success('Image uploaded', { id: toastId })
-        return result.url
+    return holding(async () => {
+      if (!editionId) {
+        toast.error('Save the edition first before uploading images')
+        return null
       }
-      toast.error(`Upload failed: ${result.error}`, { id: toastId })
-      return null
-    } catch {
-      toast.error('Upload failed unexpectedly', { id: toastId })
-      return null
-    }
+      const toastId = toast.loading('Uploading image...')
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        fd.append('editionId', editionId)
+        const result = await uploadNewsletterImage(fd)
+        if (result.ok) {
+          toast.success('Image uploaded', { id: toastId })
+          return result.url
+        }
+        toast.error(`Upload failed: ${result.error}`, { id: toastId })
+        return null
+      } catch {
+        toast.error('Upload failed unexpectedly', { id: toastId })
+        return null
+      }
+    })
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
   async function handleSendTest(email: string) {
-    if (!editionId) return
-    const result = await sendTestEmail(editionId, email)
-    if (result.ok) toast.success(`Test email sent to ${result.sentTo}`)
-    else toast.error(`Test failed: ${TEST_REFUSALS[result.error] ?? result.error}`)
-    setShowSendTestModal(false)
+    return holding(async () => {
+      if (!editionId) return
+      const result = await sendTestEmail(editionId, email)
+      if (result.ok) toast.success(`Test email sent to ${result.sentTo}`)
+      else toast.error(`Test failed: ${TEST_REFUSALS[result.error] ?? result.error}`)
+      setShowSendTestModal(false)
+    })
   }
 
   async function handleDuplicate() {
-    if (!editionId) return
-    const result = await duplicateEdition(editionId)
-    if (result.ok && result.editionId) {
-      toast.success('Duplicated')
-      router.push(`/cms/newsletters/${result.editionId}/edit`)
-    } else {
-      toast.error('Duplicate failed')
-    }
+    return holding(async () => {
+      if (!editionId) return
+      const result = await duplicateEdition(editionId)
+      if (result.ok && result.editionId) {
+        toast.success('Duplicated')
+        leftRef.current = true
+        router.push(`/cms/newsletters/${result.editionId}/edit`)
+      } else {
+        toast.error('Duplicate failed')
+      }
+    })
   }
 
   async function handleDelete(confirmText?: string) {
-    if (!editionId || actionInProgress) return
-    setActionInProgress(true)
-    const wasLeft = leftRef.current
-    leftRef.current = true
-    try {
-      const result = await deleteEdition(editionId, { confirmed: true, confirmText })
-      if (result.ok) {
-        toast.success('Deleted')
-        router.push('/cms/newsletters')
-      } else {
-        leftRef.current = wasLeft
-        toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
+    return holding(async () => {
+      if (!editionId || actionInProgress) return
+      setActionInProgress(true)
+      const wasLeft = leftRef.current
+      leftRef.current = true
+      try {
+        const result = await deleteEdition(editionId, { confirmed: true, confirmText })
+        if (result.ok) {
+          toast.success('Deleted')
+          router.push('/cms/newsletters')
+        } else {
+          leftRef.current = wasLeft
+          toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
+        }
+      } catch {
+          leftRef.current = wasLeft
+          toast.error('Delete failed')
+        } finally {
+        setActionInProgress(false)
       }
-    } finally {
-      setActionInProgress(false)
-    }
+    })
   }
 
   // Agendar e enviar leem o banco: antes, o texto da tela tem de estar gravado.
@@ -490,77 +502,87 @@ export function EditionEditor({
   }
 
   async function handleSchedule(scheduledAt: string) {
-    if (!editionId || actionInProgress) return
-    setActionInProgress(true)
-    try {
-      if (!(await flushBeforeSend())) return
-      const result = await scheduleEdition(editionId, scheduledAt)
-      if (result.ok) {
-        toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
-        setShowScheduleModal(false)
-        showSavedState()
-      } else {
-        toast.error(`Schedule failed: ${result.error}`)
+    return holding(async () => {
+      if (!editionId || actionInProgress) return
+      setActionInProgress(true)
+      try {
+        if (!(await flushBeforeSend())) return
+        const result = await scheduleEdition(editionId, scheduledAt)
+        if (result.ok) {
+          toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
+          setShowScheduleModal(false)
+          showSavedState()
+        } else {
+          toast.error(`Schedule failed: ${result.error}`)
+        }
+      } finally {
+        setActionInProgress(false)
       }
-    } finally {
-      setActionInProgress(false)
-    }
+    })
   }
 
   async function handleSendNow() {
-    if (!editionId || actionInProgress) return
-    setActionInProgress(true)
-    try {
-      if (!(await flushBeforeSend())) return
-      const result = await sendNow(editionId)
-      if (result.ok) {
-        toast.success('Sending to subscribers...')
-        setShowSendNowModal(false)
-        showSavedState()
-      } else {
-        toast.error(`Send failed: ${result.error}`)
+    return holding(async () => {
+      if (!editionId || actionInProgress) return
+      setActionInProgress(true)
+      try {
+        if (!(await flushBeforeSend())) return
+        const result = await sendNow(editionId)
+        if (result.ok) {
+          toast.success('Sending to subscribers...')
+          setShowSendNowModal(false)
+          showSavedState()
+        } else {
+          toast.error(`Send failed: ${result.error}`)
+        }
+      } finally {
+        setActionInProgress(false)
       }
-    } finally {
-      setActionInProgress(false)
-    }
+    })
   }
 
   async function handleUnschedule() {
-    if (!editionId) return
-    const result = await cancelEdition(editionId)
-    if (result.ok) {
-      toast.success('Unscheduled, reverted to draft')
-      router.refresh()
-    } else {
-      toast.error(`Unschedule failed: ${result.error}`)
-    }
+    return holding(async () => {
+      if (!editionId) return
+      const result = await cancelEdition(editionId)
+      if (result.ok) {
+        toast.success('Unscheduled, reverted to draft')
+        router.refresh()
+      } else {
+        toast.error(`Unschedule failed: ${result.error}`)
+      }
+    })
   }
 
   async function handleRetry() {
-    if (!editionId || actionInProgress) return
-    setActionInProgress(true)
-    try {
-      const result = await retryEdition(editionId)
-      if (result.ok) {
-        toast.success('Retrying send...')
-        router.refresh()
-      } else {
-        toast.error(`Retry failed: ${result.error}`)
+    return holding(async () => {
+      if (!editionId || actionInProgress) return
+      setActionInProgress(true)
+      try {
+        const result = await retryEdition(editionId)
+        if (result.ok) {
+          toast.success('Retrying send...')
+          router.refresh()
+        } else {
+          toast.error(`Retry failed: ${result.error}`)
+        }
+      } finally {
+        setActionInProgress(false)
       }
-    } finally {
-      setActionInProgress(false)
-    }
+    })
   }
 
   async function handleRevertToDraft() {
-    if (!editionId) return
-    const result = await revertToDraft(editionId)
-    if (result.ok) {
-      toast.success('Reverted to draft')
-      router.refresh()
-    } else {
-      toast.error(`Revert failed: ${result.error}`)
-    }
+    return holding(async () => {
+      if (!editionId) return
+      const result = await revertToDraft(editionId)
+      if (result.ok) {
+        toast.success('Reverted to draft')
+        router.refresh()
+      } else {
+        toast.error(`Revert failed: ${result.error}`)
+      }
+    })
   }
 
   // ── NavigationGuard save callback ─────────────────────────────────────────
@@ -636,7 +658,7 @@ export function EditionEditor({
 
   if (showPreview && editionId) {
     return (
-      <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
+      <div data-holding className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
         <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
         <EmailPreview
           editionId={editionId}

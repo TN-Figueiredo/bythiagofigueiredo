@@ -14,33 +14,68 @@ function isBusy(): boolean {
   return !!document.activeElement?.closest(BUSY)
 }
 
-/** Chama `leave` só com `ready` e a pessoa fora de campo, diálogo e composição de teclado. */
-export function useLeaveWhenIdle(ready: boolean, leave: () => void): void {
+/** Diálogo, menu e seletor abertos: quem não tem um destes papéis marca com `data-holding`. */
+const OPEN_SURFACE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-holding]'
+
+/** Envolve uma ação: enquanto ela não termina, inclusive por exceção, a troca espera. */
+export type Holding = <T>(action: () => Promise<T>) => Promise<T>
+
+/**
+ * Trava única da troca de tela. Chama `leave` só com `ready` e a pessoa fora de campo e de
+ * composição de teclado, sem ação em curso e sem nada aberto (inclusive o seletor de arquivo).
+ */
+export function useLeaveWhenIdle(ready: boolean, leave: () => void): Holding {
   const composingRef = useRef(false)
+  const actionsRef = useRef(0)
+  const pickerRef = useRef(false)
   const scheduleRef = useRef<() => void>(() => {})
 
   useEffect(() => {
+    const isFileInput = (e: Event) => e.target instanceof HTMLInputElement && e.target.type === 'file'
     const start = () => { composingRef.current = true }
     const end = () => {
       composingRef.current = false
       scheduleRef.current()
     }
-    document.addEventListener('compositionstart', start)
-    document.addEventListener('compositionend', end)
+    const click = (e: Event) => { if (isFileInput(e)) pickerRef.current = true }
+    const picked = (e: Event) => {
+      if (!isFileInput(e)) return
+      pickerRef.current = false
+      scheduleRef.current()
+    }
+    // Com o seletor do sistema aberto a página não recebe toque nem tecla (e nem todo
+    // navegador avisa o cancelamento).
+    const input = () => { pickerRef.current = false }
+    const listeners: [string, (e: Event) => void][] = [
+      ['compositionstart', start], ['compositionend', end], ['click', click],
+      ['change', picked], ['cancel', picked], ['pointerdown', input], ['keydown', input],
+    ]
+    for (const [type, fn] of listeners) document.addEventListener(type, fn, true)
     return () => {
-      document.removeEventListener('compositionstart', start)
-      document.removeEventListener('compositionend', end)
+      for (const [type, fn] of listeners) document.removeEventListener(type, fn, true)
     }
   }, [])
 
   useEffect(() => {
     if (!ready) return
     let timer: ReturnType<typeof setTimeout> | undefined
+    let wasHeld = false
+    const tick = () => {
+      // O compositionend reagenda.
+      if (composingRef.current) return
+      const held = actionsRef.current > 0 || pickerRef.current || isBusy() || !!document.querySelector(OPEN_SURFACE)
+      // Menu fechado não avisa: conferir de novo, e só sair depois de uma folga inteira livre.
+      if (held || wasHeld) {
+        wasHeld = held
+        timer = setTimeout(tick, LEAVE_GRACE_MS)
+        return
+      }
+      leave()
+    }
     const schedule = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => {
-        if (!composingRef.current && !isBusy()) leave()
-      }, LEAVE_GRACE_MS)
+      wasHeld = false
+      timer = setTimeout(tick, LEAVE_GRACE_MS)
     }
     scheduleRef.current = schedule
     document.addEventListener('focusout', schedule)
@@ -51,6 +86,16 @@ export function useLeaveWhenIdle(ready: boolean, leave: () => void): void {
       document.removeEventListener('focusout', schedule)
     }
   }, [ready, leave])
+
+  return useCallback<Holding>(async (action) => {
+    actionsRef.current++
+    try {
+      return await action()
+    } finally {
+      actionsRef.current--
+      scheduleRef.current()
+    }
+  }, [])
 }
 
 // ─── Reload em /new ─────────────────────────────────────────────────────────
@@ -59,7 +104,8 @@ const markerKey = (kind: 'blog' | 'newsletter') => `cms:new-item:${kind}`
 
 function isReload(): boolean {
   const entry = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined
-  return entry?.type === 'reload'
+  // O tipo vale para o documento inteiro: só conta se o reload foi desta página.
+  return entry?.type === 'reload' && new URL(entry.name, window.location.href).pathname === window.location.pathname
 }
 
 /**
@@ -116,8 +162,48 @@ export function captureFocus(): HandoffFocus | null {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
     return { field, start: el.selectionStart, end: el.selectionEnd }
   }
-  const selection = richEditor(el)?.state.selection
-  return { field, start: selection?.from ?? null, end: selection?.to ?? null }
+  const editor = richEditor(el)
+  if (editor) return { field, start: editor.state.selection.from, end: editor.state.selection.to }
+  return { field, ...plainSelection(el) }
+}
+
+/** Posição do cursor, em caracteres, num contenteditable sem editor próprio. */
+function plainSelection(el: Element): { start: number | null; end: number | null } {
+  const selection = window.getSelection()
+  if (!selection?.rangeCount) return { start: null, end: null }
+  const range = selection.getRangeAt(0)
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return { start: null, end: null }
+  const offset = (node: Node, at: number) => {
+    const before = document.createRange()
+    before.selectNodeContents(el)
+    before.setEnd(node, at)
+    return before.toString().length
+  }
+  return { start: offset(range.startContainer, range.startOffset), end: offset(range.endContainer, range.endOffset) }
+}
+
+/** Sem posição conhecida, o fim do texto: nunca o início. */
+function placeCaret(el: Element, start: number | null, end: number | null): void {
+  const point = (at: number | null): [Node, number] => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let left = at
+    let last: Node | null = null
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      last = node
+      const length = node.textContent?.length ?? 0
+      if (left !== null) {
+        if (left <= length) return [node, left]
+        left -= length
+      }
+    }
+    return last ? [last, last.textContent?.length ?? 0] : [el, el.childNodes.length]
+  }
+  const range = document.createRange()
+  range.setStart(...point(start))
+  range.setEnd(...point(end))
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
 }
 
 /** Para a tela antiga: o foco de agora ou, se ela já saiu, o que tinha ao sair. */
@@ -142,7 +228,8 @@ export function useRestoreFocus(focus: HandoffFocus | null | undefined): void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const restore = () => {
       const marked = document.querySelector(`[data-handoff-field="${focus.field}"]`)
-      const el = marked?.matches('input, textarea')
+      // A marca fica no próprio campo ou em volta dele.
+      const el = marked?.matches('input, textarea, [contenteditable="true"]')
         ? marked
         : marked?.querySelector('[contenteditable="true"], textarea')
       // O corpo monta depois da tela.
@@ -159,9 +246,13 @@ export function useRestoreFocus(focus: HandoffFocus | null | undefined): void {
         if (start !== null && end !== null) editor.commands.setTextSelection({ from: start, to: end })
         return
       }
+      // Campo recolhido não recebe foco.
+      el.closest('details')?.setAttribute('open', '')
       ;(el as HTMLElement).focus()
-      if ((el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) && start !== null && end !== null) {
-        el.setSelectionRange(start, end)
+      if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+        if (start !== null && end !== null) el.setSelectionRange(start, end)
+      } else {
+        placeCaret(el, start, end)
       }
     }
     restore()
