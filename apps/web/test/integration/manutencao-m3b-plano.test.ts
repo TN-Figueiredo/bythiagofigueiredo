@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM2 } from '../helpers/m2'
 import { aplicarM3b, corridasLigadas, confirmarM3bParaCorridas, desfazerM3bDasCorridas, escalar, q1, semearCanal, semearDiaria } from '../helpers/m3b'
 import { M10A_SQL } from './video-antigo-m10a-caminho'
@@ -19,7 +19,7 @@ import { montarManifesto, type LinhasDoManifesto } from '@/lib/youtube/observato
 import { RespostaPlano } from '@/lib/youtube/observatorio/arquivo-mensal/contrato'
 import { apagarCanais } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
 const DAILY = 'competitor_video_daily'
 const EARLY = 'competitor_video_early'

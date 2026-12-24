@@ -9,14 +9,14 @@ import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import { createClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb, getLocalJwtSecret } from '../helpers/db-skip'
+import { skipIfNoLocalDb, getLocalJwtSecret, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('Home por idioma T2: RPCs da vitrine e da privacidade', () => {
   let pg: Client

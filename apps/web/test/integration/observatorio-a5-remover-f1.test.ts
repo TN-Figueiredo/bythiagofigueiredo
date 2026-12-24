@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { lerSqlDaF1 } from '../helpers/f1-sql'
 import { CASOS_NOME } from '../helpers/casos-nome'
 import { colunasDaSoma } from '../../src/lib/youtube/observatorio/arquivo/sessao'
@@ -21,7 +21,7 @@ import {
 // B1.4b e B3.3 passam de 5 s no banco local sob carga (pedido do Phil)
 vi.setConfig({ testTimeout: 20_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('F1 §A: yt_watch no arquivo, remoção arquivada e pausa', () => {
   let pg: Client

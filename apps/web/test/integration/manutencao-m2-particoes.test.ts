@@ -10,12 +10,12 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite, criarCanal, criarVideo, escalar, tenta, q1 } from '../helpers/mg6'
 import { aplicarM2, aplicarM2SoFuncoes, criarBrinquedo, apagarBrinquedo } from '../helpers/m2'
 import { apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('M2: o conversor numa tabela de brinquedo', () => {
   let pg: Client

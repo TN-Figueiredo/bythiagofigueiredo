@@ -9,14 +9,14 @@ import { Client } from 'pg'
 import { mkdtemp, rm, mkdir, writeFile, readFile, unlink, access, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { emTransacao, garantirComT13, semearCena, semearWatchDoVideo, pausarEEnvelhecer, q1, escalar } from '../helpers/mg6'
 import { exportarCanal, type Disco } from '@/lib/youtube/observatorio/arquivo/exportar'
 import { conferirLote } from '@/lib/youtube/observatorio/arquivo/conferir'
 import { colunasDaSoma, consultaDoArquivo, lerLinhasDoBanco, type ClienteSql } from '@/lib/youtube/observatorio/arquivo/sessao'
 import { validarManifesto } from '@/lib/youtube/observatorio/arquivo/manifesto'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const LOTE = 'canal-teste-soma'
 
 function clienteDoTeste(pg: Client): ClienteSql {

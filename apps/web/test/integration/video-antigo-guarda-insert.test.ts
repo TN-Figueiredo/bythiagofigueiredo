@@ -2,7 +2,7 @@
 // M10a (Tarefa 4): a guarda de insert do vídeo congelado nas 8 tabelas da classe video_antigo.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import pg from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { M10A_EM_MIGRATION, m10aNoBanco } from './video-antigo-m10a-caminho'
 import { TABELAS_VIDEO_FORA_DA_CLASSE } from '@/lib/youtube/video-antigo/tabelas-fora-da-classe'
 
@@ -39,7 +39,7 @@ async function tenta(c: pg.Client, sql: string, params: unknown[] = []): Promise
 describe.skipIf(pular)('M10a: guarda de insert do vídeo congelado (pula até a Tarefa 5b se o rascunho não foi aplicado)', () => {
   let c: pg.Client
   beforeAll(async () => {
-    c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' })
+    c = new pg.Client({ connectionString: dbUrlDoTeste() })
     await c.connect()
     await c.query('begin')
     const slug = 'm10a-g-' + Math.random().toString(36).slice(2, 10)

@@ -17,7 +17,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { NextRequest } from 'next/server'
 import { randomUUID, createHash } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, SUPABASE_URL } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import type { PipelineAuth } from '@/lib/pipeline/auth'
@@ -39,7 +39,7 @@ import { apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 120_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const SENTINELA = 'zz-sentinela-e11'
 const PREFIXO = '/api/pipeline/youtube/'
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')

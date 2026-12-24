@@ -2,12 +2,12 @@
 /** M9 Tarefa 1: parte 1 do rascunho (guardas, tabelas, interruptor). Tudo em begin … rollback no bythiago_int (54422). */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { m3bNoBanco, aplicarM3b, escalar, tenta, semearCanal, SITE_TESTE } from '../helpers/m3b'
 import { aplicarM9, semearE9, sqlM9Ate, m9NoBanco } from '../helpers/m9'
 import { travarDdl } from '../helpers/ddl-testes'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const TABELAS = ['obs_archive_item_targets', 'obs_archive_absence', 'obs_archive_m9_interruptor']
 const UUID = '11111111-1111-1111-1111-111111111111'
 

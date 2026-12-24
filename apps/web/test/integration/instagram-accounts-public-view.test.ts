@@ -24,14 +24,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 import {
   SUPABASE_URL, ANON_KEY, SERVICE_KEY,
   signUserJwt, seedSite, seedRbacScenario, cleanupRbacScenario, type RbacScenario,
 } from '../helpers/db-seed'
 
-const PG_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 /**
  * Colunas que NENHUM papel PostgREST (`authenticated`/`anon`) pode ler.
@@ -271,7 +271,7 @@ describe.skipIf(skipIfNoLocalDb())('M1 (C1) — DML fechado e schema novo', () =
     auth: { persistSession: false },
   })
   const PG_URL_C1 =
-    process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+    dbUrlDoTeste()
   let pgC1: Client
   const siteIdsC1: string[] = []
 

@@ -10,7 +10,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID, createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { apagarSites } from '../helpers/limpa-cena'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -21,7 +21,7 @@ vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn(), captureException: vi
 import { contarOrigem, lerDetalheDiario, type AlvoConsulta } from '@/lib/youtube/observatorio/proprio/consultas'
 import { ORIGEM_SUGERIDOS } from '@/lib/youtube/reporting/codigos'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
 const TERCEIRO = 'TERC0000001'
 

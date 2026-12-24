@@ -7,12 +7,12 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { garantirMg6, garantirComT13, declaracaoDaM3b, semearCena, exportarConferirConfirmar, contagemPorTabela, escalar, tenta } from '../helpers/mg6'
 import { aplicarM2, M2_SQL } from '../helpers/m2'
 import { lerSqlDaT13 } from '../helpers/f1-sql'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('M2 e a E10: uncovered vazio e tamanho somando partições', () => {
   let pg: Client

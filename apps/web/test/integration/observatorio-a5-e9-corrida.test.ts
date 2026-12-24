@@ -10,11 +10,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite, criarUsuario, criarCanal, criarVideo, q1, escalar } from '../helpers/mg6'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const dormir = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
 interface Semente { org: string; site: string; ator: string; canal: string; video: string; tarefa: string }

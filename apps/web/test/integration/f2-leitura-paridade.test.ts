@@ -11,11 +11,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite } from '../helpers/mg6'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const mundo = vi.hoisted(() => ({ siteId: '' as string, permissoes: ['write'] as string[] }))
 
 vi.mock('server-only', () => ({}))

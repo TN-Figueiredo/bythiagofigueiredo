@@ -7,12 +7,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM3b, m3bNoBanco, semearCanal, escalar, tenta, voltarA04 } from '../helpers/m3b'
 import { criarUsuario } from '../helpers/mg6'
 import { travarDdl } from '../helpers/ddl-testes'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const DIR = resolve(__dirname, '../../../../supabase/migrations')
 const NOME = readdirSync(DIR).find(n => n.endsWith('_manutencao_m3b_apagar_com_arquivo.sql'))
 const SQL_GUARDA = (): string => readFileSync(resolve(DIR, NOME ?? 'ausente.sql'), 'utf8')

@@ -2,12 +2,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarCanaisDeTeste, apagarSitesDeTeste } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const READ = ['competitor_field_versions', 'competitor_video_early', 'competitor_video_tier_spans'] as const
 const EDIT = ['competitor_raw', 'competitor_removed_items'] as const
 const ALL = [...READ, ...EDIT]

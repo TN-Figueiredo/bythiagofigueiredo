@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 
 // readdirSync + filter instead of fs.globSync — globSync only exists on Node ≥22
@@ -16,7 +16,7 @@ const MIGRATION = join(
 
 // Direct postgres URL — matches supabase start local defaults (same as db-seed).
 const PG_URL =
-  process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+  dbUrlDoTeste()
 
 describe.skipIf(skipIfNoLocalDb())('video ideia per-language backfill', () => {
   let siteId: string
