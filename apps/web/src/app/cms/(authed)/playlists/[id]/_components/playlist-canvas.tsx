@@ -984,7 +984,9 @@ export function PlaylistCanvas({
       clearHistory()
       toast.error('No answer from the server. Check the canvas to see whether the version was restored.')
       handleExitPreview()
-    } else if (result.ok) {
+    } else if (!result.ok) {
+      toast.error("Couldn't restore this version. Nothing was changed.")
+    } else {
       // The restored version replaces whatever was still waiting to be sent.
       epochRef.current++
       pendingDeltaRef.current = emptyDelta()
@@ -1236,6 +1238,11 @@ export function PlaylistCanvas({
     saveState !== 'saved' &&
     (isSavingRef.current || actionsInFlightRef.current > 0 || hasPending(pendingDeltaRef.current))
 
+  const hasUnstoredDelta = useCallback(
+    () => isSavingRef.current || hasPending(pendingDeltaRef.current),
+    [],
+  )
+
   const saveBeforeLeaving = useCallback(async () => {
     retryCountRef.current = 0
     await flushPromiseRef.current
@@ -1255,7 +1262,7 @@ export function PlaylistCanvas({
 
   return (
     <>
-    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} />
+    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} holdLinksWhen={hasUnstoredDelta} />
     {needsToaster && <Toaster theme="dark" position="bottom-right" />}
     <div className="flex h-full flex-col bg-[#0a0a12] print:hidden">
       {/* Toolbar */}

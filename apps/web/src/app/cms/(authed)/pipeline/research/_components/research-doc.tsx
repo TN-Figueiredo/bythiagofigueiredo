@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { toast } from 'sonner'
 import {
   ChevronLeft,
@@ -142,6 +143,9 @@ export function ResearchDoc({
   // trigger bumps `version` on every UPDATE, so we must propagate the returned
   // value or the next save hits a stale version and fails.
   const versionRef = useRef(item.version)
+  // Conteúdo enviado e ainda sem resposta, e se o último envio falhou: sair espera por eles.
+  const contentWritesRef = useRef(0)
+  const contentFailedRef = useRef(false)
   // Serialize ALL writes (status / content / title) through a single in-flight
   // chain. Each save reads `versionRef.current` only AFTER the previous write
   // resolves, so two concurrent saves can never read the same stale version and
@@ -221,6 +225,8 @@ export function ResearchDoc({
     const html = pendingHtml.current
     if (html == null) return
     pendingHtml.current = null
+    contentWritesRef.current++
+    contentFailedRef.current = false
     await enqueueWrite(async () => {
       try {
         onItemUpdated({ id: item.id, content_html: html, source: 'thiago' })
@@ -237,14 +243,28 @@ export function ResearchDoc({
             setContentError(null)
             router.refresh()
           }
-        } else if (mountedRef.current) {
-          setContentError('Erro ao salvar conteudo')
+        } else {
+          contentFailedRef.current = true
+          if (mountedRef.current) setContentError('Erro ao salvar conteudo')
         }
       } catch {
+        contentFailedRef.current = true
         if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+      } finally {
+        contentWritesRef.current--
       }
     })
   }, [item.id, onItemUpdated, router, enqueueWrite])
+
+  const hasUnstoredContent = useCallback(
+    () => pendingHtml.current != null || contentWritesRef.current > 0,
+    [],
+  )
+  const saveBeforeLeaving = useCallback(async () => {
+    await flushContent()
+    await inflightRef.current
+    return { ok: !contentFailedRef.current && pendingHtml.current == null }
+  }, [flushContent])
 
   const handleContentChange = useCallback(
     (html: string) => {
@@ -280,6 +300,7 @@ export function ResearchDoc({
 
   return (
     <div className="doc-view fade-in">
+      <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnstoredContent} onSave={saveBeforeLeaving} />
       {/* ---- Top bar ---- */}
       <div className="doc-bar">
         <button

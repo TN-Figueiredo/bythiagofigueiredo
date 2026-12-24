@@ -11,24 +11,103 @@ interface NavigationGuardProps {
   onSave?: () => Promise<{ ok: boolean } | void>
   /** A pessoa escolheu "Descartar": nada do que está na tela deve mais ser enviado. */
   onDiscard?: () => void
+  /**
+   * Para telas que ainda gravam ao desmontar: enquanto devolver true, o clique num link espera o
+   * `onSave`. A gravação disparada depois da troca de tela vai para o endereço de destino e é
+   * recusada (o Next reencaminha a action com outro Host, e o middleware resolve outro site).
+   */
+  holdLinksWhen?: () => boolean
 }
 
-export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard }: NavigationGuardProps) {
+const HOLD_LIMIT_MS = 4_000
+
+/** O link que este clique seguiria para outra tela desta aba, se houver. */
+function leavingLink(e: MouseEvent): HTMLAnchorElement | null {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null
+  const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href]') : null
+  if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return null
+  const to = new URL(a.href, window.location.href)
+  if (to.origin !== window.location.origin) return null
+  return to.pathname === window.location.pathname && to.search === window.location.search ? null : a
+}
+
+export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLinksWhen }: NavigationGuardProps) {
   const [showDialog, setShowDialog] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   const pendingNavRef = useRef<{ data: unknown; unused: string; url?: string | URL | null; method: 'push' | 'replace' } | null>(null)
   const originalPushRef = useRef<typeof window.history.pushState | null>(null)
   const originalReplaceRef = useRef<typeof window.history.replaceState | null>(null)
 
+  const heldLinkRef = useRef<HTMLAnchorElement | null>(null)
+  const holdingRef = useRef(false)
+  // Liberado: a troca de endereço do link já esperado passa direto, até o próximo clique.
+  const releasedRef = useRef(false)
+  const replayingRef = useRef(false)
+  const holdRef = useRef({ holdLinksWhen, onSave })
+  holdRef.current = { holdLinksWhen, onSave }
+
+  const follow = useCallback((a: HTMLAnchorElement) => {
+    heldLinkRef.current = null
+    releasedRef.current = true
+    replayingRef.current = true
+    if (a.isConnected) a.click()
+    else window.location.assign(a.href)
+    replayingRef.current = false
+  }, [])
+
+  useEffect(() => {
+    async function hold(e: MouseEvent) {
+      if (replayingRef.current) return
+      const a = leavingLink(e)
+      if (!a) return
+      releasedRef.current = false
+      const { holdLinksWhen: pending, onSave: save } = holdRef.current
+      if (!pending?.()) return
+      e.preventDefault()
+      e.stopPropagation()
+      // Um segundo clique durante a espera só troca o destino.
+      heldLinkRef.current = a
+      if (holdingRef.current) return
+      holdingRef.current = true
+      let ok = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const result = await Promise.race([
+          save?.(),
+          new Promise<{ ok: false }>((resolve) => {
+            timer = setTimeout(() => resolve({ ok: false }), HOLD_LIMIT_MS)
+          }),
+        ])
+        ok = result?.ok !== false
+      } catch {
+        ok = false
+      } finally {
+        clearTimeout(timer)
+        holdingRef.current = false
+      }
+      const target = heldLinkRef.current
+      if (!target) return
+      if (ok) follow(target)
+      else setShowDialog(true)
+    }
+    window.addEventListener('click', hold, true)
+    return () => window.removeEventListener('click', hold, true)
+  }, [follow])
+
   const leave = useCallback(() => {
     setShowDialog(false)
+    const link = heldLinkRef.current
+    if (link) {
+      follow(link)
+      return
+    }
     const nav = pendingNavRef.current
     pendingNavRef.current = null
     if (nav) {
       const orig = nav.method === 'push' ? originalPushRef.current : originalReplaceRef.current
       orig?.call(window.history, nav.data, nav.unused, nav.url)
     }
-  }, [])
+  }, [follow])
 
   const handleDiscard = useCallback(() => {
     onDiscard?.()
@@ -38,6 +117,7 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard }: Naviga
   const handleCancel = useCallback(() => {
     setShowDialog(false)
     pendingNavRef.current = null
+    heldLinkRef.current = null
   }, [])
 
   const handleSaveAndLeave = useCallback(async () => {
@@ -65,6 +145,7 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard }: Naviga
     originalReplaceRef.current = origReplace
 
     function guardedPushState(data: unknown, unused: string, url?: string | URL | null) {
+      if (releasedRef.current) return origPush(data, unused, url)
       pendingNavRef.current = { data, unused, url, method: 'push' }
       queueMicrotask(() => setShowDialog(true))
     }
@@ -74,6 +155,7 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard }: Naviga
       if (url != null && new URL(url, window.location.href).href === window.location.href) {
         return origReplace(data, unused, url)
       }
+      if (releasedRef.current) return origReplace(data, unused, url)
       const targetPath = typeof url === 'string'
         ? new URL(url, window.location.origin).pathname
         : url?.pathname
