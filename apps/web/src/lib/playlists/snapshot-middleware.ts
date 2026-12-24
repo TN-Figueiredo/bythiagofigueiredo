@@ -27,12 +27,12 @@ export async function createSnapshot(
 
   const { data: items } = await supabase
     .from('playlist_items')
-    .select('id, blog_post_id, newsletter_edition_id, pipeline_id, sort_order, position_x, position_y')
+    .select('id, blog_post_id, newsletter_edition_id, pipeline_id, sort_order, position_x, position_y, created_at')
     .eq('playlist_id', playlistId)
 
   const { data: edges } = await supabase
     .from('playlist_edges')
-    .select('id, source_item_id, target_item_id, edge_type, label')
+    .select('id, source_item_id, target_item_id, edge_type, label, created_at')
     .eq('playlist_id', playlistId)
 
   const safeItems: SnapshotItem[] = (items ?? []).map(i => ({
@@ -43,6 +43,7 @@ export async function createSnapshot(
     sort_order: i.sort_order,
     position_x: i.position_x,
     position_y: i.position_y,
+    created_at: i.created_at,
   }))
 
   const safeEdges: SnapshotEdge[] = (edges ?? []).map(e => ({
@@ -51,6 +52,7 @@ export async function createSnapshot(
     target_item_id: e.target_item_id,
     edge_type: e.edge_type,
     label: e.label,
+    created_at: e.created_at,
   }))
 
   const contentHash = computeGraphHash(
