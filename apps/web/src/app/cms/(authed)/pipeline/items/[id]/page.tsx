@@ -43,9 +43,11 @@ export default async function PipelineItemPage({
               {pt ? 'Não foi possível abrir o editor deste item.' : 'Could not open the editor for this item.'}
             </span>
             {/* plain <a>, never next/link: see the bridge route */}
-            <a href={`/cms/blog/from-pipeline/${id}`} className="px-2 py-0.5 text-[10px] rounded" style={{ border: '1px solid var(--gem-border)', color: 'var(--gem-muted)' }}>
-              {pt ? 'Tentar de novo' : 'Try again'}
-            </a>
+            {!item.is_archived && (
+              <a href={`/cms/blog/from-pipeline/${id}`} className="px-2 py-0.5 text-[10px] rounded" style={{ border: '1px solid var(--gem-border)', color: 'var(--gem-muted)' }}>
+                {pt ? 'Tentar de novo' : 'Try again'}
+              </a>
+            )}
           </div>
         )}
         <PipelineItemDetail nowMs={Date.now()} item={item} history={history} dependencies={dependencies} />

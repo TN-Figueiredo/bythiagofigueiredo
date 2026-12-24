@@ -82,6 +82,13 @@ describe('página do item sem laço', () => {
     expect(html).not.toContain(AVISO)
   })
 
+  it('arquivado com o marcador não oferece tentar de novo', async () => {
+    h.item.is_archived = true
+    const html = await open({ detalhe: '1' })
+    expect(html).toContain('DETALHE')
+    expect(html).not.toContain(RETRY)
+  })
+
   it('com o marcador mostra detalhe, aviso e tentar de novo', async () => {
     const html = await open({ detalhe: '1' })
     expect(html).toContain('DETALHE')
@@ -122,13 +129,20 @@ describe('rota de criação, volta por falha', () => {
   it('quem só vê (a action lança) volta com marcador', async () => {
     h.createPost.mockRejectedValue(new Error('forbidden'))
     await expect(bridge()).rejects.toThrow(VOLTA)
-    expect(h.capture).toHaveBeenCalledTimes(1)
+    expect(h.capture).not.toHaveBeenCalled()
   })
 
   it('corrida perdida vai ao editor sem registrar erro', async () => {
     h.createPost.mockResolvedValue({ ok: false, error: 'Item already linked to a blog post' })
     h.relinked = { blog_post_id: 'post-9' }
     await expect(bridge()).rejects.toThrow('REDIRECT:/cms/blog/post-9/edit')
+    expect(h.capture).not.toHaveBeenCalled()
+  })
+
+  it('arquivado vai ao detalhe sem marcador e sem criar', async () => {
+    h.item.is_archived = true
+    await expect(bridge()).rejects.toThrow(/^REDIRECT:\/cms\/pipeline\/items\/p-1$/)
+    expect(h.createPost).not.toHaveBeenCalled()
     expect(h.capture).not.toHaveBeenCalled()
   })
 

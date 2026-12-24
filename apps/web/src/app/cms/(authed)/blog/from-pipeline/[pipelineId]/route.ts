@@ -32,7 +32,7 @@ export async function GET(
   const svc = getSupabaseServiceClient()
   const { data: item } = await svc
     .from('content_pipeline')
-    .select('id, blog_post_id, format, language')
+    .select('id, blog_post_id, format, language, is_archived')
     .eq('id', pipelineId)
     .eq('site_id', siteId)
     .single()
@@ -46,6 +46,7 @@ export async function GET(
 
   if (target.kind === 'edit') redirect(`/cms/blog/${target.postId}/edit`)
   if (target.kind === 'detail') redirect(`/cms/pipeline/items/${pipelineId}`)
+  if (item.is_archived) redirect(`/cms/pipeline/items/${pipelineId}`)
 
   // kind === 'create' — lazily materialize the blog post, then open it.
   const locale = item.language === 'en' ? 'en' : 'pt-BR'
@@ -72,6 +73,6 @@ export async function GET(
   if (relinked?.blog_post_id) redirect(`/cms/blog/${relinked.blog_post_id}/edit`)
 
   // Genuine failure — the detail page; the marker stops it from sending us back here.
-  captureServerActionError(failure, { action: 'create_post_from_pipeline', site_id: siteId, pipeline_id: pipelineId })
+  if (!(failure instanceof Error && failure.message === 'forbidden')) captureServerActionError(failure, { action: 'create_post_from_pipeline', site_id: siteId, pipeline_id: pipelineId })
   redirect(`/cms/pipeline/items/${pipelineId}?detalhe=1`)
 }
