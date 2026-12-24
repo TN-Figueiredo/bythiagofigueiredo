@@ -32,6 +32,8 @@ interface PipelineSourcePickerProps {
     itemId: string,
     locale: string,
   ) => Promise<{ ok: true; postId: string } | { ok: false; error: string }>
+  /** Há texto digitado num post que ainda não existe: criar daqui o descarta. */
+  unsavedText?: boolean
 }
 
 type Source = 'blank' | 'pipeline'
@@ -42,6 +44,7 @@ export function PipelineSourcePicker({
   defaultLocale,
   onSearch,
   onCreate,
+  unsavedText,
 }: PipelineSourcePickerProps) {
   const router = useRouter()
   const [source, setSource] = useState<Source>('blank')
@@ -72,6 +75,7 @@ export function PipelineSourcePicker({
 
   async function handleCreate() {
     if (!selectedItem) return
+    if (unsavedText && !window.confirm('The text below has not been saved. Create from the pipeline and lose it?')) return
     setIsCreating(true)
     try {
       const result = await onCreate(siteId, selectedItem.id, selectedLocale)

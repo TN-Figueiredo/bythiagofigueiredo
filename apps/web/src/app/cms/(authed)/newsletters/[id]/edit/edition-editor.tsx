@@ -17,7 +17,7 @@ import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
 import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
-import { putHandoff, peekHandoff, clearHandoff, waitSettled } from '../../../_shared/editor/new-item-handoff'
+import { useReopenCreated, useWarnUncreated, hasHtmlText, LEAVE_FAILED_MESSAGE } from '../../../_shared/editor/new-item-leave'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
@@ -88,20 +88,6 @@ interface EditionEditorProps {
   locale?: 'en' | 'pt-BR'
 }
 
-/** O que a tela de criação tem na mão e passa para a tela do item. */
-interface NewEditionHandoff {
-  subject: string
-  preheader: string
-  contentJson: JSONContent | null
-  contentHtml: string
-  notes: string
-  segment: string
-  selectedTypeId: string | null
-  changedTypeId: string | null | undefined
-  /** Resolve quando a tela de criação não tem mais envio em andamento. */
-  settled: () => Promise<void>
-}
-
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const LOCKED_STATUSES = new Set(['sending', 'sent', 'failed', 'cancelled'])
@@ -120,8 +106,6 @@ const STATUS_PILL: Record<string, string> = {
   queued: 'bg-cyan-500/15 text-[#22d3ee]',
 }
 
-// Digitando sem parar, a criação não segura a navegação para sempre.
-const MAX_LEAVE_WAIT_MS = 10_000
 // Só o assunto preenchido: cria depois desta pausa.
 const SUBJECT_IDLE_MS = 3000
 
@@ -147,30 +131,23 @@ export function EditionEditor({
   const [editionId, setEditionId] = useState(edition?.id ?? null)
   const isEphemeral = editionId === null
   const isCreatingRef = useRef(false)
-  // Criada nesta tela: grava o que foi digitado até aqui e só então navega.
+  // Criada nesta tela: grava o que foi digitado até aqui. A tela continua em /new.
   const createdHere = edition === null && editionId !== null
-  const [persisted, setPersisted] = useState(false)
-  const leftRef = useRef(false)
-  // O que a tela de criação passou em memória; é mais novo que o que o servidor releu.
-  const [handoff] = useState(() =>
-    edition && AUTO_SAVE_STATUSES.has(edition.status) ? peekHandoff<NewEditionHandoff>(edition.id) : null,
-  )
-
   const status = edition?.status ?? 'draft'
   const isReadOnly = LOCKED_STATUSES.has(status)
   const saveMode = AUTO_SAVE_STATUSES.has(status) ? 'auto' as const : 'manual' as const
 
   // ── Field state ───────────────────────────────────────────────────────────
-  const [subject, setSubject] = useState(handoff?.subject ?? edition?.subject ?? '')
-  const [preheader, setPreheader] = useState(handoff?.preheader ?? edition?.preheader ?? '')
+  const [subject, setSubject] = useState(edition?.subject ?? '')
+  const [preheader, setPreheader] = useState(edition?.preheader ?? '')
   const [contentJson, setContentJson] = useState<JSONContent | null>(
-    handoff ? handoff.contentJson : edition?.content_json ?? null,
+    edition?.content_json ?? null,
   )
-  const [contentHtml, setContentHtml] = useState(handoff?.contentHtml ?? edition?.content_html ?? '')
-  const [notes, setNotes] = useState(handoff?.notes ?? edition?.notes ?? '')
-  const [segment, setSegment] = useState(handoff?.segment ?? edition?.segment ?? 'all')
+  const [contentHtml, setContentHtml] = useState(edition?.content_html ?? '')
+  const [notes, setNotes] = useState(edition?.notes ?? '')
+  const [segment, setSegment] = useState(edition?.segment ?? 'all')
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(
-    handoff ? handoff.selectedTypeId : edition?.newsletter_type_id ?? initialTypeId ?? types[0]?.id ?? null,
+    edition?.newsletter_type_id ?? initialTypeId ?? types[0]?.id ?? null,
   )
 
   // ── UI state ──────────────────────────────────────────────────────────────
@@ -188,53 +165,35 @@ export function EditionEditor({
 
   // ── Refs ───────────────────────────────────────────────────────────────────
   // Tipo trocado nesta tela: vai em todo envio até gravar. undefined = não mexer no tipo gravado.
-  const changedTypeRef = useRef<string | null | undefined>(handoff?.changedTypeId)
+  const changedTypeRef = useRef<string | null | undefined>(undefined)
   // O tipo na tela agora, para o caso de mudar enquanto a edição é criada.
   const selectedTypeRef = useRef(selectedTypeId)
   selectedTypeRef.current = selectedTypeId
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
-  // Preenchidos mais abaixo; lidos só quando a tela da edição for enviar.
-  const whenIdleRef = useRef<() => Promise<void>>(async () => {})
-  const lateSaveRef = useRef<Promise<unknown>>(Promise.resolve())
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
 
-  const readHandoff = useCallback((): NewEditionHandoff => ({
-    settled: async () => {
-      await lateSaveRef.current
-      await whenIdleRef.current()
-    },
-    ...fieldsRef.current,
-    selectedTypeId: selectedTypeRef.current,
-    changedTypeId: changedTypeRef.current,
-  }), [])
-
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
     if (!editionId) return { ok: false, error: 'ephemeral' }
-    // Esperar aqui dentro segura todo envio desta tela, e o envio sai mesmo se ela for fechada.
-    if (handoff) await waitSettled(handoff.settled)
     const result = await saveEdition(editionId, data as Parameters<typeof saveEdition>[1])
     // Gravado: não reenviar, para não desfazer uma troca feita em outro lugar.
     if (result.ok && data.newsletter_type_id === changedTypeRef.current) changedTypeRef.current = undefined
-    if (result.ok) setPersisted(true)
     return result
-  }, [editionId, handoff])
+  }, [editionId])
 
-  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode, whenIdle } = useAutosave({
+  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode } = useAutosave({
     editionId,
     saveFn,
     enabled: !isReadOnly && !isEphemeral,
     mode: saveMode,
     getPayload: () => getSavePayload(),
   })
-
-  whenIdleRef.current = whenIdle
 
   // ── Payload builder ───────────────────────────────────────────────────────
   function getSavePayload(overrides?: Partial<typeof fieldsRef.current>) {
@@ -255,39 +214,24 @@ export function EditionEditor({
     scheduleSave(getSavePayload())
   }
 
-  // ── Gravar o digitado durante a criação, depois ir para a tela da edição ──
+  // ── Gravar o digitado durante a criação ───────────────────────────────────
   useEffect(() => {
     if (createdHere) void forceSave(getSavePayload())
     // Só na criação.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createdHere])
 
-  const leave = useCallback(() => {
-    if (!editionId || leftRef.current) return
-    leftRef.current = true
-    putHandoff(editionId, readHandoff)
-    router.replace(`/cms/newsletters/${editionId}/edit`)
-  }, [editionId, readHandoff, router])
-
-  // Gravação falhando: fica na tela até a nova tentativa gravar.
-  const canLeave = createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
-  useEffect(() => {
-    if (canLeave && !hasUnsavedChanges) leave()
-  }, [canLeave, hasUnsavedChanges, leave])
-  useEffect(() => {
-    if (!canLeave) return
-    const timer = setTimeout(leave, MAX_LEAVE_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [canLeave, leave])
-
-  // Chegou com texto em memória: ele vai ao servidor.
-  useEffect(() => {
-    if (!handoff || !edition) return
-    clearHandoff(edition.id)
-    saveImmediate(getSavePayload())
-    // Uma vez, na montagem.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // Saída pedida pela pessoa: grava antes; sem gravar, fica.
+  async function flushBeforeLeave(): Promise<boolean> {
+    if (!hasUnsavedChanges) return true
+    const { ok } = await forceSave(getSavePayload())
+    if (!ok) toast.error(LEAVE_FAILED_MESSAGE)
+    return ok
+  }
+  useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
+  const confirmLeave = useWarnUncreated(
+    isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || notes.trim() !== '' || hasHtmlText(contentHtml)),
+  )
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
   const handleFirstEdit = useCallback(async () => {
@@ -301,22 +245,21 @@ export function EditionEditor({
       newsletter_type_id: selectedTypeId,
       segment: fieldsRef.current.segment,
     }
-    const result = await createEdition(payload)
-    if (result.ok && result.editionId) {
+    // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
+    const result = await createEdition(payload).catch(() => null)
+    if (result?.ok && result.editionId) {
       const typeNow = selectedTypeRef.current
       if (typeNow !== payload.newsletter_type_id) {
         changedTypeRef.current = typeNow
         const saved = await saveEdition(result.editionId, { newsletter_type_id: typeNow }).catch(() => null)
         if (!saved?.ok) toast.error('Could not save the newsletter type. Check it before sending.')
       }
-      // Já aqui: vale mesmo se a tela da edição montar antes de gravarmos.
-      putHandoff(result.editionId, readHandoff)
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current) {
         // Recusa ou exceção: o texto fica na cópia local.
         const data = getSavePayload()
         const id = result.editionId
-        lateSaveRef.current = saveEdition(id, data)
+        void saveEdition(id, data)
           .then((r) => { if (!r.ok) writeDraft(id, data) })
           .catch(() => writeDraft(id, data))
       }
@@ -325,7 +268,7 @@ export function EditionEditor({
       toast.error('Failed to create edition')
       isCreatingRef.current = false
     }
-  }, [isEphemeral, selectedTypeId, readHandoff])
+  }, [isEphemeral, selectedTypeId])
 
   function maybeCreateEphemeral() {
     if (isEphemeral && fieldsRef.current.subject.trim().length > 0) {
@@ -442,7 +385,7 @@ export function EditionEditor({
   }
 
   async function handleDuplicate() {
-    if (!editionId) return
+    if (!editionId || !(await flushBeforeLeave())) return
     const result = await duplicateEdition(editionId)
     if (result.ok && result.editionId) {
       toast.success('Duplicated')
@@ -454,6 +397,7 @@ export function EditionEditor({
 
   async function handleDelete(confirmText?: string) {
     if (!editionId || actionInProgress) return
+    if (!(await flushBeforeLeave())) return
     setActionInProgress(true)
     try {
       const result = await deleteEdition(editionId, { confirmed: true, confirmText })
@@ -463,6 +407,8 @@ export function EditionEditor({
       } else {
         toast.error(`Delete failed: ${'error' in result ? result.error : 'unknown'}`)
       }
+    } catch {
+      toast.error('Delete failed')
     } finally {
       setActionInProgress(false)
     }
@@ -476,6 +422,15 @@ export function EditionEditor({
     return ok
   }
 
+  // Em /new o status vem de `edition` (nulo): só a tela da edição mostra o novo.
+  function showSavedState() {
+    if (edition) {
+      router.refresh()
+      return
+    }
+    router.replace(`/cms/newsletters/${editionId}/edit`)
+  }
+
   async function handleSchedule(scheduledAt: string) {
     if (!editionId || actionInProgress) return
     setActionInProgress(true)
@@ -485,7 +440,7 @@ export function EditionEditor({
       if (result.ok) {
         toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
         setShowScheduleModal(false)
-        router.refresh()
+        showSavedState()
       } else {
         toast.error(`Schedule failed: ${result.error}`)
       }
@@ -503,7 +458,7 @@ export function EditionEditor({
       if (result.ok) {
         toast.success('Sending to subscribers...')
         setShowSendNowModal(false)
-        router.refresh()
+        showSavedState()
       } else {
         toast.error(`Send failed: ${result.error}`)
       }
@@ -575,14 +530,14 @@ export function EditionEditor({
       if (e.key === 'Escape') {
         if (showPreview) {
           setShowPreview(false)
-        } else if (isEphemeral) {
+        } else if (isEphemeral && confirmLeave()) {
           router.push('/cms/newsletters')
         }
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [saveImmediate, isEphemeral, showPreview, router])
+  }, [saveImmediate, isEphemeral, showPreview, router, confirmLeave])
 
   // ── Derived values ────────────────────────────────────────────────────────
   const senderName = edition?.newsletter_types?.sender_name ?? 'Thiago Figueiredo'
@@ -654,7 +609,7 @@ export function EditionEditor({
             href="/cms/newsletters?tab=editorial"
             onClick={(e) => {
               e.preventDefault()
-              router.back()
+              void flushBeforeLeave().then((ok) => { if (ok) router.back() })
             }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
@@ -877,6 +832,7 @@ export function EditionEditor({
 
         {/* TipTap Editor */}
         <div className="px-16 pb-6">
+          <div>
           <TipTapEditor
             content={contentJson}
             onChange={handleEditorChange}
@@ -888,6 +844,7 @@ export function EditionEditor({
             onOpenGallery={siteId ? () => inlineGallery.openGallery({ folder: 'newsletters', cropPreset: CROP_PRESETS.free }) : undefined}
             editorInstanceRef={tiptapEditorRef}
           />
+          </div>
         </div>
 
         {/* Notes section */}
@@ -901,7 +858,7 @@ export function EditionEditor({
               onChange={(e) => handleNotesChange(e.target.value)}
               disabled={isReadOnly}
               className="mt-2 w-full rounded-lg border border-[#1f2937] bg-[#0a0f1a] text-[#d1d5db] px-3 py-2 text-sm h-20 resize-none outline-none focus:border-[#374151] disabled:opacity-50 placeholder-[#374151]"
-              placeholder="Internal notes (not included in email)"
+            placeholder="Internal notes (not included in email)"
             />
           </details>
         </div>

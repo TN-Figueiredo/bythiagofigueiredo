@@ -32,8 +32,8 @@ const TipTapEditor = dynamic(
   { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-lg bg-cms-border" /> }
 )
 import { useAutosave, writeDraft } from '../../_shared/editor/use-autosave'
-import { putHandoff } from '../../_shared/editor/new-item-handoff'
-import type { NewPostHandoff } from '../[id]/edit/context'
+import { useReopenCreated, useWarnUncreated, hasHtmlText, LEAVE_FAILED_MESSAGE } from '../../_shared/editor/new-item-leave'
+import type { } from '../[id]/edit/context'
 import { AutosaveIndicator } from '../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../_shared/editor/save-bar'
 import { PublishSaveDialog } from '../../_shared/editor/publish-save-dialog'
@@ -61,7 +61,11 @@ import { LocaleToggle, LOCALE_FLAGS, LOCALE_LABELS } from '../_shared/locale-tog
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
+/** `text`: há texto e o post ainda não existe. */
+export type DraftState = 'empty' | 'text' | 'created'
+
 interface PostEditionEditorProps {
+  onDraftState?: (state: DraftState) => void
   locale: string
   tagId?: string | null
   defaultLocale: string
@@ -126,8 +130,6 @@ const MOVE_ACTION_LABELS: Record<string, string> = {
 
 const AUTO_SAVE_STATUSES = new Set(['idea', 'draft'])
 
-// Digitando sem parar, a criação não segura a navegação para sempre.
-const MAX_LEAVE_WAIT_MS = 10_000
 
 // ─── Tag Selector ───────────────────────────────────────────────────────────
 
@@ -496,6 +498,7 @@ export function PostEditionEditor({
   existingLocales: initExistingLocales,
   initialPipelineItem,
   hasInstagramConnection,
+  onDraftState,
 }: PostEditionEditorProps) {
   const router = useRouter()
   const isEditMode = !!existingPostId
@@ -504,12 +507,8 @@ export function PostEditionEditor({
   const [postId, setPostId] = useState<string | null>(existingPostId ?? null)
   const isEphemeral = postId === null
   const creationPromiseRef = useRef<Promise<string | null> | null>(null)
-  // Criado nesta tela: grava o que foi digitado até aqui; se veio do título, depois navega.
+  // Criado nesta tela: grava o que foi digitado até aqui. A tela continua em /new.
   const createdHere = !existingPostId && postId !== null
-  const [fromTitle, setFromTitle] = useState(false)
-  const fromTitleRef = useRef(false)
-  const [persisted, setPersisted] = useState(false)
-  const leftRef = useRef(false)
   // Sufixo do slug que o servidor criou: o limpo pode ser de outro post.
   const slugSuffixRef = useRef('')
   // Já esteve no ar ou agendado: o endereço não muda mais sozinho.
@@ -573,28 +572,11 @@ export function PostEditionEditor({
     previousPostId, continuesInNext, hashtags,
   }
 
-  // Preenchidos mais abaixo; lidos só quando a tela do post for enviar.
-  const whenIdleRef = useRef<() => Promise<void>>(async () => {})
-  const lateSaveRef = useRef<Promise<unknown>>(Promise.resolve())
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
-
-  const readHandoff = useCallback(
-    (): NewPostHandoff => ({
-      settled: async () => {
-        await lateSaveRef.current
-        await whenIdleRef.current()
-      },
-      ...fieldsRef.current,
-      lang: locale,
-      slugTouched: slugEditedRef.current,
-      slugSuffix: slugSuffixRef.current,
-    }),
-    [locale],
-  )
 
   // ── Autosave ──────────────────────────────────────────────────────────────
   function toSaveInput(data: Record<string, unknown>): SavePostActionInput {
@@ -623,9 +605,7 @@ export function PostEditionEditor({
 
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
     if (!postId) return { ok: false, error: 'ephemeral' }
-    const result = await savePost(postId, locale, toSaveInput(data))
-    if (result.ok) setPersisted(true)
-    return result
+    return savePost(postId, locale, toSaveInput(data))
   }, [postId, locale])
 
   const saveMode = AUTO_SAVE_STATUSES.has(currentStatus)
@@ -642,7 +622,6 @@ export function PostEditionEditor({
     needsConfirmation,
     confirmSave,
     cancelSave,
-    whenIdle,
   } = useAutosave({
     editionId: postId,
     saveFn,
@@ -650,8 +629,6 @@ export function PostEditionEditor({
     mode: saveMode,
     getPayload: getSavePayload,
   })
-
-  whenIdleRef.current = whenIdle
 
   // ── Payload builder ───────────────────────────────────────────────────────
   function getSavePayload() {
@@ -683,7 +660,7 @@ export function PostEditionEditor({
     scheduleSave(getSavePayload())
   }
 
-  // ── Gravar o digitado durante a criação, depois ir para a tela do post ────
+  // ── Gravar o digitado durante a criação ───────────────────────────────────
   useEffect(() => {
     // Sem título o servidor recusa (criação por upload de imagem).
     if (createdHere && fieldsRef.current.title.trim()) void forceSave(getSavePayload())
@@ -691,37 +668,34 @@ export function PostEditionEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createdHere])
 
-  const leave = useCallback(() => {
-    if (!postId || leftRef.current) return
-    leftRef.current = true
-    putHandoff(postId, readHandoff)
-    router.replace(`/cms/blog/${postId}/edit`)
-  }, [postId, readHandoff, router])
+  // Saída pedida pela pessoa: grava antes; sem gravar, fica.
+  async function flushBeforeLeave(): Promise<boolean> {
+    if (!hasUnsavedChanges) return true
+    const { ok } = await forceSave(getSavePayload())
+    if (!ok) toast.error(LEAVE_FAILED_MESSAGE)
+    return ok
+  }
 
-  // Gravação falhando: fica na tela até a nova tentativa gravar.
-  const canLeave = fromTitle && createdHere && persisted && saveState !== 'error' && saveState !== 'offline'
+  async function goAfterSaving(url: string) {
+    if (await flushBeforeLeave()) router.push(url)
+  }
+  useReopenCreated('blog', !existingPostId, postId, (id) => router.replace(`/cms/blog/${id}/edit`))
+  const uncreatedText = isEphemeral && (
+    [title, excerpt, metaTitle, metaDescription, ...notes].some((v) => v.trim() !== '') || hasHtmlText(contentHtml)
+  )
+  const confirmLeave = useWarnUncreated(uncreatedText)
+
+  const draftState: DraftState = createdHere ? 'created' : uncreatedText ? 'text' : 'empty'
   useEffect(() => {
-    if (canLeave && !hasUnsavedChanges) leave()
-  }, [canLeave, hasUnsavedChanges, leave])
-  useEffect(() => {
-    if (!canLeave) return
-    const timer = setTimeout(leave, MAX_LEAVE_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [canLeave, leave])
+    onDraftState?.(draftState)
+  }, [draftState, onDraftState])
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
-  const handleFirstCreate = useCallback(async () => {
-    if (!isEphemeral) return
-    fromTitleRef.current = true
-    setFromTitle(true)
-    await ensurePostCreated()
-  }, [isEphemeral])
-
   // ── Title blur triggers creation ──────────────────────────────────────────
   function handleTitleBlur() {
     if (isEphemeral && title.trim().length > 0) {
       fieldsRef.current.title = title
-      handleFirstCreate()
+      void ensurePostCreated()
     }
   }
 
@@ -824,13 +798,14 @@ export function PostEditionEditor({
 
     creationPromiseRef.current = (async () => {
       const sentTitle = fieldsRef.current.title.trim()
+      // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
       const result = await createPost({
         title: sentTitle || undefined,
         locale,
         tagId: fieldsRef.current.selectedTagId,
         status: 'draft',
-      })
-      if (!result.ok) {
+      }).catch(() => null)
+      if (!result?.ok) {
         toast.error('Failed to create post')
         creationPromiseRef.current = null
         return null
@@ -843,13 +818,11 @@ export function PostEditionEditor({
         fieldsRef.current.slug = next
         setSlug(next)
       }
-      // Já aqui: vale mesmo se a tela do post montar antes de gravarmos.
-      if (fromTitleRef.current) putHandoff(result.postId, readHandoff)
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current && fieldsRef.current.title.trim()) {
         // Recusa ou exceção: o texto fica na cópia local.
         const data = getSavePayload()
-        lateSaveRef.current = savePost(result.postId, locale, toSaveInput(data))
+        void savePost(result.postId, locale, toSaveInput(data))
           .then((r) => { if (!r.ok) writeDraft(result.postId, data) })
           .catch(() => writeDraft(result.postId, data))
       }
@@ -884,7 +857,7 @@ export function PostEditionEditor({
     setCoverImageUrl(null)
     fieldsRef.current.coverImageUrl = null
     if (postId) {
-      saveCoverImage(postId, null)
+      void saveCoverImage(postId, null)
     }
   }
 
@@ -893,7 +866,7 @@ export function PostEditionEditor({
     fieldsRef.current.coverImageUrl = asset.url
     coverGallery.closeGallery()
     if (postId) {
-      saveCoverImage(postId, asset.url)
+      void saveCoverImage(postId, asset.url)
       trackMediaUsageAction(asset.id, 'blog_post', postId, 'cover_image').catch(() => {})
     }
   }
@@ -942,7 +915,7 @@ export function PostEditionEditor({
 
   // ── Actions ───────────────────────────────────────────────────────────────
   async function handleDuplicate() {
-    if (!postId) return
+    if (!postId || !(await flushBeforeLeave())) return
     const result = await duplicatePost(postId)
     if (result.ok) {
       toast.success('Duplicated')
@@ -953,18 +926,22 @@ export function PostEditionEditor({
   }
 
   async function handleDelete() {
-    if (!postId) return
-    const result = await deleteHubPost(postId)
-    if (result.ok) {
-      toast.success('Deleted')
-      router.push('/cms/blog')
-    } else {
-      toast.error(`Delete failed: ${result.error}`)
+    if (!postId || !(await flushBeforeLeave())) return
+    try {
+      const result = await deleteHubPost(postId)
+      if (result.ok) {
+        toast.success('Deleted')
+        router.push('/cms/blog')
+      } else {
+        toast.error(`Delete failed: ${result.error}`)
+      }
+    } catch {
+      toast.error('Delete failed')
     }
   }
 
   async function handleRemoveLocale() {
-    if (!postId) return
+    if (!postId || !(await flushBeforeLeave())) return
     const result = await removeTranslationLocale(postId, locale)
     if (result.ok) {
       toast.success('Locale removed')
@@ -1081,14 +1058,14 @@ export function PostEditionEditor({
       if (e.key === 'Escape') {
         if (showPreview) {
           setShowPreview(false)
-        } else if (isEphemeral) {
+        } else if (isEphemeral && confirmLeave()) {
           router.push('/cms/blog')
         }
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [saveImmediate, isEphemeral, showPreview, router])
+  }, [saveImmediate, isEphemeral, showPreview, router, confirmLeave])
 
   // ── Derived values ────────────────────────────────────────────────────────
   const wordCount = contentHtml
@@ -1138,7 +1115,7 @@ export function PostEditionEditor({
             href="/cms/blog"
             onClick={(e) => {
               e.preventDefault()
-              router.back()
+              void flushBeforeLeave().then((ok) => { if (ok) router.back() })
             }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
@@ -1154,10 +1131,10 @@ export function PostEditionEditor({
             isPostPersisted={!!postId}
             isSaving={saveState === 'saving'}
             onSwitchLocale={(toLocale) => {
-              router.push(`/cms/blog/${postId}/edit?locale=${toLocale}`)
+              void goAfterSaving(`/cms/blog/${postId}/edit?locale=${toLocale}`)
             }}
             onAddLocale={async (newLocale) => {
-              if (!postId) return
+              if (!postId || !(await flushBeforeLeave())) return
               const result = await addLocale(postId, newLocale)
               if (result.ok) {
                 toast.success('Locale added')
