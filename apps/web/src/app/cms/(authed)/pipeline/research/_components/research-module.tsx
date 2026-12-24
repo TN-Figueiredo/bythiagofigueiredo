@@ -74,7 +74,6 @@ const TABS: Array<{ id: ResearchTab; label: string }> = [
 const VALID_TABS = new Set<string>(TABS.map((t) => t.id))
 
 function readHashTab(): ResearchTab {
-  if (typeof window === 'undefined') return 'foco'
   const hash = window.location.hash.slice(1)
   if (VALID_TABS.has(hash)) return hash as ResearchTab
   return 'foco'
@@ -94,7 +93,7 @@ export function ResearchModule({
   nowMs,
 }: ResearchModuleProps) {
   const router = useRouter()
-  const [tab, setTab] = useState<ResearchTab>(readHashTab)
+  const [tab, setTab] = useState<ResearchTab>('foco')
   const [drawer, setDrawer] = useState<DrawerState>({ kind: 'none' })
   const [openDocId, setOpenDocId] = useState<string | null>(null)
   const [openDecId, setOpenDecId] = useState<string | null>(null)
@@ -104,14 +103,18 @@ export function ResearchModule({
   const [docLoading, setDocLoading] = useState(false)
   const [docError, setDocError] = useState<string | null>(null)
   const [activateError, setActivateError] = useState<string | null>(null)
-  const [showExplainer, setShowExplainer] = useState(() => {
-    if (typeof window === 'undefined') return true
-    return localStorage.getItem('tf-research-explainer-v1') !== 'dismissed'
-  })
+  const [showExplainer, setShowExplainer] = useState(true)
   const activateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Número da abertura em vigor: a leitura que volta depois de outra abertura é ignorada.
   const openSeqRef = useRef(0)
+
+  // Hash e localStorage só existem no cliente: lidos depois de montar, para o
+  // primeiro render ser igual ao do servidor.
+  useEffect(() => {
+    setTab(readHashTab())
+    setShowExplainer(localStorage.getItem('tf-research-explainer-v1') !== 'dismissed')
+  }, [])
 
   // Cleanup timer on unmount
   useEffect(() => {
