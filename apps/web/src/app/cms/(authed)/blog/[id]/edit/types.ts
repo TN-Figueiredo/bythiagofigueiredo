@@ -145,6 +145,7 @@ export type EditorAction =
   | { type: 'SET_DIRECTION'; direction: string; alts: string[] }
   | { type: 'SET_EDIT_MODE'; mode: EditMode }
   | { type: 'SET_IMAGE_STATUS'; index: number; status: ImageBlockStatus; url?: string }
+  | { type: 'SET_IMAGE_ALT'; index: number; alt: string }
   | { type: 'SET_DIST'; platform: DistPlatformId; timing: DistTiming | null }
   | { type: 'ADD_VERSION'; lang: 'pt' | 'en' }
   | { type: 'REMOVE_VERSION'; lang: 'pt' | 'en' }

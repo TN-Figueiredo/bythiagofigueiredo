@@ -46,7 +46,7 @@ function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {
     shared: {
       status: 'draft', category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
       plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
-      pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
+      pullQuote: '', notes: [], colophon: '', coverPrompt: '', imagePrompts: {}, history: [],
     },
     saveStatus: 'idle', scrollToImageId: null,
   } as Initial
@@ -182,5 +182,24 @@ describe('blog/[id]: publicar em andamento', () => {
     act(() => { t.dispatch({ type: 'SET_STAGE', stage: 'publicacao' }) })
     await act(async () => { done() })
     expect(t.state().editMode).toBe('edit')
+  })
+})
+
+describe('blog/[id]: texto alternativo na etapa Imagens', () => {
+  const body = { type: 'doc', content: [{ type: 'blogImage', attrs: { id: 'img-1', status: 'done', alt: '' } }] }
+  const alt = () => screen.getByRole('textbox', { name: 'Texto alternativo de img-1' })
+
+  it('sair do campo grava o alt no corpo e no payload', async () => {
+    const t = mount({ stage: 'imagens', over: { body } })
+    await screen.findByRole('textbox', { name: 'Texto alternativo de img-1' }, { timeout: 10_000 })
+    fireEvent.blur(alt())
+    expect(t.save).not.toHaveBeenCalled()
+    alt().textContent = ' Um gato '
+    fireEvent.blur(alt())
+    expect(alt().textContent).toBe('Um gato')
+    await toLang(EN)
+    const [, locale, data] = t.save.mock.calls.at(-1) as [string, string, { content_json: unknown }]
+    expect(locale).toBe('pt-BR')
+    expect(JSON.stringify(data.content_json)).toContain('"alt":"Um gato"')
   })
 })

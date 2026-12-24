@@ -269,6 +269,12 @@ export function StageImagens() {
                       </div>
                     )}
                     <div
+                      // Remonta quando o valor muda: o React não reconcilia o texto digitado num contentEditable.
+                      key={img.alt}
+                      onBlur={(e) => {
+                        const alt = (e.currentTarget.textContent ?? '').trim()
+                        if (alt !== img.alt) dispatch({ type: 'SET_IMAGE_ALT', index: idx, alt })
+                      }}
                       className="tile-alt"
                       role="textbox"
                       aria-label={`Texto alternativo de ${imgId}`}

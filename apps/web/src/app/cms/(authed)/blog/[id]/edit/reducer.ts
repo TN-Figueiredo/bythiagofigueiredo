@@ -109,6 +109,23 @@ function parsePlevel(plevel: string): number | null {
   return match?.[1] ? parseInt(match[1], 10) : null
 }
 
+/** Troca atributos da n-ésima imagem (ordem do documento) no corpo do idioma da tela. */
+function updateImageAttrs(state: EditorState, index: number, patch: Record<string, unknown>): EditorState {
+  const body = state.content[state.activeLang]?.body
+  if (!body) return state
+  let counter = 0
+  function walk(node: JSONContent): JSONContent {
+    if (node.type === 'blogImage') {
+      if (counter++ === index) return { ...node, attrs: { ...node.attrs, ...patch } }
+    }
+    if (Array.isArray(node.content)) {
+      return { ...node, content: node.content.map(walk) }
+    }
+    return node
+  }
+  return updateActiveVersion(state, { body: walk(body) })
+}
+
 /* ------------------------------------------------------------------ */
 /*  editorReducer                                                     */
 /* ------------------------------------------------------------------ */
@@ -198,33 +215,13 @@ export function editorReducer(
     case 'SET_IMAGE_STATUS': {
       // Informational — actual TipTap node updates happen via updateAttributes.
       // We update the body JSONContent tree for consistency if body exists.
-      const imgLang = state.activeLang
-      const imgVersion = state.content[imgLang]
-      if (!imgVersion || !imgVersion.body) return state
-
-      const targetIndex = action.index
-      const targetStatus = action.status
-      const targetUrl = action.url
-      let counter = 0
-      function updateImageNode(node: JSONContent): JSONContent {
-        if (node.type === 'blogImage') {
-          if (counter === targetIndex) {
-            counter++
-            const attrs: Record<string, unknown> = { ...node.attrs, status: targetStatus }
-            if (targetUrl) attrs.src = targetUrl
-            return { ...node, attrs }
-          }
-          counter++
-        }
-        if (Array.isArray(node.content)) {
-          return { ...node, content: node.content.map(updateImageNode) }
-        }
-        return node
-      }
-
-      const updatedBody = updateImageNode(imgVersion.body)
-      return updateActiveVersion(state, { body: updatedBody })
+      const attrs: Record<string, unknown> = { status: action.status }
+      if (action.url) attrs.src = action.url
+      return updateImageAttrs(state, action.index, attrs)
     }
+
+    case 'SET_IMAGE_ALT':
+      return updateImageAttrs(state, action.index, { alt: action.alt })
 
     case 'SET_DIST': {
       const lang = state.activeLang
