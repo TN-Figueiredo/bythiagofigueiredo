@@ -42,6 +42,9 @@ export function TestSendCard({ userEmail, onSend, strings }: TestSendCardProps) 
       case 'forbidden': return strings.errorForbidden
       case 'email_send_failed': return strings.failedToSend
       case 'invalid_email': return strings.invalidEmail
+      case 'recipient_bounced': return strings.errorBounced
+      case 'recipient_suppressed': return strings.errorSuppressed
+      case 'recipient_check_failed': return strings.errorRecipientCheck
       default: return strings.failedToSend
     }
   }, [strings])

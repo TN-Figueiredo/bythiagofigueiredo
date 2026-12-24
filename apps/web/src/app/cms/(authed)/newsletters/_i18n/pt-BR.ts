@@ -185,5 +185,8 @@ export const ptBR: NewsletterHubStrings = {
     recipientLabel: 'Destinatário',
     recipientPlaceholder: 'email@exemplo.com',
     invalidEmail: 'Email inválido',
+    errorBounced: 'Este endereço devolveu o e-mail (bounce permanente) e não recebe envios',
+    errorSuppressed: 'Este endereço se descadastrou ou marcou o e-mail como spam',
+    errorRecipientCheck: 'Não foi possível conferir este endereço — nada foi enviado',
   },
 }

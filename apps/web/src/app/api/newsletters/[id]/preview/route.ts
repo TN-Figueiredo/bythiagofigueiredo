@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '../../../../../../lib/supabase/service'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
+import { buildNewsletterContentHtml } from '../../../../../../lib/newsletter/email-content'
+import { NEWSLETTER_PREVIEW_CSP } from '../../../../../lib/security/csp'
 
 export async function GET(
   _req: Request,
@@ -11,7 +13,7 @@ export async function GET(
 
   const { data: edition } = await supabase
     .from('newsletter_editions')
-    .select('content_html, content_mdx, subject, site_id')
+    .select('content_html, content_mdx, subject, site_id, newsletter_type_id')
     .eq('id', id)
     .maybeSingle()
 
@@ -23,23 +25,17 @@ export async function GET(
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 
-  const html = edition.content_html ?? wrapBasicHtml(edition.content_mdx ?? '', edition.subject)
+  // Same content, sanitize and color the send uses (cron/send-scheduled-newsletters).
+  const { data: type } = edition.newsletter_type_id
+    ? await supabase.from('newsletter_types').select('color').eq('id', edition.newsletter_type_id).maybeSingle()
+    : { data: null }
+  const html = buildNewsletterContentHtml(edition, type?.color)
 
   return new Response(html, {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
+      'content-security-policy': NEWSLETTER_PREVIEW_CSP,
     },
   })
-}
-
-function wrapBasicHtml(mdx: string, subject: string): string {
-  const escaped = mdx
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-  return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${subject}</title>
-<style>body{font-family:system-ui;max-width:640px;margin:2rem auto;padding:0 1rem;}</style>
-</head><body><pre style="white-space:pre-wrap;">${escaped}</pre></body></html>`
 }

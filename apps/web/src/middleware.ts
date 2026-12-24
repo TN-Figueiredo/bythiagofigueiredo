@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import * as Sentry from '@sentry/nextjs'
 import { createAuthMiddleware } from '@tn-figueiredo/auth-nextjs/middleware'
 import { SupabaseRingContext } from '@tn-figueiredo/cms/ring'
-import { buildCsp, buildLegacyCsp, getCspMode } from '@/lib/security/csp'
+import { buildCsp, buildLegacyCsp, getCspMode, isNewsletterPreviewPath, NEWSLETTER_PREVIEW_CSP } from '@/lib/security/csp'
 import { renovarSessao, type CookieRenovado } from '@/lib/security/renovar-sessao'
 
 /**
@@ -220,7 +220,9 @@ export async function middleware(
 
   // Single assignment of the enforced CSP — never two enforced policies at
   // once (browsers intersect them). Harmless on redirects (no document).
-  if (mode === 'enforced' && nonceCsp) {
+  if (isNewsletterPreviewPath(request.nextUrl.pathname)) {
+    response.headers.set('content-security-policy', NEWSLETTER_PREVIEW_CSP)
+  } else if (mode === 'enforced' && nonceCsp) {
     response.headers.set('content-security-policy', nonceCsp)
   } else {
     response.headers.set('content-security-policy', buildLegacyCsp(isDev, frameAncestors))

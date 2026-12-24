@@ -94,6 +94,7 @@ describe('resolveLink', () => {
       'active', 'deleted_at', 'password_hash', 'click_limit', 'total_clicks',
       'expires_at', 'utm_source', 'utm_medium', 'utm_campaign',
       'activates_at', 'custom_params', 'pass_click_ids',
+      'source_type', 'tags',
     ]
     for (const field of requiredFields) {
       expect(selectArg).toContain(field)

@@ -76,6 +76,11 @@ async function verifySnsSignature(
 
 const processor = new SesWebhookProcessor()
 
+function isShortLink(url: string): boolean {
+  const domain = process.env.LINKS_SHORT_DOMAIN?.toLowerCase()
+  return Boolean(domain) && URL.canParse(url) && new URL(url).host === domain
+}
+
 export async function POST(req: Request): Promise<Response> {
   let body: Record<string, string>
   try {
@@ -271,6 +276,10 @@ async function processEvent(
 
       const clickedUrl = event.metadata?.url ?? ''
 
+      // The event carries the address written in the e-mail. A short link is
+      // recorded by /go; doing it here would count the click twice.
+      if (isShortLink(clickedUrl)) break
+
       // Shared helper: record a click into link_clicks for a resolved
       // tracked_link id. newsletter_click_events is a NON-UPDATABLE JOIN VIEW
       // — never insert into it (writes silently fail).
@@ -305,14 +314,15 @@ async function processEvent(
       }
 
       if ((send as Record<string, unknown>).link_rewrite_enabled) {
-        // Unified path: find the tracked_link by its destination URL
-        // (SES follows redirects before firing the event, so the URL is
-        // the original destination, not the short URL).
+        // Unified path, for an address that was not shortened: find the
+        // newest tracked_link with that destination.
         const { data: trackedLink } = await supabase
           .from('tracked_links' as never)
           .select('id')
           .eq('site_id', siteId ?? '')
           .eq('destination_url', clickedUrl)
+          .order('created_at', { ascending: false })
+          .limit(1)
           .maybeSingle()
 
         if (trackedLink) {
@@ -331,7 +341,8 @@ async function processEvent(
             {
               level: 'warning',
               tags: { component: 'webhook', provider: 'ses' },
-              extra: { siteId: siteId ?? null, clickedUrl },
+              // Not the URL: it can carry an unsubscribe token.
+              extra: { siteId: siteId ?? null },
             },
           )
         }

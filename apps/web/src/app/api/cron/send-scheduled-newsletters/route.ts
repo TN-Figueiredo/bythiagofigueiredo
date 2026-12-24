@@ -7,7 +7,7 @@ import { render } from '@react-email/render'
 import { Newsletter } from '../../../../emails/newsletter'
 import * as Sentry from '@sentry/nextjs'
 import { rewriteLinksForTracking, rewriteLinksUnified } from '../../../../../lib/newsletter/link-tracking'
-import { sanitizeForEmail } from '../../../../../lib/newsletter/email-sanitizer'
+import { buildNewsletterContentHtml } from '../../../../../lib/newsletter/email-content'
 
 export const maxDuration = 300
 
@@ -20,6 +20,36 @@ const SUBSCRIBER_PAGE_SIZE = 500
 // edition is marked 'sent' a queued row is never picked up again, so retrying
 // before completion is the last chance for that subscriber to get the edition.
 const MAX_RETRY_PASSES = 2
+
+// Our own markers or the editor's unsubscribe tag, raw or percent-encoded, anywhere.
+const OWN_MARKER = /(?:_|%5F){2}(?:UNSUB|ARCHIVE)(?:_|%5F)URL(?:_|%5F){2}|\{\{\s*urls\.unsubscribe\s*\}\}/i
+// An address no reader can open: a marker or tag instead of one, a doubled
+// scheme (marker written after http://) or a relative unsubscribe path. Another
+// __NAME__ further inside a real address is left alone.
+const BROKEN_HREF =
+  /href="\s*(?:(?:https?:\/\/)?(?:_|%5F){2}[A-Z][A-Z_]*(?:_|%5F)URL(?:_|%5F){2}|https?:\/\/https?(?::|%3A)|\/(?!\/)(?:[^"?#]*\/)?unsubscribe(?=[/?#"])|[^"]*(?:\{\{|%7B%7B))/i
+
+// Whole tags, stepping over quoted values: an address is only broken inside one,
+// while `href="..."` written in the text is just text.
+const TAGS = /<[a-z](?:"[^"]*"|[^">])*>/gi
+
+/**
+ * Last check before any message leaves: returns why this rendered message must
+ * not be sent, or null. It runs on the message before links are shortened,
+ * which would hide a broken address. The reason carries no address or token.
+ */
+function unsendableReason(html: string, text: string, unsubscribeUrl: string): string | null {
+  const tags = (html.match(TAGS) ?? []).join('\n')
+  if (OWN_MARKER.test(html) || OWN_MARKER.test(text) || BROKEN_HREF.test(tags)) return 'unreplaced_marker'
+  if (
+    !/^https?:\/\//i.test(unsubscribeUrl) ||
+    !html.includes(`href="${unsubscribeUrl}"`) ||
+    !text.includes(unsubscribeUrl)
+  ) {
+    return 'no_working_unsubscribe_link'
+  }
+  return null
+}
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
@@ -419,16 +449,13 @@ async function sendEdition(
   }
 
   // ── Pre-render template ONCE with placeholder tokens ──────────────────
-  // sanitizeForEmail + Newsletter + render produce identical output for every
+  // content build + Newsletter + render produce identical output for every
   // subscriber (only unsubscribeUrl and archiveUrl differ). Doing this once
   // changes O(n) renders to O(1), raising the ceiling from ~750 to ~5000+.
   const UNSUB_PLACEHOLDER = '__UNSUB_URL__'
   const ARCHIVE_PLACEHOLDER = '__ARCHIVE_URL__'
 
-  const sanitizedContent = sanitizeForEmail(
-    edition.content_html ?? `<p>${edition.content_mdx ?? edition.subject}</p>`,
-    typeColor,
-  )
+  const sanitizedContent = buildNewsletterContentHtml(edition, typeColor)
 
   const newsletterTemplate = Newsletter({
     subject: edition.subject,
@@ -442,7 +469,43 @@ async function sendEdition(
   let preRenderedHtml = await render(newsletterTemplate)
   const preRenderedText = await render(newsletterTemplate, { plainText: true })
 
-  // Apply link rewriting ONCE on the pre-rendered HTML (with placeholder unsub URL).
+  const emailService = getEmailService()
+  let sentCount = 0
+  let errorCount = 0
+
+  // Per-subscriber message: fast string replacement instead of a full render.
+  const buildMessage = (send: { id: string; subscriber_email: string }) => {
+    const unsubToken = tokenMap.get(send.subscriber_email) ?? ''
+    const unsubscribeUrl = `${appUrl}/api/newsletters/unsubscribe?token=${unsubToken}`
+    const subscriberLocale = subscriberLocaleMap.get(send.subscriber_email) ?? null
+    const localePrefix = subscriberLocale === 'pt-BR' ? '/pt' : ''
+    const archiveUrl = `${appUrl}${localePrefix}/newsletter/archive/${edition.id}`
+    const personalize = (template: string) =>
+      template.replace(/__UNSUB_URL__/g, unsubscribeUrl).replace(/__ARCHIVE_URL__/g, archiveUrl)
+
+    return { html: personalize(preRenderedHtml), text: personalize(preRenderedText), unsubscribeUrl }
+  }
+
+  // The template is shared, so one recipient's message answers for all of them.
+  const sample = buildMessage(eligible[0]!)
+  const blockedBy = unsendableReason(sample.html, sample.text, sample.unsubscribeUrl)
+  if (blockedBy) {
+    // 'failed' keeps it visible in the CMS, where it can be retried after the fix.
+    await supabase
+      .from('newsletter_editions')
+      .update({ status: 'failed', error_message: blockedBy })
+      .eq('id', edition.id)
+    Sentry.captureMessage(`Newsletter edition ${edition.id} not sent: ${blockedBy}`, {
+      level: 'error',
+      tags: { component: 'cron', job: JOB, phase: 'send_guard', editionId: edition.id },
+      extra: { editionId: edition.id, reason: blockedBy },
+    })
+    return 0
+  }
+
+  // Short links are created ONCE, on the shared template, and only for an
+  // edition that passed the guard.
+  let shortLinkCount = 0
   if (shortDomain) {
     const rewriteResult = await rewriteLinksUnified({
       html: preRenderedHtml,
@@ -453,11 +516,8 @@ async function sendEdition(
       campaignSlug,
     })
     preRenderedHtml = rewriteResult.html
+    shortLinkCount = rewriteResult.linkCount
   }
-
-  const emailService = getEmailService()
-  let sentCount = 0
-  let errorCount = 0
 
   // Single send attempt for one queued row. Returns true when SES accepted the
   // message (row stamped with provider_message_id), false when the send threw
@@ -465,24 +525,10 @@ async function sendEdition(
   // last_attempt_at cleared). Used by the main loop AND the in-run retry passes.
   const attemptSend = async (send: { id: string; subscriber_email: string }): Promise<boolean> => {
     try {
-      const unsubToken = tokenMap.get(send.subscriber_email) ?? ''
-      const unsubscribeUrl = `${appUrl}/api/newsletters/unsubscribe?token=${unsubToken}`
-      const subscriberLocale = subscriberLocaleMap.get(send.subscriber_email) ?? null
-      const localePrefix = subscriberLocale === 'pt-BR' ? '/pt' : ''
-      const archiveUrl = `${appUrl}${localePrefix}/newsletter/archive/${edition.id}`
-
-      // Fast per-subscriber string replacement instead of full render.
-      let html = preRenderedHtml
-        .replace(/__UNSUB_URL__/g, unsubscribeUrl)
-        .replace(/__ARCHIVE_URL__/g, archiveUrl)
-      const text = preRenderedText
-        .replace(/__UNSUB_URL__/g, unsubscribeUrl)
-        .replace(/__ARCHIVE_URL__/g, archiveUrl)
-
+      const message = buildMessage(send)
+      const { text, unsubscribeUrl } = message
       // Legacy path: per-subscriber click-tracking rewrite (only when no shortDomain).
-      if (!shortDomain) {
-        html = rewriteLinksForTracking(html, send.id, appUrl)
-      }
+      const html = shortDomain ? message.html : rewriteLinksForTracking(message.html, send.id, appUrl)
 
       // Claim the row before handing off to SES (at-least-once delivery):
       // if SES accepts but the post-send DB update is lost, this timestamp
@@ -525,7 +571,7 @@ async function sendEdition(
           provider_message_id: result.messageId,
           status: 'sent',
           // Record which pipeline was used — the webhook handler reads this.
-          link_rewrite_enabled: shortDomain !== null,
+          link_rewrite_enabled: shortLinkCount > 0,
         } as Record<string, unknown>).eq('id', send.id)
         if (postSendErr) {
           Sentry.captureException(

@@ -8,6 +8,8 @@ import { WelcomeEmail } from '@/emails/welcome'
 import { Newsletter } from '@/emails/newsletter'
 import { getEmailService } from '@/lib/email/service'
 import { getSiteContext } from '@/lib/cms/site-context'
+import { takeTestSendSlot, resetTestSendLimits } from '@/lib/newsletter/test-send-limit'
+import { testRecipientRefusal } from '@/lib/newsletter/test-recipient'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -22,54 +24,9 @@ type SendResult =
   | { ok: true }
   | { ok: false; error: string }
 
-// ─── Rate limiting (in-memory, per-process) ────────────────────────────────
-
-const lastSendMap = new Map<string, number>()
-const hourlySendMap = new Map<string, { count: number; windowStart: number }>()
-
-const COOLDOWN_MS = 60_000
-const HOURLY_CAP = 10
-const HOUR_MS = 60 * 60 * 1000
-
-function checkRateLimit(userId: string): string | null {
-  const now = Date.now()
-
-  // 60s cooldown
-  const lastSend = lastSendMap.get(userId)
-  if (lastSend && now - lastSend < COOLDOWN_MS) {
-    return 'rate_limited'
-  }
-
-  // Hourly cap
-  const hourly = hourlySendMap.get(userId)
-  if (hourly) {
-    if (now - hourly.windowStart > HOUR_MS) {
-      // Reset window
-      hourlySendMap.set(userId, { count: 0, windowStart: now })
-    } else if (hourly.count >= HOURLY_CAP) {
-      return 'hourly_limit_exceeded'
-    }
-  }
-
-  return null
-}
-
-function recordSend(userId: string): void {
-  const now = Date.now()
-  lastSendMap.set(userId, now)
-
-  const hourly = hourlySendMap.get(userId)
-  if (!hourly || now - hourly.windowStart > HOUR_MS) {
-    hourlySendMap.set(userId, { count: 1, windowStart: now })
-  } else {
-    hourly.count += 1
-  }
-}
-
 // Exported for testing — allows tests to clear rate limit state between runs
 export async function _resetRateLimits(): Promise<void> {
-  lastSendMap.clear()
-  hourlySendMap.clear()
+  resetTestSendLimits()
 }
 
 // ─── Auth helper ───────────────────────────────────────────────────────────
@@ -268,10 +225,26 @@ export async function sendTestTemplate(
   const toEmail = customEmail || user.email
   if (!toEmail) return { ok: false, error: 'no_user_email' }
 
-  // Rate limit check
-  const userId = user.id
-  const limitError = checkRateLimit(userId)
-  if (limitError) return { ok: false, error: limitError }
+  // The edition gives the subject and the type for the suppression rule.
+  let edition: { subject: string | null; newsletter_type_id: string | null } | null = null
+  if (template === 'edition' && opts?.editionId) {
+    const { getSupabaseServiceClient } = await import('@/lib/supabase/service')
+    const { data } = await getSupabaseServiceClient()
+      .from('newsletter_editions')
+      .select('subject, newsletter_type_id')
+      .eq('id', opts.editionId)
+      .eq('site_id', ctx.siteId)
+      .single()
+    edition = data
+  }
+
+  const refusal = await testRecipientRefusal({
+    email: toEmail,
+    userEmail: user.email,
+    siteId: ctx.siteId,
+    typeId: edition?.newsletter_type_id ?? null,
+  })
+  if (refusal) return { ok: false, error: refusal }
 
   // Render
   const renderResult = await renderTestTemplate(template, locale, opts)
@@ -286,25 +259,16 @@ export async function sendTestTemplate(
     case 'welcome':
       subject = `[TEST] ${WELCOME_SUBJECTS[locale] ?? WELCOME_SUBJECTS.en}`
       break
-    case 'edition': {
-      if (opts?.editionId) {
-        const { getSupabaseServiceClient } = await import('@/lib/supabase/service')
-        const supabase = getSupabaseServiceClient()
-        const { data: edition } = await supabase
-          .from('newsletter_editions')
-          .select('subject')
-          .eq('id', opts.editionId)
-          .eq('site_id', ctx.siteId)
-          .single()
-        subject = `[TEST] ${edition?.subject ?? 'Newsletter'}`
-      } else {
-        subject = '[TEST] Newsletter'
-      }
+    case 'edition':
+      subject = `[TEST] ${edition?.subject ?? 'Newsletter'}`
       break
-    }
     default:
       subject = '[TEST] Newsletter'
   }
+
+  // No await between the check and the record: a failed send still spends the slot.
+  const limitError = takeTestSendSlot(user.id)
+  if (limitError) return { ok: false, error: limitError }
 
   // Send
   try {
@@ -322,9 +286,6 @@ export async function sendTestTemplate(
     console.error('[test-center] email send failed:', err instanceof Error ? err.message : 'unknown')
     return { ok: false, error: 'email_send_failed' }
   }
-
-  // Record send for rate limiting
-  recordSend(userId)
 
   return { ok: true }
 }

@@ -60,6 +60,8 @@ export interface ResolvedLink {
   activates_at: string | null
   custom_params: Record<string, string>
   pass_click_ids: boolean
+  source_type: string
+  tags: string[] | null
 }
 
 /**
@@ -75,7 +77,7 @@ export async function resolveLink(siteId: string, code: string): Promise<Resolve
   const { data, error } = await supabase
     .from('tracked_links')
     .select(
-      'id, site_id, code, title, destination_url, redirect_type, active, deleted_at, password_hash, click_limit, total_clicks, expires_at, utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id, launched_at, activates_at, custom_params, pass_click_ids',
+      'id, site_id, code, title, destination_url, redirect_type, active, deleted_at, password_hash, click_limit, total_clicks, expires_at, utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id, launched_at, activates_at, custom_params, pass_click_ids, source_type, tags',
     )
     .eq('site_id', siteId)
     .eq('code', code)
