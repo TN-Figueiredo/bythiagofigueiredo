@@ -288,6 +288,18 @@ describe('revisão: I1 a I5', () => {
     expect(messages().some((m) => m.includes('mudou em outro lugar'))).toBe(false)
   })
 
+  it('N1: envio recusado não conta como próprio quando o mesmo valor vem de fora', async () => {
+    h.update.mockResolvedValueOnce({ ok: false, error: 'x' }).mockResolvedValueOnce(CONFLICT).mockResolvedValue(saved(3, { hook: 'ab' }))
+    h.get.mockResolvedValue(saved(2, { hook: 'a' }))
+    detail()
+    for (const text of ['a', 'ab']) {
+      type('Hook do conteudo', text)
+      await wait(600)
+    }
+    expect(h.update).toHaveBeenCalledTimes(2)
+    expect(messages().some((m) => m.includes('mudou em outro lugar'))).toBe(true)
+  })
+
   it('I4: dois avanços seguidos usam a versão nova', async () => {
     h.advance.mockResolvedValueOnce(saved(2, { stage: 'roteiro' })).mockResolvedValueOnce(saved(3, { stage: 'gravacao' }))
     detail()

@@ -173,6 +173,7 @@ export async function updatePipelineItem(id: string, version: number, input: Rec
     .select()
     .single()
 
+  if (error && error.code !== 'PGRST116' && error.code !== '23505') throw new Error(error.message)
   if (error || !updated) return { ok: false, error: 'Version conflict or item not found' }
   revalidatePath('/cms/up-next')
   revalidateTag('pipeline-blog', { expire: 0 })

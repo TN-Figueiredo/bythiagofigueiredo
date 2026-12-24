@@ -86,6 +86,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
         optionsRef.current.sync?.(field, next)
       }
       refs.base[field] = value
+      delete refs.sent[field]
     }
   }, [refs, setItem])
 
@@ -109,9 +110,14 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       return server !== refs.base[field] && server !== key(value) && !refs.sent[field]?.has(server)
     }
     if (changedOutside()) return 'changed'
-    const send = () => {
-      (refs.sent[field] ??= new Set()).add(key(value))
-      return updatePipelineItem(itemRef.current.id, itemRef.current.version, { [field]: value })
+    const send = async () => {
+      const sent = (refs.sent[field] ??= new Set())
+      const k = key(value)
+      const had = sent.has(k) // envio anterior sem resposta continua valendo
+      sent.add(k)
+      const r = await updatePipelineItem(itemRef.current.id, itemRef.current.version, { [field]: value })
+      if (!r.ok && !had) sent.delete(k) // recusado: nada gravou
+      return r
     }
     let result = await send()
     if (!result.ok && isConflict(result.error)) {
