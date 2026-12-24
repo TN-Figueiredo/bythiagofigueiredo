@@ -1,8 +1,9 @@
-import { redirect, notFound } from 'next/navigation'
+import { redirect, notFound, unstable_rethrow } from 'next/navigation'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { resolvePipelineEditorTarget } from '@/lib/pipeline/editor-routing'
+import { captureServerActionError } from '@/lib/sentry-wrap'
 import { createPostFromPipeline } from '../../actions'
 
 export const dynamic = 'force-dynamic'
@@ -48,17 +49,29 @@ export async function GET(
 
   // kind === 'create' — lazily materialize the blog post, then open it.
   const locale = item.language === 'en' ? 'en' : 'pt-BR'
-  const result = await createPostFromPipeline(siteId, pipelineId, locale)
-  if (result.ok) redirect(`/cms/blog/${result.postId}/edit`)
+  // It returns { ok: false } on failure, but throws when the user cannot edit.
+  let failure: unknown
+  let postId: string | null = null
+  try {
+    const result = await createPostFromPipeline(siteId, pipelineId, locale)
+    if (result.ok) postId = result.postId
+    else failure = new Error(result.error)
+  } catch (err) {
+    unstable_rethrow(err)
+    failure = err
+  }
+  if (postId) redirect(`/cms/blog/${postId}/edit`)
 
   // Lost a race (linked between read and create) — re-read and use it.
   const { data: relinked } = await svc
     .from('content_pipeline')
     .select('blog_post_id')
     .eq('id', pipelineId)
+    .eq('site_id', siteId)
     .single()
   if (relinked?.blog_post_id) redirect(`/cms/blog/${relinked.blog_post_id}/edit`)
 
-  // Genuine failure — fall back to the legacy detail rather than a dead end.
-  redirect(`/cms/pipeline/items/${pipelineId}`)
+  // Genuine failure — the detail page; the marker stops it from sending us back here.
+  captureServerActionError(failure, { action: 'create_post_from_pipeline', site_id: siteId, pipeline_id: pipelineId })
+  redirect(`/cms/pipeline/items/${pipelineId}?detalhe=1`)
 }
