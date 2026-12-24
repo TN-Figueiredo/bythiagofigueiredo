@@ -10,7 +10,10 @@ import { PipelineBodyEditor } from '@/app/cms/(authed)/pipeline/_components/pipe
 
 const save = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ usePathname: () => '/cms/pipeline/items/a' }))
-vi.mock('@/app/cms/(authed)/pipeline/actions', () => ({ updatePipelineItem: save }))
+vi.mock('@/app/cms/(authed)/pipeline/actions', () => ({
+  updatePipelineItem: save,
+  getPipelineItem: async () => ({ ok: true, data: { id: 'a', version: 2, body_content: 'de fora' } }),
+}))
 
 const FAILED = 'Não salvou. O texto continua na tela: toque em Salvar antes de sair.'
 const CONFLICT = 'Não salvou: este item mudou em outro lugar. Copie seu texto e recarregue a página.'

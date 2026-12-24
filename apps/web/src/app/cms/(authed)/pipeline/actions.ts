@@ -135,6 +135,19 @@ export async function createPipelineItem(input: Record<string, unknown>): Promis
   return { ok: true, data: item }
 }
 
+/** O item como está agora, para resolver conflito de versão. */
+export async function getPipelineItem(id: string): Promise<ActionResult> {
+  const { siteId } = await requireEditAccess()
+  const { data, error } = await getSupabaseServiceClient()
+    .from('content_pipeline')
+    .select()
+    .eq('id', id)
+    .eq('site_id', siteId)
+    .single()
+  if (error || !data) return { ok: false, error: 'Item not found' }
+  return { ok: true, data }
+}
+
 export async function updatePipelineItem(id: string, version: number, input: Record<string, unknown>): Promise<ActionResult> {
   const parsed = PipelineItemUpdateSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: zodError(parsed.error) }

@@ -1,10 +1,9 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { toast } from 'sonner'
-import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
-import { updatePipelineItem } from '../actions'
+import { NavigationGuard } from '../../_shared/editor/navigation-guard'
+import { useItemWriter } from './use-item-writer'
 
 interface Props {
   itemId: string
@@ -14,38 +13,39 @@ interface Props {
   code: string
 }
 
-export function PipelineBodyEditor({ itemId, version: initialVersion, initialContent, format, code }: Props) {
+// Outro item é outro editor: a versão e o texto de um não passam para o outro.
+export function PipelineBodyEditor(props: Props) {
+  return <BodyEditor key={props.itemId} {...props} />
+}
+
+function BodyEditor({ itemId, version: initialVersion, initialContent, format, code }: Props) {
   const [content, setContent] = useState(initialContent)
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
-  const [currentVersion, setCurrentVersion] = useState(initialVersion)
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const contentRef = useRef(content)
 
-  const save = useCallback(async (text: string) => {
-    setSaveState('saving')
-    const result = await updatePipelineItem(itemId, currentVersion, { body_content: text })
-    if (result.ok && result.data) {
-      setCurrentVersion(result.data.version)
-      setSaveState('saved')
-      toast.dismiss(`save-failed:body:${itemId}`)
-    } else if (!result.ok) {
-      setSaveState('error')
-      if (result.error.includes('Version conflict')) {
-        saveFailedToast(`save-failed:body:${itemId}`, 'Não salvou: este item mudou em outro lugar. Copie seu texto e recarregue a página.')
-      } else {
-        saveFailedToast(`save-failed:body:${itemId}`, 'Não salvou. O texto continua na tela: toque em Salvar antes de sair.')
-      }
-    }
-  }, [itemId, currentVersion])
+  const { edit, writeNow, hasUnsaved, saveBeforeLeaving, discard } = useItemWriter(
+    { id: itemId, version: initialVersion, body_content: initialContent },
+    {
+      toastId: () => `save-failed:body:${itemId}`,
+      failedMessage: () => 'Não salvou. O texto continua na tela: toque em Salvar antes de sair.',
+      changedMessage: 'Não salvou: este item mudou em outro lugar. Copie seu texto e recarregue a página.',
+      drafted: ['body_content'],
+      sync: (_field, value) => {
+        contentRef.current = (value as string | null) ?? ''
+        setContent(contentRef.current)
+      },
+      onState: (state) => setSaveState(state === 'ok' ? 'saved' : state === 'saving' ? 'saving' : 'error'),
+    },
+  )
 
   function handleChange(value: string) {
     setContent(value)
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => save(value), 2000)
+    contentRef.current = value
+    edit('body_content', value, 2000)
   }
 
   function handleManualSave() {
-    if (timerRef.current) clearTimeout(timerRef.current)
-    save(content)
+    void writeNow('body_content', contentRef.current)
   }
 
   useEffect(() => {
@@ -64,6 +64,7 @@ export function PipelineBodyEditor({ itemId, version: initialVersion, initialCon
 
   return (
     <div className="flex flex-col h-full">
+      <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnsaved} onSave={saveBeforeLeaving} onDiscard={discard} />
       <div className="flex items-center justify-between px-6 py-3 border-b" style={{ borderColor: 'var(--gem-border)' }}>
         <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--gem-dim)' }}>
           <Link href="/cms/up-next" className="hover:underline">Up Next</Link>

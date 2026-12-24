@@ -94,6 +94,8 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
     const lang = extractLangFromKey(sectionKey)
     const sectionBase = extractSectionBase(sectionKey)
 
+    let retried = false
+
     try {
       // Trailing-save loop. Each PATCH persists a SNAPSHOT of the content taken when it
       // fires. If `setContent()` lands while that PATCH is in flight (e.g. the user tabs
@@ -117,8 +119,11 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
             setVersion(currentVersion)
             versionRef.current = currentVersion
           }
-          // No auto-retry here — the refreshed version is stored above, so the NEXT
-          // save (blur/⌘S) goes through. The copy must not promise a retry.
+          // Uma vez só: se esta seção mudou lá fora, o `rev` devolve 409 e a pessoa decide.
+          if (currentVersion != null && !retried) {
+            retried = true
+            continue
+          }
           toast.error('Versão desatualizada. Salve novamente para aplicar.')
           return
         }
@@ -163,6 +168,8 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
         if (notify === 'all') toast.success('Seção salva')
         return
       }
+    } catch {
+      saveFailedToast(`save-failed:section:${itemId}:${sectionKey}`, 'Não salvou esta seção. O texto continua na tela: salve de novo antes de sair.')
     } finally {
       savingRef.current = false
       setIsSaving(false)
