@@ -132,11 +132,13 @@ function HashtagPicker({
 
 /* ------------------------------------------------------------------ */
 
-function fmtDate(iso: string | null): string | null {
+// Explicit timezone: the server runs in UTC and the browser does not, and a date
+// formatted with the runtime default breaks hydration near midnight.
+function fmtDate(iso: string | null, timeZone: string): string | null {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
+  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', timeZone })
 }
 
 function titleCharStatus(count: number): { label: string; cls: string } {
@@ -281,13 +283,13 @@ export function StagePublicacao() {
 
           {/* ---- Publish actions ---- */}
           <div data-testid="pub-actions" className="pub-actions">
-            {isPublished && (fmtDate(version.publishedAt) || fmtDate(version.updatedAt)) && (
+            {isPublished && (fmtDate(version.publishedAt, state.siteTimezone) || fmtDate(version.updatedAt, state.siteTimezone)) && (
               <div className="pub-dates" data-testid="pub-dates">
-                {fmtDate(version.publishedAt) && (
-                  <span><Rss size={12} /> Publicado em {fmtDate(version.publishedAt)}</span>
+                {fmtDate(version.publishedAt, state.siteTimezone) && (
+                  <span><Rss size={12} /> Publicado em {fmtDate(version.publishedAt, state.siteTimezone)}</span>
                 )}
-                {fmtDate(version.updatedAt) && (
-                  <span className="pd-upd"><RefreshCw size={12} /> Atualizado em {fmtDate(version.updatedAt)}</span>
+                {fmtDate(version.updatedAt, state.siteTimezone) && (
+                  <span className="pd-upd"><RefreshCw size={12} /> Atualizado em {fmtDate(version.updatedAt, state.siteTimezone)}</span>
                 )}
               </div>
             )}
