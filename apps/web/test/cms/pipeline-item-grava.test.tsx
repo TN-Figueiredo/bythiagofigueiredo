@@ -5,13 +5,14 @@ import { render, screen, act, cleanup, fireEvent, renderHook } from '@testing-li
 import { toast } from 'sonner'
 import { PipelineItemDetail } from '@/app/cms/(authed)/pipeline/_components/pipeline-item-detail'
 import { PipelineBodyEditor } from '@/app/cms/(authed)/pipeline/_components/pipeline-body-editor'
+import { useItemWriter } from '@/app/cms/(authed)/pipeline/_components/use-item-writer'
 import { useSection } from '@/app/cms/(authed)/pipeline/_components/detail/use-section'
 
-const h = vi.hoisted(() => ({ update: vi.fn(), get: vi.fn(), checklist: vi.fn(), advance: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), get: vi.fn(), checklist: vi.fn(), advance: vi.fn(), archive: vi.fn(), restore: vi.fn(), push: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: h.push, refresh: vi.fn() }),
   usePathname: () => '/cms/pipeline/items/a',
 }))
 vi.mock('next/link', () => ({
@@ -23,8 +24,8 @@ vi.mock('@/app/cms/(authed)/pipeline/actions', () => ({
   toggleChecklist: h.checklist,
   advancePipelineItem: h.advance,
   retreatPipelineItem: vi.fn(),
-  archivePipelineItem: vi.fn(),
-  restorePipelineItem: vi.fn(),
+  archivePipelineItem: h.archive,
+  restorePipelineItem: h.restore,
   searchBlogPostsAction: vi.fn(),
 }))
 
@@ -55,6 +56,8 @@ beforeEach(() => {
   h.get.mockReset()
   h.checklist.mockReset()
   h.advance.mockReset()
+  h.archive.mockReset()
+  h.restore.mockReset()
 })
 afterEach(async () => {
   cleanup()
@@ -246,5 +249,144 @@ describe('4. sair com campo pendente', () => {
     view.unmount()
     await wait(100)
     expect(h.update).toHaveBeenCalledWith('a', 1, { hook: 'h' })
+  })
+})
+
+const click = async (name: RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }); await wait(100) }
+const detailOf = (patch: Partial<typeof base> | Record<string, unknown>) =>
+  render(<PipelineItemDetail nowMs={0} item={{ ...base, ...patch } as typeof base} history={[]} dependencies={[]} />)
+
+describe('revisão: I1 a I5', () => {
+  it('I2: campo que volta ao valor original dentro do debounce não sobrescreve a mudança de fora', async () => {
+    let finish!: (v: unknown) => void
+    h.update.mockImplementationOnce(() => new Promise((r) => { finish = r })).mockResolvedValue(saved(6, { hook: 'h', synopsis: 'de fora' }))
+    h.get.mockResolvedValue(saved(5, { synopsis: 'de fora' }))
+    detail()
+    type('Hook do conteudo', 'h')
+    await wait(550)
+    type('Sinopse', 'x')
+    type('Sinopse', 'resumo')
+    await act(async () => { finish(CONFLICT) })
+    await wait(700)
+    expect(h.update.mock.calls.filter((c) => 'synopsis' in (c[2] as object))).toEqual([])
+    expect(errorIds()).toContain('save-failed:item:a:synopsis')
+  })
+
+  it('I3: resposta perdida depois de gravar não vira conflito com o próprio texto', async () => {
+    h.update
+      .mockRejectedValueOnce(new Error('net'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(CONFLICT)
+      .mockResolvedValueOnce(saved(3, { hook: 'abc' }))
+    h.get.mockResolvedValue(saved(2, { hook: 'a' }))
+    detail()
+    for (const text of ['a', 'ab', 'abc']) {
+      type('Hook do conteudo', text)
+      await wait(600)
+    }
+    expect(h.update).toHaveBeenLastCalledWith('a', 2, { hook: 'abc' })
+    expect(messages().some((m) => m.includes('mudou em outro lugar'))).toBe(false)
+  })
+
+  it('I4: dois avanços seguidos usam a versão nova', async () => {
+    h.advance.mockResolvedValueOnce(saved(2, { stage: 'roteiro' })).mockResolvedValueOnce(saved(3, { stage: 'gravacao' }))
+    detail()
+    await click(/Avancar/)
+    await click(/Avancar/)
+    expect(h.advance.mock.calls).toEqual([['a', 1], ['a', 2]])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('I4: restaurar traz o item e a versão novos', async () => {
+    h.restore.mockResolvedValue(saved(2, { is_archived: false }))
+    h.advance.mockResolvedValue(saved(3))
+    detailOf({ is_archived: true })
+    await click(/Restaurar/)
+    expect(screen.queryByRole('button', { name: /Restaurar/ })).toBeNull()
+    await click(/Avancar/)
+    expect(h.advance).toHaveBeenCalledWith('a', 2)
+  })
+
+  it('I5: apagar o gancho grava sem aviso', async () => {
+    h.update.mockResolvedValue(saved(2, { hook: null } as unknown as Record<string, unknown>))
+    detail()
+    type('Hook do conteudo', '')
+    await wait(600)
+    expect(h.update).toHaveBeenCalledWith('a', 1, { hook: '' })
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('revisão: menores', () => {
+  beforeEach(() => vi.stubGlobal('confirm', () => true))
+
+  it('M1: arquivar espera os campos pendentes', async () => {
+    h.update.mockResolvedValue(saved(2, { hook: 'h' }))
+    h.archive.mockResolvedValue({ ok: true })
+    detail()
+    type('Hook do conteudo', 'h')
+    await click(/Arquivar/)
+    expect(h.update.mock.invocationCallOrder[0]).toBeLessThan(h.archive.mock.invocationCallOrder[0]!)
+    expect(h.push).toHaveBeenCalledWith('/cms/pipeline/video')
+  })
+
+  it('M1: se o campo não grava, não arquiva nem sai', async () => {
+    h.update.mockRejectedValue(new Error('net'))
+    detail()
+    type('Hook do conteudo', 'h')
+    await click(/Arquivar/)
+    expect(h.archive).not.toHaveBeenCalled()
+    expect(h.push).not.toHaveBeenCalled()
+  })
+
+  it('M1: graduar não sai com campo sem gravar', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { entity_id: 'p1' } }) })
+    vi.stubGlobal('fetch', fetchMock)
+    h.update.mockRejectedValue(new Error('net'))
+    detailOf({ format: 'blog_post' })
+    type('Hook do conteudo', 'h')
+    await click(/Criar novo post/)
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('/graduate'))).toEqual([])
+    expect(h.push).not.toHaveBeenCalled()
+  })
+
+  it('M2: falha ao buscar o item não vira "mudou em outro lugar"', async () => {
+    h.update.mockResolvedValue(CONFLICT)
+    h.get.mockResolvedValue({ ok: false, error: 'Item not found' })
+    detail()
+    type('Hook do conteudo', 'h')
+    await wait(600)
+    expect(errorIds()).toContain('save-failed:item:a:hook')
+    expect(messages().some((m) => m.includes('mudou em outro lugar'))).toBe(false)
+  })
+
+  it('M3: segundo conflito sem mudança lá fora é falha, não "mudou em outro lugar"', async () => {
+    h.update.mockResolvedValue(CONFLICT)
+    h.get.mockResolvedValue(saved(1))
+    detail()
+    type('Titulo do conteudo', 'Repetido')
+    await wait(600)
+    expect(h.update).toHaveBeenCalledTimes(2)
+    expect(errorIds()).toContain('save-failed:item:a:title_pt')
+    expect(messages().some((m) => m.includes('mudou em outro lugar'))).toBe(false)
+  })
+
+  it('M4: o aviso de etapa sai no sucesso', async () => {
+    h.advance.mockResolvedValueOnce({ ok: false, error: 'Falhou' }).mockResolvedValueOnce(saved(2))
+    detail()
+    await click(/Avancar/)
+    await click(/Avancar/)
+    expect(toast.dismiss).toHaveBeenCalledWith('save-failed:item:a:advance')
+  })
+
+  it('M6: descartar durante o conflito não manda a segunda gravação', async () => {
+    let answer!: (v: unknown) => void
+    h.update.mockResolvedValueOnce(CONFLICT).mockResolvedValue(saved(3))
+    h.get.mockImplementation(() => new Promise((r) => { answer = r }))
+    const { result } = renderHook(() => useItemWriter(base, { toastId: (f) => f, failedMessage: () => 'x' }))
+    await act(async () => { void result.current.writeNow('hook', 'meu') })
+    await act(async () => { result.current.discard(); answer(saved(2)) })
+    await wait(100)
+    expect(h.update).toHaveBeenCalledTimes(1)
   })
 })

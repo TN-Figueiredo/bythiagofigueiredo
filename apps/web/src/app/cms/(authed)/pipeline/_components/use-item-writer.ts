@@ -51,6 +51,8 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
     base: Object.fromEntries(Object.entries(initialItem).map(([f, v]) => [f, key(v)])) as Record<string, string>,
     drafts: Object.fromEntries((options.drafted ?? []).map((f) => [f, read(initialItem, f)])) as Record<string, unknown>,
     pending: {} as Record<string, number>,
+    /** O que já foi enviado sem resposta de sucesso: o servidor pode ter gravado e a volta se perdido. */
+    sent: {} as Record<string, Set<string> | undefined>,
     failed: new Map<string, unknown>(),
     timers: new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>(),
     queue: Promise.resolve() as Promise<unknown>,
@@ -70,7 +72,13 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
     for (const field of Object.keys(data)) {
       const next = read(data, field)
       const value = key(next)
-      if (value === refs.base[field] || refs.pending[field]) continue
+      // Timer armado conta como edição: a pessoa pode ter voltado ao valor de partida.
+      if (value === refs.base[field] || refs.pending[field] || refs.timers.has(field)) continue
+      if (refs.failed.has(field)) {
+        if (key(refs.failed.get(field)) !== value) continue
+        refs.failed.delete(field)
+        toast.dismiss(optionsRef.current.toastId(field))
+      }
       if (field in refs.drafts) {
         const draft = key(refs.drafts[field])
         if (draft !== refs.base[field] && draft !== value) continue
@@ -95,19 +103,26 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
     return done
   }, [refs])
 
-  const attempt = useCallback(async (field: string, value: unknown): Promise<WriteOutcome> => {
+  const attempt = useCallback(async (field: string, value: unknown, generation: number): Promise<WriteOutcome> => {
     const changedOutside = () => {
       const server = key(read(itemRef.current, field))
-      return server !== refs.base[field] && server !== key(value)
+      return server !== refs.base[field] && server !== key(value) && !refs.sent[field]?.has(server)
     }
     if (changedOutside()) return 'changed'
-    const send = () => updatePipelineItem(itemRef.current.id, itemRef.current.version, { [field]: value })
+    const send = () => {
+      (refs.sent[field] ??= new Set()).add(key(value))
+      return updatePipelineItem(itemRef.current.id, itemRef.current.version, { [field]: value })
+    }
     let result = await send()
     if (!result.ok && isConflict(result.error)) {
-      if (!(await refresh()) || changedOutside()) return 'changed'
+      if (!(await refresh())) return 'failed'
+      if (generation !== refs.generation) return 'ok' // descartado enquanto buscava
+      if (changedOutside()) return 'changed'
       result = await send()
     }
-    if (!result.ok) return isConflict(result.error) ? 'changed' : 'failed'
+    // Conflito de novo sem mudança no campo (ex.: título repetido) é falha comum.
+    if (!result.ok) return 'failed'
+    delete refs.sent[field]
     refs.base[field] = key(value)
     adopt({ [field]: value, ...(result.data as object) } as Partial<T>)
     return 'ok'
@@ -121,7 +136,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       let outcome: WriteOutcome = 'failed'
       try {
         if (generation !== refs.generation) return 'ok'
-        outcome = await attempt(field, value)
+        outcome = await attempt(field, value, generation)
       } catch {
         outcome = 'failed'
       } finally {

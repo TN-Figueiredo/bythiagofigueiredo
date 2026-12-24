@@ -373,7 +373,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
   }, [])
 
   const debouncedSave = useCallback((field: string, value: string) => {
-    edit(field, value || null, 500)
+    edit(field, value, 500)
   }, [edit])
 
   const handleCoverSelect = useCallback(async (asset: MediaAssetResult) => {
@@ -413,6 +413,8 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
   }, [item.site_id])
 
   const handleGraduate = useCallback(async (): Promise<{ entity_id?: string }> => {
+    // Sair com campo pendente gravaria no destino e seria recusado.
+    if (!(await saveBeforeLeaving()).ok) throw new Error('Unsaved fields')
     const res = await fetch(`/api/pipeline/items/${itemRef.current.id}/graduate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -424,7 +426,11 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
       router.push(`/cms/posts/${json.data.entity_id}`)
     }
     return { entity_id: json.data?.entity_id }
-  }, [router])
+  }, [router, itemRef, saveBeforeLeaving])
+
+  const actionDone = useCallback((action: string) => {
+    toast.dismiss(failId(itemRef.current.id, action))
+  }, [itemRef])
 
   const actionFailed = useCallback((action: string, message: string) => {
     saveFailedToast(failId(itemRef.current.id, action), message)
@@ -442,57 +448,64 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
         if (same) result = await send()
         if (!result.ok && result.error.includes('Version conflict')) return { ok: false as const, error: CHANGED_ELSEWHERE }
       }
+      if (result.ok && result.data) adopt(result.data as Partial<typeof initialItem>)
       return result
     })
-  }, [itemRef, flush, enqueue, refresh])
+  }, [itemRef, flush, enqueue, refresh, adopt])
 
   const handleAdvance = useCallback(async () => {
     setIsAdvancing(true)
     try {
       const result = await changeStage(advancePipelineItem)
-      if (result.ok) { toast.success('Avancado!'); router.refresh() }
+      if (result.ok) { actionDone('advance'); toast.success('Avancado!'); router.refresh() }
       else actionFailed('advance', result.error)
     } catch {
       actionFailed('advance', 'Erro ao avancar')
     } finally {
       setIsAdvancing(false)
     }
-  }, [router, changeStage, actionFailed])
+  }, [router, changeStage, actionFailed, actionDone])
 
   const handleRetreat = useCallback(async () => {
     setIsRetreating(true)
     try {
       const result = await changeStage(retreatPipelineItem)
-      if (result.ok) { toast.success('Recuado'); router.refresh() }
+      if (result.ok) { actionDone('retreat'); toast.success('Recuado'); router.refresh() }
       else actionFailed('retreat', result.error)
     } catch {
       actionFailed('retreat', 'Erro ao recuar')
     } finally {
       setIsRetreating(false)
     }
-  }, [router, changeStage, actionFailed])
+  }, [router, changeStage, actionFailed, actionDone])
 
   const handleArchive = useCallback(async () => {
     if (!confirm('Arquivar este item?')) return
     try {
+      if (!(await saveBeforeLeaving()).ok) return
       const current = itemRef.current
-      const result = await archivePipelineItem(current.id)
+      const result = await enqueue(() => archivePipelineItem(current.id))
       if (result.ok) { toast.success('Arquivado'); router.push(`/cms/pipeline/${current.format}`) }
       else actionFailed('archive', result.error)
     } catch {
       actionFailed('archive', 'Erro ao arquivar')
     }
-  }, [router, itemRef, actionFailed])
+  }, [router, itemRef, actionFailed, saveBeforeLeaving, enqueue])
 
   const handleRestore = useCallback(async () => {
     try {
-      const result = await restorePipelineItem(itemRef.current.id)
-      if (result.ok) { toast.success('Restaurado'); router.refresh() }
+      const result = await enqueue(() => restorePipelineItem(itemRef.current.id))
+      if (result.ok) {
+        if (result.data) adopt(result.data as Partial<typeof initialItem>)
+        actionDone('restore')
+        toast.success('Restaurado')
+        router.refresh()
+      }
       else actionFailed('restore', result.error)
     } catch {
       actionFailed('restore', 'Erro ao restaurar')
     }
-  }, [router, itemRef, actionFailed])
+  }, [router, itemRef, actionFailed, actionDone, enqueue, adopt])
 
   const handleRepublish = useCallback(async () => {
     setIsRepublishing(true)
@@ -506,6 +519,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
         vvsScore: vvsRef.current.overall,
       })
       if (result.ok) {
+        actionDone('republish')
         toast.success('Post atualizado no site')
         router.refresh()
       } else {
@@ -516,7 +530,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     } finally {
       setIsRepublishing(false)
     }
-  }, [router, itemRef, actionFailed])
+  }, [router, itemRef, actionFailed, actionDone])
 
   const handleToggleChecklist = useCallback(async (index: number, done: boolean) => {
     const toastKey = failId(itemRef.current.id, 'production_checklist')

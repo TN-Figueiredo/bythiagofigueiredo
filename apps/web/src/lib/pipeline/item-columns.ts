@@ -1,0 +1,2 @@
+/** Colunas do item que a tela de detalhe recebe: sem o que ela não usa (vetor de busca, compilado, autor). */
+export const PIPELINE_ITEM_COLUMNS = 'id, site_id, code, stage, format, priority, language, title_pt, title_en, hook, synopsis, body_content, tags, production_checklist, format_metadata, sections, blog_post_id, scheduled_at, is_archived, version, created_at, updated_at, category, cover_image_url, social_config, social_post_id, materialized_rev_pt, materialized_rev_en'
