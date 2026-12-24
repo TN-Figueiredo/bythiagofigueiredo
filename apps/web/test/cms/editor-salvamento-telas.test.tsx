@@ -700,7 +700,7 @@ describe('blog/[id]: publicar, agendar e arquivar na própria sessão', () => {
   })
 
   it.each([
-    ['agendar', 'scheduled', '2030-01-01T12:00:00.000Z'],
+    ['agendar', 'scheduled', new Date(Date.now() + 86_400_000).toISOString()],
     ['arquivar', 'archived', undefined],
   ] as const)('%s: o status confirmado pelo servidor não vira mudança a salvar', async (_n, status, publishedAt) => {
     vi.useFakeTimers()
