@@ -38,6 +38,20 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
     }
   }, [open])
 
+  // Fecha ao voltar no navegador e ao chegar na largura do menu do computador (o botão some ali).
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    const desktop = window.matchMedia?.('(min-width: 1120px)')
+    const onResize = (e: MediaQueryListEvent) => { if (e.matches) close() }
+    window.addEventListener('popstate', close)
+    desktop?.addEventListener('change', onResize)
+    return () => {
+      window.removeEventListener('popstate', close)
+      desktop?.removeEventListener('change', onResize)
+    }
+  }, [open])
+
   // Volta explícita ao botão: no Safari o clique não foca o botão, e o hook devolveria o foco ao body.
   useEffect(() => {
     if (wasOpen.current && !open) menuBtnRef.current?.focus()
@@ -139,7 +153,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
                   transition: 'color 0.15s ease',
                 }
                 return (
-                  <div key={item.key} style={{ borderBottom: '1px solid var(--pb-line)', opacity: 0.15 }}>
+                  <div key={item.key}>
                     {item.external ? (
                       <a
                         href={item.href}
@@ -160,6 +174,8 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
                         {item.label}
                       </Link>
                     )}
+                    {/* Divisória em elemento próprio: a opacidade não pode pegar o texto. */}
+                    <span aria-hidden="true" style={{ display: 'block', height: 1, background: 'var(--pb-line)', opacity: 0.15 }} />
                   </div>
                 )
               })}
