@@ -262,6 +262,9 @@ export function editorReducer(
     case 'SET_EDIT_MODE':
       return { ...state, editMode: action.mode }
 
+    case 'SET_PUBLISHING':
+      return { ...state, publishing: action.publishing }
+
     /* ---- Versions ---- */
 
     case 'ADD_VERSION':

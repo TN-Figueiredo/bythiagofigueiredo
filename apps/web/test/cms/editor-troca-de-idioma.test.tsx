@@ -23,6 +23,7 @@ vi.mock('@/app/cms/(authed)/blog/actions', () => ({ movePost: vi.fn() }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogDirection: vi.fn() }))
 
 import * as ctx from '@/app/cms/(authed)/blog/[id]/edit/context'
+import { ActionBar } from '@/app/cms/(authed)/blog/[id]/edit/action-bar'
 import { LangToggle } from '@/app/cms/(authed)/blog/[id]/edit/lang-toggle'
 import { DocumentCanvas } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
 import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
@@ -60,6 +61,7 @@ function mount({ withEn = true, stage = 'rascunho', coverReady = false, over = {
   render(
     <ctx.EditorProvider initialState={initialState} saveAction={save}>
       <Probe />
+      <ActionBar />
       <LangToggle />
       <DocumentCanvas />
     </ctx.EditorProvider>,
@@ -182,6 +184,33 @@ describe('blog/[id]: publicar em andamento', () => {
     act(() => { t.dispatch({ type: 'SET_STAGE', stage: 'publicacao' }) })
     await act(async () => { done() })
     expect(t.state().editMode).toBe('edit')
+  })
+})
+
+describe('blog/[id]: sair e voltar da etapa durante o publicar', () => {
+  it('botão, lápis, hashtags e distribuição seguem travados até terminar', async () => {
+    let done!: () => void
+    publishPost.mockReset().mockReturnValue(new Promise<void>((r) => { done = r }))
+    const t = mount({ stage: 'publicacao', coverReady: true })
+    const publish = () => screen.getByRole('button', { name: /Publica/ }) as HTMLButtonElement
+    const pencil = () => screen.getByTestId('editmode-toggle') as HTMLButtonElement
+    const tags = () => screen.getByTestId('pub-tags').querySelector('input') as HTMLInputElement
+    const dist = () => screen.getByTestId('dist-toggle-instagram') as HTMLButtonElement
+    await waitFor(() => expect(publish().disabled).toBe(false))
+    await act(async () => { fireEvent.click(publish()) })
+    act(() => { t.dispatch({ type: 'SET_STAGE', stage: 'rascunho' }) })
+    await shown('corpo em português')
+    act(() => { t.dispatch({ type: 'SET_STAGE', stage: 'publicacao' }) })
+    await waitFor(() => expect(screen.getByTestId('pub-tags')).toBeTruthy())
+    expect(publish().disabled).toBe(true)
+    expect(pencil().disabled).toBe(true)
+    expect(tags().disabled).toBe(true)
+    // happy-dom não propaga o disabled do fieldset; o navegador propaga.
+    expect(dist().closest('fieldset')?.disabled).toBe(true)
+    await act(async () => { done() })
+    expect(publishPost).toHaveBeenCalledTimes(1)
+    expect(t.state().editMode).toBe('edit')
+    expect(pencil().disabled).toBe(false)
   })
 })
 

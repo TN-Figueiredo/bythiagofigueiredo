@@ -108,7 +108,7 @@ const noopSaveFn = async () => ({ ok: true as const })
 
 /** Ações que não são mudança a salvar: só de tela, ou já gravadas no servidor. */
 const NO_SAVE = new Set<EditorAction['type']>([
-  'SET_STAGE', 'SET_LANG', 'TOGGLE_FOCUS', 'TOGGLE_INSPECTOR', 'SET_EDIT_MODE',
+  'SET_STAGE', 'SET_LANG', 'TOGGLE_FOCUS', 'TOGGLE_INSPECTOR', 'SET_EDIT_MODE', 'SET_PUBLISHING',
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
   // Idioma recém-criado não tem título: o servidor recusaria.
   'ADD_VERSION',

@@ -117,6 +117,8 @@ export interface EditorState {
   activeStage: Stage
   activeLang: 'pt' | 'en'
   editMode: EditMode
+  /** Publicar/agendar em andamento: trava botões, lápis e campos mesmo se a etapa remontar. */
+  publishing?: boolean
   focus: boolean
   inspectorOpen: boolean
   content: Partial<Record<'pt' | 'en', VersionContent>>
@@ -144,6 +146,7 @@ export type EditorAction =
   | { type: 'SET_SHARED'; field: keyof SharedFields; value: unknown }
   | { type: 'SET_DIRECTION'; direction: string; alts: string[] }
   | { type: 'SET_EDIT_MODE'; mode: EditMode }
+  | { type: 'SET_PUBLISHING'; publishing: boolean }
   | { type: 'SET_IMAGE_STATUS'; index: number; status: ImageBlockStatus; url?: string }
   | { type: 'SET_IMAGE_ALT'; index: number; alt: string }
   | { type: 'SET_DIST'; platform: DistPlatformId; timing: DistTiming | null }

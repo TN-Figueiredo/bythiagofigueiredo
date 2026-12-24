@@ -33,8 +33,10 @@ function HashtagPicker({
   siteId,
   hashtags,
   onChange,
+  disabled,
 }: {
   siteId: string
+  disabled: boolean
   hashtags: Hashtag[]
   onChange: (next: Hashtag[]) => void
 }) {
@@ -106,7 +108,7 @@ function HashtagPicker({
             <button
               type="button"
               className="tag-rm"
-              disabled={busy}
+              disabled={busy || disabled}
               onClick={(e) => { e.stopPropagation(); removeHashtag(h.id) }}
               aria-label={`Remover ${h.name}`}
             >
@@ -124,7 +126,7 @@ function HashtagPicker({
           onPaste={handlePaste}
           onBlur={() => { if (input.trim()) commitTags(input) }}
           placeholder={hashtags.length === 0 ? 'Hashtags para redes — separadas por espaço ou vírgula' : ''}
-          disabled={busy}
+          disabled={busy || disabled}
         />
       </div>
     </div>
@@ -155,7 +157,10 @@ export function StagePublicacao() {
   const { flush } = useSaveActions()
   const version = useEditorVersion()
   const [showSchedule, setShowSchedule] = useState(false)
-  const [pending, setPending] = useState(false)
+
+  // No estado do editor, não no componente: trocar de etapa remonta esta tela.
+  const pending = !!state.publishing
+  const setPending = (publishing: boolean) => dispatch({ type: 'SET_PUBLISHING', publishing })
 
   if (!version) return null
 
@@ -229,6 +234,7 @@ export function StagePublicacao() {
 
           {/* ---- Tags (hashtags) ---- */}
           <HashtagPicker
+            disabled={pending}
             siteId={state.siteId}
             hashtags={state.shared.hashtags}
             onChange={(next) => dispatch({ type: 'SET_SHARED', field: 'hashtags', value: next })}
@@ -283,7 +289,11 @@ export function StagePublicacao() {
           </div>
 
           {/* ---- Distribution planner (part of publishing) ---- */}
-          {!isPublished && <DistributionPlanner />}
+          {!isPublished && (
+            <fieldset disabled={pending} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+              <DistributionPlanner />
+            </fieldset>
+          )}
 
           {/* ---- Publish actions ---- */}
           <div data-testid="pub-actions" className="pub-actions">

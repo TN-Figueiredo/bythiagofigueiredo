@@ -85,6 +85,7 @@ export function ActionBar({ children }: ActionBarProps) {
         data-testid="editmode-toggle"
         className={`ed-iconbtn${state.editMode === 'edit' ? ' on' : ''}`}
         aria-pressed={state.editMode === 'edit'}
+        disabled={state.publishing}
         title={state.editMode === 'edit'
           ? 'Editando — clique para voltar a visualizar (somente leitura)'
           : 'Visualizando (somente leitura) — clique para editar'}
