@@ -1,6 +1,7 @@
 /**
  * Server runs in UTC, browser in the owner's timezone, clock just after UTC
- * midnight: the two are on different calendar days.
+ * midnight: the two are on different calendar days. The site is on a third one
+ * (Tokyo), so a component that hardcodes either of those timezones fails.
  */
 import { expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from '@testing-library/react'
@@ -45,7 +46,7 @@ export function setupHydration() {
   })
 
   /** Renders as the UTC server, then hydrates as a browser in `browserTz`. */
-  return async function serverThenBrowser(node: ReactElement, browserTz = 'America/Sao_Paulo', siteTz = 'America/Sao_Paulo') {
+  return async function serverThenBrowser(node: ReactElement, browserTz = 'America/Sao_Paulo', siteTz = 'Asia/Tokyo') {
     const tree = <SiteTimezoneProvider value={siteTz}>{node}</SiteTimezoneProvider>
     setRuntimeTimezone('UTC')
     container.innerHTML = renderToString(tree)

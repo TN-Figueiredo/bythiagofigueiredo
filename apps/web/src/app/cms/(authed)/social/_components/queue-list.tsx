@@ -1,6 +1,7 @@
 'use client'
 
 import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { toDateStringInTz } from '@/lib/cms/format-site-datetime'
 
 import { useState, useCallback, useRef, useTransition } from 'react'
@@ -80,6 +81,7 @@ function formatSchedule(scheduledAt: string | null, nowMs: number, timeZone: str
 
 export function QueueList({ initialItems, nowMs }: QueueListProps) {
   const siteTimezone = useSiteTimezone()
+  const now = useNowMs(nowMs)
   const [items, setItems] = useState(initialItems)
   const [optimisticItems, setOptimisticItems] = useOptimistic(items)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -246,7 +248,7 @@ export function QueueList({ initialItems, nowMs }: QueueListProps) {
                 <circle cx="12" cy="12" r="10" />
                 <path d="M12 6v6l4 2" />
               </svg>
-              {formatSchedule(item.scheduledAt, nowMs, siteTimezone)}
+              {formatSchedule(item.scheduledAt, now, siteTimezone)}
             </div>
 
             {/* 6. Chevron right */}

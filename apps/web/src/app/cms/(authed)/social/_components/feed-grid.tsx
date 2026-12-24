@@ -1,6 +1,7 @@
 'use client'
 
 import { useSearchParams, useRouter } from 'next/navigation'
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { FeedCard } from './feed-card'
 import type { DestId } from '@/lib/social/destinations'
 
@@ -42,6 +43,7 @@ const FILTERS = [
 ] as const
 
 export function FeedGrid({ items, nowMs }: FeedGridProps) {
+  const now = useNowMs(nowMs)
   const searchParams = useSearchParams()
   const router = useRouter()
   const activeFilter = searchParams.get('status') ?? 'all'
@@ -107,7 +109,7 @@ export function FeedGrid({ items, nowMs }: FeedGridProps) {
         <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-4" role="list">
           {items.map(item => (
             <div key={item.id} role="listitem">
-              <FeedCard item={item} nowMs={nowMs} />
+              <FeedCard item={item} nowMs={now} />
             </div>
           ))}
         </div>

@@ -16,7 +16,7 @@ vi.mock('@/app/cms/(authed)/links/actions', () => ({}))
 vi.mock('@/app/cms/(authed)/notifications/actions', () => ({ markRead: vi.fn() }))
 
 const serverThenBrowser = setupHydration()
-const AT = '2026-12-24T00:10:00Z'
+const AT = '2026-12-23T16:00:00Z' // 24/12 01:00 on the site clock
 
 describe('campaigns, links, inbox and fans: dates hydrate in the site timezone', () => {
   it('campaigns: card and table', async () => {
@@ -29,7 +29,7 @@ describe('campaigns, links, inbox and fans: dates hydrate in the site timezone',
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText.match(/23\/12\/2026/g)).toHaveLength(2)
+    expect(r.serverText.match(/24\/12\/2026/g)).toHaveLength(2)
   })
 
   it('link detail: creation date', async () => {
@@ -44,13 +44,13 @@ describe('campaigns, links, inbox and fans: dates hydrate in the site timezone',
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('23 de dez. de 2026')
+    expect(r.serverText).toContain('24 de dez. de 2026')
   })
 
   it('range label', async () => {
     const r = await serverThenBrowser(<RangeTabs value="7d" onChange={vi.fn()} />)
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('16 de dez → 23 de dez')
+    expect(r.serverText).toContain('17 de dez → 24 de dez')
   })
 
   it('inbox: day groups and age by the site day and the server clock', async () => {
@@ -62,7 +62,7 @@ describe('campaigns, links, inbox and fans: dates hydrate in the site timezone',
         totalCount={2}
         unreadCount={2}
         domainCounts={{} as never}
-        initialNotifications={[note('hoje-item', '2026-12-23T23:34:00Z'), note('ontem-item', '2026-12-23T02:00:00Z')] as never}
+        initialNotifications={[note('hoje-item', '2026-12-23T23:34:00Z'), note('ontem-item', '2026-12-23T14:00:00Z')] as never}
       />,
     )
     expect(r.errors).toEqual([])
@@ -76,6 +76,6 @@ describe('campaigns, links, inbox and fans: dates hydrate in the site timezone',
       <FanLeaderboard fans={[{ site_id: 's', visitor_hash: 'abcdef0123456789', total_interactions: 1, platform_count: 1, active_days: 1, last_seen: AT, first_seen: AT, score: 1 }]} />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('23/12/26')
+    expect(r.serverText).toContain('24/12/26')
   })
 })

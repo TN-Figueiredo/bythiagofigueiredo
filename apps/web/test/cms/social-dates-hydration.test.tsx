@@ -30,24 +30,24 @@ describe('social: dates hydrate in the site timezone', () => {
     const r = await serverThenBrowser(
       <QueueList
         nowMs={NOW_MS}
-        initialItems={[item('a', '2026-12-24T01:10:00Z', 0), item('b', '2026-12-24T12:00:00Z', 1)] as never}
+        initialItems={[item('a', '2026-12-24T01:10:00Z', 0), item('b', '2026-12-24T16:00:00Z', 1)] as never}
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('Hoje · 22:10')
-    expect(r.serverText).toContain('Amanha · 09:00')
+    expect(r.serverText).toContain('Hoje · 10:10')
+    expect(r.serverText).toContain('Amanha · 01:00')
   })
 
   it('scheduled list', async () => {
     const r = await serverThenBrowser(
       <ScheduledList
-        posts={[{ id: 'p', type: 'post', content: { title: 'T' }, scheduled_at: '2026-12-24T01:10:00Z', deliveries: [] }] as never}
+        posts={[{ id: 'p', type: 'post', content: { title: 'T' }, scheduled_at: '2026-12-24T16:10:00Z', deliveries: [] }] as never}
         strings={t}
         onReorderPosts={vi.fn() as never}
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('Dec 23')
+    expect(r.serverText).toContain('Dec 25')
   })
 
   it('feed card: relative age counted from the server clock', async () => {
@@ -69,7 +69,7 @@ describe('social: dates hydrate in the site timezone', () => {
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('29 de dez., 22:10')
+    expect(r.serverText).toContain('30 de dez., 10:10')
   })
 
   it('post detail: the three dates', async () => {
@@ -88,8 +88,8 @@ describe('social: dates hydrate in the site timezone', () => {
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('23/12/2026, 21:10:00')
-    expect(r.serverText).toContain('23/12/2026, 21:12:00')
+    expect(r.serverText).toContain('24/12/2026, 09:10:00')
+    expect(r.serverText).toContain('24/12/2026, 09:12:00')
   })
 
   it('story card', async () => {
@@ -97,7 +97,7 @@ describe('social: dates hydrate in the site timezone', () => {
       <StoryCard story={{ id: 's', status: 'published', published_at: '2026-12-24T00:10:00Z', scheduled_at: null, created_at: '2026-12-24T00:10:00Z', content: {}, slides: [] } as never} />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('23 de dez., 21:10')
+    expect(r.serverText).toContain('24 de dez., 09:10')
   })
 
   it('platform card: connection date and token bar', async () => {
@@ -108,13 +108,13 @@ describe('social: dates hydrate in the site timezone', () => {
         strings={t}
         onDisconnect={vi.fn() as never}
         connections={[{
-          id: 'c', provider: 'facebook', provider_account_name: 'N', connected_at: '2027-01-01T00:10:00Z',
-          token_expires_at: '2027-03-01T00:10:00Z', renews_automatically: false, metadata: {},
+          id: 'c', provider: 'facebook', provider_account_name: 'N', connected_at: '2026-12-31T16:00:00Z',
+          token_expires_at: '2027-02-28T16:00:00Z', renews_automatically: false, metadata: {},
         }] as never}
       />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('Dec 2026')
-    expect(r.serverText).toContain('Feb 2027')
+    expect(r.serverText).toContain('Jan 2027')
+    expect(r.serverText).toContain('Mar 2027')
   })
 })

@@ -223,7 +223,10 @@ export function toISOInTimezone(dateStr: string, timeStr: string, tz: string): s
   const second = wall + offsetAt(first)
   if (first === second) return new Date(first).toISOString()
   if (wallClockMs(new Date(second), tz) === wall) return new Date(second).toISOString()
-  // That wall time was skipped by the clocks: take the first real instant after it.
+  // That wall time was skipped by the clocks: move it forward by the size of the
+  // gap (New York 02:30 -> 03:30). Only when the gap starts at midnight is this
+  // the first instant of the day. A repeated wall time is settled above: the
+  // earlier occurrence west of UTC, the later one east of it.
   return new Date(Math.max(first, second)).toISOString()
 }
 

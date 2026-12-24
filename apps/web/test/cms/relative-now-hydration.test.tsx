@@ -23,7 +23,7 @@ vi.mock('@/app/cms/(authed)/pipeline/_components/detail/editors/pipeline-editor'
 const serverThenBrowser = setupHydration()
 const before = (ms: number) => new Date(NOW_MS - ms).toISOString()
 const DAY = 86_400_000
-const LATE = '2026-12-30T00:10:00Z' // 29/12 on the site clock
+const LATE = '2026-12-30T16:00:00Z' // 31/12 01:00 on the site clock
 
 describe('youtube, pipeline and instagram: hydrate with the server "now" and the site timezone', () => {
   it('youtube dashboard: sync age and weekly pick', async () => {
@@ -45,13 +45,13 @@ describe('youtube, pipeline and instagram: hydrate with the server "now" and the
     )
     expect(r.errors).toEqual([])
     expect(r.serverText).toContain('59m atrás')
-    expect(r.serverText).toContain('until 29 de dez. (6d left)')
+    expect(r.serverText).toContain('until 31 de dez. (7d left)')
   })
 
   it('video row: pinned until', async () => {
     const r = await serverThenBrowser(<PinButton videoId="v" channelId="c" pinnedUntil={LATE} hasExistingPin={false} />)
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('29 de dez.')
+    expect(r.serverText).toContain('31 de dez.')
   })
 
   it('video row: A/B day count', async () => {
@@ -76,17 +76,17 @@ describe('youtube, pipeline and instagram: hydrate with the server "now" and the
   })
 
   it('save footer: date older than a day', async () => {
-    const r = await serverThenBrowser(<SaveFooter nowMs={NOW_MS} isDirty={false} updatedAt="2026-12-22T00:10:00Z" />)
+    const r = await serverThenBrowser(<SaveFooter nowMs={NOW_MS} isDirty={false} updatedAt="2026-12-21T16:00:00Z" />)
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('21 de dez.')
+    expect(r.serverText).toContain('22 de dez.')
   })
 
   it('idea: validation date', async () => {
     const r = await serverThenBrowser(
-      <IdeaRenderer {...({ content: { premise: 'P', body: null, validated_at: '2026-12-24T00:10:00Z' }, isEditing: false, onContentChange: vi.fn() } as never)} />,
+      <IdeaRenderer {...({ content: { premise: 'P', body: null, validated_at: '2026-12-23T16:00:00Z' }, isEditing: false, onContentChange: vi.fn() } as never)} />,
     )
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('Validado: 23/12/2026')
+    expect(r.serverText).toContain('Validado: 24/12/2026')
   })
 
   it('research card: age', async () => {
@@ -126,10 +126,10 @@ describe('youtube, pipeline and instagram: hydrate with the server "now" and the
       last_synced_at: before(30_000), token_expires_at: new Date(NOW_MS + 40 * DAY).toISOString(),
       token_error: null, token_error_at: null, token_error_mode: null, token_refreshed_at: before(2 * DAY), token_alert_sent_at: null,
       ig_user_id: '1', ig_user_id_source: 'oauth', connected: true, posts: [], slots: [],
-      sync_logs: [{ mode: 'manual', status: 'completed', posts_found: 0, posts_inserted: 0, posts_updated: 0, created_at: '2026-12-24T00:10:00Z', error_message: null }],
+      sync_logs: [{ mode: 'manual', status: 'completed', posts_found: 0, posts_inserted: 0, posts_updated: 0, created_at: '2026-12-23T16:00:00Z', error_message: null }],
     }
-    const r = await serverThenBrowser(<InstagramSection nowMs={NOW_MS} accounts={[account] as never} readOnly={false} oauthConfigured />)
+    const r = await serverThenBrowser(<InstagramSection nowMs={NOW_MS} accounts={[account] as never} readOnly={false} oauthConfigured siteTimezone="Asia/Tokyo" />)
     expect(r.errors).toEqual([])
-    expect(r.serverText).toContain('23/12/2026')
+    expect(r.serverText).toContain('24/12/2026')
   })
 })

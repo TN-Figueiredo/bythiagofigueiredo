@@ -1,6 +1,7 @@
 'use client'
 
 import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+import { useNowMs } from '@/lib/cms/use-now-ms'
 
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
 import { useState, useTransition } from 'react'
@@ -590,6 +591,7 @@ export function PlatformCard({
   hideTokenBar: _hideTokenBar = false,
 }: PlatformCardProps) {
   const siteTimezone = useSiteTimezone()
+  const now = useNowMs(nowMs)
   const router = useRouter()
   const [showManage, setShowManage] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -625,7 +627,7 @@ export function PlatformCard({
         </div>
         {connections.map(conn => (
           <AccountCard
-            nowMs={nowMs}
+            nowMs={now}
             key={conn.id}
             conn={conn}
             showManage={showManage}
@@ -713,7 +715,7 @@ export function PlatformCard({
           <div className="space-y-3">
             {connections.map(conn => (
               <AccountCard
-            nowMs={nowMs}
+            nowMs={now}
                 key={conn.id}
                 conn={conn}
                 showManage={showManage}
@@ -768,6 +770,7 @@ export function MetaPlatformCard({
   onDisconnect,
 }: MetaPlatformCardProps) {
   const siteTimezone = useSiteTimezone()
+  const now = useNowMs(nowMs)
   const router = useRouter()
   const [showManage, setShowManage] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -796,7 +799,7 @@ export function MetaPlatformCard({
   // Pick the shared token expiry from any connection (they share the Meta token)
   const sharedToken =
     allConnections.find(c => c.token_expires_at && !c.renews_automatically)?.token_expires_at ?? null
-  const sharedHealth = getTokenHealth(sharedToken, t, false, nowMs, siteTimezone)
+  const sharedHealth = getTokenHealth(sharedToken, t, false, now, siteTimezone)
 
   return (
     <div className="group overflow-hidden rounded-xl border border-cms-border bg-cms-surface transition-transform hover:-translate-y-0.5">
@@ -845,7 +848,7 @@ export function MetaPlatformCard({
 
         {/* Facebook sub-card */}
         <PlatformCard
-          nowMs={nowMs}
+          nowMs={now}
           provider="facebook"
           connections={facebookConnections}
           strings={t}
@@ -856,7 +859,7 @@ export function MetaPlatformCard({
 
         {/* Instagram sub-card */}
         <PlatformCard
-          nowMs={nowMs}
+          nowMs={now}
           provider="instagram"
           connections={instagramConnections}
           strings={t}
@@ -884,7 +887,7 @@ export function MetaPlatformCard({
               <ManageDetails
                 key={conn.id}
                 conn={conn}
-                health={getTokenHealth(conn.token_expires_at, t, conn.renews_automatically ?? false, nowMs, siteTimezone)}
+                health={getTokenHealth(conn.token_expires_at, t, conn.renews_automatically ?? false, now, siteTimezone)}
                 t={t}
                 onDisconnect={handleDisconnect}
                 isPending={isPending}

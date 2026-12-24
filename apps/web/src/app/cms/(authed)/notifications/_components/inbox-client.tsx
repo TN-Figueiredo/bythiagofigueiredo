@@ -2,6 +2,7 @@
 
 import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { toDateStringInTz } from '@/lib/cms/format-site-datetime'
+import { useNowMs } from '@/lib/cms/use-now-ms'
 
 import {
   useState,
@@ -137,6 +138,7 @@ export function InboxClient({
   nowMs,
 }: InboxClientProps) {
   const siteTimezone = useSiteTimezone()
+  const now = useNowMs(nowMs)
   const [notifications, setNotifications] = useState(initialNotifications)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [activeFilter, setActiveFilter] = useState<FilterValue>('all')
@@ -169,8 +171,8 @@ export function InboxClient({
   }, [notifications, activeFilter])
 
   const buckets = useMemo(
-    () => groupByTimeBucket(filteredItems, nowMs, siteTimezone),
-    [filteredItems, nowMs, siteTimezone],
+    () => groupByTimeBucket(filteredItems, now, siteTimezone),
+    [filteredItems, now, siteTimezone],
   )
 
   // ------------------------------------------------------------------
@@ -450,7 +452,7 @@ export function InboxClient({
                 <NotificationRow
                   key={n.id}
                   notification={n}
-                  nowMs={nowMs}
+                  nowMs={now}
                   isSelected={selected.has(n.id)}
                   onToggleSelect={() => toggleSelect(n.id)}
                   onAction={() => handleAction(n.id, n.action_href)}
