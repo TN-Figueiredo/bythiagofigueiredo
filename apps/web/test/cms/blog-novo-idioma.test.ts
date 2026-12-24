@@ -70,6 +70,8 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 vi.mock('@/lib/pipeline/blog-sync', () => ({ syncPipelineOnPostStatusChange: async () => {} }))
 
 import { savePost, publishPost, saveCoverImage, saveDistributionPlan, savePostField } from '@/app/cms/(authed)/blog/[id]/edit/actions'
+import { revalidateBlogPostSeo } from '@/lib/seo/cache-invalidation'
+import * as Sentry from '@sentry/nextjs'
 import { addLocale, bulkPublish, bulkArchive, changeTranslationLocale, movePost, removeTranslationLocale } from '@/app/cms/(authed)/blog/actions'
 
 const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }] }
@@ -215,6 +217,32 @@ describe('remover idioma no servidor', () => {
     expect(await removeTranslationLocale('p1', 'pt')).toEqual({ ok: true })
     expect(h.txs.map((r) => r.locale)).toEqual(['en'])
     expect(h.posts[0]!.locale).toBe('en')
+  })
+})
+
+describe('remover idioma limpa o cache público', () => {
+  beforeEach(() => {
+    vi.mocked(revalidateBlogPostSeo).mockReset()
+    vi.mocked(Sentry.captureException).mockReset()
+    h.posts[0]!.status = 'published'
+    h.txs.push({ id: 'tx-2', post_id: 'p1', locale: 'en', title: 'Hi', slug: 'hi', content_mdx: 'b' })
+  })
+
+  it('o idioma removido e o que ficou', async () => {
+    expect(await removeTranslationLocale('p1', 'en')).toEqual({ ok: true })
+    expect(vi.mocked(revalidateBlogPostSeo).mock.calls).toEqual(expect.arrayContaining([
+      ['s1', 'p1', 'en', 'hi'],
+      ['s1', 'p1', 'pt-BR', 'ola'],
+    ]))
+  })
+
+  it('falha na limpeza não vira erro, não pula o outro idioma e é registrada', async () => {
+    const erro = new Error('cache')
+    vi.mocked(revalidateBlogPostSeo).mockImplementationOnce(() => { throw erro })
+    expect(await removeTranslationLocale('p1', 'en')).toEqual({ ok: true })
+    expect(h.txs.map((r) => r.locale)).toEqual(['pt-BR'])
+    expect(revalidateBlogPostSeo).toHaveBeenCalledTimes(2)
+    expect(Sentry.captureException).toHaveBeenCalledWith(erro, expect.anything())
   })
 })
 

@@ -636,7 +636,7 @@ export async function removeTranslationLocale(
 
   const { data: translations, error: readError } = await supabase
     .from('blog_translations')
-    .select('locale')
+    .select('locale, slug')
     .eq('post_id', postId)
   if (readError) return { ok: false, error: readError.message }
 
@@ -653,6 +653,11 @@ export async function removeTranslationLocale(
     .eq('locale', locale)
 
   if (error) return { ok: false, error: error.message }
+
+  // A linha já saiu: limpa o cache público do idioma removido e dos que ficam.
+  for (const tx of translations) {
+    await afterWrite('revalidate', postId, () => revalidateBlogPostSeo(siteId, postId, tx.locale as string, tx.slug as string))
+  }
 
   const { data: post } = await supabase
     .from('blog_posts')
@@ -675,7 +680,7 @@ export async function removeTranslationLocale(
     }
   }
 
-  revalidateBlogHub(siteId)
+  await afterWrite('hub', postId, () => revalidateBlogHub(siteId))
   return { ok: true }
 }
 
