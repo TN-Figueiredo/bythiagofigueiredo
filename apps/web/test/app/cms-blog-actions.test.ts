@@ -332,6 +332,40 @@ describe('publishPost', () => {
     expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'en', 'hello-en')
   })
 
+  const sentryDe = (step: string) => [
+    expect.anything(),
+    { tags: { context: 'blog-after-write', step }, extra: { postId: 'p1' } },
+  ] as const
+
+  it('post social que lança antes de devolver promessa vai para o Sentry', async () => {
+    captureException.mockClear()
+    createSocialMock.mockImplementationOnce(() => { throw new Error('sync') })
+    publishMock.mockResolvedValueOnce({
+      id: 'p1', site_id: 's1', translations: [], social_config: { enabled: true, platforms: [] },
+    })
+    await publishPost('p1')
+    await vi.waitFor(() => expect(captureException).toHaveBeenCalledWith(...sentryDe('social')))
+  })
+
+  it.each([
+    ['distribution_plan', 0],
+    ['hashtags', 1],
+  ])('erro na leitura de %s da distribuição vai para o Sentry', async (_nome, quebrada) => {
+    captureException.mockClear()
+    createSocialMock.mockClear()
+    const chain = (i: number) => {
+      const res = i === quebrada
+        ? { data: null, error: { message: 'boom' } }
+        : { data: { distribution_plan: { instagram: 'now' } }, error: null }
+      return { eq: () => ({ single: () => Promise.resolve(res), then: (r: (v: unknown) => void) => r(res) }) }
+    }
+    fromMock.mockImplementationOnce((() => ({ select: () => chain(0) })) as never)
+    if (quebrada === 1) fromMock.mockImplementationOnce((() => ({ select: () => chain(1) })) as never)
+    await publishPost('p1')
+    expect(captureException).toHaveBeenCalledWith(...sentryDe('distribution'))
+    expect(createSocialMock).not.toHaveBeenCalled()
+  })
+
   it('falha ao publicar continua falhando', async () => {
     publishMock.mockRejectedValueOnce(new Error('db'))
     await expect(publishPost('p1')).rejects.toThrow('db')

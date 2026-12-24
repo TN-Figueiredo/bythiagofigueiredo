@@ -378,17 +378,16 @@ export async function movePost(
       const rawSocialConfig = (current as { social_config?: unknown }).social_config
       const parsedSocialConfig = socialConfigSchema.safeParse(rawSocialConfig)
       if (parsedSocialConfig.success && parsedSocialConfig.data.enabled) {
-        import('@/lib/social/create-from-content').then(({ createSocialPostFromContent }) =>
-          createSocialPostFromContent({
-            supabase,
-            siteId,
-            contentType: 'blog',
-            contentId: postId,
-            config: parsedSocialConfig.data as SocialConfig,
-            origin: 'auto',
-            userId: 'system',
-          }).catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'social-publish' } })),
-        )
+        const { createSocialPostFromContent } = await import('@/lib/social/create-from-content')
+        void createSocialPostFromContent({
+          supabase,
+          siteId,
+          contentType: 'blog',
+          contentId: postId,
+          config: parsedSocialConfig.data as SocialConfig,
+          origin: 'auto',
+          userId: 'system',
+        }).catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'social-publish' } }))
       }
     } else if (newStatus === 'archived') {
       deactivateSourceLinks(supabase, postId, 'blog').catch(err => Sentry.captureException(err, { tags: { component: 'blog-actions', action: 'deactivate-links' } }))
