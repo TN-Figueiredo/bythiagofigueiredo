@@ -877,7 +877,7 @@ function DetailPanel({
               </div>
             )}
 
-            <fieldset disabled={!translationsLoaded} className="space-y-6">
+            <fieldset disabled={!translationsLoaded} className="min-w-0 space-y-6">
               {/* Headline & Subtitle */}
               <div className="space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Headline & Subtitle</h3>
