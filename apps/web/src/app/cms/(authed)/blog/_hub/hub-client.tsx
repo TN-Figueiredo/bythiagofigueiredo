@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, useCallback, useState, useTransition } from 'react'
+import { type ReactNode, useCallback, useOptimistic, useState, useTransition } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { useRememberHubQuery } from '../../_shared/hub-query'
 import { Kanban, CalendarDays, TrendingUp, Plus, Bell, Loader2, Settings } from 'lucide-react'
@@ -51,8 +51,9 @@ export function HubClient({
   useRememberHubQuery('cms:blog-hub', searchParams.toString())
   const [, startTransition] = useTransition()
   const activeTab = (searchParams.get('tab') as BlogTabId) || defaultTab
-  const [selectedTagId, setSelectedTagId] = useState<string | null>(null)
-  const [selectedLocale, setSelectedLocale] = useState<string | null>(null)
+  // A URL manda; o valor otimista só cobre o intervalo até a navegação terminar.
+  const [selectedTagId, setSelectedTagId] = useOptimistic(searchParams.get('tag'))
+  const [selectedLocale, setSelectedLocale] = useOptimistic(searchParams.get('locale'))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit'>('create')
   const [drawerTagId, setDrawerTagId] = useState<string | null>(null)
@@ -93,8 +94,8 @@ export function HubClient({
 
   const handleTagSelect = useCallback(
     (tagId: string | null) => {
-      setSelectedTagId(tagId)
       startTransition(() => {
+        setSelectedTagId(tagId)
         const params = new URLSearchParams(searchParams.toString())
         if (tagId) params.set('tag', tagId)
         else params.delete('tag')
@@ -102,13 +103,13 @@ export function HubClient({
         router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })
     },
-    [router, pathname, searchParams, startTransition],
+    [router, pathname, searchParams, startTransition, setSelectedTagId],
   )
 
   const handleLocaleSelect = useCallback(
     (loc: string | null) => {
-      setSelectedLocale(loc)
       startTransition(() => {
+        setSelectedLocale(loc)
         const params = new URLSearchParams(searchParams.toString())
         if (loc) params.set('locale', loc)
         else params.delete('locale')
@@ -116,7 +117,7 @@ export function HubClient({
         router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })
     },
-    [router, pathname, searchParams, startTransition],
+    [router, pathname, searchParams, startTransition, setSelectedLocale],
   )
 
   useHubShortcuts({
