@@ -32,7 +32,7 @@ const TipTapEditor = dynamic(
   { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-lg bg-cms-border" /> }
 )
 import { useAutosave, writeDraft } from '../../_shared/editor/use-autosave'
-import { useReopenCreated, useBlankOnNew, LEAVE_FAILED_MESSAGE } from '../../_shared/editor/new-item-leave'
+import { useReopenCreated, useWarnUncreated, hasHtmlText, LEAVE_FAILED_MESSAGE } from '../../_shared/editor/new-item-leave'
 import type { } from '../[id]/edit/context'
 import { AutosaveIndicator } from '../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../_shared/editor/save-bar'
@@ -61,7 +61,11 @@ import { LocaleToggle, LOCALE_FLAGS, LOCALE_LABELS } from '../_shared/locale-tog
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
+/** `text`: há texto e o post ainda não existe. */
+export type DraftState = 'empty' | 'text' | 'created'
+
 interface PostEditionEditorProps {
+  onDraftState?: (state: DraftState) => void
   locale: string
   tagId?: string | null
   defaultLocale: string
@@ -494,6 +498,7 @@ export function PostEditionEditor({
   existingLocales: initExistingLocales,
   initialPipelineItem,
   hasInstagramConnection,
+  onDraftState,
 }: PostEditionEditorProps) {
   const router = useRouter()
   const isEditMode = !!existingPostId
@@ -675,7 +680,13 @@ export function PostEditionEditor({
     if (await flushBeforeLeave()) router.push(url)
   }
   useReopenCreated('blog', !existingPostId, postId, (id) => router.replace(`/cms/blog/${id}/edit`))
-  useBlankOnNew(createdHere, flushBeforeLeave)
+  const uncreatedText = isEphemeral && (title.trim() !== '' || excerpt.trim() !== '' || hasHtmlText(contentHtml))
+  const confirmLeave = useWarnUncreated(uncreatedText)
+
+  const draftState: DraftState = createdHere ? 'created' : uncreatedText ? 'text' : 'empty'
+  useEffect(() => {
+    onDraftState?.(draftState)
+  }, [draftState, onDraftState])
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
   // ── Title blur triggers creation ──────────────────────────────────────────
@@ -785,13 +796,14 @@ export function PostEditionEditor({
 
     creationPromiseRef.current = (async () => {
       const sentTitle = fieldsRef.current.title.trim()
+      // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
       const result = await createPost({
         title: sentTitle || undefined,
         locale,
         tagId: fieldsRef.current.selectedTagId,
         status: 'draft',
-      })
-      if (!result.ok) {
+      }).catch(() => null)
+      if (!result?.ok) {
         toast.error('Failed to create post')
         creationPromiseRef.current = null
         return null
@@ -1044,14 +1056,14 @@ export function PostEditionEditor({
       if (e.key === 'Escape') {
         if (showPreview) {
           setShowPreview(false)
-        } else if (isEphemeral) {
+        } else if (isEphemeral && confirmLeave()) {
           router.push('/cms/blog')
         }
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [saveImmediate, isEphemeral, showPreview, router])
+  }, [saveImmediate, isEphemeral, showPreview, router, confirmLeave])
 
   // ── Derived values ────────────────────────────────────────────────────────
   const wordCount = contentHtml

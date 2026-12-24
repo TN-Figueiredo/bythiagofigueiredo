@@ -15,6 +15,7 @@ const tiptap = vi.hoisted(() => ({
 const act_ = vi.hoisted(() => ({
   duplicateEdition: vi.fn(), uploadNewsletterImage: vi.fn(),
   movePost: vi.fn(), deleteHubPost: vi.fn(), duplicatePost: vi.fn(), uploadAsset: vi.fn(),
+  createFromPipeline: vi.fn(),
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }))
 
@@ -53,6 +54,7 @@ vi.mock('@/app/cms/(authed)/newsletters/actions', () => ({
 vi.mock('@/app/cms/(authed)/blog/actions', () => ({
   createPost: blog.createPost, deleteHubPost: act_.deleteHubPost, duplicatePost: act_.duplicatePost,
   removeTranslationLocale: vi.fn(), movePost: act_.movePost, addLocale: vi.fn(),
+  searchPipelineItems: vi.fn(), createPostFromPipeline: act_.createFromPipeline,
 }))
 vi.mock('@/app/cms/(authed)/blog/tag-actions', () => ({ createTag: vi.fn() }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({
@@ -64,10 +66,16 @@ vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogD
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/use-pipeline-draft-poll', () => ({ usePipelineDraftPoll: () => {} }))
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-pill', () => ({ PipelinePill: () => null }))
 vi.mock('@/app/cms/(authed)/blog/_shared/hashtag-input', () => ({ HashtagInput: () => null }))
+vi.mock('@/app/cms/(authed)/blog/_shared/pipeline-search-input', () => ({
+  PipelineSearchInput: (p: { onSelect: (item: object) => void }) => (
+    <button type="button" onClick={() => p.onSelect({ id: 'i1', code: 'C1', title: 'Item', stage: 'idea', format: 'blog', language: 'pt-br' })}>Escolher item</button>
+  ),
+}))
 vi.mock('@/app/cms/(authed)/blog/_shared/series-fields', () => ({ SeriesFields: () => null }))
 
 import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-editor'
 import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
+import { NewPostWithPipelineSource } from '@/app/cms/(authed)/blog/new/new-post-with-pipeline-source'
 import { toast } from 'sonner'
 
 function deferred<T>() {
@@ -356,49 +364,137 @@ describe('item novo: navegação pedida pela pessoa grava antes', () => {
   })
 })
 
-describe('item novo: "Novo" clicado estando em /new abre em branco', () => {
+describe('item novo: a criação que lança não trava', () => {
+  it('blog: avisa, e a próxima saída do título cria de novo, uma vez só', async () => {
+    blog.createPost.mockRejectedValueOnce(new Error('rede'))
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p60', slug: 'titulo-1700000000000' })
+    render(postNew())
+    change(title(), 'Título')
+    fireEvent.blur(title())
+    await tick()
+    expect(toast.error).toHaveBeenCalledWith('Failed to create post')
+    fireEvent.blur(title())
+    await tick()
+    fireEvent.blur(title())
+    await tick()
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+    change(body(), 'depois')
+    await tick(5000)
+    expect(blog.savePost.mock.calls.at(-1)![0]).toBe('p60')
+  })
+
+  it('newsletter: avisa, e a próxima saída do assunto cria de novo, uma vez só', async () => {
+    nl.createEdition.mockRejectedValueOnce(new Error('rede'))
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'n60' })
+    render(newsletter(null))
+    change(subject(), 'Assunto')
+    fireEvent.blur(subject())
+    await tick()
+    expect(toast.error).toHaveBeenCalledWith('Failed to create edition')
+    fireEvent.blur(subject())
+    await tick()
+    fireEvent.blur(subject())
+    await tick()
+    expect(nl.createEdition).toHaveBeenCalledTimes(2)
+    change(body(), 'depois')
+    await tick(5000)
+    expect(nl.saveEdition.mock.calls.at(-1)![0]).toBe('n60')
+  })
+})
+
+describe('item novo: sair com texto e sem id avisa', () => {
   const screens = [
-    ['blog', '/cms/blog/new', readyPost, postNew, () => title(), blog.savePost],
-    ['newsletter', '/cms/newsletters/new', readyNewsletter, (key: string) => newsletter(null, key), () => subject(), nl.saveEdition],
+    ['blog', postNew, () => title(), blog.createPost, '/cms/blog'],
+    ['newsletter', () => newsletter(null), () => subject(), nl.createEdition, '/cms/newsletters'],
   ] as const
-  let link: HTMLAnchorElement
-  const clickNew = async (path: string) => {
-    link = document.body.appendChild(Object.assign(document.createElement('a'), { href: path }))
-    await act(async () => { fireEvent.click(link) })
+  let link: HTMLAnchorElement | undefined
+  afterEach(() => link?.remove())
+  const unload = () => {
+    const e = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(e)
+    return e.defaultPrevented
   }
-  afterEach(() => { link?.remove(); window.history.replaceState(null, '', '/') })
+  /** `false` = o clique foi barrado. */
+  const clickLink = (href: string) => {
+    link?.remove()
+    // O clique liberado navega de verdade no DOM de teste: volta para /new.
+    window.history.replaceState(null, '', '/new')
+    link = document.body.appendChild(Object.assign(document.createElement('a'), { href }))
+    return fireEvent.click(link)
+  }
 
-  it.each(screens)('%s: grava o anterior e vai para um endereço novo, que monta em branco', async (_kind, path, ready, screenNew, field, save) => {
-    window.history.replaceState(null, '', path)
-    const view = await ready('b1')
-    change(body(), 'anterior')
-    save.mockClear()
-    await clickNew(path)
+  it.each(screens)('%s: título ou assunto, criação falhada', async (_kind, screenNew, field, create, hub) => {
+    create.mockRejectedValue(new Error('rede'))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(screenNew())
+    expect(unload()).toBe(false)
+    expect(clickLink(hub)).toBe(true)
+    change(field(), 'Texto')
+    fireEvent.blur(field())
     await tick()
-    expect(save).toHaveBeenCalled()
-    expect(router.push).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^${path}\\?n=\\d+$`)))
-    view.rerender(screenNew('2'))
-    await tick()
-    expect((field() as HTMLInputElement).value).toBe('')
-    expect(body().value).toBe('')
+    expect(unload()).toBe(true)
+    expect(clickLink(hub)).toBe(false)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    await act(async () => { fireEvent.keyDown(document, { key: 'Escape' }) })
+    expect(router.push).not.toHaveBeenCalled()
+    confirm.mockReturnValue(true)
+    expect(clickLink(hub)).toBe(true)
+    await act(async () => { fireEvent.keyDown(document, { key: 'Escape' }) })
+    expect(router.push).toHaveBeenCalledWith(hub)
   })
 
-  it.each(screens)('%s: gravação falhou, avisa e fica', async (_kind, path, ready, _screenNew, _field, save) => {
-    window.history.replaceState(null, '', path)
-    await ready('b2')
-    change(body(), 'anterior')
-    save.mockResolvedValue({ ok: false, error: 'db' })
-    await clickNew(path)
-    await tick()
-    expect(toast.error).toHaveBeenCalled()
-    stayed()
+  it.each(screens)('%s: só o corpo, e o link de voltar', async (_kind, screenNew) => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(screenNew())
+    change(body(), 'só o corpo')
+    expect(unload()).toBe(true)
+    await act(async () => { fireEvent.click(document.querySelector('a[href^="/cms/"]')!) })
+    expect(confirm).toHaveBeenCalled()
+    expect(router.back).not.toHaveBeenCalled()
   })
 
-  it.each(screens)('%s: nada criado ainda, o clique segue como era', async (_kind, path, _ready, screenNew) => {
-    window.history.replaceState(null, '', path)
-    render(screenNew('new'))
-    await clickNew(path)
-    stayed()
+  it.each(screens)('%s: depois de criado, não pergunta', async (kind) => {
+    const confirm = vi.spyOn(window, 'confirm')
+    await (kind === 'blog' ? readyPost('p61') : readyNewsletter('n61'))
+    await tick(5000)
+    expect(unload()).toBe(false)
+    clickLink('/cms/outra')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('blog/new: seletor do pipeline', () => {
+  const source = () => (
+    <NewPostWithPipelineSource locale="pt-BR" defaultLocale="pt-BR" tags={[]} supportedLocales={['pt-BR']} siteId="s1" />
+  )
+  const createFromPipeline = async () => {
+    await click(/Do Pipeline/)
+    await click('Escolher item')
+    await click(/Criar post a partir de/)
+  }
+
+  it('some depois de o post existir', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p70', slug: 'titulo-1700000000000' })
+    render(source())
+    change(title(), 'Título')
+    expect(screen.queryByRole('button', { name: /Do Pipeline/ })).not.toBeNull()
+    fireEvent.blur(title())
+    await tick()
+    expect(screen.queryByRole('button', { name: /Do Pipeline/ })).toBeNull()
+    expect((title() as HTMLTextAreaElement).value).toBe('Título')
+  })
+
+  it('com texto e sem id, pergunta antes de criar outro post', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    act_.createFromPipeline.mockResolvedValue({ ok: true, postId: 'p71' })
+    render(source())
+    change(body(), 'digitado')
+    await createFromPipeline()
+    expect(confirm).toHaveBeenCalled()
+    expect(act_.createFromPipeline).not.toHaveBeenCalled()
+    confirm.mockReturnValue(true)
+    await click(/Criar post a partir de/)
+    expect(router.push).toHaveBeenCalledWith('/cms/blog/p71/edit')
   })
 })
 
@@ -515,8 +611,8 @@ describe('item novo: reload em /new', () => {
 })
 
 describe('item novo: reload de outra página não reabre o item', () => {
-  it.each([['blog', () => postNew()], ['newsletter', () => newsletter(null)]] as const)('%s: depois de "Novo" (só o ?n= mudou)', async (kind, screenNew) => {
-    window.history.replaceState(null, '', '/cms/x/new?n=2')
+  it.each([['blog', () => postNew()], ['newsletter', () => newsletter(null)]] as const)('%s: mesmo caminho, só o query mudou', async (kind, screenNew) => {
+    window.history.replaceState(null, '', '/cms/x/new?type=2')
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
       { type: 'reload', name: new URL('/cms/x/new', window.location.href).href } as unknown as PerformanceEntry,
     ])

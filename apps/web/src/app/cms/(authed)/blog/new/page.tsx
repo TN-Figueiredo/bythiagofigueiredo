@@ -15,8 +15,6 @@ export default async function NewPostPage({
   const sp = await searchParams
   const locale = typeof sp?.locale === 'string' ? sp.locale : ctx.defaultLocale
   const tagId = typeof sp?.tag === 'string' ? sp.tag : undefined
-  // "Novo" clicado estando em /new: chave nova, editor em branco.
-  const editorKey = typeof sp?.n === 'string' ? sp.n : 'new'
 
   const supabase = getSupabaseServiceClient()
 
@@ -44,7 +42,6 @@ export default async function NewPostPage({
 
   return (
     <NewPostWithPipelineSource
-      key={editorKey}
       locale={locale}
       tagId={tagId}
       defaultLocale={ctx.defaultLocale}

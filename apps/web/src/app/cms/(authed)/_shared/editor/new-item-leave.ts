@@ -1,11 +1,9 @@
 'use client'
 
 // Tela de criação (/new) depois de o item existir: ela não troca sozinha para a tela do item.
-// Aqui ficam o que um reload reabre e o que "Novo" faz estando em /new.
+// Aqui ficam o que um reload reabre e o aviso de saída enquanto o item ainda não existe.
 
-import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { toast } from 'sonner'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const LEAVE_FAILED_MESSAGE = 'Could not save the latest changes. You are still on this page.'
 
@@ -52,36 +50,42 @@ export function useReopenCreated(
   }, [active, kind, createdId])
 }
 
-// ─── "Novo" estando em /new ─────────────────────────────────────────────────
+// ─── Sair antes de o item existir ───────────────────────────────────────────
+
+const UNCREATED_MESSAGE = 'This draft has not been created yet. Leave and lose the text?'
+
+/** Há texto no HTML do editor? Um documento vazio é `<p></p>`. */
+export const hasHtmlText = (html: string) => /<img\b/i.test(html) || html.replace(/<[^>]*>|&nbsp;/g, '').trim() !== ''
 
 /**
- * Com o item já criado, um link para o próprio endereço não remontaria a tela. Aqui ele
- * grava o que falta e vai para `?n=`, que a página usa como chave do editor.
+ * Sem id não há autosave nem cópia local: enquanto há texto, fechar, recarregar ou clicar num
+ * link pergunta antes. Devolve a mesma pergunta para as saídas por código.
  */
-export function useBlankOnNew(active: boolean, flush: () => Promise<boolean>): void {
-  const router = useRouter()
-  const flushRef = useRef(flush)
-  flushRef.current = flush
-
+export function useWarnUncreated(active: boolean): () => boolean {
   useEffect(() => {
     if (!active) return
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault()
+    }
     function handleClick(e: MouseEvent) {
       // Abrir em outra aba não fecha esta.
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const link = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!link || (link.target && link.target !== '_self')) return
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return
       const url = new URL(link.href, window.location.href)
-      if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return
+      if (window.confirm(UNCREATED_MESSAGE)) return
       e.preventDefault()
       e.stopPropagation()
-      void flushRef.current().then((ok) => {
-        if (!ok) return
-        url.searchParams.set('n', String(Date.now()))
-        router.push(url.pathname + url.search)
-      })
     }
+    window.addEventListener('beforeunload', handleBeforeUnload)
     // Na captura: antes do onClick do <Link>.
     document.addEventListener('click', handleClick, true)
-    return () => document.removeEventListener('click', handleClick, true)
-  }, [active, router])
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      document.removeEventListener('click', handleClick, true)
+    }
+  }, [active])
+
+  return useCallback(() => !active || window.confirm(UNCREATED_MESSAGE), [active])
 }

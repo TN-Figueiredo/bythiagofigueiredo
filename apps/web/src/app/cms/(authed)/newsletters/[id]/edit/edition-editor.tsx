@@ -17,7 +17,7 @@ import { MediaGalleryModal } from '../../../_shared/media/media-gallery-modal'
 import { CROP_PRESETS } from '../../../_shared/media/types'
 import { trackMediaUsageAction } from '../../../media/actions'
 import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
-import { useReopenCreated, useBlankOnNew, LEAVE_FAILED_MESSAGE } from '../../../_shared/editor/new-item-leave'
+import { useReopenCreated, useWarnUncreated, hasHtmlText, LEAVE_FAILED_MESSAGE } from '../../../_shared/editor/new-item-leave'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
@@ -229,7 +229,9 @@ export function EditionEditor({
     return ok
   }
   useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
-  useBlankOnNew(createdHere, flushBeforeLeave)
+  const confirmLeave = useWarnUncreated(
+    isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || hasHtmlText(contentHtml)),
+  )
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
   const handleFirstEdit = useCallback(async () => {
@@ -243,8 +245,9 @@ export function EditionEditor({
       newsletter_type_id: selectedTypeId,
       segment: fieldsRef.current.segment,
     }
-    const result = await createEdition(payload)
-    if (result.ok && result.editionId) {
+    // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
+    const result = await createEdition(payload).catch(() => null)
+    if (result?.ok && result.editionId) {
       const typeNow = selectedTypeRef.current
       if (typeNow !== payload.newsletter_type_id) {
         changedTypeRef.current = typeNow
@@ -527,14 +530,14 @@ export function EditionEditor({
       if (e.key === 'Escape') {
         if (showPreview) {
           setShowPreview(false)
-        } else if (isEphemeral) {
+        } else if (isEphemeral && confirmLeave()) {
           router.push('/cms/newsletters')
         }
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [saveImmediate, isEphemeral, showPreview, router])
+  }, [saveImmediate, isEphemeral, showPreview, router, confirmLeave])
 
   // ── Derived values ────────────────────────────────────────────────────────
   const senderName = edition?.newsletter_types?.sender_name ?? 'Thiago Figueiredo'
