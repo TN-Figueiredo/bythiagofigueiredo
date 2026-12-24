@@ -125,7 +125,7 @@ const EXIT_MATRIX: ExitCase[] = [
   { label: 'uppercase /PT 308 redirect', host: 'bythiagofigueiredo.com', path: '/PT/blog/x', kind: 'redirect' },
   { label: 'known host public next()', host: 'bythiagofigueiredo.com', path: '/blog/my-post', kind: 'next' },
   { label: '/pt/ locale rewrite', host: 'bythiagofigueiredo.com', path: '/pt/blog/meu-post', kind: 'rewrite' },
-  { label: '/pt/cms auth-merged rewrite branch', host: 'bythiagofigueiredo.com', path: '/pt/cms', kind: 'next' },
+  { label: '/pt/cms → /cms 307 redirect', host: 'bythiagofigueiredo.com', path: '/pt/cms', kind: 'redirect' },
   { label: '/cms auth-merged next()', host: 'bythiagofigueiredo.com', path: '/cms/blog', kind: 'next' },
   { label: '/admin auth-merged next()', host: 'bythiagofigueiredo.com', path: '/admin/dashboard', kind: 'next' },
   { label: '/admin auth redirect (>=300 branch)', host: 'bythiagofigueiredo.com', path: '/admin/secure', kind: 'redirect' },
