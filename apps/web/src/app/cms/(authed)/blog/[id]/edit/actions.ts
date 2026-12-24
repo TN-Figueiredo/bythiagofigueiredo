@@ -284,8 +284,8 @@ export async function publishPost(id: string): Promise<void> {
     await syncPipelineOnPostStatusChange(id, 'published', 'draft')
   })
   // Social auto-share: fire-and-forget
+  const postWithSocial = post as typeof post & { social_config?: { enabled: boolean } }
   await afterWrite('social', id, () => {
-    const postWithSocial = post as typeof post & { social_config?: { enabled: boolean } }
     if (postWithSocial.social_config?.enabled) {
       import('@/lib/social/create-from-content').then(({ createSocialPostFromContent }) =>
         createSocialPostFromContent({

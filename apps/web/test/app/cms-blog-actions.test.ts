@@ -71,6 +71,10 @@ vi.mock('@/lib/seo/cache-invalidation', () => ({
 const { captureException } = vi.hoisted(() => ({ captureException: vi.fn() }))
 vi.mock('@sentry/nextjs', () => ({ captureException }))
 
+const { createSocialMock } = vi.hoisted(() => ({ createSocialMock: vi.fn(() => Promise.resolve()) }))
+vi.mock('@/lib/social/create-from-content', () => ({ createSocialPostFromContent: createSocialMock }))
+vi.mock('@/lib/social/distribution-to-config', () => ({ distributionToSocialConfig: () => ({}) }))
+
 vi.mock('next/cache', () => ({ updateTag: vi.fn(), revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 
 // Service-client mock used for the seo_extras workaround (the cms package's
@@ -247,6 +251,16 @@ describe('publishPost', () => {
         { tags: { context: 'blog-after-write', step }, extra: { postId: 'p1' } },
       )
     }
+  })
+
+  it('distribuição planejada ainda vira post social', async () => {
+    createSocialMock.mockClear()
+    const rows = { data: { distribution_plan: { instagram: 'now' } }, error: null }
+    const chain = { eq: () => ({ single: () => Promise.resolve(rows), then: (r: (v: unknown) => void) => r({ data: [] }) }) }
+    fromMock.mockImplementationOnce((() => ({ select: () => chain })) as never)
+    fromMock.mockImplementationOnce((() => ({ select: () => chain })) as never)
+    await publishPost('p1')
+    expect(createSocialMock).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'p1', origin: 'publish_modal' }))
   })
 
   it('falha ao publicar continua falhando', async () => {
