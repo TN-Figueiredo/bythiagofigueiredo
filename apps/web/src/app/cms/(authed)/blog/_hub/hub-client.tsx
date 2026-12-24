@@ -120,11 +120,11 @@ export function HubClient({
   )
 
   useHubShortcuts({
-    onNewPost: () => router.push('/cms/pipeline/blog_post'),
+    onNewPost: () => router.push('/cms/blog/new'),
     onSwitchTab: switchTab,
   })
 
-  const newPostHref = '/cms/pipeline/blog_post'
+  const newPostHref = '/cms/blog/new'
 
   return (
     <div className="flex min-h-screen flex-col bg-[#030712]">

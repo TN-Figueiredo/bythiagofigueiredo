@@ -155,7 +155,7 @@ export function EditorialTab({
         description={strings?.empty?.startWriting ?? 'When posts are ready in the Pipeline, they will appear here'}
         action={
           <Link
-            href="/cms/pipeline/blog_post"
+            href="/cms/blog/new"
             className="rounded-lg bg-[#ff8240] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ff9550]"
           >
             <Plus className="mr-1 inline h-3.5 w-3.5" />
