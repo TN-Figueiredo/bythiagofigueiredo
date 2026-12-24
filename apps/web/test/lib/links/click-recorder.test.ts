@@ -254,21 +254,25 @@ describe('ClickRecorder', () => {
         'cf-ipcity': 'Recife',
         'cf-ipregion': 'PE',
       })
-    const click = async (sourceType: string, ua = 'Mozilla/5.0 (iPhone) Mobile') => {
+    const click = async (
+      sourceType: string,
+      ua = 'Mozilla/5.0 (iPhone) Mobile',
+      tags: string[] | null = sourceType === 'newsletter' ? ['edition:ed-1'] : [],
+    ) => {
       const { recordLinkClick } = await import('../../../src/lib/links/link-access')
       await recordLinkClick(
-        { id: 'link-1', source_type: sourceType } as never,
+        { id: 'link-1', source_type: sourceType, tags } as never,
         'site-1',
         headers(ua),
         'https://mail.google.com/mail/u/0/?token=x',
-        null,
+        { fbclid: 'x' },
       )
       return mockInsert.mock.calls.at(-1)?.[0] as Record<string, unknown>
     }
 
-    it('stores no address, browser, city nor referrer URL for a newsletter link', async () => {
+    it('stores no address, browser, city, referrer URL nor click id for an edition link', async () => {
       const row = await click('newsletter')
-      expect(row).toMatchObject({ ip: null, user_agent: null, city: null, region: null, referrer_url: null })
+      expect(row).toMatchObject({ ip: null, user_agent: null, city: null, region: null, referrer_url: null, ad_click_ids: null })
       const { generateVisitorId } = await import('../../../src/lib/links/click-recorder')
       expect(row).toMatchObject({
         visitor_id: generateVisitorId('1.2.3.4', 'Mozilla/5.0 (iPhone) Mobile', new Date().toISOString().slice(0, 10)),
@@ -285,8 +289,13 @@ describe('ClickRecorder', () => {
       expect(await click('newsletter', 'Googlebot/2.1')).toMatchObject({ is_bot: true, user_agent: null })
     })
 
-    it('keeps them for any other link', async () => {
-      expect(await click('manual')).toMatchObject({
+    it.each([
+      ['a newsletter link made by hand (no edition tag)', 'newsletter', ['social']],
+      ['a newsletter link with no tags', 'newsletter', null],
+      ['any other link', 'manual', []],
+    ])('keeps them for %s', async (_name, sourceType, tags) => {
+      expect(await click(sourceType, undefined, tags)).toMatchObject({
+        ad_click_ids: { fbclid: 'x' },
         ip: '1.2.3.4',
         user_agent: 'Mozilla/5.0 (iPhone) Mobile',
         city: 'Recife',

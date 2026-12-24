@@ -65,7 +65,10 @@ export function recordLinkClick(
     utmContent: link.utm_content,
     utmId: link.utm_id,
     adClickIds,
-    // A newsletter click is a subscriber's: keep no personal data about it.
-    omitPersonalData: link.source_type === 'newsletter',
+    // A click on a link sent in an edition is a subscriber's: keep no personal
+    // data about it. Other newsletter links are public and recorded as usual.
+    omitPersonalData:
+      link.source_type === 'newsletter' &&
+      (link.tags ?? []).some((tag) => tag.startsWith('edition:')),
   })
 }
