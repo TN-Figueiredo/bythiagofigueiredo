@@ -904,7 +904,8 @@ export function PostEditionEditor({
       return
     }
 
-    if (hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
+    // Publicado: gravar aqui poria no ar um texto sem a confirmação.
+    if (currentStatus !== 'published' && hasUnsavedChanges && !(await forceSave(getSavePayload())).ok) {
       toast.error('Could not save the latest changes. Status not changed.')
       return
     }

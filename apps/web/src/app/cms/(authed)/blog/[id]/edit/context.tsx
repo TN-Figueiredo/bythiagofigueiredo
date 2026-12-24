@@ -186,7 +186,8 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       // An explicit Save (button / Ctrl+S) IS the confirmation — bypass the
       // guarded-mode prompt so published-post saves never silently dead-end.
       // Returns the promise so callers (e.g. "Salvar e sair") can await it.
-      return autosave.forceSave(payload)
+      // Publicado: vai ao ar só o que estava na tela no clique.
+      return autosave.forceSave(payload, { untilLatest: stateRef.current.shared.status !== 'published' })
     },
     flush: async () => {
       if (!unsavedRef.current) return true

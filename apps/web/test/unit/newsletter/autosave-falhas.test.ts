@@ -256,3 +256,36 @@ describe('useAutosave: envio que nunca responde', () => {
     expect(saveFn).toHaveBeenCalledTimes(3)
   })
 })
+
+describe('useAutosave: publicado (guarded) só envia o confirmado', () => {
+  beforeEach(() => {
+    store.clear()
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, writable: true, configurable: true })
+    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
+  })
+
+  it('edição durante o envio não vai junto', async () => {
+    const { saveFn, pending } = deferred()
+    const { result } = setup(saveFn, 'guarded')
+    let done: Result | undefined
+    act(() => { void result.current.forceSave({ t: '1' }, { untilLatest: false }).then((r) => { done = r }) })
+    act(() => { result.current.scheduleSave({ t: '2' }) })
+    await act(async () => { pending[0]!.resolve({ ok: true }) })
+    expect(saveFn).toHaveBeenCalledTimes(1)
+    expect(done).toEqual({ ok: true })
+    expect(result.current.hasUnsavedChanges).toBe(true)
+  })
+
+  it('confirmação na fila sai com o texto confirmado, não com o digitado depois', async () => {
+    const { saveFn, pending } = deferred()
+    const { result } = setup(saveFn, 'guarded')
+    act(() => { void result.current.forceSave({ t: '0' }, { untilLatest: false }) })
+    act(() => { void result.current.forceSave({ t: '1' }, { untilLatest: false }) })
+    act(() => { result.current.scheduleSave({ t: '2' }) })
+    await act(async () => { pending[0]!.resolve({ ok: true }) })
+    expect(saveFn).toHaveBeenCalledTimes(2)
+    expect(saveFn.mock.calls[1]![0]).toEqual({ t: '1' })
+    await act(async () => { pending[1]!.resolve({ ok: true }) })
+    expect(result.current.hasUnsavedChanges).toBe(true)
+  })
+})

@@ -21,7 +21,8 @@ interface AutosaveReturn {
   hasUnsavedChanges: boolean
   scheduleSave: (data: Record<string, unknown>) => void
   saveNow: (data: Record<string, unknown>) => void
-  forceSave: (data: Record<string, unknown>) => Promise<{ ok: boolean }>
+  /** `untilLatest: false`: grava só o texto deste chamado, sem levar o digitado depois. */
+  forceSave: (data: Record<string, unknown>, opts?: { untilLatest?: boolean }) => Promise<{ ok: boolean }>
   setHasUnsavedChanges: (v: boolean) => void
   needsConfirmation: boolean
   confirmSave: () => void
@@ -79,11 +80,13 @@ export function useAutosave({
   const latestRef = useRef<Record<string, unknown> | null>(null)
   const versionRef = useRef(0)
   const dirtyRef = useRef(false)
+  // Em item publicado (guarded), o único texto que pode ir ao servidor.
+  const confirmedRef = useRef<{ data: Record<string, unknown>; version: number } | null>(null)
   const runningRef = useRef<Promise<AttemptResult> | null>(null)
   const queuedRef = useRef<Promise<AttemptResult> | null>(null)
   const mountedRef = useRef(true)
-  const optionsRef = useRef({ editionId, saveFn, enabled, maxRetries })
-  optionsRef.current = { editionId, saveFn, enabled, maxRetries }
+  const optionsRef = useRef({ editionId, saveFn, enabled, maxRetries, mode })
+  optionsRef.current = { editionId, saveFn, enabled, maxRetries, mode }
   const getPayloadRef = useRef(getPayload)
   getPayloadRef.current = getPayload
 
@@ -123,10 +126,11 @@ export function useAutosave({
     }
 
     const attempt = async (): Promise<AttemptResult> => {
-      const { editionId: id, saveFn: save, enabled: on } = optionsRef.current
-      const data = latestRef.current
+      const { editionId: id, saveFn: save, enabled: on, mode: currentMode } = optionsRef.current
+      const confirmed = currentMode === 'guarded' ? confirmedRef.current : null
+      const data = currentMode === 'guarded' ? confirmed?.data : latestRef.current
       if (!id || !on || !data || !mountedRef.current) return { ok: false }
-      const version = versionRef.current
+      const version = confirmed?.version ?? versionRef.current
       clearRetry()
 
       if (typeof window !== 'undefined' && !navigator.onLine) {
@@ -194,6 +198,7 @@ export function useAutosave({
     clearDebounce()
     retryCountRef.current = 0
     setLatest(data)
+    confirmedRef.current = { data, version: versionRef.current }
     void requestSave()
   }, [clearDebounce, setLatest, requestSave])
 
@@ -220,13 +225,18 @@ export function useAutosave({
     sendNow(data)
   }, [mode, sendNow, setLatest, clearDebounce])
 
-  const forceSave = useCallback(async (data: Record<string, unknown>): Promise<{ ok: boolean }> => {
+  const forceSave = useCallback(async (
+    data: Record<string, unknown>,
+    { untilLatest = true }: { untilLatest?: boolean } = {},
+  ): Promise<{ ok: boolean }> => {
     setNeedsConfirmation(false)
     if (!optionsRef.current.editionId || !optionsRef.current.enabled) return { ok: false }
     clearDebounce()
     retryCountRef.current = 0
     setLatest(data)
+    confirmedRef.current = { data, version: versionRef.current }
     let result = await requestSave()
+    if (!untilLatest) return { ok: result.ok }
     // Houve edição durante o envio: reenvia, para publicar não sair com texto antigo.
     for (let i = 0; i < 3 && result.ok && result.stale; i++) result = await requestSave()
     return { ok: result.ok && !result.stale }
@@ -252,6 +262,11 @@ export function useAutosave({
     if (prev === 'auto' && mode !== 'auto') {
       clearDebounce()
     }
+    if (mode === 'guarded') {
+      // Confirmação de antes de virar publicado não vale agora.
+      confirmedRef.current = null
+      clearRetry()
+    }
     if (prev === 'guarded') {
       setNeedsConfirmation(false)
     }
@@ -259,7 +274,7 @@ export function useAutosave({
       clearDebounce()
       debounceRef.current = setTimeout(() => void requestSave(), debounceMs)
     }
-  }, [mode, requestSave, debounceMs, clearDebounce])
+  }, [mode, requestSave, debounceMs, clearDebounce, clearRetry])
 
   // localStorage recovery: a cópia NÃO vira pendente (a tela mostra o texto do servidor,
   // e só o que está na tela vai ao servidor). Ela é guardada à parte, sem ser apagada.

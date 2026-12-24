@@ -382,6 +382,16 @@ describe('blog/new: publicar e agendar', () => {
     })
   })
 
+  it('já publicado: arquivar com edição pendente não grava sem confirmação', async () => {
+    renderBlog('published')
+    EDITORS['blog/new'].type('Novo texto')
+    fireEvent.click(screen.getByRole('button', { name: /^published$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Archive/ }))
+
+    await waitFor(() => expect(blog.movePost).toHaveBeenCalledTimes(1))
+    expect(blog.savePost).not.toHaveBeenCalled()
+  })
+
   it('já publicado: salvar e o retry continuam pedindo confirmação', async () => {
     blog.savePost.mockResolvedValue(fail)
     renderBlog('published')
@@ -436,8 +446,27 @@ describe('blog/[id]: flush antes de publicar ou agendar', () => {
       await act(async () => { ok = await hook.result.current.actions.flush() })
       return ok
     }
-    return { saveFn, edit, flush }
+    return { saveFn, edit, flush, hook }
   }
+
+  it.each([
+    ['published', 1],
+    ['draft', 2],
+  ])('%s: Salvar com edição durante o envio faz %i envio(s)', async (status, calls) => {
+    const { saveFn, edit, hook } = await mountContext('p1', status)
+    await edit()
+    let finish!: (r: { ok: boolean }) => void
+    saveFn.mockImplementationOnce(() => new Promise((r) => { finish = r }))
+    let result: { ok: boolean } | undefined
+    await act(async () => { void Promise.resolve(hook.result.current.actions.saveNow()).then((r) => { result = r || undefined }) })
+    await act(async () => {
+      hook.result.current.dispatch({ type: 'SET_SHARED', field: 'hook', value: 'Depois do clique' })
+    })
+    await act(async () => finish({ ok: true }))
+
+    expect(saveFn).toHaveBeenCalledTimes(calls)
+    expect(result).toEqual({ ok: true })
+  })
 
   it.each(['draft', 'published'])('%s com edição pendente: false se não gravou, true se gravou', async (status) => {
     const { saveFn, edit, flush } = await mountContext('p1', status)
