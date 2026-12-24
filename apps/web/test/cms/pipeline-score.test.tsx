@@ -29,14 +29,16 @@ vi.mock('@/lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({
     from: (table: string) => {
       let columns: string[] = []
+      let single = false
       const query: unknown = new Proxy({}, {
         get: (_, prop) => {
           if (prop === 'then') {
             // devolve só as colunas pedidas, como o PostgREST
             const data = table !== 'content_pipeline' ? [] : rows.map((r) => Object.fromEntries(columns.map((c) => readColumn(r, c))))
-            return (resolve: (v: unknown) => void) => resolve({ data, error: null })
+            return (resolve: (v: unknown) => void) => resolve({ data: single ? data[0] ?? null : data, error: null })
           }
           return (arg: unknown) => {
+            if (prop === 'single') single = true
             if (prop === 'select') columns = String(arg).replace(/\w+:\w+![\s\S]*/, '').split(',').map((c) => c.trim())
             return query
           }
@@ -51,6 +53,7 @@ import PipelineListPage from '@/app/cms/(authed)/pipeline/list/page'
 import { fetchPipelineData } from '@/app/cms/(authed)/blog/_hub/hub-queries'
 import FormatBoardPage from '@/app/cms/(authed)/pipeline/[format]/page'
 import { FORMATS, type Format } from '@/lib/pipeline/schemas'
+import { loadPipelineItemDetail } from '@/lib/pipeline/load-pipeline-detail'
 
 const base = {
   id: 'i1', code: 'A-1', title_pt: 'Título', title_en: null, format: 'video', stage: 'draft', priority: 1,
@@ -129,35 +132,47 @@ const FIXTURES = {
     },
   },
 }
-type Row = (typeof FIXTURES)[keyof typeof FIXTURES]
+// meta_title só em inglês: seo_pt_title lendo o caminho do inglês (ou o inverso) muda a nota
+const semTituloPt = {
+  ...FIXTURES.cheia,
+  sections: { ...FIXTURES.cheia.sections, seo_pt: section({ meta_description: 'd' }) },
+}
+const PARIDADE = { ...FIXTURES, semTituloPt }
+type Row = (typeof PARIDADE)[keyof typeof PARIDADE]
 /** A conta da tela do item, com a linha inteira. */
 const fullScore = (row: Row, format: Format, language: string) =>
   computeValidationScore({ ...row, format, language }).overall
 const CASES = FORMATS.flatMap((format) => ['pt-br', 'en', 'both'].flatMap((language) =>
-  (['cheia', 'torta'] as const).map((name) => [format, language, name] as const)))
+  (['cheia', 'torta', 'semTituloPt'] as const).map((name) => [format, language, name] as const)))
 
 describe('leitura leve dá a nota da linha inteira', () => {
   it.each(CASES)('%s %s %s: lista', async (format, language, name) => {
-    rows = [{ ...FIXTURES[name], format, language }]
+    rows = [{ ...PARIDADE[name], format, language }]
     render(await PipelineListPage())
-    expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe(String(fullScore(FIXTURES[name], format, language)))
+    expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe(String(fullScore(PARIDADE[name], format, language)))
   })
 
   it.each(CASES.filter(([format]) => format === 'blog_post'))('%s %s %s: hub', async (format, language, name) => {
-    rows = [{ ...FIXTURES[name], format, language }]
+    rows = [{ ...PARIDADE[name], format, language }]
     const [item] = await fetchPipelineData('s1')
-    expect(item?.validation_score).toBe(fullScore(FIXTURES[name], format, language))
+    expect(item?.validation_score).toBe(fullScore(PARIDADE[name], format, language))
   })
 
   it.each(CASES.filter(([format]) => format !== 'blog_post'))('%s %s %s: quadro', async (format, language, name) => {
-    rows = [{ ...FIXTURES[name], format, language }]
+    rows = [{ ...PARIDADE[name], format, language }]
     boardItems = []
     render(await FormatBoardPage({ params: Promise.resolve({ format }), searchParams: Promise.resolve({}) }))
-    expect(boardItems[0]?.validation_score).toBe(fullScore(FIXTURES[name], format, language))
+    expect(boardItems[0]?.validation_score).toBe(fullScore(PARIDADE[name], format, language))
   })
 })
 
 describe('checklist que não é lista', () => {
+  it('chega à tela do item como lista vazia', async () => {
+    rows = [{ ...base, production_checklist: {} }]
+    const { item } = await loadPipelineItemDetail('i1', 's1')
+    expect(item.production_checklist).toEqual([])
+  })
+
   it('não derruba a lista', async () => {
     rows = [{ ...base, production_checklist: {} }]
     render(await PipelineListPage())

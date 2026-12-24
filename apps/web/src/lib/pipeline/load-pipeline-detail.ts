@@ -47,7 +47,7 @@ export async function loadPipelineItemDetail(id: string, siteId: string) {
     }))
     .filter((d): d is Dependency => d.depends_on_pipeline !== null)
 
-  const enrichedItem = { ...item, validation_score: scoreFromRow(item), site_id: siteId, linked_post: linkedPost }
+  const enrichedItem = { ...item, production_checklist: Array.isArray(item.production_checklist) ? item.production_checklist : [], validation_score: scoreFromRow(item), site_id: siteId, linked_post: linkedPost }
 
   return { item: enrichedItem, history: historyRes.data ?? [], dependencies }
 }
