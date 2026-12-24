@@ -1,5 +1,5 @@
 import { unstable_cache } from 'next/cache'
-import { SCORE_SECTIONS_SELECT, scoreFromRow, scoreSections, type ScorableRow } from '@/lib/pipeline/validation'
+import { SCORE_SECTIONS_SELECT, isRow, scoreSelectedRow } from '@/lib/pipeline/validation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { toDateStringInTz, safeSiteTimezone } from '@/lib/cms/format-site-datetime'
 import type { BlogHubSharedData, BlogTag, PostCard, EditorialTabData, ScheduleTabData, ScheduleSlot, BlogCadenceConfig, ReadyPost } from './hub-types'
@@ -368,7 +368,8 @@ export const fetchPipelineData = unstable_cache(
       .order('priority', { ascending: false })
       .order('created_at', { ascending: true })
 
-    const items = (data ?? []) as unknown as Array<Record<string, unknown>>
+    const rows: unknown[] = data ?? []
+    const items = rows.filter(isRow)
     const pipelineIds = items.map((i) => i.id as string)
 
     const playlistMap = new Map<string, Array<{ id: string; name: string; slug: string }>>()
@@ -408,7 +409,7 @@ export const fetchPipelineData = unstable_cache(
       created_at: item.created_at as string,
       blog_post_id: (item.blog_post_id as string | null) ?? null,
       cover_image_url: (item as Record<string, unknown>).cover_image_url as string | null,
-      validation_score: scoreFromRow({ ...(item as unknown as ScorableRow), sections: scoreSections(item) }),
+      validation_score: scoreSelectedRow(item),
       dependencies: Array.isArray((item as Record<string, unknown>).dependencies) ? (item as Record<string, unknown>).dependencies as unknown as PipelineCardItem['dependencies'] : [],
       sort_order: typeof (item as Record<string, unknown>).sort_order === 'number' ? (item as Record<string, unknown>).sort_order as number : 0,
       version: (item.version ?? 1) as number,
