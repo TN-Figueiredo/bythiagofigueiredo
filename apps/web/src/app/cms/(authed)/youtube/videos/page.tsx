@@ -130,6 +130,7 @@ export default async function YouTubeVideosPage({
   return (
     <div className="flex flex-col gap-6">
       <VideosConnected
+        nowMs={Date.now()}
         videos={videos}
         channels={channels}
         categories={categories}

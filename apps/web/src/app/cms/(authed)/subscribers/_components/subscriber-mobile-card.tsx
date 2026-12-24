@@ -1,9 +1,11 @@
 import { StatusBadge, type StatusVariant } from '@tn-figueiredo/cms-ui/client'
 import { EngagementDots, type DotStatus } from './engagement-dots'
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { TypeBadge, LgpdLockIcon } from './subscriber-icons'
 import { STATUS_LABELS, type SubscriberRow } from './subscriber-table'
 
 export function SubscriberMobileCard({ row }: { row: SubscriberRow }) {
+  const siteTimezone = useSiteTimezone()
   return (
     <div
       className="rounded-lg border p-3 mb-2"
@@ -48,7 +50,7 @@ export function SubscriberMobileCard({ row }: { row: SubscriberRow }) {
           />
         </div>
         <span className="text-xs" style={{ color: 'var(--cms-text-dim)' }}>
-          {new Date(row.subscribed_at).toLocaleDateString('pt-BR')}
+          {new Date(row.subscribed_at).toLocaleDateString('pt-BR', { timeZone: siteTimezone })}
         </span>
       </div>
     </div>

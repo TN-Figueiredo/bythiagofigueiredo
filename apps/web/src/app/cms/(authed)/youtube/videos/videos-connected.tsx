@@ -59,6 +59,8 @@ interface Props {
   channels: ChannelOption[]
   categories: CategoryOption[]
   faixa?: DadosFaixa | null
+  /** Server clock at render time. */
+  nowMs: number
 }
 
 const LOCALE_FLAG: Record<string, string> = {
@@ -76,7 +78,7 @@ function formatCount(n: number): string {
   return String(n)
 }
 
-export function VideosConnected({ videos, channels, categories, faixa = null }: Props) {
+export function VideosConnected({ videos, channels, categories, faixa = null, nowMs }: Props) {
   const [channelFilter, setChannelFilter] = useState<string>('')
   const [categoryFilter, setCategoryFilter] = useState<string>('')
   const [search, setSearch] = useState<string>('')
@@ -339,6 +341,7 @@ export function VideosConnected({ videos, channels, categories, faixa = null }: 
                   {/* A/B test status */}
                   <td className="px-3 py-2 text-center" onClick={(e) => e.stopPropagation()}>
                     <AbStatusBadge
+                      nowMs={nowMs}
                       test={video.abTest}
                       videoId={video.id}
                       isShort={isCertainShort(video.durationSeconds ?? 0)}

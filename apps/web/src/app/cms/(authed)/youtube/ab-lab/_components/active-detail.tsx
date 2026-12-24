@@ -29,6 +29,8 @@ import {
 } from 'lucide-react'
 
 export interface ActiveDetailProps {
+  /** Server clock at render time. */
+  nowMs: number
   view: AbTestActiveView
   /** `endAbTest` com o id do teste, montada no server component da página (nunca importada aqui). */
   encerrar: (o: OpcaoEncerrar) => Promise<ResultadoAcaoSaida>
@@ -42,7 +44,7 @@ export interface ActiveDetailProps {
   escrevendo?: boolean
 }
 
-export function ActiveDetail({ view, encerrar, pausar, retomar, agora, escrevendo }: ActiveDetailProps) {
+export function ActiveDetail({ view, encerrar, pausar, retomar, agora, escrevendo, nowMs }: ActiveDetailProps) {
   const router = useRouter()
   const { setAviso } = useAvisoDePagina(view.id)
   // Degrau "administrar o site": forçar rotação e aplicar vencedor mexem no canal de verdade.
@@ -176,6 +178,7 @@ export function ActiveDetail({ view, encerrar, pausar, retomar, agora, escrevend
       {/* ── Section 4: Signal ao vivo + Métricas computadas (side by side) ── */}
       <div className={`grid grid-cols-1 ${view.outlier || view.daysRemaining ? 'md:grid-cols-2' : ''} gap-[16px] mb-[16px]`}>
         <SignalCard
+          nowMs={nowMs}
           live={livePoll?.delta ? {
             viewsDelta: livePoll.delta.views,
             likesDelta: livePoll.delta.likes,

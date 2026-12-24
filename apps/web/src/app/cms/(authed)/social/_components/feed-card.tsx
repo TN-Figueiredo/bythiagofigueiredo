@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import Link from 'next/link'
 import Image from 'next/image'
 import type { DestId } from '@/lib/social/destinations'
@@ -59,27 +61,27 @@ function SourceIcon({ type }: { type?: string }) {
   return null
 }
 
-function formatRelativeDate(dateStr: string | null): string {
+function formatRelativeDate(dateStr: string | null, nowMs: number, timeZone: string): string {
   if (!dateStr) return ''
   const date = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
+  const diffMs = nowMs - date.getTime()
   const diffH = Math.floor(diffMs / (1000 * 60 * 60))
   const diffD = Math.floor(diffMs / (1000 * 60 * 60 * 24))
 
   if (diffMs < 0) {
     // Future date (scheduled)
-    if (diffD >= -1) return `amanha, ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    if (diffD >= -1) return `amanha, ${date.toLocaleTimeString('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' })}`
+    return date.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   }
   if (diffH < 1) return 'agora'
   if (diffH < 24) return `ha ${diffH}h`
   if (diffD === 1) return 'ontem'
   if (diffD < 7) return `ha ${diffD} dias`
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  return date.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short' })
 }
 
-export function FeedCard({ item }: { item: FeedItem }) {
+export function FeedCard({ item, nowMs }: { item: FeedItem; nowMs: number }) {
+  const siteTimezone = useSiteTimezone()
   const dest = item.destId ? DESTINATIONS[item.destId] : null
   const isStory = item.destId === 'ig_story'
   const dateStr = item.publishedAt ?? item.scheduledAt
@@ -146,7 +148,7 @@ export function FeedCard({ item }: { item: FeedItem }) {
         {/* Row 3: Date + Metrics */}
         <div className="mt-auto flex items-center justify-between pt-1">
           <span className="text-[11px] text-cms-text-dim/60">
-            {formatRelativeDate(dateStr)}
+            {formatRelativeDate(dateStr, nowMs, siteTimezone)}
             {(item.lang || dateStr) && <> · <span className="font-mono">{item.lang ?? 'PT'}</span></>}
           </span>
           {item.metrics && (

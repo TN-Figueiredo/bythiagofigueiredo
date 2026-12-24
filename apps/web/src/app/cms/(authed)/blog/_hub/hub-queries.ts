@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
-import { toDateStringInTz } from '@/lib/cms/format-site-datetime'
+import { toDateStringInTz, safeSiteTimezone } from '@/lib/cms/format-site-datetime'
 import type { BlogHubSharedData, BlogTag, PostCard, EditorialTabData, ScheduleTabData, ScheduleSlot, BlogCadenceConfig, ReadyPost } from './hub-types'
 import type { PipelineCardItem } from './hub-types'
 import { computeDisplayId } from './hub-utils'
@@ -56,7 +56,7 @@ export const fetchBlogSharedData = unstable_cache(
     return {
       tags,
       tabBadges: { editorial: staleDrafts },
-      siteTimezone: (site?.timezone as string) ?? 'America/Sao_Paulo',
+      siteTimezone: safeSiteTimezone(site?.timezone as string | null),
       siteName: (site?.name as string) ?? '',
       defaultLocale: (site?.default_locale as string) ?? 'pt-BR',
       supportedLocales: (site?.supported_locales as string[]) ?? ['pt-BR', 'en'],
@@ -197,7 +197,7 @@ export const fetchScheduleData = unstable_cache(
     const posts = postsResult.data ?? []
     const cadences = cadenceResult.data ?? []
     const supportedLocales: string[] = (siteResult.data?.supported_locales as string[]) ?? ['pt-BR', 'en']
-    const siteTimezone: string = (siteResult.data?.timezone as string) ?? 'America/Sao_Paulo'
+    const siteTimezone: string = safeSiteTimezone(siteResult.data?.timezone as string | null)
 
     const cadenceConfigs: BlogCadenceConfig[] = supportedLocales.map((loc) => {
       const c = cadences.find((cd) => cd.locale === loc)

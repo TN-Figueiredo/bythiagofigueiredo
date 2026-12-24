@@ -40,6 +40,7 @@ export default async function YouTubeDashboardPage() {
 
   return (
     <DashboardConnected
+      nowMs={Date.now()}
       channels={channels}
       uncategorizedCount={uncategorizedCount}
       niches={registry.niches}

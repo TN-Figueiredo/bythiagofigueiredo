@@ -1,5 +1,6 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { useState, useMemo } from 'react'
 import {
   Target,
@@ -23,6 +24,8 @@ import { DecisionStatusBadge, HorizonChip, TemaTag } from './atoms'
 // ---------------------------------------------------------------------------
 
 interface TabDecisoesProps {
+  /** Server clock at render time. */
+  nowMs: number
   decisions: ResearchDecision[]
   decisionSources?: Record<string, Array<{ research_id: string; research_title: string; note: string | null }>>
   onOpenItem: (id: string) => void
@@ -46,8 +49,8 @@ const HORIZON_ICONS: Record<DecisionHorizon, React.ElementType> = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
+function timeAgo(dateStr: string, now: number): string {
+  const diff = now - new Date(dateStr).getTime()
   const mins = Math.floor(diff / 60_000)
   if (mins < 1) return 'agora'
   if (mins < 60) return `${mins}m`
@@ -74,7 +77,10 @@ export function DecisionCard({
   onEdit,
   onOpenItem,
   onOpen,
+  nowMs,
 }: {
+  /** Server clock at render time. */
+  nowMs: number
   decision: ResearchDecision
   backlinks: ResearchBacklink[]
   onEdit: (id: string) => void
@@ -83,7 +89,8 @@ export function DecisionCard({
   onOpen?: (id: string) => void
 }) {
   const isArchived = decision.status === 'arquivado'
-  const dateDisplay = decision.date_label || timeAgo(decision.created_at)
+  const now = useNowMs(nowMs)
+  const dateDisplay = decision.date_label || timeAgo(decision.created_at, now)
   const hasLinks = backlinks.length > 0 || decision.drives.length > 0
   const showFooter = hasLinks || Boolean(onOpen)
   const interactive = Boolean(onOpen)
@@ -202,6 +209,7 @@ export function TabDecisoes({
   onEditDecision,
   onCreateDecision,
   onOpenDecision,
+  nowMs,
 }: TabDecisoesProps) {
   const [hzFilter, setHzFilter] = useState<DecisionHorizon | null>(null)
 
@@ -319,6 +327,7 @@ export function TabDecisoes({
             <div className="dec-list">
               {group.decisions.map((d) => (
                 <DecisionCard
+                  nowMs={nowMs}
                   key={d.id}
                   decision={d}
                   backlinks={getBacklinks(d.id)}

@@ -37,9 +37,10 @@ function currentMonth(): string {
 
 interface ScheduleCalendarProps {
   data: ScheduleCalendarData
+  todayProgress: number
 }
 
-export function ScheduleCalendar({ data }: ScheduleCalendarProps) {
+export function ScheduleCalendar({ data, todayProgress }: ScheduleCalendarProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -144,6 +145,7 @@ export function ScheduleCalendar({ data }: ScheduleCalendarProps) {
       {/* Calendar Grid */}
       <div className="mt-4">
         <CalendarGrid
+          todayProgress={todayProgress}
           month={data.month}
           today={data.today}
           items={data.items}

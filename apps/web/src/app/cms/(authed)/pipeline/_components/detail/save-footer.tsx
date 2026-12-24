@@ -1,12 +1,15 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 interface SaveFooterProps {
   isDirty: boolean
   updatedAt?: string
+  /** Server clock at render time. */
+  nowMs: number
 }
 
-function relativeTime(iso: string): string {
-  const now = Date.now()
+function relativeTime(iso: string, now: number, timeZone: string): string {
   const then = new Date(iso).getTime()
   const diffMs = now - then
   if (diffMs < 0 || Number.isNaN(diffMs)) return ''
@@ -20,11 +23,13 @@ function relativeTime(iso: string): string {
   const diffHr = Math.floor(diffMin / 60)
   if (diffHr < 24) return `há ${diffHr} h`
 
-  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  return new Date(iso).toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short' })
 }
 
-export function SaveFooter({ isDirty, updatedAt }: SaveFooterProps) {
-  const timeLabel = updatedAt ? relativeTime(updatedAt) : ''
+export function SaveFooter({ isDirty, updatedAt, nowMs }: SaveFooterProps) {
+  const now = useNowMs(nowMs)
+  const siteTimezone = useSiteTimezone()
+  const timeLabel = updatedAt ? relativeTime(updatedAt, now, siteTimezone) : ''
 
   return (
     <div

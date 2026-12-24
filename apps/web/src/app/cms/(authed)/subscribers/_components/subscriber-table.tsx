@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import {
   useState,
   useEffect,
@@ -70,6 +71,7 @@ export function SubscriberTable({
   currentStatus,
   currentType,
 }: SubscriberTableProps) {
+  const siteTimezone = useSiteTimezone()
   const [searchInput, setSearchInput] = useState(currentSearch)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -297,7 +299,7 @@ export function SubscriberTable({
                   className="py-2.5 pr-4 text-xs whitespace-nowrap"
                   style={{ color: 'var(--cms-text-dim)' }}
                 >
-                  {new Date(row.subscribed_at).toLocaleDateString('pt-BR')}
+                  {new Date(row.subscribed_at).toLocaleDateString('pt-BR', { timeZone: siteTimezone })}
                 </td>
                 <td className="py-2.5 text-right">
                   <ActionMenu row={row} disabled={row.is_anonymized} />

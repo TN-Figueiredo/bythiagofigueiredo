@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { useCallback } from 'react'
 import type { RendererProps } from '../section-content'
 import { PipelineEditor, type JSONContent } from '../editors/pipeline-editor'
@@ -28,6 +29,7 @@ function parseContent(content: RendererProps['content']): IdeaContent {
 
 export function IdeaRenderer({ content, isEditing, onContentChange }: RendererProps) {
   const data = parseContent(content)
+  const siteTimezone = useSiteTimezone()
 
   const handleBodyChange = useCallback(
     (json: JSONContent) => {
@@ -76,7 +78,7 @@ export function IdeaRenderer({ content, isEditing, onContentChange }: RendererPr
           {data.vvs != null && <span>VVS: {data.vvs}/100</span>}
           {data.angle && <span>Ângulo: {data.angle}</span>}
           {data.validated_at && (
-            <span>Validado: {new Date(data.validated_at).toLocaleDateString('pt-BR')}</span>
+            <span>Validado: {new Date(data.validated_at).toLocaleDateString('pt-BR', { timeZone: siteTimezone })}</span>
           )}
         </div>
       </div>

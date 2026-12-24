@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import type { SocialPost } from '@tn-figueiredo/social'
@@ -13,6 +15,7 @@ interface QueueListProps {
 }
 
 export function QueueList({ posts: initialPosts, strings: t, onReorderPosts }: QueueListProps) {
+  const siteTimezone = useSiteTimezone()
   const [posts, setPosts] = useState(initialPosts)
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -104,8 +107,9 @@ export function QueueList({ posts: initialPosts, strings: t, onReorderPosts }: Q
             <p className="text-xs text-cms-text-dim">
               {post.scheduled_at
                 ? new Date(post.scheduled_at).toLocaleDateString(
-                    undefined,
+                    'en-US',
                     {
+                      timeZone: siteTimezone,
                       weekday: 'short',
                       month: 'short',
                       day: 'numeric',
