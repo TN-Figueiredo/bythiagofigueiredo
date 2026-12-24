@@ -717,3 +717,20 @@ describe('blog/[id]: publicar, agendar e arquivar na própria sessão', () => {
     }
   })
 })
+
+describe('useAutosave publicado: forceSave com texto novo durante o envio', () => {
+  it('manda o confirmado uma vez só e responde que foi', async () => {
+    const { useAutosave } = await import('@/app/cms/(authed)/_shared/editor/use-autosave')
+    let finish!: (r: { ok: boolean }) => void
+    const save = vi.fn().mockResolvedValue({ ok: true })
+    save.mockImplementationOnce(() => new Promise((r) => { finish = r }))
+    const hook = renderHook(() => useAutosave({ editionId: 'e1', saveFn: save, mode: 'guarded' }))
+    let result: { ok: boolean } | undefined
+    await act(async () => { void hook.result.current.forceSave({ t: '1' }).then((r) => { result = r }) })
+    await act(async () => hook.result.current.scheduleSave({ t: '2' }))
+    await act(async () => finish({ ok: true }))
+
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({ ok: true })
+  })
+})

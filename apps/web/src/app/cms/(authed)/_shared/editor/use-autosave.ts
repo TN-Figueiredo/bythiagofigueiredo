@@ -253,7 +253,8 @@ export function useAutosave({
     setLatest(data)
     confirmedRef.current = { data, version: versionRef.current }
     let result = await requestSave()
-    if (!untilLatest) return { ok: result.ok }
+    // Publicado: só o confirmado vai ao servidor; reenviar repetiria o mesmo texto.
+    if (!untilLatest || optionsRef.current.mode === 'guarded') return { ok: result.ok }
     // Houve edição durante o envio: reenvia, para publicar não sair com texto antigo.
     for (let i = 0; i < 3 && result.ok && result.stale; i++) result = await requestSave()
     return { ok: result.ok && !result.stale }
