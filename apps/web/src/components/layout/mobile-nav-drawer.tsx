@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, useId } from 'react'
+import { useState, useEffect, useRef, useId } from 'react'
 import Link from 'next/link'
 import type { HeaderLocale, HeaderTheme, HeaderVariant, HeaderCtaVariant } from './header-types'
 import { buildNavItems } from './header-types'
 import { useActiveNav } from './use-active-nav'
 import { HeaderCTAs } from './header-ctas'
 import { ThemeToggle } from './theme-toggle'
+import { useModalFocusTrap } from '@/app/cms/(authed)/_shared/editor/use-modal-focus-trap'
 
 type Props = {
   locale: HeaderLocale
@@ -27,35 +28,17 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
   const wasOpen = useRef(false)
   const panelId = useId()
 
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'Escape') { setOpen(false); return }
-    if (e.key !== 'Tab' || !drawerRef.current) return
-    const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled])',
-    )
-    if (focusable.length === 0) return
-    const first = focusable[0]!
-    const last = focusable[focusable.length - 1]!
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }, [])
+  // Foco entra na gaveta ao abrir; Tab fica preso nela e Esc fecha.
+  useModalFocusTrap(drawerRef, open, () => setOpen(false))
 
   useEffect(() => {
     if (open) {
       document.body.style.overflow = 'hidden'
-      document.addEventListener('keydown', handleKeyDown)
-      return () => {
-        document.body.style.overflow = ''
-        document.removeEventListener('keydown', handleKeyDown)
-      }
+      return () => { document.body.style.overflow = '' }
     }
-  }, [open, handleKeyDown])
+  }, [open])
 
+  // Volta explícita ao botão: no Safari o clique não foca o botão, e o hook devolveria o foco ao body.
   useEffect(() => {
     if (wasOpen.current && !open) menuBtnRef.current?.focus()
     wasOpen.current = open
@@ -109,7 +92,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
             overflowY: 'auto',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 28px', height: 44, marginTop: 44 }}>
+          <div className="pl-7 pr-1.5 min-[360px]:pr-7" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', height: 44, marginTop: 44 }}>
             <button
               onClick={() => setOpen(false)}
               aria-label="Close menu"

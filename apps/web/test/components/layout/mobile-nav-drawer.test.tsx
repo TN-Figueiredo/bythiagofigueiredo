@@ -129,4 +129,46 @@ describe('MobileNavDrawer', () => {
     expect(close.style.width).toBe('44px')
     expect(close.style.height).toBe('44px')
   })
+
+  it('linha do botão fechar: padding só por classe, para o de 320 px valer', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    const row = screen.getByLabelText('Close menu').parentElement as HTMLElement
+    expect(row.style.padding).toBe('')
+    expect(row.style.paddingLeft).toBe('')
+    expect(row.style.paddingRight).toBe('')
+    expect(row.style.marginTop).toBe('44px')
+    expect(row.className.split(' ')).toEqual(['pl-7', 'pr-1.5', 'min-[360px]:pr-7'])
+  })
+
+  it('ao abrir, o foco entra na gaveta (botão fechar)', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    const btn = screen.getByLabelText('Open menu')
+    btn.focus()
+    fireEvent.click(btn)
+    expect(document.activeElement).toBe(screen.getByLabelText('Close menu'))
+  })
+
+  it('Tab e Shift+Tab não saem da gaveta', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    const focusable = screen.getByRole('dialog').querySelectorAll<HTMLElement>('a[href], button')
+    const first = focusable[0]!
+    const last = focusable[focusable.length - 1]!
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+  })
+
+  it('fechar por link interno fecha a gaveta e devolve o foco ao botão do menu', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    const btn = screen.getByLabelText('Open menu')
+    fireEvent.click(btn)
+    const link = screen.getByRole('dialog').querySelector<HTMLAnchorElement>('nav a:not([target])')!
+    link.focus()
+    fireEvent.click(link)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(btn)
+  })
 })
