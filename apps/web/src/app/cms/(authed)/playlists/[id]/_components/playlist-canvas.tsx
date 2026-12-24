@@ -235,7 +235,10 @@ export function PlaylistCanvas({
 
   const flushDeltaRef = useRef<() => Promise<void>>(async () => {})
 
+  const mountedRef = useRef(true)
+
   const armSave = useCallback((ms: number) => {
+    if (!mountedRef.current) return
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null
@@ -275,7 +278,9 @@ export function PlaylistCanvas({
     }
   }, [router])
 
-  const flushDelta = useCallback(async () => {
+  const flushPromiseRef = useRef<Promise<void>>(Promise.resolve())
+
+  const sendDelta = useCallback(async () => {
     if (isPreviewModeRef.current) return
     if (isSavingRef.current) return
     const delta = pendingDeltaRef.current
@@ -334,6 +339,11 @@ export function PlaylistCanvas({
     }
     settle()
   }, [graph.playlist.id, onSaveDelta, siteId, armSave, settle, confirmRemovals, refreshIfUndone, router])
+  const flushDelta = useCallback((): Promise<void> => {
+    if (isSavingRef.current) return flushPromiseRef.current
+    flushPromiseRef.current = sendDelta()
+    return flushPromiseRef.current
+  }, [sendDelta])
   flushDeltaRef.current = flushDelta
 
   const scheduleSave = useCallback(() => {
@@ -450,7 +460,11 @@ export function PlaylistCanvas({
         edgeType,
       }).catch(unavailable))
 
-      if (!result.ok) failAction()
+      // The edge is already there (an earlier answer was lost): show what the server has.
+      if (!result.ok && result.error === 'edge_already_exists') {
+        router.refresh()
+        settle()
+      } else if (!result.ok) failAction()
       else {
         settle()
         const newEdge: PlaylistEdgeRow = {
@@ -467,7 +481,7 @@ export function PlaylistCanvas({
         dispatch({ type: 'ADD_EDGE', edge: newEdge })
       }
     },
-    [edgeSelector, onCreateEdge, siteId, graph.playlist.id, pushSnapshot, state, runAction, failAction, settle],
+    [edgeSelector, onCreateEdge, siteId, graph.playlist.id, pushSnapshot, state, runAction, failAction, settle, router],
   )
 
   // ── Selection ────────────────────────────────────────────────────────
@@ -1103,7 +1117,9 @@ export function PlaylistCanvas({
   // ── Flush on unmount ─────────────────────────────────────────────────
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current)
         flushDelta()
@@ -1130,9 +1146,16 @@ export function PlaylistCanvas({
 
   const saveBeforeLeaving = useCallback(async () => {
     retryCountRef.current = 0
+    await flushPromiseRef.current
     await flushDelta()
     return { ok: !isSavingRef.current && !hasPending(pendingDeltaRef.current) }
   }, [flushDelta])
+
+  const discardChanges = useCallback(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = null
+    pendingDeltaRef.current = emptyDelta()
+  }, [])
 
   // ── Render ───────────────────────────────────────────────────────────
 
@@ -1140,7 +1163,7 @@ export function PlaylistCanvas({
 
   return (
     <>
-    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} />
+    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} />
     <div className="flex h-full flex-col bg-[#0a0a12] print:hidden">
       {/* Toolbar */}
       <PlaylistToolbar

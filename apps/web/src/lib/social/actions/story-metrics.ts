@@ -23,13 +23,18 @@ export async function getStoryInsights(siteId: string, postId: string): Promise<
     .maybeSingle()
   if (!post) return null
 
-  const { data: metrics, error } = await supabase
+  // One row per collection: the newest of each slide is the measure.
+  const { data: rows, error } = await supabase
     .from('post_metrics')
     .select('slide_index, impressions, reach, likes, comments, shares, link_clicks')
     .eq('post_id', validPostId)
     .order('slide_index', { ascending: true, nullsFirst: true })
+    .order('polled_at', { ascending: false })
 
-  if (error || !metrics || metrics.length === 0) return null
+  if (error || !rows || rows.length === 0) return null
+
+  const seen = new Set<number | null>()
+  const metrics = rows.filter((m) => !seen.has(m.slide_index) && seen.add(m.slide_index))
 
   const aggregate = metrics.find((m) => m.slide_index === null)
   const perSlide: SlideMetrics[] = metrics

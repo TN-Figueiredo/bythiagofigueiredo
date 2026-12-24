@@ -9,16 +9,18 @@ interface NavigationGuardProps {
   hasUnsavedChanges: boolean
   /** `{ ok: false }` mantém a pessoa na tela: sair perderia o texto. */
   onSave?: () => Promise<{ ok: boolean } | void>
+  /** A pessoa escolheu "Descartar": nada do que está na tela deve mais ser enviado. */
+  onDiscard?: () => void
 }
 
-export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardProps) {
+export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard }: NavigationGuardProps) {
   const [showDialog, setShowDialog] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   const pendingNavRef = useRef<{ data: unknown; unused: string; url?: string | URL | null; method: 'push' | 'replace' } | null>(null)
   const originalPushRef = useRef<typeof window.history.pushState | null>(null)
   const originalReplaceRef = useRef<typeof window.history.replaceState | null>(null)
 
-  const handleDiscard = useCallback(() => {
+  const leave = useCallback(() => {
     setShowDialog(false)
     const nav = pendingNavRef.current
     pendingNavRef.current = null
@@ -27,6 +29,11 @@ export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardPr
       orig?.call(window.history, nav.data, nav.unused, nav.url)
     }
   }, [])
+
+  const handleDiscard = useCallback(() => {
+    onDiscard?.()
+    leave()
+  }, [onDiscard, leave])
 
   const handleCancel = useCallback(() => {
     setShowDialog(false)
@@ -40,8 +47,8 @@ export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardPr
       toast.error('Não foi possível salvar. Você continua nesta página.')
       return
     }
-    handleDiscard()
-  }, [onSave, handleDiscard, handleCancel])
+    leave()
+  }, [onSave, leave, handleCancel])
 
   useModalFocusTrap(dialogRef, showDialog, handleCancel)
 

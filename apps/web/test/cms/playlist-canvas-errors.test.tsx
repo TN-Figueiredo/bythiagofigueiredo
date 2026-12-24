@@ -9,7 +9,8 @@ const drag = vi.hoisted(() => ({
   edge: (_s: string, _t: string) => {},
 }))
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/lib/playlists/canvas', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/playlists/canvas')>()
   return {
@@ -479,5 +480,64 @@ describe('PlaylistCanvas: restore and reorder are stored', () => {
       expect.objectContaining({ id: 'i1', sort_order: 2000 }),
       expect.objectContaining({ id: 'i2', sort_order: 1000 }),
     ])
+  })
+})
+
+describe('PlaylistCanvas: leaving and lost answers', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  const openLeaveDialog = async () => {
+    act(() => window.history.pushState(null, '', '/cms/x'))
+    await flush()
+  }
+
+  it('save and leave waits for the send in flight', async () => {
+    const send = held({ ok: true })
+    renderCanvas({ onSaveDelta: send.fn })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    await openLeaveDialog()
+    fireEvent.click(screen.getByText('Salvar e sair'))
+    await send.release()
+    await flush()
+    expect(location.pathname).toBe('/cms/x')
+  })
+
+  it('a send that fails after leaving is not tried again', async () => {
+    const send = held({ ok: false, error: 'x' })
+    const fn = vi.fn(send.fn)
+    const view = renderCanvas({ onSaveDelta: fn })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    view.unmount()
+    await send.release()
+    await flush(60_000)
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('discarding sends nothing on the way out', async () => {
+    const { fn } = saver(true)
+    const view = renderCanvas({ onSaveDelta: fn })
+    await flush()
+    move('i1', 5)
+    await openLeaveDialog()
+    fireEvent.click(screen.getByText('Descartar'))
+    view.unmount()
+    await flush(60_000)
+    expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('an edge that already exists is read from the server instead of an error', async () => {
+    router.refresh.mockClear()
+    renderCanvas({ onCreateEdge: async () => ({ ok: false, error: 'edge_already_exists' }) })
+    await flush()
+    act(() => drag.edge('i1', 'i2'))
+    fireEvent.click(screen.getByText('pick type'))
+    await flush()
+    expect(router.refresh).toHaveBeenCalled()
+    expect(state()).toBe('saved')
   })
 })

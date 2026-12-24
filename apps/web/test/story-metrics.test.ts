@@ -56,6 +56,21 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('getStoryInsights', () => {
+  it('uses the newest collection of each slide', async () => {
+    const row = (slide_index: number | null, reach: number | null) => ({
+      slide_index, reach, impressions: null, likes: null, comments: null, shares: null, link_clicks: null,
+    })
+    // Already in the order the query asks for: slide, then newest first.
+    const chain = buildChain({ data: [row(null, 90), row(null, null), row(0, 80), row(0, null)], error: null })
+    mockFrom.mockReturnValue(chain)
+
+    const insights = await getStoryInsights(SITE_ID, POST_ID)
+
+    expect(chain.order).toHaveBeenCalledWith('polled_at', { ascending: false })
+    expect(insights!.aggregate.reach).toBe(90)
+    expect(insights!.per_slide).toEqual([expect.objectContaining({ slide_index: 0, reach: 80 })])
+  })
+
   it('returns null when no metrics found', async () => {
     mockFrom.mockReturnValue(buildChain({ data: [], error: null }))
 
