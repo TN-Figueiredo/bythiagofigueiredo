@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { memo } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -59,6 +60,7 @@ export const PipelineCard = memo(function PipelineCard({
   // Cards in read-only lanes (scheduled/published) are not draggable — they go
   // through the publish flow and act as links to their post editor instead.
   const readOnly = isReadOnlyLane(laneId)
+  const siteTimezone = useSiteTimezone()
 
   const {
     attributes,
@@ -102,7 +104,7 @@ export const PipelineCard = memo(function PipelineCard({
         <div className="flex items-center gap-1.5 text-[10px]">
           <span className="font-mono text-gray-500">{item.code}</span>
           <span aria-hidden="true" className="text-sm leading-none">{getLanguageFlags(item)}</span>
-          <span className="text-gray-600" title={new Date(item.updated_at).toLocaleString()}>
+          <span className="text-gray-600" title={new Date(item.updated_at).toLocaleString('en-US', { timeZone: siteTimezone })}>
             {formatRelativeDate(item.updated_at)}
           </span>
           {item.priority > 0 && (

@@ -39,6 +39,12 @@ export function todayInSiteTz(siteTimezone: string): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: siteTimezone })
 }
 
+/** Share of the day already elapsed on the site's clock, 0-100. */
+export function dayProgressInTz(siteTimezone: string): number {
+  const [hours, minutes] = formatTimeParts(new Date(), siteTimezone, false).split(':').map(Number) as [number, number]
+  return Math.round(((hours * 60 + minutes) / 1440) * 100)
+}
+
 function formatTimeParts(
   date: Date,
   timezone: string,

@@ -43,13 +43,6 @@ function getThisWeekRange(today: string): { start: string; end: string } {
   return { start: fmt(monday), end: fmt(sunday) }
 }
 
-function getDayProgress(): number {
-  const now = new Date()
-  const hours = now.getHours()
-  const minutes = now.getMinutes()
-  return Math.round(((hours * 60 + minutes) / 1440) * 100)
-}
-
 function useIsMobile(breakpoint = 640) {
   const [isMobile, setIsMobile] = useState(false)
   useEffect(() => {
@@ -76,6 +69,7 @@ const WEEKDAY_HEADERS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 interface CalendarGridProps {
   month: string // YYYY-MM
   today: string // YYYY-MM-DD
+  todayProgress: number // 0-100, from the server
   items: CalendarItem[]
   cadenceSlots: CadenceSlot[]
   onNavigateMonth?: (delta: number) => void
@@ -184,6 +178,7 @@ function MobileAgendaView({
 export function CalendarGrid({
   month,
   today,
+  todayProgress,
   items,
   cadenceSlots,
   onNavigateMonth,
@@ -191,7 +186,6 @@ export function CalendarGrid({
   const isMobile = useIsMobile()
   const days = getMonthGridDays(month)
   const thisWeek = getThisWeekRange(today)
-  const todayProgress = getDayProgress()
 
   // Track focused cell for roving tabindex
   const todayIndex = days.indexOf(today)

@@ -88,7 +88,8 @@ export function CadenceCard({ config, siteTimezone = 'America/Sao_Paulo', onTogg
         <div className="shrink-0 text-right">
           {config.lastPublishedAt && (
             <div className="text-[9px] text-gray-600">
-              {new Date(config.lastPublishedAt).toLocaleDateString(undefined, {
+              {new Date(config.lastPublishedAt).toLocaleDateString('en-US', {
+                timeZone: siteTimezone,
                 month: 'short',
                 day: 'numeric',
               })}
