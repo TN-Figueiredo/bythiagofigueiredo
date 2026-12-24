@@ -18,22 +18,26 @@ interface HashableItem {
   position_x: number
   position_y: number
   sort_order: number
+  blog_post_id?: string | null
+  newsletter_edition_id?: string | null
+  pipeline_id?: string | null
 }
 
 interface HashableEdge {
   source_item_id: string
   target_item_id: string
   edge_type: string
+  label?: string | null
 }
 
 export function computeGraphHash(items: HashableItem[], edges: HashableEdge[]): string {
   const itemSig = items
-    .map(i => `${i.id}|${i.position_x.toFixed(1)}|${i.position_y.toFixed(1)}|${i.sort_order}`)
+    .map(i => `${i.id}|${i.position_x.toFixed(1)}|${i.position_y.toFixed(1)}|${i.sort_order}|${i.blog_post_id ?? ''}|${i.newsletter_edition_id ?? ''}|${i.pipeline_id ?? ''}`)
     .sort()
     .join('\n')
 
   const edgeSig = edges
-    .map(e => `${e.source_item_id}→${e.target_item_id}:${e.edge_type}`)
+    .map(e => `${e.source_item_id}→${e.target_item_id}:${e.edge_type}:${JSON.stringify(e.label ?? null)}`)
     .sort()
     .join('\n')
 

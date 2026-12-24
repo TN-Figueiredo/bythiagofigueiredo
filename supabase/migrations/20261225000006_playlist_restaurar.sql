@@ -53,6 +53,12 @@ begin
     raise exception 'Snapshot site does not match playlist site';
   end if;
 
+  -- Sem as duas listas o modo full apagaria tudo e não reporia nada.
+  if jsonb_typeof(v_snapshot.graph_data->'items') is distinct from 'array'
+     or jsonb_typeof(v_snapshot.graph_data->'edges') is distinct from 'array' then
+    raise exception 'Invalid snapshot data';
+  end if;
+
   -- Versão gravada antes de created_at entrar no graph_data: vale o da linha atual.
   select coalesce(jsonb_object_agg(id, created_at), '{}') into v_item_dates
     from public.playlist_items where playlist_id = p_playlist_id;

@@ -102,6 +102,17 @@ describe('createSnapshot', () => {
   })
 })
 
+describe('createSnapshot: read errors', () => {
+  it.each(['playlist_items', 'playlist_edges'])('saves no copy when reading %s fails', async broken => {
+    const insert = vi.fn()
+    mockFrom.mockImplementation((table: string) => table === 'playlist_snapshots'
+      ? { insert }
+      : { select: () => ({ eq: () => (table === broken ? { data: null, error: { message: 'down' } } : { data: [], error: null }) }) })
+    expect(await createSnapshot('pl-1', 'site-1', 'user-1', 'pre_destructive', 'Before')).toEqual({ id: null, deduplicated: false })
+    expect(insert).not.toHaveBeenCalled()
+  })
+})
+
 describe('withSnapshot', () => {
   it('executes mutation and returns its result', async () => {
     setupMockDb()

@@ -52,6 +52,8 @@ describe.skipIf(skipIfNoLocalDb())('restaurar versão de playlist', () => {
   })
 
   afterAll(async () => {
+    // não caem em cascata com o site
+    for (const table of ['playlists', 'blog_posts', 'newsletter_editions']) await pg.query(`delete from ${table} where site_id = $1`, [ctx.siteId])
     await apagarSitesDeTeste('id = any($1::uuid[])', [[ctx.siteId, otherSiteId]])
     await deleteAuthUser(ctx.userId)
     await pg.end()
@@ -87,7 +89,7 @@ describe.skipIf(skipIfNoLocalDb())('restaurar versão de playlist', () => {
     await pg.query('delete from playlist_items where id = $1', [ids.items[2]])
     await pg.query('update playlist_items set position_x = 7, position_y = 8, sort_order = 999 where playlist_id = $1', [playlistId])
     await pg.query(`update playlist_edges set label = 'trocado', edge_type = 'continuation' where playlist_id = $1`, [playlistId])
-    expect(await restore('full')).toEqual({ ok: true })
+    expect(await restore('full')).toEqual({ ok: true, data: { skipped: 0 } })
     expect(await read()).toEqual(before)
   })
 
@@ -96,7 +98,7 @@ describe.skipIf(skipIfNoLocalDb())('restaurar versão de playlist', () => {
         'items', (select jsonb_agg(i - 'created_at') from jsonb_array_elements(graph_data->'items') i),
         'edges', (select jsonb_agg(e - 'created_at') from jsonb_array_elements(graph_data->'edges') e))
       where id = $1`, [snapshotId])
-    expect(await restore('full')).toEqual({ ok: true })
+    expect(await restore('full')).toEqual({ ok: true, data: { skipped: 0 } })
     expect(await read()).toEqual(before)
   })
 
@@ -104,14 +106,14 @@ describe.skipIf(skipIfNoLocalDb())('restaurar versão de playlist', () => {
     await pg.query('delete from playlist_edges where playlist_id = $1', [playlistId])
     await pg.query('update playlist_items set position_x = 7 where playlist_id = $1', [playlistId])
     const moved = (await read()).items
-    expect(await restore('edges_only')).toEqual({ ok: true })
+    expect(await restore('edges_only')).toEqual({ ok: true, data: { skipped: 0 } })
     expect(await read()).toEqual({ items: moved, edges: before.edges })
   })
 
   it('positions_only: repõe posição e ordem, sem recriar ligação', async () => {
     await pg.query('delete from playlist_edges where playlist_id = $1', [playlistId])
     await pg.query('update playlist_items set position_x = 7, position_y = 8, sort_order = 999 where playlist_id = $1', [playlistId])
-    expect(await restore('positions_only')).toEqual({ ok: true })
+    expect(await restore('positions_only')).toEqual({ ok: true, data: { skipped: 0 } })
     expect(await read()).toEqual({ items: before.items, edges: [] })
   })
 
@@ -162,6 +164,37 @@ describe.skipIf(skipIfNoLocalDb())('restaurar versão de playlist', () => {
     }
     expect(done).toBe(true)
   })
+
+  it('a action devolve quantos itens não voltaram', async () => {
+    await pg.query('delete from content_pipeline where id = $1', [ids.pipe])
+    expect(await restore('full')).toEqual({ ok: true, data: { skipped: 1 } })
+  })
+
+  const copies = async () => (await pg.query(
+    `select count(*)::int as n from playlist_snapshots where playlist_id = $1 and type = 'pre_destructive'`, [playlistId])).rows[0].n as number
+
+  it('mudar só o rótulo gera outra cópia de segurança', async () => {
+    expect((await restore('full')).ok).toBe(true)
+    expect(await copies()).toBe(1)
+    await pg.query(`update playlist_edges set label = 'só o rótulo' where playlist_id = $1`, [playlistId])
+    expect((await restore('full')).ok).toBe(true)
+    expect(await copies()).toBe(2)
+  })
+
+  it('modo inválido é recusado sem gravar cópia', async () => {
+    expect(await restore('x' as 'full')).toEqual({ ok: false, error: 'invalid_mode' })
+    expect(await copies()).toBe(0)
+    expect((await rpc('x')).error?.message).toContain('Invalid restore mode')
+  })
+
+  it.each(['{}', '{"items": []}', '{"edges": []}', '{"items": null, "edges": []}'])(
+    'recusa graph_data %s sem apagar nada', async graph => {
+      await pg.query('update playlist_snapshots set graph_data = $1::jsonb where id = $2', [graph, snapshotId])
+      for (const mode of ['full', 'edges_only', 'positions_only']) {
+        expect((await rpc(mode)).error?.message, mode).toContain('Invalid snapshot data')
+      }
+      expect(await read()).toEqual(before)
+    })
 
   it('só o service_role executa', async () => {
     const { rows } = await pg.query(

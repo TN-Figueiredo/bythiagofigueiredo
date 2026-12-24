@@ -51,4 +51,14 @@ describe('computeGraphHash', () => {
     expect(typeof hash).toBe('string')
     expect(hash.length).toBeGreaterThan(0)
   })
+
+  it('changes when only an edge label changes', () => {
+    expect(computeGraphHash(items, [{ ...edges[0]!, label: 'x' }])).not.toBe(computeGraphHash(items, [{ ...edges[0]!, label: null }]))
+  })
+
+  it.each(['blog_post_id', 'newsletter_edition_id', 'pipeline_id'])('changes when only %s of an item changes', ref => {
+    const withRef = [{ ...items[0]!, [ref]: 'r1' }, items[1]!]
+    const cleared = [{ ...items[0]!, [ref]: null }, items[1]!]
+    expect(computeGraphHash(withRef, edges)).not.toBe(computeGraphHash(cleared, edges))
+  })
 })
