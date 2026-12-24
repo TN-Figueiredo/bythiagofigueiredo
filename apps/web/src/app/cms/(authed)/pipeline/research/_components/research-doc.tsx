@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import {
   ChevronLeft,
   Sparkles,
@@ -241,7 +242,7 @@ export function ResearchDoc({
       if (seq === sendSeqRef.current) pendingHtml.current ??= html
       if (mountedRef.current) setContentError('Erro ao salvar conteudo')
       // Já fora do documento, a mensagem na tela não existe mais.
-      else toast.error('Erro ao salvar conteudo', { description: titleTextRef.current })
+      else saveFailedToast(`save-failed:research-content:${item.id}`, 'As últimas mudanças no texto não foram salvas. Abra o documento e confira o final.', { description: titleTextRef.current })
     }
     await enqueueWrite(async () => {
       try {
@@ -256,6 +257,7 @@ export function ResearchDoc({
           const nextVersion = readReturnedVersion(result, versionRef.current)
           versionRef.current = nextVersion
           contentFailedRef.current = false
+          toast.dismiss(`save-failed:research-content:${item.id}`)
           if (mountedRef.current) {
             onItemUpdated({ id: item.id, version: nextVersion })
             setContentError(null)
@@ -435,6 +437,7 @@ export function ResearchDoc({
                           if (!result.ok) throw new Error(result.error)
                           const nextVersion = readReturnedVersion(result, versionRef.current)
                           versionRef.current = nextVersion
+                          toast.dismiss(`save-failed:research-title:${item.id}`)
                           onItemUpdated({ id: item.id, version: nextVersion })
                           router.refresh()
                         } catch {
@@ -443,7 +446,7 @@ export function ResearchDoc({
                             titleRef.current.textContent = item.title
                           }
                           onItemUpdated({ id: item.id, title: item.title })
-                          if (!mountedRef.current) toast.error('Erro ao salvar titulo', { description: item.title })
+                          if (!mountedRef.current) saveFailedToast(`save-failed:research-title:${item.id}`, 'O título novo não foi salvo; ficou o anterior. Escreva de novo.', { description: item.title })
                           setTitleError('Erro ao salvar titulo')
                           setTimeout(() => setTitleError(null), 3000)
                         }

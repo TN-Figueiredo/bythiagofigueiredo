@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import { updatePipelineItem } from '../actions'
 
 interface Props {
@@ -25,12 +26,13 @@ export function PipelineBodyEditor({ itemId, version: initialVersion, initialCon
     if (result.ok && result.data) {
       setCurrentVersion(result.data.version)
       setSaveState('saved')
+      toast.dismiss(`save-failed:body:${itemId}`)
     } else if (!result.ok) {
       setSaveState('error')
       if (result.error.includes('Version conflict')) {
-        toast.error('Item atualizado por outro processo. Recarregando...')
+        saveFailedToast(`save-failed:body:${itemId}`, 'Não salvou: este item mudou em outro lugar. Copie seu texto e recarregue a página.')
       } else {
-        toast.error('Erro ao salvar')
+        saveFailedToast(`save-failed:body:${itemId}`, 'Não salvou. O texto continua na tela: toque em Salvar antes de sair.')
       }
     }
   }, [itemId, currentVersion])

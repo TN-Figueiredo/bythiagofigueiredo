@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Toaster, toast } from 'sonner'
+import { toast } from 'sonner'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { applyPending, emptyDelta, hasPending, mergeFailedDelta, type PendingDelta } from '@/lib/playlists/delta-queue'
 import {
@@ -185,11 +185,6 @@ export function PlaylistCanvas({
   const deletedEdgeIdsRef = useRef(new Set<string>())
   // Removals undo was already asked to bring back, and the person was told it cannot.
   const warnedRef = useRef(new Set<string>())
-  // A second Toaster would show every message twice.
-  const [needsToaster, setNeedsToaster] = useState(false)
-  useEffect(() => {
-    setNeedsToaster(!document.querySelector('section[aria-label^="Notifications"]'))
-  }, [])
   const warnIrreversible = useCallback((ids: string[]) => {
     const fresh = ids.filter(id => !warnedRef.current.has(id))
     if (fresh.length === 0) return
@@ -1263,7 +1258,6 @@ export function PlaylistCanvas({
   return (
     <>
     <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} holdLinksWhen={hasUnstoredDelta} waitingLabel="Saving before leaving…" />
-    {needsToaster && <Toaster theme="dark" position="bottom-right" />}
     <div className="flex h-full flex-col bg-[#0a0a12] print:hidden">
       {/* Toolbar */}
       <PlaylistToolbar

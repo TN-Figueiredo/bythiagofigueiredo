@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import type { SectionData } from '@/lib/pipeline/sections'
 
 interface UseSectionOptions {
@@ -137,7 +138,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
         }
 
         if (!res.ok) {
-          toast.error('Erro ao salvar seção. Tente novamente.')
+          saveFailedToast(`save-failed:section:${itemId}:${sectionKey}`, 'Não salvou esta seção. O texto continua na tela: salve de novo antes de sair.')
           return
         }
 
@@ -158,6 +159,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
         dirtyRef.current = false
         setIsDirty(false)
+        toast.dismiss(`save-failed:section:${itemId}:${sectionKey}`)
         if (notify === 'all') toast.success('Seção salva')
         return
       }

@@ -2,7 +2,6 @@
 
 import { Component, lazy, Suspense, useEffect, useCallback, useRef, type ReactNode, type ErrorInfo } from 'react'
 import { Eye, SlidersHorizontal, X } from 'lucide-react'
-import { Toaster } from 'sonner'
 import { useModalFocusTrap } from '@/app/cms/(authed)/_shared/editor/use-modal-focus-trap'
 import { EditorProvider, useEditorState, useEditorDispatch, useAutosaveState, useSaveActions } from './context'
 import type { EditorState, Stage } from './types'
@@ -284,19 +283,6 @@ function EditorLayout() {
 
       {/* Navigation guard */}
       <NavigationGuard hasUnsavedChanges={autosaveState.hasUnsavedChanges} onSave={async () => await saveNow()} />
-
-      {/* Toast provider */}
-      <Toaster
-        theme="dark"
-        position="bottom-center"
-        duration={2800}
-        toastOptions={{
-          style: {
-            borderRadius: '999px',
-            boxShadow: 'var(--shadow-pop)',
-          },
-        }}
-      />
     </div>
   )
 }

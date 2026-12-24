@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import type { JSONContent } from '@tiptap/core'
 import { ArrowLeft, Calendar, Eye, BarChart3, RotateCcw, Command } from 'lucide-react'
 import dynamic from 'next/dynamic'
@@ -248,6 +249,7 @@ export function EditionEditor({
     // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
     const result = await createEdition(payload).catch(() => null)
     if (result?.ok && result.editionId) {
+      toast.dismiss('create-failed:newsletter')
       const typeNow = selectedTypeRef.current
       if (typeNow !== payload.newsletter_type_id) {
         changedTypeRef.current = typeNow
@@ -265,7 +267,7 @@ export function EditionEditor({
       }
       setEditionId(result.editionId)
     } else {
-      toast.error('Failed to create edition')
+      saveFailedToast('create-failed:newsletter', "Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.")
       isCreatingRef.current = false
     }
   }, [isEphemeral, selectedTypeId])

@@ -12,7 +12,7 @@ const nl = vi.hoisted(() => ({
   sendNow: vi.fn(),
 }))
 const blog = vi.hoisted(() => ({ savePost: vi.fn(), movePost: vi.fn() }))
-const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() }))
+const toast = vi.hoisted(() => ({ dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast }))
 vi.mock('next/navigation', () => ({

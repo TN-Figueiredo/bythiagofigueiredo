@@ -4,7 +4,7 @@ import { EMPTY_VERSION, type EditorState, type VersionContent } from '@/app/cms/
 
 // "Remover versão" com o provider de verdade: apaga no servidor e nada recria a linha.
 
-const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }))
+const toast = vi.hoisted(() => ({ dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
 import { EditorProvider, useEditorState, useEditorDispatch } from '@/app/cms/(authed)/blog/[id]/edit/context'

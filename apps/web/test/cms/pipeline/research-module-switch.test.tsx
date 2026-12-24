@@ -10,7 +10,7 @@ const save = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
 const router = vi.hoisted(() => ({ refresh: () => {} }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
-vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), error: toastError, success: vi.fn() } }))
 vi.mock('@/app/cms/(authed)/pipeline/research/actions', () => ({
   getResearchItemFull: getFull,
   createBlankResearchItem: create,
@@ -112,7 +112,9 @@ describe('ResearchModule: switching documents', () => {
     save.mockResolvedValue({ ok: false, error: 'net' })
     await typeInAThenSwitch()
     expect(savedIds()).toEqual(['doc-a'])
-    expect(toastError).toHaveBeenCalledWith('Erro ao salvar conteudo', { description: 'titulo doc-a' })
+    expect(toastError).toHaveBeenCalledWith('As últimas mudanças no texto não foram salvas. Abra o documento e confira o final.', {
+      description: 'titulo doc-a', id: 'save-failed:research-content:doc-a', duration: 10_000, closeButton: true,
+    })
     expect(shown()).toBe('titulo doc-b')
   })
 })

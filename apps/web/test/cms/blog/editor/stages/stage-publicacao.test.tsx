@@ -47,7 +47,7 @@ vi.mock('@/app/cms/(authed)/blog/_tabs/editorial/schedule-modal', () => ({
 
 const mockToastError = vi.fn()
 vi.mock('sonner', () => ({
-  toast: { error: (m: string) => mockToastError(m), success: vi.fn(), info: vi.fn() },
+  toast: { dismiss: vi.fn(), error: (m: string) => mockToastError(m), success: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/hashtag-actions', () => ({

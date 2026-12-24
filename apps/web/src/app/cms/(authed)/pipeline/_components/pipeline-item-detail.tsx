@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import { updatePipelineItem, advancePipelineItem, retreatPipelineItem, archivePipelineItem, restorePipelineItem, toggleChecklist, searchBlogPostsAction } from '../actions'
 import { getFormatIcon, getPriorityConfig } from '@/lib/pipeline/gem-design'
 import { TabContainer } from './detail/tab-container'
@@ -297,6 +298,10 @@ function CoverImageSection({
   )
 }
 
+// Um aviso por campo: o sucesso de um não apaga a falha de outro.
+const failId = (itemId: string, field: string) => `save-failed:item:${itemId}:${field}`
+const CHANGED_ELSEWHERE = 'Não salvou: este item mudou em outro lugar. Copie o que digitou e recarregue a página.'
+
 // ─── PipelineItemDetail ────────────────────────────────────────────────────────
 export function PipelineItemDetail({ item: initialItem, history, dependencies, nowMs }: Props) {
   const router = useRouter()
@@ -339,10 +344,10 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     socialConfigDebounceRef.current = setTimeout(async () => {
       const current = itemRef.current
       const result = await updatePipelineItem(current.id, current.version, { social_config: config })
-      if (result.ok && result.data) setItem(result.data as typeof item)
+      if (result.ok && result.data) { setItem(result.data as typeof item); toast.dismiss(failId(current.id, 'social_config')) }
       else if (!result.ok) {
         if (result.error.includes('Version conflict')) {
-          toast.error('Item atualizado por outro processo. Recarregando...')
+          saveFailedToast(failId(current.id, 'social_config'), CHANGED_ELSEWHERE)
           router.refresh()
         } else {
           toast.error('Erro ao salvar config social.')
@@ -369,13 +374,13 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     debounceRefs.current[field] = setTimeout(async () => {
       const current = itemRef.current
       const result = await updatePipelineItem(current.id, current.version, { [field]: value || null })
-      if (result.ok && result.data) setItem(result.data as typeof item)
+      if (result.ok && result.data) { setItem(result.data as typeof item); toast.dismiss(failId(current.id, field)) }
       else if (!result.ok) {
         if (result.error.includes('Version conflict')) {
-          toast.error('Item atualizado por outro processo. Recarregando...')
+          saveFailedToast(failId(current.id, field), CHANGED_ELSEWHERE)
           router.refresh()
         } else {
-          toast.error('Erro ao salvar. Tente novamente.')
+          saveFailedToast(failId(current.id, field), 'Não salvou. O texto continua no campo: mude qualquer letra para salvar de novo, antes de sair.')
         }
       }
     }, 500)
@@ -385,10 +390,10 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     setCoverImageUrl(asset.url)
     const current = itemRef.current
     const result = await updatePipelineItem(current.id, current.version, { cover_image_url: asset.url })
-    if (result.ok && result.data) setItem(result.data as typeof item)
+    if (result.ok && result.data) { setItem(result.data as typeof item); toast.dismiss(failId(current.id, 'cover_image_url')) }
     else if (!result.ok) {
       setCoverImageUrl(current.cover_image_url)
-      if (result.error.includes('Version conflict')) { toast.error('Item atualizado por outro processo. Recarregando...'); router.refresh() }
+      if (result.error.includes('Version conflict')) { saveFailedToast(failId(current.id, 'cover_image_url'), CHANGED_ELSEWHERE); router.refresh() }
       else toast.error('Erro ao salvar capa')
     }
     trackMediaUsageAction(asset.id, 'pipeline_item', current.id, 'cover_image').catch(() => {})
@@ -398,10 +403,10 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     setCoverImageUrl(null)
     const current = itemRef.current
     const result = await updatePipelineItem(current.id, current.version, { cover_image_url: null })
-    if (result.ok && result.data) setItem(result.data as typeof item)
+    if (result.ok && result.data) { setItem(result.data as typeof item); toast.dismiss(failId(current.id, 'cover_image_url')) }
     else if (!result.ok) {
       setCoverImageUrl(current.cover_image_url)
-      if (result.error.includes('Version conflict')) { toast.error('Item atualizado por outro processo. Recarregando...'); router.refresh() }
+      if (result.error.includes('Version conflict')) { saveFailedToast(failId(current.id, 'cover_image_url'), CHANGED_ELSEWHERE); router.refresh() }
       else toast.error('Erro ao remover capa')
     }
   }, [router])
@@ -410,9 +415,9 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     const newCategory = value || null
     const current = itemRef.current
     const result = await updatePipelineItem(current.id, current.version, { category: newCategory })
-    if (result.ok && result.data) setItem(result.data as typeof item)
+    if (result.ok && result.data) { setItem(result.data as typeof item); toast.dismiss(failId(current.id, 'category')) }
     else if (!result.ok) {
-      if (result.error.includes('Version conflict')) { toast.error('Item atualizado por outro processo. Recarregando...'); router.refresh() }
+      if (result.error.includes('Version conflict')) { saveFailedToast(failId(current.id, 'category'), CHANGED_ELSEWHERE); router.refresh() }
       else toast.error('Erro ao salvar categoria')
     }
   }, [router])
@@ -425,10 +430,10 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
       if (!window.confirm(`Isso vai marcar o conteudo em ${dropping} como nao necessario. Continuar?`)) return
     }
     const result = await updatePipelineItem(current.id, current.version, { language: newLang })
-    if (result.ok && result.data) { setItem(result.data as typeof item); toast.success('Idioma atualizado') }
+    if (result.ok && result.data) { setItem(result.data as typeof item); toast.dismiss(failId(current.id, 'language')); toast.success('Idioma atualizado') }
     else if (!result.ok) {
       if (result.error.includes('Version conflict')) {
-        toast.error('Item atualizado por outro processo. Recarregando...')
+        saveFailedToast(failId(current.id, 'language'), CHANGED_ELSEWHERE)
         router.refresh()
       } else {
         toast.error('Erro ao salvar idioma')

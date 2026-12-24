@@ -2,7 +2,6 @@
 
 import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState } from 'react'
 import { AutosaveGate, useAutosaveGateRef } from './use-autosave'
-import { Toaster } from 'sonner'
 import type { RoteiroContentV3 } from '@/lib/pipeline/roteiro-schemas'
 import type { SectionData } from '@/lib/pipeline/sections'
 import type { PillarId } from '@/lib/pipeline/pillars'
@@ -267,12 +266,6 @@ export function VideoEditorClient({
         <AutosaveGate canEditRef={canEditRef} />
         <VideoDataProvider value={data}>
           <EditorShell />
-          <Toaster
-            theme="dark"
-            position="bottom-center"
-            duration={2800}
-            toastOptions={{ style: { borderRadius: '999px', boxShadow: 'var(--shadow-pop)' } }}
-          />
         </VideoDataProvider>
       </VideoEditorProvider>
     </VideoEditorErrorBoundary>

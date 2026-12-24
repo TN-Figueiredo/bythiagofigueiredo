@@ -4,7 +4,7 @@ import { useEffect, type MutableRefObject } from 'react'
 
 // Abrir o texto, contar palavras ou alternar ver/editar não é mudança de ninguém.
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 // O editor carregado por dynamic: aqui só o bastante para a contagem de palavras.
 vi.mock('next/dynamic', () => ({
   default: () =>

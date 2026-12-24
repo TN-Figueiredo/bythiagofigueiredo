@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-const toast = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn() }))
+const toast = vi.hoisted(() => ({ dismiss: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 // A etapa real só habilita o CTA com rascunho A/B completo; aqui interessa a ligação onPublish -> toast do shell.
 vi.mock('@/app/cms/(authed)/video/[id]/edit/stages/publicacao-stage', () => ({

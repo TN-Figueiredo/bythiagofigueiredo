@@ -7,7 +7,7 @@ import { handoffBeatRows } from '@/lib/pipeline/handoff-sheet-data'
 import type { RoteiroBeatV3, PosBrief } from '@/lib/pipeline/video-schemas'
 import type { VideoEditorState } from '@/app/cms/(authed)/video/[id]/edit/types'
 
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
 const seed: VideoEditorState = {
   itemId: 'vid-1', code: 'V-A07', siteId: 'site-1', stage: 'pos', version: 1,

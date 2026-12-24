@@ -19,7 +19,7 @@ const act_ = vi.hoisted(() => ({
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }))
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/dynamic', () => ({
   default: () => (props: { content?: unknown; onChange?: (json: object, html: string) => void; onImageUpload?: (file: File) => Promise<string | null>; onOpenGallery?: () => void }) => {
@@ -373,7 +373,7 @@ describe('item novo: a criação que lança não trava', () => {
     change(title(), 'Título')
     fireEvent.blur(title())
     await tick()
-    expect(toast.error).toHaveBeenCalledWith('Failed to create post')
+    expect(toast.error).toHaveBeenCalledWith("Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.", { id: 'create-failed:post', duration: 10_000, closeButton: true })
     fireEvent.blur(title())
     await tick()
     fireEvent.blur(title())
@@ -391,7 +391,7 @@ describe('item novo: a criação que lança não trava', () => {
     change(subject(), 'Assunto')
     fireEvent.blur(subject())
     await tick()
-    expect(toast.error).toHaveBeenCalledWith('Failed to create edition')
+    expect(toast.error).toHaveBeenCalledWith("Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.", { id: 'create-failed:newsletter', duration: 10_000, closeButton: true })
     fireEvent.blur(subject())
     await tick()
     fireEvent.blur(subject())

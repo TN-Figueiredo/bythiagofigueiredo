@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
 import type { EditorState, EditorAction, VersionContent } from './types'
@@ -247,9 +248,14 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
     if (prev !== 'error' && autosave.state === 'error') {
       const code = saveErrorRef.current
       if (isLocaleError(code)) toast.error(LOCALE_ERROR_MESSAGES[code], { id: code })
-      else toast.error('Erro ao salvar — tente novamente')
+      else saveFailedToast(`save-failed:blog:${state.postId}`, 'Não salvou. O texto continua na tela: não feche a página até aparecer "Rascunho salvo".')
     }
   }, [autosave.state])
+
+  // Todo envio aceito muda lastSavedAt, inclusive o que já saiu velho (estado 'unsaved').
+  useEffect(() => {
+    if (autosave.lastSavedAt) toast.dismiss(`save-failed:blog:${state.postId}`)
+  }, [autosave.lastSavedAt])
 
   // Keep refs for values used by dispatchAndSave so its identity stays stable
   const scheduleSaveRef = useRef(autosave.scheduleSave)

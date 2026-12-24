@@ -95,7 +95,8 @@ function renderCanvas(over: Record<string, unknown>, above?: React.ReactNode) {
     onListSnapshots: boom, onRestoreSnapshot: ok, onRenameSnapshot: ok, onDeleteSnapshot: ok,
     ...over,
   }
-  return render(<>{above}<PlaylistCanvas {...(props as unknown as React.ComponentProps<typeof PlaylistCanvas>)} /></>)
+  // The Toaster stands for the one the CMS layout mounts.
+  return render(<><Toaster />{above}<PlaylistCanvas {...(props as unknown as React.ComponentProps<typeof PlaylistCanvas>)} /></>)
 }
 
 const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
@@ -194,18 +195,15 @@ describe('PlaylistCanvas: leaving and undoing', () => {
     expect(router.refresh).toHaveBeenCalled()
   })
 
-  it.each([['', undefined], [' with a toaster already above', <Toaster key="t" />]])(
-    'says once that a saved removal does not come back%s',
-    async (_, above) => {
-      renderCanvas({}, above)
-      await flush()
-      act(() => drag.move([{ itemId: 'i2', x: 700, y: 0 }])); await flush(1600)
-      fireEvent.click(screen.getByText('remove')); await flush()
-      undoKey(); await flush(100)
-      undoKey(); await flush(100)
-      expect(screen.getAllByText(WARNING)).toHaveLength(1)
-    },
-  )
+  it('says once that a saved removal does not come back', async () => {
+    renderCanvas({})
+    await flush()
+    act(() => drag.move([{ itemId: 'i2', x: 700, y: 0 }])); await flush(1600)
+    fireEvent.click(screen.getByText('remove')); await flush()
+    undoKey(); await flush(100)
+    undoKey(); await flush(100)
+    expect(screen.getAllByText(WARNING)).toHaveLength(1)
+  })
 
   it('says it when the removal is confirmed after the undo', async () => {
     renderCanvas({ onRemoveItem: async () => { await new Promise(r => setTimeout(r, 1000)); return { ok: true, data: undefined } } })

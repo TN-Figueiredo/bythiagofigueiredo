@@ -3,7 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
 import { useVideoSection } from '@/app/cms/(authed)/video/[id]/edit/use-video-section'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
 const okJson = (data: unknown, item_version = 4) =>
   ({ ok: true, status: 200, json: async () => ({ data, meta: { item_version } }) })
@@ -95,7 +95,7 @@ describe('useVideoSection — format-aware PATCH', () => {
     // Error path: ALWAYS toasts, even in silent mode.
     act(() => { result.current.setContent({ a: 3 }) })
     await act(async () => { await result.current.save() })
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Erro ao salvar seção. Tente novamente.')
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Não salvou esta seção. O texto continua na tela: salve de novo antes de sair.', expect.objectContaining({ duration: 10_000, closeButton: true }))
     expect(result.current.isDirty).toBe(true) // failed save keeps the section dirty
   })
 })

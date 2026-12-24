@@ -7,6 +7,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import type { JSONContent } from '@tiptap/core'
 import {
   ArrowLeft,
@@ -806,10 +807,11 @@ export function PostEditionEditor({
         status: 'draft',
       }).catch(() => null)
       if (!result?.ok) {
-        toast.error('Failed to create post')
+        saveFailedToast('create-failed:post', "Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.")
         creationPromiseRef.current = null
         return null
       }
+      toast.dismiss('create-failed:post')
       slugSuffixRef.current = result.slug.match(/-\d{13}$/)?.[0] ?? ''
       // O título de agora, não o enviado: pode ter mudado durante a criação.
       const base = generateTagSlug(fieldsRef.current.title)
@@ -837,7 +839,7 @@ export function PostEditionEditor({
   async function handleCoverUpload(file: File) {
     const currentPostId = await ensurePostCreated()
     if (!currentPostId) {
-      toast.error('Cannot upload: post creation failed')
+      saveFailedToast('create-failed:post', 'Cannot upload: post creation failed')
       return
     }
 

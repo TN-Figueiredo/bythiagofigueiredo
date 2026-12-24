@@ -6,7 +6,6 @@ import { useTransition, useCallback, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { Toaster } from 'sonner'
 import { RefreshCw } from 'lucide-react'
 import { triggerSync } from '../videos/actions'
 import { CoworkDeepLink } from '@/components/cms/cowork-deep-link'
@@ -189,18 +188,6 @@ export function YouTubeShell({ children, hoursUntilExpiry }: YouTubeShellProps) 
       <div style={{ padding: '24px 28px 80px', maxWidth: 1340, margin: '0 auto', width: '100%' }}>
         {children}
       </div>
-
-      <Toaster
-        theme="dark"
-        position="bottom-center"
-        duration={2800}
-        toastOptions={{
-          style: {
-            borderRadius: '999px',
-            boxShadow: 'var(--shadow-pop)',
-          },
-        }}
-      />
     </div>
   )
 }
