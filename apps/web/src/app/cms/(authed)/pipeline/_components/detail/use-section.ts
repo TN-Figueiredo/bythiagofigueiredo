@@ -29,6 +29,8 @@ interface UseSectionReturn {
   setContent: (content: SectionData['content']) => void
   setIsEditing: (editing: boolean) => void
   save: () => Promise<void>
+  /** Larga o que não foi gravado: nada mais sai desta seção até a próxima edição. */
+  discard: () => void
   acceptRemote: () => void
   keepLocal: () => Promise<void>
   dismissConflict: () => void
@@ -62,6 +64,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   // `setContent() + save()` pair landing before React re-renders could slip past it and fire
   // a concurrent PATCH. The ref closes that window; `isSaving` state stays for UI.
   const savingRef = useRef(false)
+  const droppedRef = useRef(false)
   const revRef = useRef(rev)
   revRef.current = rev
   const versionRef = useRef(version)
@@ -70,6 +73,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   const setContent = useCallback((newContent: SectionData['content']) => {
     contentRef.current = newContent // sync: an immediate save() must see the fresh content
     dirtyRef.current = true // sync: an immediate save() must not be gated by stale isDirty
+    droppedRef.current = false
     setContentState(newContent)
     setIsDirty(true)
     setEdited(true)
@@ -120,7 +124,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
             versionRef.current = currentVersion
           }
           // Uma vez só: se esta seção mudou lá fora, o `rev` devolve 409 e a pessoa decide.
-          if (currentVersion != null && !retried) {
+          if (currentVersion != null && !retried && !droppedRef.current) {
             retried = true
             continue
           }
@@ -159,6 +163,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
         setCoworkRev((data.cowork_rev as number | null) ?? null)
         setUpdatedAt(data.updated_at as string)
         onSaveSuccess?.(newRev, newVersion)
+        if (droppedRef.current) return
 
         if (contentRef.current !== snapshot) continue // edited mid-flight → trailing save with fresh content
 
@@ -175,6 +180,12 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
       setIsSaving(false)
     }
   }, [itemId, sectionKey, onSaveSuccess, notify, extractLangFromKey, extractSectionBase])
+
+  const discard = useCallback(() => {
+    droppedRef.current = true
+    dirtyRef.current = false
+    setIsDirty(false)
+  }, [])
 
   const acceptRemote = useCallback(() => {
     if (!conflict) return
@@ -204,7 +215,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
   return {
     content, rev, isDirty, isSaving, isEditing, conflict,
-    setContent, setIsEditing, save, acceptRemote, keepLocal, dismissConflict,
+    setContent, setIsEditing, save, discard, acceptRemote, keepLocal, dismissConflict,
     source, edited, coworkRev, updatedAt,
   }
 }

@@ -1,6 +1,8 @@
 'use client'
 
 import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState, useRef } from 'react'
+import { toast } from 'sonner'
+import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
 import { AutosaveGate, useAutosaveGateRef } from './use-autosave'
 import type { RoteiroContentV3 } from '@/lib/pipeline/roteiro-schemas'
 import type { SectionData } from '@/lib/pipeline/sections'
@@ -102,6 +104,8 @@ export function VideoEditorClient({
   const [ideia, setIdeia] = useState(initial.ideia)
   const [roteiro, setRoteiro] = useState(initial.roteiro)
   const [version, setVersion] = useState(initialState.version)
+  const versionRef = useRef(version)
+  versionRef.current = version
 
   // Autosave pause: mirrors `useCanEditContent()` (view-mode / published-lock) into a ref the
   // save callbacks below read at call time. <AutosaveGate> (inside the provider) keeps it live.
@@ -114,7 +118,8 @@ export function VideoEditorClient({
   const abJoinFacts = initial.abJoinFacts ?? { youtubeVideoId: null, thumbnailHqUrl: null, durationSeconds: null }
   const winnerVariantId = initial.winnerVariantId ?? null
 
-  const onSaveSuccess = useCallback((_rev: number, v: number) => setVersion(v), [])
+  // Na ref também: o envio seguinte sai antes do próximo render.
+  const onSaveSuccess = useCallback((_rev: number, v: number) => { versionRef.current = v; setVersion(v) }, [])
 
   const ideiaPt = useVideoSection({ itemId: initialState.itemId, sectionBase: 'ideia', lang: 'pt', format: 'video', itemVersion: version, initialData: seedWithRev(initial.ideia.pt, initialSections.ideia_pt), onSaveSuccess })
   const ideiaEn = useVideoSection({ itemId: initialState.itemId, sectionBase: 'ideia', lang: 'en', format: 'video', itemVersion: version, initialData: seedWithRev(initial.ideia.en, initialSections.ideia_en), onSaveSuccess })
@@ -139,12 +144,14 @@ export function VideoEditorClient({
   // O título não passa pelas seções: o que ainda não foi aceito fica aqui.
   const titlePendingRef = useRef<Partial<Record<'pt' | 'en', string>>>({})
   const titleRunningRef = useRef<Partial<Record<'pt' | 'en', Promise<void>>>>({})
-  const versionRef = useRef(version)
-  versionRef.current = version
+  const [titleDirty, setTitleDirty] = useState(false)
+  const syncTitleDirty = useCallback(() => setTitleDirty(Object.keys(titlePendingRef.current).length > 0), [])
 
   const saveTitle = useCallback((lang: 'pt' | 'en', title: string) => {
     if (!canEditRef.current) return Promise.resolve() // view mode / published lock — never persist content
     titlePendingRef.current[lang] = title
+    syncTitleDirty()
+    const toastId = `save-failed:video-title:${initialState.itemId}:${lang}`
     const running = (async () => {
       // Falhou (recusa ou exceção): segue pendente, e a saída da tela tenta de novo.
       const res = await saveVideoTitle(initialState.itemId, lang, title, versionRef.current).catch(() => null)
@@ -152,12 +159,16 @@ export function VideoEditorClient({
         setVersion(res.version)
         versionRef.current = res.version
         if (titlePendingRef.current[lang] === title) delete titlePendingRef.current[lang]
+        syncTitleDirty()
+        toast.dismiss(toastId)
+      } else if (titlePendingRef.current[lang] === title) {
+        saveFailedToast(toastId, 'Não salvou o título. Ele continua na tela: salve de novo antes de sair.')
       }
       setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
     })()
     titleRunningRef.current[lang] = running
     return running
-  }, [initialState.itemId, canEditRef])
+  }, [initialState.itemId, canEditRef, syncTitleDirty])
 
   const saveRoteiro = useCallback(async (lang: 'pt' | 'en', content: RoteiroContentV3, opts?: { force?: boolean }) => {
     // CREATE-from-empty path passes { force: true }: the seed is dispatched in the SAME tick as
@@ -224,7 +235,7 @@ export function VideoEditorClient({
     return { ok: false as const, error: res.error }
   }, [])
 
-  const anyDirty = ideiaPt.isDirty || ideiaEn.isDirty || roteiroPt.isDirty || roteiroEn.isDirty || postprodPt.isDirty || postprodEn.isDirty || publishPt.isDirty || publishEn.isDirty
+  const anyDirty = ideiaPt.isDirty || ideiaEn.isDirty || roteiroPt.isDirty || roteiroEn.isDirty || postprodPt.isDirty || postprodEn.isDirty || publishPt.isDirty || publishEn.isDirty || titleDirty
   const anySaving = ideiaPt.isSaving || ideiaEn.isSaving || roteiroPt.isSaving || roteiroEn.isSaving || postprodPt.isSaving || postprodEn.isSaving || publishPt.isSaving || publishEn.isSaving
   const sections = [ideiaPt, ideiaEn, roteiroPt, roteiroEn, postprodPt, postprodEn, publishPt, publishEn]
   const sectionsRef = useRef(sections)
@@ -236,14 +247,24 @@ export function VideoEditorClient({
   /** false: sobrou mudança sem gravar. */
   const saveAll = useCallback(async () => {
     if (!canEditRef.current) return !hasPendingChanges() // ⌘S / nav-guard flush — view mode / published lock never persists
-    const titles = (['pt', 'en'] as const).map(async (lang) => {
-      await titleRunningRef.current[lang]
+    // Uma gravação por vez: título e seções sobem a versão do mesmo item, e cada recusa já
+    // deixou a versão nova guardada para a tentativa seguinte.
+    await Promise.all(Object.values(titleRunningRef.current))
+    for (const s of sectionsRef.current) {
+      await s.save()
+      if (s.isPending()) await s.save()
+    }
+    for (const lang of ['pt', 'en'] as const) {
       const title = titlePendingRef.current[lang]
       if (title !== undefined) await saveTitle(lang, title)
-    })
-    await Promise.all([...sectionsRef.current.map((s) => s.save()), ...titles])
+    }
     return !hasPendingChanges()
   }, [saveTitle, hasPendingChanges, canEditRef])
+  const discardPending = useCallback(() => {
+    titlePendingRef.current = {}
+    setTitleDirty(false)
+    sectionsRef.current.forEach((s) => s.discard())
+  }, [])
 
   // Live section-content map (unwrapped) keyed by getSectionKey output — StageBody reads
   // postprod_<lang>/publish_<lang> off this and parses the content with the section schemas.
@@ -274,6 +295,7 @@ export function VideoEditorClient({
     hasUnsavedChanges: anyDirty,
     hasPendingChanges,
     saveAll,
+    discardPending,
     autosaveState: anySaving ? 'saving' : anyDirty ? 'unsaved' : 'saved',
     sections: sectionsContent,
     abJoinFacts: initial.abJoinFacts,
@@ -284,7 +306,7 @@ export function VideoEditorClient({
     publishVideo,
   }), [
     ideia, roteiro, versions, initial.pillar, initial.durationRange, saveIdeia, saveTitle, saveRoteiro, appendSiblings,
-    anyDirty, anySaving, hasPendingChanges, saveAll, sectionsContent, initial.abJoinFacts, initial.winnerVariantId,
+    anyDirty, anySaving, hasPendingChanges, saveAll, discardPending, sectionsContent, initial.abJoinFacts, initial.winnerVariantId,
     savePostprod, savePublish, advanceToRecorded, publishVideo,
   ])
 

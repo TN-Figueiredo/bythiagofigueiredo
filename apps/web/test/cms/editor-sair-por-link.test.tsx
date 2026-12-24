@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
+import { render, renderHook, screen, fireEvent, act, cleanup } from '@testing-library/react'
+import { toast } from 'sonner'
 
 // Sair por link: a decisão é no clique, com o editor montado. Editores de verdade (o mesmo
 // harness de editor-item-novo); só o TipTap é uma textarea e o PATCH do vídeo é um fetch simulado.
@@ -13,7 +14,7 @@ const tiptap = vi.hoisted(() => ({
 const act_ = vi.hoisted(() => ({
   duplicateEdition: vi.fn(), uploadNewsletterImage: vi.fn(),
   movePost: vi.fn(), deleteHubPost: vi.fn(), duplicatePost: vi.fn(), uploadAsset: vi.fn(),
-  createFromPipeline: vi.fn(),
+  createFromPipeline: vi.fn(), scheduleEdition: vi.fn(),
 }))
 const video = vi.hoisted(() => ({ saveVideoTitle: vi.fn() }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }))
@@ -45,7 +46,7 @@ vi.mock('@/app/cms/(authed)/_shared/media/media-gallery-modal', () => ({ MediaGa
 vi.mock('@/app/cms/(authed)/media/actions', () => ({ trackMediaUsageAction: vi.fn() }))
 vi.mock('@/app/cms/(authed)/newsletters/actions', () => ({
   ...nl,
-  sendTestEmail: vi.fn(), scheduleEdition: vi.fn(), sendNow: vi.fn(),
+  sendTestEmail: vi.fn(), scheduleEdition: act_.scheduleEdition, sendNow: vi.fn(),
   deleteEdition: vi.fn(), cancelEdition: vi.fn(), revertToDraft: vi.fn(), renderEmailPreview: vi.fn(),
   duplicateEdition: act_.duplicateEdition, uploadNewsletterImage: act_.uploadNewsletterImage, retryEdition: vi.fn(),
 }))
@@ -82,6 +83,7 @@ import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-
 import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
 import { EditorClient } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
 import { VideoEditorClient } from '@/app/cms/(authed)/video/[id]/edit/editor-client'
+import { useVideoSection } from '@/app/cms/(authed)/video/[id]/edit/use-video-section'
 import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
 
 const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
@@ -249,15 +251,79 @@ describe.each(names)('%s: sair por link', (name) => {
 })
 
 describe.each(['newsletter', 'blog/new'] as const)('%s: botão Hub com texto pendente', (name) => {
-  it('grava uma vez só e sai', async () => {
+  it('grava uma vez só e o link segue para o Hub', async () => {
     const { open, save, type } = EDITORS[name]
     await open('draft')
     type('Texto novo')
+    /** O clique que chega ao documento sem preventDefault é o que o navegador seguiria. */
+    const reached: boolean[] = []
+    const seen = (e: Event) => { reached.push(e.defaultPrevented); e.preventDefault() }
+    document.addEventListener('click', seen)
     await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'Hub' })) })
     await tick(10_000)
+    document.removeEventListener('click', seen)
     expect(save).toHaveBeenCalledTimes(1)
-    expect(router.back).toHaveBeenCalledTimes(1)
-    expect(save.mock.invocationCallOrder[0]!).toBeLessThan(router.back.mock.invocationCallOrder[0]!)
+    expect(reached).toEqual([false])
+    expect(router.back).not.toHaveBeenCalled()
+  })
+})
+
+describe.each(['newsletter', 'blog/new'] as const)('%s: agendar e clicar logo', (name) => {
+  const action = () => (name === 'newsletter' ? act_.scheduleEdition : act_.movePost)
+  const startSchedule = async () => {
+    if (name === 'newsletter') {
+      await press('Schedule')
+      const modal = screen.getByRole('dialog')
+      await act(async () => { fireEvent.click([...modal.querySelectorAll('button')].at(-1)!) })
+    } else {
+      // Do rascunho, o post só sai por "Mark ready" (dali para agendar já é manual).
+      await press(/^draft$/)
+      await press('Mark ready')
+    }
+    await tick()
+    expect(action()).toHaveBeenCalledTimes(1)
+  }
+
+  it('com o agendamento sem resposta: pergunta, sem gravar', async () => {
+    const { open, save, type } = EDITORS[name]
+    action().mockReturnValue(new Promise(() => {}))
+    await open('draft')
+    await startSchedule()
+    type('Texto novo')
+    await clickOut()
+    expect(dialog()).not.toBeNull()
+    expect(followed).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('agendamento recusado: volta a gravar e seguir', async () => {
+    const { open, save, type } = EDITORS[name]
+    action().mockResolvedValue({ ok: false, error: 'db' })
+    await open('draft')
+    await startSchedule()
+    // A janela de agendar pode continuar aberta na recusa.
+    const cancel = screen.queryByRole('button', { name: 'Cancel' })
+    if (cancel) await act(async () => { fireEvent.click(cancel) })
+    type('Texto novo')
+    await clickOut()
+    await tick()
+    expect(dialog()).toBeNull()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(followed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('newsletter nova: saída confirmada antes da criação', () => {
+  it('o timer do assunto não cria a edição depois', async () => {
+    nl.createEdition.mockResolvedValue({ ok: true, editionId: 'e9' })
+    render(<EditionEditor edition={null} siteId="s1" subscriberCount={3} types={[]} nowMs={Date.now()} />)
+    await settle()
+    change(screen.getByPlaceholderText(/subject|assunto/i), 'Assunto')
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await clickOut()
+    expect(followed).toHaveBeenCalledTimes(1)
+    await tick(30_000)
+    expect(nl.createEdition).not.toHaveBeenCalled()
   })
 })
 
@@ -355,5 +421,130 @@ describe('video: sair por link', () => {
     expect(followed).toHaveBeenCalledTimes(1)
     expect(video.saveVideoTitle).not.toHaveBeenCalled()
     expect(patches()).toHaveLength(0)
+  })
+
+  /** Uma versão só para o item: título e seções conferem a mesma. */
+  const jsonRes = (status: number, body: object) => ({ ok: status < 300, status, json: async () => body })
+  const saved = (version: number) => jsonRes(200, { data: { rev: 1, source: 'user', edited: true, updated_at: '' }, meta: { item_version: version } })
+  const sentVersion = (init: RequestInit) => Number((init.headers as Record<string, string>)['X-Expected-Version'])
+  const direction = () => document.querySelector<HTMLElement>('.vi-seed-text')!
+
+  it('título e seção juntos, seção recusada por corrida: navega sem diálogo', async () => {
+    let tries = 0
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PATCH') return jsonRes(200, { data: { content: {}, rev: 0 }, meta: { item_version: 2 } })
+      return ++tries === 1 ? jsonRes(409, {}) : saved(3)
+    })
+    const field = (await openVideo())!
+    typeTitle(field, 'Texto novo')
+    await clickOut()
+    await tick()
+    expect(dialog()).toBeNull()
+    expect(followed).toHaveBeenCalledTimes(1)
+    expect(patches()).toHaveLength(2)
+  })
+
+  it('título recusado porque a seção subiu a versão: reenvia com a nova e navega', async () => {
+    let version = 1
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      if (sentVersion(init) !== version) return jsonRes(412, { error: { current: version } })
+      return saved(++version)
+    })
+    video.saveVideoTitle.mockImplementation(async (_id: string, _lang: string, _t: string, expected: number) => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+      return expected === version ? { ok: true, version: ++version } : { ok: false, error: 'version' }
+    })
+    const field = (await openVideo())!
+    typeTitle(field, 'Texto novo')
+    await clickOut()
+    await tick()
+    expect(dialog()).toBeNull()
+    expect(followed).toHaveBeenCalledTimes(1)
+    expect(video.saveVideoTitle).toHaveBeenCalledTimes(2)
+  })
+
+  it('Descartar depois dos 4 s: o envio preso não leva a edição seguinte', async () => {
+    let release = () => {}
+    fetchMock.mockImplementation(() => new Promise((resolve) => { release = () => resolve(saved(2)) }))
+    await openVideo()
+    typeTitle(direction(), 'A')
+    await act(async () => { fireEvent.blur(direction()) })
+    typeTitle(direction(), 'B')
+    await clickOut()
+    await tick(4_000)
+    expect(dialog()).not.toBeNull()
+    await press('Descartar')
+    await act(async () => { release() })
+    await tick(60_000)
+    expect(followed).toHaveBeenCalledTimes(1)
+    expect(patches()).toHaveLength(1)
+  })
+
+  it('Descartar depois dos 4 s: título preso e depois recusado não é reenviado', async () => {
+    let release = () => {}
+    video.saveVideoTitle.mockImplementation(() => new Promise((resolve) => { release = () => resolve({ ok: false, error: 'db' }) }))
+    const field = (await openVideo())!
+    typeTitle(field, 'Texto novo')
+    await clickOut()
+    await tick(4_000)
+    expect(dialog()).not.toBeNull()
+    await press('Descartar')
+    await act(async () => { release() })
+    await tick(60_000)
+    expect(followed).toHaveBeenCalledTimes(1)
+    expect(video.saveVideoTitle).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem rede, "Salvar e sair" não navega', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    const field = (await openVideo())!
+    typeTitle(field, 'Texto novo')
+    await clickOut()
+    await tick()
+    await press('Salvar e sair')
+    await tick()
+    expect(followed).not.toHaveBeenCalled()
+  })
+
+  it('título recusado: avisa e não diz "Rascunho salvo"', async () => {
+    video.saveVideoTitle.mockResolvedValue({ ok: false, error: 'db' })
+    const field = (await openVideo())!
+    typeTitle(field, 'Texto novo')
+    await act(async () => { fireEvent.blur(field) })
+    await tick()
+    expect(vi.mocked(toast.error)).toHaveBeenCalled()
+    expect(screen.queryByText('Rascunho salvo', { selector: '[role="status"]' })).toBeNull()
+  })
+})
+
+describe('video: keepLocal em voo', () => {
+  it('uma edição gravada durante ele não é dada por aceita antes da resposta', async () => {
+    const res = (status: number, body: object) => ({ ok: status < 300, status, json: async () => body })
+    let release = () => {}
+    const answers = [
+      async () => res(409, {}),
+      async () => res(200, { data: { content: {}, rev: 3 }, meta: { item_version: 2 } }),
+      () => new Promise((resolve) => { release = () => resolve(res(200, { data: { rev: 4 }, meta: { item_version: 3 } })) }),
+      async () => res(500, {}),
+    ]
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(() => answers[n++]!()))
+    const { result } = renderHook(() => useVideoSection({
+      itemId: 'vid-1', sectionBase: 'ideia', lang: 'pt', format: 'video', itemVersion: 1, initialData: null,
+    }))
+    await act(async () => {
+      result.current.setContent({ title: 'A' } as never)
+      await result.current.save()
+    })
+    let kept: Promise<void> | undefined
+    await act(async () => { kept = result.current.keepLocal() })
+    await act(async () => {
+      result.current.setContent({ title: 'B' } as never)
+      void result.current.save()
+    })
+    await act(async () => { release(); await kept })
+    await tick()
+    expect(n).toBe(4)
+    expect(result.current.isPending()).toBe(true)
   })
 })

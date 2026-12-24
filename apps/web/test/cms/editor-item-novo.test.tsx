@@ -296,7 +296,19 @@ describe('blog/new: o endereço do rascunho acompanha o título', () => {
   })
 })
 
+/** O clique do "Hub" que chega ao documento sem preventDefault: é o que o navegador seguiria. */
+const hubFollowed = vi.fn()
+function followHub(e: Event) {
+  const link = (e.target as Element).closest('a')
+  if (!link || link.textContent?.trim() !== 'Hub') return
+  if (!e.defaultPrevented) hubFollowed()
+  e.preventDefault()
+}
+
 describe('item novo: navegação pedida pela pessoa grava antes', () => {
+  beforeEach(() => document.addEventListener('click', followHub))
+  afterEach(() => document.removeEventListener('click', followHub))
+
   const hub = async () => { await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'Hub' })) }) }
   const duplicate = async () => { act(() => { fireEvent.click(moreMenu()) }); await click(/duplicate|duplicar/i) }
   const remove = async () => {
@@ -311,7 +323,7 @@ describe('item novo: navegação pedida pela pessoa grava antes', () => {
       save: blog.savePost,
       sent: () => lastPost().content_html,
       actions: {
-        Hub: { run: hub, done: router.back },
+        Hub: { run: hub, done: hubFollowed },
         duplicar: { run: duplicate, done: act_.duplicatePost },
         excluir: { run: remove, done: act_.deleteHubPost },
       },
@@ -321,7 +333,7 @@ describe('item novo: navegação pedida pela pessoa grava antes', () => {
       save: nl.saveEdition,
       sent: () => lastEdition().content_html,
       actions: {
-        Hub: { run: hub, done: router.back },
+        Hub: { run: hub, done: hubFollowed },
         duplicar: { run: duplicate, done: act_.duplicateEdition },
       },
     },
@@ -453,7 +465,7 @@ describe('item novo: sair com texto e sem id avisa', () => {
     expect(unload()).toBe(true)
     await act(async () => { fireEvent.click(document.querySelector('a[href^="/cms/"]')!) })
     expect(confirm).toHaveBeenCalled()
-    expect(router.back).not.toHaveBeenCalled()
+    expect(hubFollowed).not.toHaveBeenCalled()
   })
 
   it.each(screens)('%s: link dentro do texto do editor não pergunta', async (_kind, screenNew) => {

@@ -352,6 +352,7 @@ export function EditorShell() {
       <NavigationGuard
         hasUnsavedChanges={data.hasUnsavedChanges}
         onSave={async () => ({ ok: (await data.saveAll()) !== false })}
+        onDiscard={data.discardPending}
         holdLinksWhen={(link) => {
           if (inEditableText(link)) return false
           // Os campos gravam ao perder o foco: o que está sendo digitado entra na conta.

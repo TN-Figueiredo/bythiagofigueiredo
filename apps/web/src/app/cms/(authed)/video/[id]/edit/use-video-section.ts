@@ -43,22 +43,24 @@ export function useVideoSection({
     editsRef.current++
     section.setContent(content)
   }, [section.setContent])
-  const save = useCallback(() => {
-    if (runningRef.current) return runningRef.current
+  const track = useCallback((send: () => Promise<void>) => {
     sentRef.current = editsRef.current
-    const running = section.save().finally(() => { runningRef.current = null })
+    const running = send().finally(() => { runningRef.current = null })
     runningRef.current = running
     return running
-  }, [section.save])
-  const keepLocal = useCallback(() => {
+  }, [])
+  const save = useCallback(() => runningRef.current ?? track(section.save), [track, section.save])
+  const keepLocal = useCallback(() => track(section.keepLocal), [track, section.keepLocal])
+  const discard = useCallback(() => {
+    savedRef.current = editsRef.current
     sentRef.current = editsRef.current
-    return section.keepLocal()
-  }, [section.keepLocal])
+    section.discard()
+  }, [section.discard])
   const acceptRemote = useCallback(() => {
     savedRef.current = editsRef.current
     section.acceptRemote()
   }, [section.acceptRemote])
   const isPending = useCallback(() => savedRef.current !== editsRef.current, [])
 
-  return { ...section, setContent, save, keepLocal, acceptRemote, isPending }
+  return { ...section, setContent, save, discard, keepLocal, acceptRemote, isPending }
 }

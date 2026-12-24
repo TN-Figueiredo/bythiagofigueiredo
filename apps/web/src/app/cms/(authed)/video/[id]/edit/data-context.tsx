@@ -41,6 +41,8 @@ export interface VideoData {
   saveAll: () => Promise<boolean | void>
   /** Vale já no clique, antes de um novo render: edição sem resposta, em voo ou recusada. */
   hasPendingChanges?: () => boolean
+  /** "Descartar": nada do que não foi gravado sai mais. */
+  discardPending?: () => void
   autosaveState: 'saving' | 'saved' | 'unsaved' | 'error' | 'offline'
 
   // --- P3: Pós / Publicação / gating wiring (§5.5) ---

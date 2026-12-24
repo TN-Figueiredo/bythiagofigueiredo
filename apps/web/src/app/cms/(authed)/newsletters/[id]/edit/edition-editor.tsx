@@ -153,6 +153,9 @@ export function EditionEditor({
 
   // ── UI state ──────────────────────────────────────────────────────────────
   const [actionInProgress, setActionInProgress] = useState(false)
+  // Agendando ou enviando: o status só muda quando a tela recarrega, e até lá o link pergunta.
+  const [leavingDraft, setLeavingDraft] = useState(false)
+  useEffect(() => setLeavingDraft(false), [status])
   const [showPreview, setShowPreview] = useState(false)
   const [showScheduleModal, setShowScheduleModal] = useState(false)
   const [showSendNowModal, setShowSendNowModal] = useState(false)
@@ -232,6 +235,8 @@ export function EditionEditor({
   useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
   const confirmLeave = useWarnUncreated(
     isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || notes.trim() !== '' || hasHtmlText(contentHtml)),
+    // Saída confirmada: o timer do assunto não pode criar o que a pessoa aceitou perder.
+    () => clearSubjectTimer(),
   )
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
@@ -438,12 +443,14 @@ export function EditionEditor({
     setActionInProgress(true)
     try {
       if (!(await flushBeforeSend())) return
+      setLeavingDraft(true)
       const result = await scheduleEdition(editionId, scheduledAt)
       if (result.ok) {
         toast.success(`Scheduled for ${new Date(scheduledAt).toLocaleString()}`)
         setShowScheduleModal(false)
         showSavedState()
       } else {
+        setLeavingDraft(false)
         toast.error(`Schedule failed: ${result.error}`)
       }
     } finally {
@@ -456,12 +463,14 @@ export function EditionEditor({
     setActionInProgress(true)
     try {
       if (!(await flushBeforeSend())) return
+      setLeavingDraft(true)
       const result = await sendNow(editionId)
       if (result.ok) {
         toast.success('Sending to subscribers...')
         setShowSendNowModal(false)
         showSavedState()
       } else {
+        setLeavingDraft(false)
         toast.error(`Send failed: ${result.error}`)
       }
     } finally {
@@ -520,7 +529,7 @@ export function EditionEditor({
       onSave={handleGuardSave}
       onDiscard={() => discard({ keepCopy: false })}
       holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
-      askOnLinks={saveMode !== 'auto'}
+      askOnLinks={saveMode !== 'auto' || leavingDraft}
       waitingLabel="Saving before leaving…"
     />
   )
@@ -620,11 +629,6 @@ export function EditionEditor({
         <div className="flex items-center gap-3 min-w-0 max-sm:flex-wrap">
           <Link
             href="/cms/newsletters?tab=editorial"
-            onClick={(e) => {
-              // Texto pendente: a NavigationGuard segura o clique antes deste onClick.
-              e.preventDefault()
-              router.back()
-            }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
             <ArrowLeft size={14} />

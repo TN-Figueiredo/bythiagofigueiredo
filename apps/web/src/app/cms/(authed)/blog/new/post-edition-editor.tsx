@@ -549,6 +549,8 @@ export function PostEditionEditor({
   const [currentStatus, setCurrentStatus] = useState(initStatus ?? 'draft')
   const [showStatusDropdown, setShowStatusDropdown] = useState(false)
   const [showScheduleModal, setShowScheduleModal] = useState(false)
+  // Mudança de status sem resposta: o post ainda parece rascunho, e o link pergunta.
+  const [leavingDraft, setLeavingDraft] = useState(false)
   const statusDropdownRef = useRef<HTMLDivElement>(null)
 
   // ── UI state ──────────────────────────────────────────────────────────────
@@ -1009,7 +1011,8 @@ export function PostEditionEditor({
       }
     }
 
-    const result = await movePost(postId, newStatus)
+    setLeavingDraft(true)
+    const result = await movePost(postId, newStatus).finally(() => setLeavingDraft(false))
     if (result.ok) {
       setCurrentStatus(newStatus)
       if (isLivePost(newStatus)) wasLiveRef.current = true
@@ -1078,7 +1081,7 @@ export function PostEditionEditor({
       onSave={handleGuardSave}
       onDiscard={() => discard({ keepCopy: false })}
       holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
-      askOnLinks={saveMode !== 'auto'}
+      askOnLinks={saveMode !== 'auto' || leavingDraft}
       waitingLabel="Saving before leaving…"
     />
   )
@@ -1156,11 +1159,6 @@ export function PostEditionEditor({
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/cms/blog"
-            onClick={(e) => {
-              // Texto pendente: a NavigationGuard segura o clique antes deste onClick.
-              e.preventDefault()
-              router.back()
-            }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >
             <ArrowLeft size={14} />
