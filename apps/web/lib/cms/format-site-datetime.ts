@@ -173,34 +173,29 @@ export function formatSiteDateTime(
   return { primary, local, crossDay, tooltip, tzAbbr, localTzAbbr }
 }
 
+/** The wall clock of `d` in `tz`, written as if it were UTC. */
+function wallClockMs(d: Date, tz: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d)
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? '0')
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
+}
+
 export function getTimezoneOffsetHours(
   tz1: string,
   tz2: string,
   date?: Date,
 ): number {
   const d = date ?? new Date()
-  const fmt = (tz: string) => {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).formatToParts(d)
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '0'
-    return Date.UTC(
-      parseInt(get('year')),
-      parseInt(get('month')) - 1,
-      parseInt(get('day')),
-      parseInt(get('hour')),
-      parseInt(get('minute')),
-      parseInt(get('second')),
-    )
-  }
-  return (fmt(tz1) - fmt(tz2)) / 3_600_000
+  return (wallClockMs(d, tz1) - wallClockMs(d, tz2)) / 3_600_000
 }
 
 export function toDateStringInTz(d: Date, siteTimezone: string): string {
@@ -220,10 +215,16 @@ export function toISOInTimezone(dateStr: string, timeStr: string, tz: string): s
   const naive = new Date(`${dateStr}T${timeStr}:00Z`)
   if (isNaN(naive.getTime())) return null
   if (tz === 'UTC') return naive.toISOString()
-  const utcStr = naive.toLocaleString('en-US', { timeZone: 'UTC' })
-  const tzStr = naive.toLocaleString('en-US', { timeZone: tz })
-  const offset = new Date(utcStr).getTime() - new Date(tzStr).getTime()
-  return new Date(naive.getTime() + offset).toISOString()
+  // The offset has to be the one in force at the resulting instant, not at the
+  // same digits read as UTC, so it is measured twice.
+  const wall = naive.getTime()
+  const offsetAt = (ms: number) => ms - wallClockMs(new Date(ms), tz)
+  const first = wall + offsetAt(wall)
+  const second = wall + offsetAt(first)
+  if (first === second) return new Date(first).toISOString()
+  if (wallClockMs(new Date(second), tz) === wall) return new Date(second).toISOString()
+  // That wall time was skipped by the clocks: take the first real instant after it.
+  return new Date(Math.max(first, second)).toISOString()
 }
 
 export function formatSchedulePreview(

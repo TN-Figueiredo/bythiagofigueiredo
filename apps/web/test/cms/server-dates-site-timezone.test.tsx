@@ -83,6 +83,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-24T00:33:00Z'))
   for (const key of Object.keys(tables)) delete tables[key]
   listCalendarEvents.mockReset()
+  site.timezone = 'America/Sao_Paulo'
 })
 
 afterEach(() => {
@@ -134,5 +135,83 @@ describe('server pages format dates on the site timezone', () => {
     expect(days[0]).toMatchObject({ dateStr: '2026-12-23', dayNum: 23, isToday: true })
     expect(days[0]!.events.map(e => e.time)).toEqual(['21:10'])
     expect(listCalendarEvents).toHaveBeenCalledWith('site-1', '2026-12-23T03:00:00.000Z', '2026-12-30T02:59:59.999Z')
+  })
+})
+
+type Calendar = {
+  weekLabel: string
+  prevWeek: string
+  nextWeek: string
+  days: Array<{ dateStr: string; events: Array<{ time: string }> }>
+}
+
+async function calendar(week?: string): Promise<Calendar> {
+  listCalendarEvents.mockResolvedValue({ ok: true, data: [] })
+  return ((await CalendarViewLoader({ siteId: 'site-1', week })) as ReactElement<Calendar>).props
+}
+
+describe('social calendar: ISO week numbering', () => {
+  it.each([
+    ['2026-12-23', '2026-W52', '2026-W51', '2026-W53'],
+    ['2026-12-31', '2026-W53', '2026-W52', '2027-W01'],
+    ['2027-01-01', '2026-W53', '2026-W52', '2027-W01'],
+    ['2027-12-31', '2027-W52', '2027-W51', '2028-W01'],
+    ['2028-01-01', '2027-W52', '2027-W51', '2028-W01'],
+    ['2028-01-03', '2028-W01', '2027-W52', '2028-W02'],
+  ])('on %s the week is %s', async (today, weekLabel, prevWeek, nextWeek) => {
+    vi.setSystemTime(new Date(`${today}T15:00:00Z`))
+    expect(await calendar()).toMatchObject({ weekLabel, prevWeek, nextWeek })
+  })
+
+  it('a week whose Monday is in the previous year keeps its ISO year', async () => {
+    const view = await calendar('2026-W01')
+    expect(view.weekLabel).toBe('2026-W01')
+    expect(view.days[0]!.dateStr).toBe('2025-12-29')
+  })
+
+  it('next and previous move exactly one week, 60 weeks in a row', async () => {
+    const DAY = 86_400_000
+    let view = await calendar('2026-W45')
+    const seen = new Set([view.weekLabel])
+    for (let i = 0; i < 60; i++) {
+      const next = await calendar(view.nextWeek)
+      expect(next.weekLabel).toBe(view.nextWeek)
+      expect(Date.parse(next.days[0]!.dateStr) - Date.parse(view.days[0]!.dateStr)).toBe(7 * DAY)
+      expect(next.prevWeek).toBe(view.weekLabel)
+      seen.add(next.weekLabel)
+      view = next
+    }
+    expect(seen.size).toBe(61)
+  })
+})
+
+describe('server pages use the site timezone, not a fixed one', () => {
+  it.each([
+    // Week 10 of 2026 ends on Sunday March 8, the day New York moves its clocks.
+    ['America/New_York', '2026-03-02T05:00:00.000Z', '2026-03-09T03:59:59.999Z', '2026-03-09T03:30:00Z', '2026-03-09T04:30:00Z'],
+    ['Asia/Tokyo', '2026-03-01T15:00:00.000Z', '2026-03-08T14:59:59.999Z', '2026-03-08T14:30:00Z', '2026-03-08T15:30:00Z'],
+  ])('social calendar on %s', async (timezone, from, to, lastNight, afterMidnight) => {
+    site.timezone = timezone
+    vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
+    const event = { postId: 'p', title: 'T', tint: null, status: 'scheduled', provider: 'bluesky' }
+    listCalendarEvents.mockResolvedValue({
+      ok: true,
+      data: [{ ...event, scheduledAt: lastNight }, { ...event, scheduledAt: afterMidnight }],
+    })
+    const { days } = ((await CalendarViewLoader({ siteId: 'site-1', week: '2026-W10' })) as ReactElement<Calendar>).props
+    expect(listCalendarEvents).toHaveBeenCalledWith('site-1', from, to)
+    expect(days[6]!.dateStr).toBe('2026-03-08')
+    expect(days.flatMap(d => d.events.map(e => `${d.dateStr} ${e.time}`))).toEqual(['2026-03-08 23:30'])
+  })
+
+  it('story detail on Asia/Tokyo', async () => {
+    site.timezone = 'Asia/Tokyo'
+    tables.social_posts = [{
+      id: POST_ID, story_slides: [], status: 'completed', scheduled_at: AT, published_at: AT,
+      source_content_type: null, source_content_id: null, created_at: AT, site_id: 'site-1', content: {},
+    }]
+    const html = renderToStaticMarkup(await StoryDetailPage({ params: Promise.resolve({ id: POST_ID }) }))
+    expect(html.match(/24 de dez\. de 2026/g)).toHaveLength(2)
+    expect(html).toContain('09:10')
   })
 })

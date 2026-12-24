@@ -1,3 +1,4 @@
+import { addWeeks, getISOWeek, getISOWeekYear, subWeeks } from 'date-fns'
 import { listCalendarEvents, type CalendarEvent } from '@/lib/social/actions'
 import { CalendarWeekView } from './calendar-week-view'
 import { getSiteContext } from '@/lib/cms/site-context'
@@ -30,43 +31,17 @@ function getWeekRange(timezone: string, weekStr?: string): { from: string; to: s
   const afterEnd = new Date(startDate)
   afterEnd.setDate(startDate.getDate() + 7)
 
-  const weekNum = getISOWeek(startDate)
-  const weekLabel = `${startDate.getFullYear()}-W${String(weekNum).padStart(2, '0')}`
-
   return {
     from: toISOInTimezone(dayKey(startDate), '00:00', timezone)!,
     to: new Date(Date.parse(toISOInTimezone(dayKey(afterEnd), '00:00', timezone)!) - 1).toISOString(),
-    weekLabel,
+    weekLabel: isoWeekLabel(startDate),
     startDate,
   }
 }
 
-function getISOWeek(date: Date): number {
-  const d = new Date(date.getTime())
-  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7))
-  const yearStart = new Date(d.getFullYear(), 0, 4)
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
-}
-
-function getISOWeeksInYear(year: number): number {
-  const dec28 = new Date(year, 11, 28)
-  return getISOWeek(dec28)
-}
-
-function getPrevWeek(weekLabel: string): string {
-  const [year, week] = weekLabel.split('-W').map(Number) as [number, number]
-  if (week <= 1) {
-    const prevYearWeeks = getISOWeeksInYear(year - 1)
-    return `${year - 1}-W${String(prevYearWeeks).padStart(2, '0')}`
-  }
-  return `${year}-W${String(week - 1).padStart(2, '0')}`
-}
-
-function getNextWeek(weekLabel: string): string {
-  const [year, week] = weekLabel.split('-W').map(Number) as [number, number]
-  const maxWeeks = getISOWeeksInYear(year)
-  if (week >= maxWeeks) return `${year + 1}-W01`
-  return `${year}-W${String(week + 1).padStart(2, '0')}`
+/** ISO 8601 week: the year is the one of that week's Thursday, not of the date. */
+function isoWeekLabel(date: Date): string {
+  return `${getISOWeekYear(date)}-W${String(getISOWeek(date)).padStart(2, '0')}`
 }
 
 export async function CalendarViewLoader({ siteId, week }: { siteId: string; week?: string }) {
@@ -83,8 +58,8 @@ export async function CalendarViewLoader({ siteId, week }: { siteId: string; wee
   }
 
   const events = result.data
-  const prevWeek = getPrevWeek(weekLabel)
-  const nextWeek = getNextWeek(weekLabel)
+  const prevWeek = isoWeekLabel(subWeeks(startDate, 1))
+  const nextWeek = isoWeekLabel(addWeeks(startDate, 1))
 
   const endDate = new Date(startDate)
   endDate.setDate(startDate.getDate() + 6)
