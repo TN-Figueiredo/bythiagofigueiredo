@@ -5,6 +5,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import type { AnalyticsDisplay } from '@tn-figueiredo/links-admin'
 import { toDateStringInTz, toISOInTimezone } from '@/lib/cms/format-site-datetime'
 import { heatmapSlotter } from '@/lib/links/heatmap-slot'
+import { readPages } from '@/lib/links/read-pages'
 import { AnalyticsView } from '../../_components/analytics-view'
 import { getAiInsightsForLink } from '@/lib/links/insights'
 
@@ -37,14 +38,17 @@ export default async function LinkAnalyticsPage({ params }: Props) {
 
   if (linkError || !link) notFound()
 
-  const dateFrom = toDateStringInTz(new Date(Date.now() - 30 * 86_400_000), timezone)
-  const dateTo = toDateStringInTz(new Date(), timezone)
-  const dayAfterTo = new Date(Date.parse(`${dateTo}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-  // link_daily_metrics.date is the UTC day; raw clicks are bounded by whole site days.
-  const utcFrom = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
-  const utcTo = new Date().toISOString().slice(0, 10)
+  // 30 days counting today, from a single instant for both queries.
+  const now = new Date()
+  const periodStart = new Date(now.getTime() - 29 * 86_400_000)
+  const dateTo = toDateStringInTz(now, timezone)
+  // Calendar arithmetic on the site day: 29 x 24h is off by one across a clock change.
+  const dateFrom = new Date(Date.parse(`${dateTo}T12:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10)
+  // link_daily_metrics.date is the UTC day; raw clicks start at the site's midnight.
+  const utcFrom = periodStart.toISOString().slice(0, 10)
+  const utcTo = now.toISOString().slice(0, 10)
 
-  const [metricsRes, clickEventsRes] = await Promise.all([
+  const [metricsRes, clickEvents] = await Promise.all([
     supabase
       .from('link_daily_metrics')
       .select('date, clicks, unique_visitors, countries, hourly_clicks')
@@ -52,24 +56,26 @@ export default async function LinkAnalyticsPage({ params }: Props) {
       .gte('date', utcFrom)
       .lte('date', utcTo)
       .order('date', { ascending: true }),
-    supabase
+    // Newest 5000 clicks, read in pages: one request stops at 1000.
+    readPages((from, to) => supabase
       .from('link_clicks')
       .select('country, city, device_type, browser, os, referrer_domain, clicked_at')
       .eq('link_id', id)
       .gte('clicked_at', toISOInTimezone(dateFrom, '00:00', timezone)!)
-      .lt('clicked_at', toISOInTimezone(dayAfterTo, '00:00', timezone)!)
+      // Fixed ceiling: a click arriving between pages would shift the offsets.
+      .lte('clicked_at', now.toISOString())
       .order('clicked_at', { ascending: false })
-      .limit(5000),
+      .order('id', { ascending: true })
+      .range(from, to), 5),
   ])
 
   const dailyMetrics = metricsRes.data ?? []
-  const clickEvents = clickEventsRes.data ?? []
 
   // byDay — 30 slots
   const byDay = Array.from({ length: 30 }, () => 0)
   for (const row of dailyMetrics) {
     const d = new Date(row.date as string)
-    const daysAgo = Math.floor((Date.now() - d.getTime()) / 86_400_000)
+    const daysAgo = Math.floor((now.getTime() - d.getTime()) / 86_400_000)
     if (daysAgo >= 0 && daysAgo < 30) byDay[29 - daysAgo]! += (row.clicks as number) ?? 0
   }
 
@@ -140,7 +146,7 @@ export default async function LinkAnalyticsPage({ params }: Props) {
     })
 
   // Per-link AI insights — cached 1h by the engine
-  const rawInsights = await getAiInsightsForLink(id)
+  const rawInsights = await getAiInsightsForLink(id, timezone)
   const formattedInsights = rawInsights.map((text) => ({
     tone: 'accent' as const,
     icon: 'sparkle',
@@ -152,11 +158,12 @@ export default async function LinkAnalyticsPage({ params }: Props) {
 
   const analytics: AnalyticsDisplay = {
     totalClicks,
-    prevClicks: 0,
+    // No previous period is read here: null shows no delta.
+    prevClicks: null,
     unique: totalUnique,
-    prevUnique: 0,
+    prevUnique: null,
     ctr: totalClicks > 0 ? Math.round((totalUnique / totalClicks) * 1000) / 10 : 0,
-    prevCtr: 0,
+    prevCtr: null,
     qrShare: linkSource === 'qr' ? 100 : 0,
     byDay,
     byDayPrev: Array.from({ length: 30 }, () => 0),

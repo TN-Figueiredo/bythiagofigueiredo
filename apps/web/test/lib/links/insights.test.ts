@@ -157,7 +157,8 @@ describe('ruleBestTime', () => {
     const result = ruleBestTime(m)
     expect(result).not.toBeNull()
     expect(result).toContain('Best time')
-    expect(result).toContain('UTC')
+    expect(result).toContain('14h-18h (site time)')
+    expect(result).not.toContain('UTC')
   })
 
   it('handles wrap-around at midnight', () => {

@@ -122,7 +122,7 @@ function PlaylistCard({
         <span>{itemCount} items</span>
         {playlist.category && <span>{playlist.category}</span>}
         <span className="ml-auto">
-          {new Date(playlist.updated_at).toLocaleDateString('en-US', { timeZone: timezone })}
+          {new Date(playlist.updated_at).toLocaleDateString('pt-BR', { timeZone: timezone })}
         </span>
       </div>
     </Link>

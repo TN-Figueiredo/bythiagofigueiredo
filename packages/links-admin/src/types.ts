@@ -160,11 +160,12 @@ export interface LinktreeDisplay {
 
 export interface AnalyticsDisplay {
   totalClicks: number
-  prevClicks: number
+  /** null: no previous period to compare with. */
+  prevClicks: number | null
   unique: number
-  prevUnique: number
+  prevUnique: number | null
   ctr: number
-  prevCtr: number
+  prevCtr: number | null
   qrShare: number
   byDay: number[]
   byDayPrev: number[]

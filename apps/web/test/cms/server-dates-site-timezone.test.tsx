@@ -18,6 +18,7 @@ const AT = '2026-12-24T00:10:00+00:00'
 const tables: Record<string, unknown[]> = {}
 const site = { siteId: 'site-1', orgId: 'org-1', defaultLocale: 'pt-BR', timezone: 'America/Sao_Paulo' }
 const listCalendarEvents = vi.fn()
+const playlist = { updatedAt: '' }
 
 vi.mock('@/lib/cms/site-context', () => ({
   getSiteContext: async () => site,
@@ -50,7 +51,7 @@ vi.mock('@/lib/supabase/service', () => ({
 }))
 vi.mock('@/lib/playlists/queries', () => ({
   listPlaylists: async () => [{
-    id: 'pl-1', name_pt: 'Lista', name_en: 'List', status: 'draft', updated_at: AT,
+    id: 'pl-1', name_pt: 'Lista', name_en: 'List', status: 'draft', updated_at: playlist.updatedAt,
     category: null, slug: 'lista', description_pt: null, description_en: null,
   }],
   getPlaylistItemCounts: async () => new Map(),
@@ -83,6 +84,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-24T00:33:00Z'))
   for (const key of Object.keys(tables)) delete tables[key]
   listCalendarEvents.mockReset()
+  playlist.updatedAt = AT
   site.timezone = 'America/Sao_Paulo'
 })
 
@@ -95,7 +97,14 @@ afterEach(() => {
 describe('server pages format dates on the site timezone', () => {
   it('playlists: updated day', async () => {
     const html = renderToStaticMarkup(await PlaylistsPage({ searchParams: Promise.resolve({}) }))
-    expect(html).toContain('12/23/2026')
+    expect(html).toContain('23/12/2026')
+  })
+
+  it('playlists: updated day on Asia/Tokyo', async () => {
+    site.timezone = 'Asia/Tokyo'
+    playlist.updatedAt = '2026-12-23T16:00:00Z'
+    const html = renderToStaticMarkup(await PlaylistsPage({ searchParams: Promise.resolve({}) }))
+    expect(html).toContain('24/12/2026')
   })
 
   it('story detail: publish and creation times', async () => {
