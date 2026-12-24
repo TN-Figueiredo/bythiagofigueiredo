@@ -225,7 +225,8 @@ export function ResearchModule({
   const closeDrawer = useCallback(() => setDrawer({ kind: 'none' }), [])
 
   const handleItemUpdated = useCallback((updated: Partial<ResearchItemFull> & { id: string }) => {
-    setDocItem(prev => prev ? { ...prev, ...updated } : null)
+    // Resposta atrasada de outro documento não se funde no que está aberto.
+    setDocItem(prev => prev && prev.id === updated.id ? { ...prev, ...updated } : prev)
   }, [])
 
   const handleMakeDecision = useCallback(

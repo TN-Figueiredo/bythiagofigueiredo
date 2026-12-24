@@ -273,7 +273,13 @@ export function ResearchDoc({
   )
   const saveBeforeLeaving = useCallback(async () => {
     await flushContent()
-    await inflightRef.current
+    // Espera até a última gravação, inclusive as que entrarem na fila durante a espera.
+    // O limite de tempo da espera inteira é o da NavigationGuard.
+    let tail: Promise<unknown>
+    do {
+      tail = inflightRef.current
+      await tail
+    } while (tail !== inflightRef.current)
     return { ok: !contentFailedRef.current && pendingHtml.current == null }
   }, [flushContent])
 
