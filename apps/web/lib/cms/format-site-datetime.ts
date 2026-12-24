@@ -13,6 +13,19 @@ export interface FormatSiteDateTimeResult {
   localTzAbbr: string
 }
 
+export const DEFAULT_SITE_TIMEZONE = 'America/Sao_Paulo'
+
+/** An empty or unknown zone makes every Intl call throw and takes the page down. */
+export function safeSiteTimezone(timezone: string | null | undefined): string {
+  if (!timezone) return DEFAULT_SITE_TIMEZONE
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone })
+    return timezone
+  } catch {
+    return DEFAULT_SITE_TIMEZONE
+  }
+}
+
 export function getTimezoneAbbr(timezone: string, date?: Date): string {
   const d = date ?? new Date()
   const parts = new Intl.DateTimeFormat('en-US', {
