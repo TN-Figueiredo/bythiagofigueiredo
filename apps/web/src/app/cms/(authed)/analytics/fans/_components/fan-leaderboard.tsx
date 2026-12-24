@@ -1,5 +1,7 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+
 import type { FanScore } from '@/lib/social/story-types'
 
 interface FanLeaderboardProps {
@@ -12,9 +14,10 @@ const RANK_COLORS: Record<number, string> = {
   3: 'text-amber-600',
 }
 
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string, timeZone: string): string {
   try {
     return new Date(dateStr).toLocaleDateString('pt-BR', {
+      timeZone,
       day: '2-digit',
       month: '2-digit',
       year: '2-digit',
@@ -29,6 +32,7 @@ function obfuscateHash(hash: string): string {
 }
 
 export function FanLeaderboard({ fans }: FanLeaderboardProps) {
+  const siteTimezone = useSiteTimezone()
   if (fans.length === 0) {
     return (
       <div className="rounded-lg border border-cms-border bg-cms-surface p-8 text-center">
@@ -100,7 +104,7 @@ export function FanLeaderboard({ fans }: FanLeaderboardProps) {
               {/* Last seen */}
               <div className="text-right hidden md:block">
                 <p className="text-xs text-cms-text-muted tabular-nums">
-                  {formatDate(fan.last_seen)}
+                  {formatDate(fan.last_seen, siteTimezone)}
                 </p>
               </div>
             </div>

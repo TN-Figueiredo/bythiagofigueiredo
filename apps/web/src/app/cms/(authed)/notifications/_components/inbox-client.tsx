@@ -1,5 +1,8 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
+import { toDateStringInTz } from '@/lib/cms/format-site-datetime'
+
 import {
   useState,
   useMemo,
@@ -50,6 +53,8 @@ interface TimeBucket {
 // ---------------------------------------------------------------------------
 
 interface InboxClientProps {
+  /** Server clock at render time. */
+  nowMs: number
   initialNotifications: INotification[]
   totalCount: number
   unreadCount: number
@@ -61,13 +66,14 @@ interface InboxClientProps {
 // Time bucket helper
 // ---------------------------------------------------------------------------
 
-function groupByTimeBucket(items: INotification[]): TimeBucket[] {
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const yesterdayStart = new Date(todayStart.getTime() - 86_400_000)
+function groupByTimeBucket(items: INotification[], nowMs: number, timeZone: string): TimeBucket[] {
+  // Calendar days on the site's clock, as YYYY-MM-DD keys (noon UTC for arithmetic).
+  const todayKey = toDateStringInTz(new Date(nowMs), timeZone)
+  const todayNoon = new Date(`${todayKey}T12:00:00Z`)
+  const daysBefore = (n: number) => new Date(todayNoon.getTime() - n * 86_400_000).toISOString().slice(0, 10)
+  const yesterdayKey = daysBefore(1)
   // ISO week: Monday-based
-  const dayOfWeek = now.getDay() === 0 ? 6 : now.getDay() - 1
-  const weekStart = new Date(todayStart.getTime() - dayOfWeek * 86_400_000)
+  const weekStartKey = daysBefore((todayNoon.getUTCDay() + 6) % 7)
 
   const today: TimeBucket = { label: 'Hoje', items: [] }
   const yesterday: TimeBucket = { label: 'Ontem', items: [] }
@@ -75,12 +81,12 @@ function groupByTimeBucket(items: INotification[]): TimeBucket[] {
   const older: TimeBucket = { label: 'Mais antigos', items: [] }
 
   for (const item of items) {
-    const d = new Date(item.created_at)
-    if (d >= todayStart) {
+    const day = toDateStringInTz(new Date(item.created_at), timeZone)
+    if (day >= todayKey) {
       today.items.push(item)
-    } else if (d >= yesterdayStart) {
+    } else if (day >= yesterdayKey) {
       yesterday.items.push(item)
-    } else if (d >= weekStart) {
+    } else if (day >= weekStartKey) {
       thisWeek.items.push(item)
     } else {
       older.items.push(item)
@@ -94,8 +100,7 @@ function groupByTimeBucket(items: INotification[]): TimeBucket[] {
 // Relative time helper
 // ---------------------------------------------------------------------------
 
-function relativeTime(iso: string): string {
-  const now = Date.now()
+function relativeTime(iso: string, now: number): string {
   const then = new Date(iso).getTime()
   const diff = Math.max(0, now - then)
   const mins = Math.floor(diff / 60_000)
@@ -129,7 +134,9 @@ export function InboxClient({
   unreadCount: initialUnreadCount,
   domainCounts,
   siteId,
+  nowMs,
 }: InboxClientProps) {
+  const siteTimezone = useSiteTimezone()
   const [notifications, setNotifications] = useState(initialNotifications)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [activeFilter, setActiveFilter] = useState<FilterValue>('all')
@@ -161,7 +168,10 @@ export function InboxClient({
     return notifications.filter((n) => n.domain === activeFilter)
   }, [notifications, activeFilter])
 
-  const buckets = useMemo(() => groupByTimeBucket(filteredItems), [filteredItems])
+  const buckets = useMemo(
+    () => groupByTimeBucket(filteredItems, nowMs, siteTimezone),
+    [filteredItems, nowMs, siteTimezone],
+  )
 
   // ------------------------------------------------------------------
   // Filters config
@@ -440,6 +450,7 @@ export function InboxClient({
                 <NotificationRow
                   key={n.id}
                   notification={n}
+                  nowMs={nowMs}
                   isSelected={selected.has(n.id)}
                   onToggleSelect={() => toggleSelect(n.id)}
                   onAction={() => handleAction(n.id, n.action_href)}
@@ -548,6 +559,7 @@ function TimeBucketGroup({
 
 function NotificationRow({
   notification: n,
+  nowMs,
   isSelected,
   onToggleSelect,
   onAction,
@@ -556,6 +568,7 @@ function NotificationRow({
   onDismiss,
 }: {
   notification: INotification
+  nowMs: number
   isSelected: boolean
   onToggleSelect: () => void
   onAction: () => void
@@ -656,7 +669,7 @@ function NotificationRow({
             {meta.label}
           </span>
           <span className="text-[11px] tabular-nums text-cms-text-dim font-mono shrink-0">
-            {relativeTime(n.created_at)}
+            {relativeTime(n.created_at, nowMs)}
           </span>
         </div>
       </div>
