@@ -64,11 +64,17 @@ export async function GET(req: Request): Promise<Response> {
 
   return withCronLock(supabase, LOCK_KEY, runId, JOB, async () => {
     // Read watermark for linktree (distinct id from the links singleton)
-    const { data: wm } = await supabase
+    const { data: wm, error: wmReadErr } = await supabase
       .from('link_aggregation_watermark')
       .select('last_processed_at')
       .eq('id', 'linktree')
-      .single()
+      .maybeSingle()
+
+    // O upsert deste cron SOMA: seguir sem a marca releria tudo e dobraria as métricas.
+    if (wmReadErr) {
+      Sentry.captureException(new Error(wmReadErr.message), { tags: { component: JOB } })
+      return { status: 'error' as const, error: `watermark read failed: ${wmReadErr.message}` }
+    }
 
     let since = wm?.last_processed_at ?? new Date(0).toISOString()
     const until = new Date().toISOString()

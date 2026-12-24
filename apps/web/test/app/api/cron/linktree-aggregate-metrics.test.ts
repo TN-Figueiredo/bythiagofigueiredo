@@ -320,7 +320,7 @@ describe('GET /api/cron/linktree-aggregate-metrics — handler', () => {
           return {
             select: vi.fn().mockReturnValue({
               eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
+                maybeSingle: vi.fn().mockResolvedValue({
                   data: { last_processed_at: '2026-05-20T00:00:00.000Z' },
                   error: null,
                 }),
@@ -403,7 +403,7 @@ describe('GET /api/cron/linktree-aggregate-metrics — handler', () => {
           return {
             select: vi.fn().mockReturnValue({
               eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
+                maybeSingle: vi.fn().mockResolvedValue({
                   data: { last_processed_at: '2026-05-20T00:00:00.000Z' },
                   error: null,
                 }),
