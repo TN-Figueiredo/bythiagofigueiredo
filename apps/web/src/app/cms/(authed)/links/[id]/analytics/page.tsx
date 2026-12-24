@@ -3,7 +3,8 @@ import { getSiteContext } from '@/lib/cms/site-context'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import type { AnalyticsDisplay } from '@tn-figueiredo/links-admin'
-import { toDateStringInTz } from '@/lib/cms/format-site-datetime'
+import { toDateStringInTz, toISOInTimezone } from '@/lib/cms/format-site-datetime'
+import { heatmapSlotter } from '@/lib/links/heatmap-slot'
 import { AnalyticsView } from '../../_components/analytics-view'
 import { getAiInsightsForLink } from '@/lib/links/insights'
 
@@ -38,21 +39,25 @@ export default async function LinkAnalyticsPage({ params }: Props) {
 
   const dateFrom = toDateStringInTz(new Date(Date.now() - 30 * 86_400_000), timezone)
   const dateTo = toDateStringInTz(new Date(), timezone)
+  const dayAfterTo = new Date(Date.parse(`${dateTo}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+  // link_daily_metrics.date is the UTC day; raw clicks are bounded by whole site days.
+  const utcFrom = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
+  const utcTo = new Date().toISOString().slice(0, 10)
 
   const [metricsRes, clickEventsRes] = await Promise.all([
     supabase
       .from('link_daily_metrics')
       .select('date, clicks, unique_visitors, countries, hourly_clicks')
       .eq('link_id', id)
-      .gte('date', dateFrom)
-      .lte('date', dateTo)
+      .gte('date', utcFrom)
+      .lte('date', utcTo)
       .order('date', { ascending: true }),
     supabase
       .from('link_clicks')
       .select('country, city, device_type, browser, os, referrer_domain, clicked_at')
       .eq('link_id', id)
-      .gte('clicked_at', `${dateFrom}T00:00:00Z`)
-      .lte('clicked_at', `${dateTo}T23:59:59Z`)
+      .gte('clicked_at', toISOInTimezone(dateFrom, '00:00', timezone)!)
+      .lt('clicked_at', toISOInTimezone(dayAfterTo, '00:00', timezone)!)
       .order('clicked_at', { ascending: false })
       .limit(5000),
   ])
@@ -72,12 +77,11 @@ export default async function LinkAnalyticsPage({ params }: Props) {
   const totalUnique = dailyMetrics.reduce((s, m) => s + ((m.unique_visitors as number) ?? 0), 0)
 
   // Heatmap — 7 days x 24 hours
+  const slot = heatmapSlotter(timezone)
   const heatmap: number[][] = Array.from({ length: 7 }, () => new Array(24).fill(0))
   for (const ev of clickEvents) {
-    const d = new Date(ev.clicked_at as string)
-    const weekday = (d.getDay() + 6) % 7
-    const hour = d.getHours()
-    if (weekday >= 0 && weekday < 7 && hour >= 0 && hour < 24) heatmap[weekday]![hour]! += 1
+    const { day, hour } = slot(new Date(ev.clicked_at as string))
+    heatmap[day]![hour]! += 1
   }
 
   // Device / browser / OS / referrer from click events

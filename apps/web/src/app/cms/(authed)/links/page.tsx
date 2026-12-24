@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { getLatestPost, getLatestVideos, pickLatestVideo } from '@/app/go/linktree/_lib/queries'
 import { computeDashboardInsights } from '@/lib/links/compute-dashboard-insights'
 import { formatInsight } from '@/lib/links/insights-formatter'
+import { heatmapSlotter } from '@/lib/links/heatmap-slot'
 import { LinksHub } from './_hub'
 import type { TabId } from './_components/tab-bar'
 import { toSourceId } from './_components/to-source-id'
@@ -247,15 +248,17 @@ const fetchLinksDashboardCached = unstable_cache(
         pct: Math.round((clicks / allSourceTotal) * 100),
       }))
 
+    // Daily rows and events are stored in UTC; the map is read on the site's clock.
+    const slot = heatmapSlotter(timezone)
     const heatmap: number[][] = Array.from({ length: 7 }, () => new Array(24).fill(0))
     for (const row of dailyData) {
-      const weekday = (row.weekday as number) ?? 0
       const hourly = row.hourly_clicks as Record<string, number> | null
-      if (hourly && typeof hourly === 'object' && weekday >= 0 && weekday < 7) {
+      if (hourly && typeof hourly === 'object') {
         for (const [h, count] of Object.entries(hourly)) {
-          const hour = parseInt(h, 10)
-          if (Number.isFinite(hour) && hour >= 0 && hour < 24) {
-            heatmap[weekday]![hour]! += typeof count === 'number' ? count : 0
+          const utcHour = parseInt(h, 10)
+          if (Number.isFinite(utcHour) && utcHour >= 0 && utcHour < 24) {
+            const { day, hour } = slot(new Date(`${row.date}T${String(utcHour).padStart(2, '0')}:00:00Z`))
+            heatmap[day]![hour]! += typeof count === 'number' ? count : 0
           }
         }
       }
@@ -322,12 +325,8 @@ const fetchLinksDashboardCached = unstable_cache(
 
     // Add linktree events to heatmap
     for (const row of ltDailyEventsRes.data ?? []) {
-      const d = new Date(row.created_at as string)
-      const weekday = (d.getDay() + 6) % 7 // Mon=0, Sun=6
-      const hour = d.getHours()
-      if (weekday >= 0 && weekday < 7 && hour >= 0 && hour < 24) {
-        heatmap[weekday]![hour]! += 1
-      }
+      const { day, hour } = slot(new Date(row.created_at as string))
+      heatmap[day]![hour]! += 1
     }
 
     // Countries + cities from linktree_events
