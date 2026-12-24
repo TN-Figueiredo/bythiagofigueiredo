@@ -38,6 +38,8 @@ function computeScheduleDays(count: number): Array<{ date: Date; label: string }
 }
 
 
+const TIME_OPTIONS = ['08:00', '09:00', '12:30', '13:00', '18:00', '19:00', '20:00']
+
 interface CompositorNewProps {
   sourceMode?: 'cms' | 'freeform'
   siteId: string
@@ -63,25 +65,32 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
   const hasContent = anyActiveHasContent
 
   const [queueSlots, setQueueSlots] = useState<string[]>(['amanhã 09:00', 'amanhã 19:00', 'qui 13:00'])
-  const [bestTimes, setBestTimes] = useState<string[]>([])
+  // Kept with the accounts they were asked for, so a change of accounts never shows the old ones.
+  const [measured, setMeasured] = useState<{ providers: string; times: string[] }>({ providers: '', times: [] })
+  const providers = [...new Set(activeDests.map(id => DESTINATIONS[id].provider))].sort().join(',')
+  const bestTimes = measured.providers === providers ? measured.times : []
+  const hasHighlight = TIME_OPTIONS.some(t => bestTimes.includes(t))
 
   useEffect(() => {
-    if (schedMode !== 'schedule') return
+    if (schedMode !== 'schedule' || !providers) return
     let cancelled = false
 
     async function fetchBestTimes() {
       try {
-        const { getBestTimes } = await import('@/lib/social/actions')
-        const result = await getBestTimes([])
+        const { getBestTimes, getConnections } = await import('@/lib/social/actions')
+        const connections = await getConnections(siteId)
+        if (!connections.ok || cancelled) return
+        const wanted = providers.split(',')
+        const ids = connections.data.filter(c => wanted.includes(c.provider)).map(c => c.id)
+        const result = await getBestTimes(ids)
         if (!result.ok || cancelled) return
-        const allTimes = Object.values(result.data).flat()
-        setBestTimes([...new Set(allTimes)])
+        setMeasured({ providers, times: [...new Set(Object.values(result.data).flat())] })
       } catch { /* best-effort */ }
     }
 
     fetchBestTimes()
     return () => { cancelled = true }
-  }, [schedMode])
+  }, [schedMode, siteId, providers])
 
   useEffect(() => {
     if (schedMode !== 'queue') return
@@ -296,11 +305,15 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
             <div className="min-w-[240px] flex-1">
               <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-cms-text-dim">
                 Horário
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="text-cms-accent"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
-                <span className="font-normal normal-case tracking-normal text-cms-text-dim/60" style={{ fontFamily: 'Inter, sans-serif' }}>destaque = melhor horário das suas contas</span>
+                {hasHighlight && (
+                  <>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="text-cms-accent"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
+                    <span className="font-normal normal-case tracking-normal text-cms-text-dim/60" style={{ fontFamily: 'Inter, sans-serif' }}>destaque = melhor horário das suas contas</span>
+                  </>
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {['08:00', '09:00', '12:30', '13:00', '18:00', '19:00', '20:00'].map((t) => {
+                {TIME_OPTIONS.map((t) => {
                   const isSelected = selectedTime === t
                   const isBest = bestTimes.includes(t)
                   return (

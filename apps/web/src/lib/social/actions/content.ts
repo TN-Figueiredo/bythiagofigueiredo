@@ -390,7 +390,9 @@ export async function getBestTimes(
 
     const result: Record<string, string[]> = {}
     for (const conn of (connections ?? []) as Array<{ id: string; provider: string }>) {
-      result[conn.provider] = bestTimes[conn.provider] ?? ['09:00', '12:00', '18:00']
+      // Nothing stored means no best time: a made-up default would be shown as the account's own.
+      const times = bestTimes[conn.provider]
+      if (times?.length) result[conn.provider] = times
     }
 
     return { ok: true, data: result }

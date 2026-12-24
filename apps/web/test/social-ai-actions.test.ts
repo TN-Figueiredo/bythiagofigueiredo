@@ -53,7 +53,7 @@ describe('getBestTimes', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.data.youtube).toEqual(['10:00', '15:00'])
-    expect(result.data.facebook).toEqual(['09:00', '12:00', '18:00'])
+    expect(result.data).not.toHaveProperty('facebook')
   })
 })
 
@@ -78,12 +78,11 @@ describe('translateCaption', () => {
 })
 
 describe('getBestTimes edge cases', () => {
-  it('returns default times for unknown provider', async () => {
-    // Already tested implicitly via facebook, but let's be explicit
+  it('invents no time for a provider with nothing stored', async () => {
     const { getBestTimes } = await import('@/lib/social/actions/content')
     const result = await getBestTimes([C2]) // facebook connection
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.data.facebook).toEqual(['09:00', '12:00', '18:00'])
+    expect(result.data).not.toHaveProperty('facebook')
   })
 })
