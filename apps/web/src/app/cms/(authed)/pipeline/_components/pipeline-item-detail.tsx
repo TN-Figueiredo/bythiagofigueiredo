@@ -453,7 +453,12 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     })
   }, [itemRef, flush, enqueue, refresh, adopt])
 
+  // O `disabled` só vale depois do render: esta trava barra o segundo clique antes disso.
+  const stageBusy = useRef(false)
+
   const handleAdvance = useCallback(async () => {
+    if (stageBusy.current) return
+    stageBusy.current = true
     setIsAdvancing(true)
     try {
       const result = await changeStage(advancePipelineItem)
@@ -462,11 +467,14 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     } catch {
       actionFailed('advance', 'Erro ao avancar')
     } finally {
+      stageBusy.current = false
       setIsAdvancing(false)
     }
   }, [router, changeStage, actionFailed, actionDone])
 
   const handleRetreat = useCallback(async () => {
+    if (stageBusy.current) return
+    stageBusy.current = true
     setIsRetreating(true)
     try {
       const result = await changeStage(retreatPipelineItem)
@@ -475,6 +483,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     } catch {
       actionFailed('retreat', 'Erro ao recuar')
     } finally {
+      stageBusy.current = false
       setIsRetreating(false)
     }
   }, [router, changeStage, actionFailed, actionDone])

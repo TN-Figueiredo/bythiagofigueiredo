@@ -8,7 +8,7 @@ import { PipelineBodyEditor } from '@/app/cms/(authed)/pipeline/_components/pipe
 import { useItemWriter } from '@/app/cms/(authed)/pipeline/_components/use-item-writer'
 import { useSection } from '@/app/cms/(authed)/pipeline/_components/detail/use-section'
 
-const h = vi.hoisted(() => ({ update: vi.fn(), get: vi.fn(), checklist: vi.fn(), advance: vi.fn(), archive: vi.fn(), restore: vi.fn(), push: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), get: vi.fn(), checklist: vi.fn(), advance: vi.fn(), retreat: vi.fn(), archive: vi.fn(), restore: vi.fn(), push: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }))
 vi.mock('next/navigation', () => ({
@@ -23,7 +23,7 @@ vi.mock('@/app/cms/(authed)/pipeline/actions', () => ({
   getPipelineItem: h.get,
   toggleChecklist: h.checklist,
   advancePipelineItem: h.advance,
-  retreatPipelineItem: vi.fn(),
+  retreatPipelineItem: h.retreat,
   archivePipelineItem: h.archive,
   restorePipelineItem: h.restore,
   searchBlogPostsAction: vi.fn(),
@@ -56,6 +56,7 @@ beforeEach(() => {
   h.get.mockReset()
   h.checklist.mockReset()
   h.advance.mockReset()
+  h.retreat.mockReset()
   h.archive.mockReset()
   h.restore.mockReset()
 })
@@ -400,5 +401,49 @@ describe('revisão: menores', () => {
     await act(async () => { result.current.discard(); answer(saved(2)) })
     await wait(100)
     expect(h.update).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('clique repetido nos botões de etapa', () => {
+  // Um act só: os dois cliques entram antes do render que desabilita o botão.
+  const together = async (...names: RegExp[]) => {
+    await act(async () => { for (const name of names) fireEvent.click(screen.getByRole('button', { name })) })
+    await wait(100)
+  }
+
+  it('dois cliques em avançar no mesmo tick = um envio', async () => {
+    h.advance.mockResolvedValue(saved(2, { stage: 'roteiro' }))
+    detail()
+    await together(/Avancar/, /Avancar/)
+    expect(h.advance.mock.calls).toEqual([['a', 1]])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([[[/Avancar/, /Recuar/]], [[/Recuar/, /Avancar/]]])('avançar e recuar no mesmo tick = um envio (%s)', async (names) => {
+    h.advance.mockResolvedValue(saved(2))
+    h.retreat.mockResolvedValue(saved(2))
+    detailOf({ stage: 'roteiro' })
+    await together(...names)
+    expect(h.advance.mock.calls.length + h.retreat.mock.calls.length).toBe(1)
+  })
+
+  it.each([
+    ['recusa', () => h.advance.mockResolvedValueOnce({ ok: false, error: 'Falhou' })],
+    ['exceção', () => h.advance.mockRejectedValueOnce(new Error('net'))],
+  ])('depois de %s, um clique novo envia', async (_, fail) => {
+    fail()
+    h.advance.mockResolvedValue(saved(2, { stage: 'roteiro' }))
+    detail()
+    await click(/Avancar/)
+    await click(/Avancar/)
+    expect(h.advance.mock.calls).toEqual([['a', 1], ['a', 1]])
+  })
+
+  it('depois de sucesso, um clique novo envia com a versão nova', async () => {
+    h.advance.mockResolvedValueOnce(saved(2, { stage: 'roteiro' })).mockResolvedValue(saved(3, { stage: 'gravacao' }))
+    detail()
+    await together(/Avancar/, /Avancar/)
+    await click(/Avancar/)
+    expect(h.advance.mock.calls).toEqual([['a', 1], ['a', 2]])
   })
 })
