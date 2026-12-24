@@ -1,0 +1,395 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+
+// Os dois editores de tela (newsletter e blog/new) com o useAutosave de verdade:
+// o que a pessoa vê quando o salvamento falha.
+
+const nl = vi.hoisted(() => ({
+  saveEdition: vi.fn(),
+  createEdition: vi.fn(),
+  scheduleEdition: vi.fn(),
+  sendNow: vi.fn(),
+}))
+const blog = vi.hoisted(() => ({ savePost: vi.fn(), movePost: vi.fn() }))
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() }))
+
+vi.mock('sonner', () => ({ toast }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}))
+vi.mock('next/dynamic', () => ({ default: () => () => null }))
+vi.mock('@/lib/cms/site-admin-context', () => ({
+  useCanAdminSite: () => true,
+  AdminOnlyNote: () => null,
+}))
+vi.mock('@/app/cms/(authed)/_shared/media/media-gallery-modal', () => ({ MediaGalleryModal: () => null }))
+vi.mock('@/app/cms/(authed)/media/actions', () => ({ trackMediaUsageAction: vi.fn() }))
+vi.mock('@/app/cms/(authed)/newsletters/actions', () => ({
+  ...nl,
+  sendTestEmail: vi.fn(),
+  duplicateEdition: vi.fn(),
+  deleteEdition: vi.fn(),
+  cancelEdition: vi.fn(),
+  revertToDraft: vi.fn(),
+  renderEmailPreview: vi.fn(),
+  uploadNewsletterImage: vi.fn(),
+  retryEdition: vi.fn(),
+}))
+vi.mock('@/app/cms/(authed)/blog/actions', () => ({
+  createPost: vi.fn(),
+  deleteHubPost: vi.fn(),
+  duplicatePost: vi.fn(),
+  removeTranslationLocale: vi.fn(),
+  movePost: blog.movePost,
+  addLocale: vi.fn(),
+}))
+vi.mock('@/app/cms/(authed)/blog/tag-actions', () => ({ createTag: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({
+  savePost: blog.savePost,
+  saveCoverImage: vi.fn(),
+  uploadAsset: vi.fn(),
+  searchPosts: vi.fn().mockResolvedValue({ ok: true, posts: [] }),
+}))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-pill', () => ({ PipelinePill: () => null }))
+vi.mock('@/app/cms/(authed)/blog/_shared/hashtag-input', () => ({ HashtagInput: () => null }))
+vi.mock('@/app/cms/(authed)/blog/_shared/series-fields', () => ({ SeriesFields: () => null }))
+
+import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-editor'
+import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
+
+type Edition = NonNullable<Parameters<typeof EditionEditor>[0]['edition']>
+
+function edition(status: string): Edition {
+  return {
+    id: 'e1', subject: 'Assunto do servidor', preheader: null, content_json: null,
+    content_html: null, status, notes: null, newsletter_type_id: null,
+    newsletter_types: null, segment: 'all', web_archive_enabled: true,
+  }
+}
+
+function renderNewsletter(status: string | null = 'draft') {
+  return render(
+    <EditionEditor edition={status ? edition(status) : null} subscriberCount={3} types={[]} nowMs={Date.now()} />,
+  )
+}
+
+function renderBlog(status: string | null = 'ready') {
+  return render(
+    <PostEditionEditor
+      locale="pt-BR"
+      tagId={null}
+      defaultLocale="pt-BR"
+      tags={[]}
+      supportedLocales={['pt-BR']}
+      siteId="s1"
+      {...(status ? { existingPostId: 'p1', initialStatus: status, initialTitle: 'Título do servidor' } : {})}
+    />,
+  )
+}
+
+const EDITORS = {
+  newsletter: {
+    open: renderNewsletter,
+    save: nl.saveEdition,
+    type: (v: string) => fireEvent.change(screen.getByDisplayValue(/Assunto|Novo/), { target: { value: v } }),
+    field: 'subject',
+  },
+  'blog/new': {
+    open: renderBlog,
+    save: blog.savePost,
+    type: (v: string) => fireEvent.change(screen.getByLabelText('Post title'), { target: { value: v } }),
+    field: 'title',
+  },
+} as const
+
+/** O texto que foi na última chamada de salvar. */
+function sentText(name: keyof typeof EDITORS): unknown {
+  const call = EDITORS[name].save.mock.calls.at(-1) as unknown[]
+  const data = (name === 'newsletter' ? call[1] : call[2]) as Record<string, unknown>
+  return data[EDITORS[name].field]
+}
+
+const ctrlS = () => fireEvent.keyDown(document, { key: 's', metaKey: true })
+const retryButton = () => screen.queryByRole('button', { name: /retry/ })
+const fail = { ok: false, error: 'db' }
+
+/** Sai da tela por dentro do app, como um link do CMS faria. */
+async function leave() {
+  await act(async () => {
+    window.history.pushState({}, '', '/cms/destino')
+  })
+}
+const guard = () => screen.queryByRole('dialog', { name: 'Alterações não salvas' })
+const saveAndLeave = () => fireEvent.click(screen.getByRole('button', { name: 'Salvar e sair' }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  const store = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    },
+    writable: true,
+    configurable: true,
+  })
+  window.history.replaceState({}, '', '/cms/origem')
+  nl.saveEdition.mockResolvedValue({ ok: true })
+  nl.scheduleEdition.mockResolvedValue({ ok: true })
+  nl.sendNow.mockResolvedValue({ ok: true })
+  blog.savePost.mockResolvedValue({ ok: true })
+  blog.movePost.mockResolvedValue({ ok: true })
+})
+
+describe.each(['newsletter', 'blog/new'] as const)('%s: falha ao salvar', (name) => {
+  const ed = EDITORS[name]
+
+  it('mostra o retry, e clicar reenvia o texto da tela', async () => {
+    ed.save.mockRejectedValue(new Error('sessao'))
+    ed.open()
+    ed.type('Novo texto')
+    ctrlS()
+    await waitFor(() => expect(retryButton()).not.toBeNull())
+
+    ed.save.mockClear()
+    ed.save.mockResolvedValue({ ok: true })
+    fireEvent.click(retryButton()!)
+
+    await waitFor(() => expect(retryButton()).toBeNull())
+    expect(ed.save).toHaveBeenCalledTimes(1)
+    expect(sentText(name)).toBe('Novo texto')
+  })
+
+  it('"Salvar e sair" fica na página se não gravar', async () => {
+    ed.save.mockResolvedValue(fail)
+    ed.open()
+    ed.type('Novo texto')
+    await leave()
+    saveAndLeave()
+
+    await waitFor(() => expect(guard()).toBeNull())
+    expect(ed.save).toHaveBeenCalled()
+    expect(window.location.pathname).toBe('/cms/origem')
+  })
+
+  it('"Salvar e sair" sai depois de gravar', async () => {
+    let finish!: (r: { ok: boolean }) => void
+    ed.save.mockImplementation(() => new Promise((r) => { finish = r }))
+    ed.open()
+    ed.type('Novo texto')
+    await leave()
+    saveAndLeave()
+
+    await act(async () => {})
+    expect(window.location.pathname).toBe('/cms/origem')
+
+    await act(async () => finish({ ok: true }))
+    expect(window.location.pathname).toBe('/cms/destino')
+    expect(sentText(name)).toBe('Novo texto')
+  })
+
+  it('item novo (sem id): não salva, não mostra indicador e sai sem pergunta', async () => {
+    ed.open(null)
+    ctrlS()
+    await leave()
+
+    expect(guard()).toBeNull()
+    expect(window.location.pathname).toBe('/cms/destino')
+    expect(retryButton()).toBeNull()
+    expect(screen.queryByText(/^(Saved|Manual save|Unsaved)/)).toBeNull()
+    expect(ed.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('newsletter: agendar e enviar', () => {
+  const actions = {
+    agendar: {
+      action: nl.scheduleEdition,
+      run: () => {
+        fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }))
+        // O segundo "Schedule" é o botão de confirmar do modal.
+        fireEvent.click(screen.getAllByRole('button', { name: /^Schedule$/ }).at(-1)!)
+      },
+    },
+    enviar: {
+      action: nl.sendNow,
+      run: () => {
+        fireEvent.click(screen.getByTitle('More actions'))
+        fireEvent.click(screen.getByRole('button', { name: /Send Now\.\.\./ }))
+        fireEvent.click(screen.getByRole('button', { name: /Send to 3 subscribers/ }))
+      },
+    },
+  }
+
+  describe.each(['agendar', 'enviar'] as const)('%s', (which) => {
+    const { action, run } = actions[which]
+
+    it('não chama a ação se o texto não gravou, e avisa', async () => {
+      nl.saveEdition.mockResolvedValue(fail)
+      renderNewsletter()
+      EDITORS.newsletter.type('Novo texto')
+      run()
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Could not save the latest changes. Nothing was sent or scheduled.'),
+      )
+      expect(action).not.toHaveBeenCalled()
+    })
+
+    it('chama uma vez, depois de gravar', async () => {
+      renderNewsletter()
+      EDITORS.newsletter.type('Novo texto')
+      run()
+
+      await waitFor(() => expect(action).toHaveBeenCalledTimes(1))
+      await act(async () => {})
+      expect(action).toHaveBeenCalledTimes(1)
+      expect(sentText('newsletter')).toBe('Novo texto')
+      expect(nl.saveEdition.mock.invocationCallOrder[0]).toBeLessThan(action.mock.invocationCallOrder[0]!)
+    })
+
+    it('sem edição pendente, chama sem salvar antes', async () => {
+      renderNewsletter()
+      run()
+
+      await waitFor(() => expect(action).toHaveBeenCalledTimes(1))
+      expect(nl.saveEdition).not.toHaveBeenCalled()
+    })
+  })
+
+  it('só leitura (enviada): não salva, não oferece envio e sai sem pergunta', async () => {
+    renderNewsletter('sent')
+    ctrlS()
+    await leave()
+
+    expect(screen.queryByRole('button', { name: /^Schedule$/ })).toBeNull()
+    expect(retryButton()).toBeNull()
+    expect(guard()).toBeNull()
+    expect(window.location.pathname).toBe('/cms/destino')
+    expect(nl.saveEdition).not.toHaveBeenCalled()
+  })
+})
+
+describe('blog/new: publicar e agendar', () => {
+  const actions = {
+    publicar: {
+      run: () => {
+        fireEvent.click(screen.getByRole('button', { name: /^ready$/ }))
+        fireEvent.click(screen.getByRole('button', { name: /Publish now/ }))
+      },
+    },
+    agendar: {
+      run: () => {
+        fireEvent.click(screen.getByRole('button', { name: /^ready$/ }))
+        fireEvent.click(screen.getByRole('button', { name: /Schedule…/ }))
+        fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }))
+      },
+    },
+  }
+
+  describe.each(['publicar', 'agendar'] as const)('%s', (which) => {
+    const { run } = actions[which]
+
+    it('não muda o status se o texto não gravou, e avisa', async () => {
+      blog.savePost.mockResolvedValue(fail)
+      renderBlog()
+      EDITORS['blog/new'].type('Novo texto')
+      run()
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Could not save the latest changes. Status not changed.'),
+      )
+      expect(blog.movePost).not.toHaveBeenCalled()
+    })
+
+    it('muda o status uma vez, depois de gravar', async () => {
+      renderBlog()
+      EDITORS['blog/new'].type('Novo texto')
+      run()
+
+      await waitFor(() => expect(blog.movePost).toHaveBeenCalledTimes(1))
+      await act(async () => {})
+      expect(blog.movePost).toHaveBeenCalledTimes(1)
+      expect(sentText('blog/new')).toBe('Novo texto')
+      expect(blog.savePost.mock.invocationCallOrder[0]).toBeLessThan(blog.movePost.mock.invocationCallOrder[0]!)
+    })
+  })
+
+  it('já publicado: salvar e o retry continuam pedindo confirmação', async () => {
+    blog.savePost.mockResolvedValue(fail)
+    renderBlog('published')
+    EDITORS['blog/new'].type('Novo texto')
+    ctrlS()
+    expect(blog.savePost).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(retryButton()).not.toBeNull())
+
+    blog.savePost.mockClear()
+    blog.savePost.mockResolvedValue({ ok: true })
+    fireEvent.click(retryButton()!)
+    await act(async () => {})
+    expect(blog.savePost).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(blog.savePost).toHaveBeenCalledTimes(1))
+    expect(sentText('blog/new')).toBe('Novo texto')
+  })
+})
+
+/* ── blog/[id]: o flush que publicar e agendar usam ─────────────────────── */
+
+describe('blog/[id]: flush antes de publicar ou agendar', () => {
+  async function mountContext(postId: string | null, status: string) {
+    const ctx = await import('@/app/cms/(authed)/blog/[id]/edit/context')
+    const { EMPTY_VERSION } = await import('@/app/cms/(authed)/blog/[id]/edit/types')
+    const saveFn = vi.fn().mockResolvedValue({ ok: true })
+    const initialState = {
+      postId, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
+      activeStage: 'publicacao', activeLang: 'pt', focus: false, inspectorOpen: false,
+      categories: [], content: { pt: { ...EMPTY_VERSION, title: 'T', slug: 't' } },
+      shared: {
+        status, category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
+        plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
+        pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
+      },
+      saveStatus: 'idle', scrollToImageId: null,
+    } as Parameters<typeof ctx.EditorProvider>[0]['initialState']
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ctx.EditorProvider initialState={initialState} saveFn={saveFn}>{children}</ctx.EditorProvider>
+    )
+    const hook = renderHook(
+      () => ({ actions: ctx.useSaveActions(), dispatch: ctx.useEditorDispatch() }),
+      { wrapper },
+    )
+    const edit = () => act(async () => {
+      hook.result.current.dispatch({ type: 'SET_SHARED', field: 'hook', value: 'Novo' })
+    })
+    const flush = async () => {
+      let ok: boolean | undefined
+      await act(async () => { ok = await hook.result.current.actions.flush() })
+      return ok
+    }
+    return { saveFn, edit, flush }
+  }
+
+  it.each(['draft', 'published'])('%s com edição pendente: false se não gravou, true se gravou', async (status) => {
+    const { saveFn, edit, flush } = await mountContext('p1', status)
+    await edit()
+
+    saveFn.mockResolvedValueOnce(fail)
+    expect(await flush()).toBe(false)
+    expect(await flush()).toBe(true)
+    expect(saveFn).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['publicado sem edição', 'p1', 'published'],
+    ['novo, sem id', null, 'draft'],
+  ])('%s: libera sem salvar', async (_nome, postId, status) => {
+    const { saveFn, flush } = await mountContext(postId, status as string)
+    expect(await flush()).toBe(true)
+    expect(saveFn).not.toHaveBeenCalled()
+  })
+})

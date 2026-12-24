@@ -41,7 +41,13 @@ vi.mock('@/app/cms/(authed)/blog/actions', () => ({
 }))
 
 vi.mock('@/app/cms/(authed)/blog/_tabs/editorial/schedule-modal', () => ({
-  ScheduleModal: () => null,
+  ScheduleModal: ({ isOpen, onConfirm }: { isOpen: boolean; onConfirm: (d: string) => void }) =>
+    isOpen ? <button onClick={() => onConfirm('2999-01-01T12:00:00.000Z')}>confirmar-agendamento</button> : null,
+}))
+
+const mockToastError = vi.fn()
+vi.mock('sonner', () => ({
+  toast: { error: (m: string) => mockToastError(m), success: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/app/cms/(authed)/blog/[id]/edit/hashtag-actions', () => ({
@@ -416,5 +422,42 @@ describe('StagePublicacao', () => {
       'href',
       expect.stringContaining('/cms/social'),
     )
+  })
+
+  /* ---- Texto não gravado: nada é publicado nem agendado ---- */
+  const salvos = [
+    ['publicar', draftPassing, () => screen.getByRole('button', { name: /publicar agora|^publicar$/i }), mockPublishPost, 'publicado'],
+    ['atualizar o publicado', publishedDirty, () => screen.getByRole('button', { name: /atualizar/i }), mockPublishPost, 'publicado'],
+    ['agendar', draftPassing, () => screen.getByRole('button', { name: /agendar$/i }), mockMovePost, 'agendado'],
+  ] as const
+
+  describe.each(salvos)('%s', (nome, preset, button, action, verbo) => {
+    async function run(saved: boolean) {
+      const s = preset()
+      mockState = s
+      mockVersion = s.content.pt!
+      mockFlush.mockResolvedValueOnce(saved)
+      mockToastError.mockClear()
+      const StagePublicacao = await loadStagePublicacao()
+      render(<StagePublicacao />)
+      fireEvent.click(button())
+      if (nome === 'agendar') fireEvent.click(screen.getByText('confirmar-agendamento'))
+    }
+
+    it('não chama a ação se o texto não gravou, e avisa', async () => {
+      await run(false)
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith(
+          `Não foi possível salvar o texto mais recente. Nada foi ${verbo}.`,
+        ),
+      )
+      expect(action).not.toHaveBeenCalled()
+    })
+
+    it('chama a ação uma vez quando gravou', async () => {
+      await run(true)
+      await waitFor(() => expect(action).toHaveBeenCalledTimes(1))
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
   })
 })

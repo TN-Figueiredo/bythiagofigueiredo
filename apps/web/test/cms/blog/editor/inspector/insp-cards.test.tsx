@@ -225,6 +225,24 @@ describe('InspDistribuicao', () => {
     expect(typeof call.publishedAt).toBe('string')
   })
 
+  it('não atualiza o site se o texto não gravou', async () => {
+    mockState = makeState({
+      content: {
+        pt: makeVersion({ published: true, dirty: true, publishedAt: '2026-01-01T00:00:00Z' }),
+      },
+    })
+    mockFlush.mockClear()
+    mockFlush.mockResolvedValueOnce(false)
+    const Comp = await loadDistribuicao()
+    render(<Comp />)
+
+    fireEvent.click(screen.getByTestId('dist-update'))
+
+    await waitFor(() => expect(mockFlush).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByTestId('dist-update')).toHaveProperty('disabled', false))
+    expect(mockPublishPost).not.toHaveBeenCalled()
+  })
+
   it('shows images count', async () => {
     mockState = makeState({
       content: {
