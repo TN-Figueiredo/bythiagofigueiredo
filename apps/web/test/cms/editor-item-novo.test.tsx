@@ -674,3 +674,109 @@ describe('item novo: reload de outra página não reabre o item', () => {
     expect(router.replace).not.toHaveBeenCalled()
   })
 })
+
+describe('blog/new: criação falhada tenta de novo ao continuar escrevendo', () => {
+  const created = { ok: true as const, postId: 'p80', slug: 'titulo-1700000000000' }
+  async function failedPost() {
+    blog.createPost.mockResolvedValueOnce({ ok: false, error: 'db' })
+    const view = render(postNew())
+    change(title(), 'Título')
+    fireEvent.blur(title())
+    await tick()
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+    return view
+  }
+
+  it('digitar no corpo cria depois da pausa, que reinicia a cada tecla, e grava o corpo', async () => {
+    await failedPost()
+    blog.createPost.mockResolvedValue(created)
+    change(body(), 'co')
+    await tick(2000)
+    change(body(), 'corpo')
+    await tick(2000)
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+    await tick(1000)
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+    expect(blog.savePost.mock.calls.at(-1)![0]).toBe('p80')
+    expect(lastPost().content_html).toBe('<p>corpo</p>')
+  })
+
+  it.each([
+    ['resumo', async () => change(screen.getByLabelText('Post excerpt'), 'campo')],
+    ['meta descrição', async () => {
+      await click('Customize')
+      change(screen.getByPlaceholderText('Leave empty to use excerpt'), 'campo')
+    }],
+    ['notas', async () => {
+      const list = screen.getByText(getCmsEditorLabels().notes).parentElement!
+      await act(async () => { fireEvent.click(list.querySelector('button')!) })
+      change(list.querySelector('input')!, 'campo')
+    }],
+  ] as const)('mudar só %s também tenta de novo e grava', async (_name, fill) => {
+    await failedPost()
+    blog.createPost.mockResolvedValue(created)
+    await fill()
+    await tick(3000)
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(blog.savePost.mock.calls.at(-1)![2])).toContain('campo')
+  })
+
+  it('parado depois da falha: não chama de novo', async () => {
+    await failedPost()
+    await tick(60_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('falha dupla: um aviso só, e sem mudança não há terceira', async () => {
+    await failedPost()
+    blog.createPost.mockResolvedValue({ ok: false, error: 'db' })
+    change(body(), 'corpo')
+    await tick(60_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+    const ids = vi.mocked(toast.error).mock.calls.map((c) => (c[1] as { id?: string }).id)
+    expect(new Set(ids)).toEqual(new Set(['create-failed:post']))
+  })
+
+  it('criação em voo e digitar: uma só, e o digitado é gravado', async () => {
+    await failedPost()
+    const creation = deferred<typeof created>()
+    blog.createPost.mockReturnValue(creation.promise)
+    change(body(), 'antes')
+    await tick(3000)
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+    change(body(), 'durante')
+    change(screen.getByLabelText('Post excerpt'), 'resumo durante')
+    await click('Customize')
+    change(screen.getByPlaceholderText('Leave empty to use excerpt'), 'seo durante')
+    await tick(10_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+    await act(async () => { creation.resolve(created) })
+    await tick()
+    expect(lastPost()).toMatchObject({ content_html: '<p>durante</p>', excerpt: 'resumo durante', meta_description: 'seo durante' })
+  })
+
+  it('criar pela saída do título cancela a pausa pendente', async () => {
+    await failedPost()
+    blog.createPost.mockResolvedValue({ ok: false, error: 'db' })
+    change(body(), 'corpo')
+    fireEvent.blur(title())
+    await tick(60_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(2)
+  })
+
+  it('título apagado: a pausa não cria', async () => {
+    await failedPost()
+    change(title(), '')
+    change(body(), 'corpo')
+    await tick(60_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('desmontar cancela', async () => {
+    const view = await failedPost()
+    change(body(), 'corpo')
+    view.unmount()
+    await tick(60_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+  })
+})

@@ -130,6 +130,7 @@ const MOVE_ACTION_LABELS: Record<string, string> = {
 }
 
 const AUTO_SAVE_STATUSES = new Set(['idea', 'draft'])
+const CREATION_RETRY_DELAY_MS = 3000
 
 
 // ─── Tag Selector ───────────────────────────────────────────────────────────
@@ -508,6 +509,9 @@ export function PostEditionEditor({
   const [postId, setPostId] = useState<string | null>(existingPostId ?? null)
   const isEphemeral = postId === null
   const creationPromiseRef = useRef<Promise<string | null> | null>(null)
+  // Criação recusada: a próxima mudança agenda outra tentativa.
+  const creationFailedRef = useRef(false)
+  const creationRetryRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Criado nesta tela: grava o que foi digitado até aqui. A tela continua em /new.
   const createdHere = !existingPostId && postId !== null
   // Sufixo do slug que o servidor criou: o limpo pode ser de outro post.
@@ -691,6 +695,22 @@ export function PostEditionEditor({
     onDraftState?.(draftState)
   }, [draftState, onDraftState])
 
+  // ── Nova tentativa depois de criação recusada ─────────────────────────────
+  useEffect(() => {
+    if (!creationFailedRef.current) return
+    clearTimeout(creationRetryRef.current)
+    creationRetryRef.current = setTimeout(() => {
+      // Sem título não cria, como na saída do campo.
+      if (fieldsRef.current.title.trim()) void ensurePostCreated()
+    }, CREATION_RETRY_DELAY_MS)
+    // Só reage ao que a pessoa muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    title, slug, excerpt, contentJson, contentHtml, coverImageUrl, metaTitle, metaDescription, ogImageUrl,
+    selectedTagId, keyPoints, pullQuote, notes, colophon, previousPostId, continuesInNext, hashtags,
+  ])
+  useEffect(() => () => clearTimeout(creationRetryRef.current), [])
+
   // ── Ephemeral creation ────────────────────────────────────────────────────
   // ── Title blur triggers creation ──────────────────────────────────────────
   function handleTitleBlur() {
@@ -797,6 +817,9 @@ export function PostEditionEditor({
     if (postId) return postId
     if (creationPromiseRef.current) return creationPromiseRef.current
 
+    clearTimeout(creationRetryRef.current)
+    creationFailedRef.current = false
+
     creationPromiseRef.current = (async () => {
       const sentTitle = fieldsRef.current.title.trim()
       // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
@@ -809,6 +832,7 @@ export function PostEditionEditor({
       if (!result?.ok) {
         saveFailedToast('create-failed:post', "Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.")
         creationPromiseRef.current = null
+        creationFailedRef.current = true
         return null
       }
       toast.dismiss('create-failed:post')
