@@ -29,13 +29,18 @@ const OWN_MARKER = /(?:_|%5F){2}(?:UNSUB|ARCHIVE)(?:_|%5F)URL(?:_|%5F){2}|\{\{\s
 const BROKEN_HREF =
   /href="\s*(?:(?:https?:\/\/)?(?:_|%5F){2}[A-Z][A-Z_]*(?:_|%5F)URL(?:_|%5F){2}|https?:\/\/https?(?::|%3A)|\/(?!\/)(?:[^"?#]*\/)?unsubscribe(?=[/?#"])|[^"]*(?:\{\{|%7B%7B))/i
 
+// Whole tags, stepping over quoted values: an address is only broken inside one,
+// while `href="..."` written in the text is just text.
+const TAGS = /<[a-z](?:"[^"]*"|[^">])*>/gi
+
 /**
  * Last check before any message leaves: returns why this rendered message must
  * not be sent, or null. It runs on the message before links are shortened,
  * which would hide a broken address. The reason carries no address or token.
  */
 function unsendableReason(html: string, text: string, unsubscribeUrl: string): string | null {
-  if (OWN_MARKER.test(html) || OWN_MARKER.test(text) || BROKEN_HREF.test(html)) return 'unreplaced_marker'
+  const tags = (html.match(TAGS) ?? []).join('\n')
+  if (OWN_MARKER.test(html) || OWN_MARKER.test(text) || BROKEN_HREF.test(tags)) return 'unreplaced_marker'
   if (
     !/^https?:\/\//i.test(unsubscribeUrl) ||
     !html.includes(`href="${unsubscribeUrl}"`) ||

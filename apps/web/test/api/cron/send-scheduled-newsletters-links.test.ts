@@ -208,6 +208,8 @@ describe.each([
     ['markers and tags cited as code', '<p><code>__BASE_URL__</code> and <code>{{name}}</code></p>'],
     ['an article about unsubscribing', '<a href="https://a.test/how-to-unsubscribe">how to unsubscribe</a>'],
     ['a relative address', '<a href="/blog/unsubscribed-readers">x</a>'],
+    ['an anchor tag written as code', '<p><code>&lt;a href="{{ url }}"&gt;</code></p>'],
+    ['a relative unsubscribe path cited in prose', '<p>Write href="/unsubscribe" in the footer.</p>'],
   ])('still sends an edition with %s', async (_case, legit) => {
     state.content = legit
     await run()
