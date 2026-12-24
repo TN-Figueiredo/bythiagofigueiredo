@@ -4,6 +4,8 @@ import { createServerClient } from '@supabase/ssr'
 import type { CookieOptions } from '@supabase/ssr'
 import { safeRedirect } from '@tn-figueiredo/auth-nextjs/safe-redirect'
 
+const RESET_PATHS = ['/cms/reset', '/admin/reset']
+
 /** Derive which login page to bounce back to on OAuth error. */
 function areaLoginPath(next: string): '/admin/login' | '/cms/login' {
   if (next.startsWith('/cms')) return '/cms/login'
@@ -18,6 +20,10 @@ export async function GET(request: Request) {
   const loginPath = areaLoginPath(next)
 
   if (!code) {
+    // Link de recuperação recusado pelo Auth volta sem `code`: a tela de reset explica.
+    if (RESET_PATHS.includes(new URL(next, url.origin).pathname)) {
+      return NextResponse.redirect(`${url.origin}${next}`)
+    }
     return NextResponse.redirect(`${url.origin}${loginPath}?error=oauth_no_code`)
   }
 

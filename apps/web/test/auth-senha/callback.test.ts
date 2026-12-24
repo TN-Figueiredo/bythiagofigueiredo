@@ -45,4 +45,19 @@ describe('auth/callback next', () => {
     exchange.mockResolvedValue({ error: new Error('x') })
     expect(await call('code=x&next=/admin')).toBe('https://site.test/admin/login?error=oauth_exchange_failed')
   })
+
+  it.each(['cms', 'admin'])('%s: link recusado pelo Auth (sem code) vai à tela de reset', async (area) => {
+    expect(await call(`next=/${area}/reset&error_code=otp_expired`)).toBe(`https://site.test/${area}/reset`)
+    expect(exchange).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['next=/cms&error=access_denied', '/cms/login'],
+    ['next=/admin&error=access_denied', '/admin/login'],
+    ['', '/cms/login'],
+    ['next=/cms/outra/reset', '/cms/login'],
+    [`next=${encodeURIComponent('https://evil.com/cms/reset')}`, '/cms/login'],
+    [`next=${encodeURIComponent('//evil.com/admin/reset')}`, '/cms/login'],
+  ])('sem code e fora dos resets conhecidos (%s) segue no login', async (qs, login) => {
+    expect(await call(qs)).toBe(`https://site.test${login}?error=oauth_no_code`)
+  })
 })

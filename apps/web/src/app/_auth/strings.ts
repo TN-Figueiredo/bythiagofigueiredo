@@ -1,7 +1,7 @@
 /** Textos finais do Logan (A2–A6) para as telas de esqueci e reset. */
 export const FORGOT_STRINGS = {
   successBody:
-    'Se este email tem conta, enviamos um link. Confira a caixa de entrada e o spam. O link vale por tempo limitado.',
+    'Se este email tem conta, enviamos um link. Confira a caixa de entrada e o spam. O link vale por tempo limitado. Abra o link no mesmo navegador em que você fez o pedido.',
   errorTurnstileLoading: 'Não conseguimos verificar que você é uma pessoa. Verifique a conexão e tente de novo.',
   errorGeneric: 'Sem conexão. Tente de novo.',
 }

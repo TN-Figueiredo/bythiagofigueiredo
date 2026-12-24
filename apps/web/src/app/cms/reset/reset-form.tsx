@@ -18,6 +18,14 @@ export function ResetForm({ canReset }: { canReset: boolean }) {
       canReset={allowed}
       theme={AUTH_THEME}
       strings={RESET_STRINGS}
+      footer={
+        <a
+          href="/cms/forgot"
+          style={{ display: 'block', textAlign: 'center', minHeight: 44, lineHeight: '44px', color: AUTH_THEME.text }}
+        >
+          Pedir novo link
+        </a>
+      }
     />
   )
 }

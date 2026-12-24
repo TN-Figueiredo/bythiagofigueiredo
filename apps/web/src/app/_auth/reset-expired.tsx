@@ -27,7 +27,7 @@ export function ResetExpired({ forgotHref, loginHref }: { forgotHref: string; lo
       >
         <h1 style={{ fontSize: 22, fontWeight: 600, margin: 0 }}>Este link não vale mais</h1>
         <p style={{ color: AUTH_THEME.muted, margin: '12px 0 20px', lineHeight: 1.5 }}>
-          Links de redefinição valem por tempo limitado e só funcionam uma vez. Peça um novo; leva menos de um minuto.
+          Links de redefinição valem por tempo limitado e só funcionam uma vez. Peça um novo; leva menos de um minuto. Abra o link no mesmo navegador em que você fez o pedido.
         </p>
         <a
           href={forgotHref}

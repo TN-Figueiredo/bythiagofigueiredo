@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, cleanup } from '@testing-library/react'
 
 vi.mock('@tn-figueiredo/cms/login', () => ({
-  CmsResetPassword: (p: { redirectTo: string }) => <div data-destino={p.redirectTo}>cms-form</div>,
+  CmsResetPassword: (p: { redirectTo: string; footer?: React.ReactNode }) => (
+    <div>
+      <div data-destino={p.redirectTo}>cms-form</div>
+      {p.footer}
+    </div>
+  ),
 }))
 vi.mock('../../src/app/cms/reset/actions', () => ({ resetPassword: vi.fn() }))
 vi.mock('../../src/app/admin/reset/actions', () => ({ resetPassword: vi.fn() }))
+
+afterEach(cleanup)
 
 describe('reset sem sessão (Logan A2)', () => {
   it('CMS: link vencido com ação de pedir novo e voltar', async () => {
@@ -31,6 +38,23 @@ describe('reset sem sessão (Logan A2)', () => {
     const { ResetForm } = await import('../../src/app/admin/reset/reset-form')
     render(<ResetForm canReset />)
     expect(screen.getByText('cms-form').getAttribute('data-destino')).toBe('/admin?senha=alterada')
+  })
+  it.each(['cms', 'admin'])('%s: o formulário oferece pedir outro link', async (area) => {
+    const { ResetForm } = await import(`../../src/app/${area}/reset/reset-form`)
+    render(<ResetForm canReset />)
+    const link = screen.getByText('Pedir novo link')
+    expect(link.getAttribute('href')).toBe(`/${area}/forgot`)
+    expect(link.style.minHeight).toBe('44px')
+    expect(link.style.color).toBe('var(--theme-cms-text)')
+  })
+  it('link vencido explica que precisa ser o mesmo navegador', async () => {
+    const { ResetForm } = await import('../../src/app/cms/reset/reset-form')
+    render(<ResetForm canReset={false} />)
+    expect(screen.getByText(/Abra o link no mesmo navegador em que você fez o pedido\./)).toBeTruthy()
+  })
+  it('aviso de envio do link explica que precisa ser o mesmo navegador', async () => {
+    const { FORGOT_STRINGS } = await import('../../src/app/_auth/strings')
+    expect(FORGOT_STRINGS.successBody).toContain('Abra o link no mesmo navegador em que você fez o pedido.')
   })
   it.each(['cms', 'admin'])('%s: a página relida depois da troca não derruba o formulário', async (area) => {
     const { ResetForm } = await import(`../../src/app/${area}/reset/reset-form`)
