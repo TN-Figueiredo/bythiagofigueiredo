@@ -483,7 +483,8 @@ describe('PlaylistCanvas: restore and reorder are stored', () => {
 })
 
 describe('PlaylistCanvas: leaving and lost answers', () => {
-  beforeEach(() => { vi.useFakeTimers() })
+  // Parte de outro endereço: ir para o endereço atual não é sair da tela.
+  beforeEach(() => { vi.useFakeTimers(); window.history.replaceState(null, '', '/') })
   afterEach(() => { vi.useRealTimers() })
 
   const openLeaveDialog = async () => {

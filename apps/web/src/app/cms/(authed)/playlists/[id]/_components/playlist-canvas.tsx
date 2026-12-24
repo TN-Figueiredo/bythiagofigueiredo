@@ -1262,7 +1262,7 @@ export function PlaylistCanvas({
 
   return (
     <>
-    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} holdLinksWhen={hasUnstoredDelta} />
+    <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={saveBeforeLeaving} onDiscard={discardChanges} holdLinksWhen={hasUnstoredDelta} waitingLabel="Saving before leaving…" />
     {needsToaster && <Toaster theme="dark" position="bottom-right" />}
     <div className="flex h-full flex-col bg-[#0a0a12] print:hidden">
       {/* Toolbar */}

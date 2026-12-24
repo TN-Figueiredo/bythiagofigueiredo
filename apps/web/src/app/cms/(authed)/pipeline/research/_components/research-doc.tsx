@@ -146,6 +146,10 @@ export function ResearchDoc({
   // Conteúdo enviado e ainda sem resposta, e se o último envio falhou: sair espera por eles.
   const contentWritesRef = useRef(0)
   const contentFailedRef = useRef(false)
+  // Número do último envio: só ele devolve o texto à fila quando falha.
+  const sendSeqRef = useRef(0)
+  // Sobe a cada "Descartar": o que ainda estava na fila antes disso não é mais enviado.
+  const discardGenRef = useRef(0)
   // Serialize ALL writes (status / content / title) through a single in-flight
   // chain. Each save reads `versionRef.current` only AFTER the previous write
   // resolves, so two concurrent saves can never read the same stale version and
@@ -226,9 +230,17 @@ export function ResearchDoc({
     if (html == null) return
     pendingHtml.current = null
     contentWritesRef.current++
-    contentFailedRef.current = false
+    const seq = ++sendSeqRef.current
+    const gen = discardGenRef.current
+    // Falhou: o texto volta a esperar envio, sem passar por cima de um mais novo.
+    const keepUnsent = () => {
+      contentFailedRef.current = true
+      if (seq === sendSeqRef.current) pendingHtml.current ??= html
+      if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+    }
     await enqueueWrite(async () => {
       try {
+        if (gen !== discardGenRef.current) return
         onItemUpdated({ id: item.id, content_html: html, source: 'thiago' })
         const { saveResearchItem } = await import('../actions')
         const result = await saveResearchItem(item.id, versionRef.current, {
@@ -238,18 +250,17 @@ export function ResearchDoc({
         if (result.ok) {
           const nextVersion = readReturnedVersion(result, versionRef.current)
           versionRef.current = nextVersion
+          contentFailedRef.current = false
           if (mountedRef.current) {
             onItemUpdated({ id: item.id, version: nextVersion })
             setContentError(null)
             router.refresh()
           }
         } else {
-          contentFailedRef.current = true
-          if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+          keepUnsent()
         }
       } catch {
-        contentFailedRef.current = true
-        if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+        keepUnsent()
       } finally {
         contentWritesRef.current--
       }
@@ -265,6 +276,14 @@ export function ResearchDoc({
     await inflightRef.current
     return { ok: !contentFailedRef.current && pendingHtml.current == null }
   }, [flushContent])
+
+  const discardContent = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = null
+    pendingHtml.current = null
+    sendSeqRef.current++
+    discardGenRef.current++
+  }, [])
 
   const handleContentChange = useCallback(
     (html: string) => {
@@ -300,7 +319,7 @@ export function ResearchDoc({
 
   return (
     <div className="doc-view fade-in">
-      <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnstoredContent} onSave={saveBeforeLeaving} />
+      <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnstoredContent} onSave={saveBeforeLeaving} onDiscard={discardContent} />
       {/* ---- Top bar ---- */}
       <div className="doc-bar">
         <button

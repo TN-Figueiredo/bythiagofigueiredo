@@ -17,6 +17,8 @@ interface NavigationGuardProps {
    * recusada (o Next reencaminha a action com outro Host, e o middleware resolve outro site).
    */
   holdLinksWhen?: () => boolean
+  /** Anúncio da espera para leitor de tela, no idioma dos avisos da tela. */
+  waitingLabel?: string
 }
 
 const HOLD_LIMIT_MS = 4_000
@@ -31,8 +33,9 @@ function leavingLink(e: MouseEvent): HTMLAnchorElement | null {
   return to.pathname === window.location.pathname && to.search === window.location.search ? null : a
 }
 
-export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLinksWhen }: NavigationGuardProps) {
+export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLinksWhen, waitingLabel = 'Salvando antes de sair…' }: NavigationGuardProps) {
   const [showDialog, setShowDialog] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   const pendingNavRef = useRef<{ data: unknown; unused: string; url?: string | URL | null; method: 'push' | 'replace' } | null>(null)
   const originalPushRef = useRef<typeof window.history.pushState | null>(null)
@@ -56,6 +59,8 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
   }, [])
 
   useEffect(() => {
+    // A tela saiu durante a espera (Voltar, router.push): o link antigo não vale mais.
+    let gone = false
     async function hold(e: MouseEvent) {
       if (replayingRef.current) return
       const a = leavingLink(e)
@@ -69,6 +74,7 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
       heldLinkRef.current = a
       if (holdingRef.current) return
       holdingRef.current = true
+      setWaiting(true)
       let ok = false
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
@@ -84,14 +90,19 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
       } finally {
         clearTimeout(timer)
         holdingRef.current = false
+        setWaiting(false)
       }
       const target = heldLinkRef.current
-      if (!target) return
+      if (gone || !target) return
       if (ok) follow(target)
       else setShowDialog(true)
     }
     window.addEventListener('click', hold, true)
-    return () => window.removeEventListener('click', hold, true)
+    return () => {
+      gone = true
+      heldLinkRef.current = null
+      window.removeEventListener('click', hold, true)
+    }
   }, [follow])
 
   const leave = useCallback(() => {
@@ -144,18 +155,21 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
     originalPushRef.current = origPush
     originalReplaceRef.current = origReplace
 
+    // Mesma página (o roteador do Next reescreve o próprio endereço): não é saída.
+    function staysHere(url?: string | URL | null) {
+      if (url === undefined || url === null || url === '') return true
+      const next = new URL(url, window.location.href)
+      return next.pathname === window.location.pathname && next.search === window.location.search
+    }
+
     function guardedPushState(data: unknown, unused: string, url?: string | URL | null) {
-      if (releasedRef.current) return origPush(data, unused, url)
+      if (releasedRef.current || staysHere(url)) return origPush(data, unused, url)
       pendingNavRef.current = { data, unused, url, method: 'push' }
       queueMicrotask(() => setShowDialog(true))
     }
 
     function guardedReplaceState(data: unknown, unused: string, url?: string | URL | null) {
-      // Same address is not leaving: the router rewrites it after a refresh or revalidation.
-      if (url != null && new URL(url, window.location.href).href === window.location.href) {
-        return origReplace(data, unused, url)
-      }
-      if (releasedRef.current) return origReplace(data, unused, url)
+      if (releasedRef.current || staysHere(url)) return origReplace(data, unused, url)
       const targetPath = typeof url === 'string'
         ? new URL(url, window.location.origin).pathname
         : url?.pathname
@@ -181,9 +195,12 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
     }
   }, [hasUnsavedChanges])
 
-  if (!showDialog) return null
-
-  return (
+  const announcement = (
+    <div role="status" className="sr-only">
+      {waiting ? waitingLabel : ''}
+    </div>
+  )
+  const dialog = showDialog && (
     <div className="navguard-scrim">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="navguard-title" className="navguard-dialog">
         <div className="navguard-header">
@@ -208,5 +225,12 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
         </div>
       </div>
     </div>
+  )
+
+  return (
+    <>
+      {announcement}
+      {dialog}
+    </>
   )
 }

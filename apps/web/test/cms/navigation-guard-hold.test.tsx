@@ -57,4 +57,49 @@ describe('NavigationGuard: a link waits for the pending save', () => {
     expect(followed).toHaveBeenCalledTimes(2)
     expect(onSave).not.toHaveBeenCalled()
   })
+
+  it('drops the wait when the screen goes away', async () => {
+    let answer!: (v: { ok: boolean }) => void
+    const guard = <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={() => true} onSave={() => new Promise((r) => { answer = r })} />
+    const link = <a href="/cms/blog" onClick={(e) => { followed(); e.preventDefault() }}>Blog</a>
+    const view = render(<>{guard}{link}</>)
+    click()
+    await flush()
+    view.rerender(<>{null}{link}</>)
+    await act(async () => answer({ ok: true }))
+    await flush()
+    expect(followed).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [undefined, 'Salvando antes de sair…'],
+    ['Saving before leaving…', 'Saving before leaving…'],
+  ])('announces the wait (label %s)', async (waitingLabel, said) => {
+    let answer!: (v: { ok: boolean }) => void
+    render(
+      <>
+        <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={() => true} waitingLabel={waitingLabel}
+          onSave={() => new Promise((r) => { answer = r })} />
+        <a href="/cms/blog" onClick={(e) => e.preventDefault()}>Blog</a>
+      </>,
+    )
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+    click()
+    await flush()
+    expect(status.textContent).toBe(said)
+    await act(async () => answer({ ok: true }))
+    await flush()
+    expect(status.textContent).toBe('')
+  })
+
+  it('lets the router rewrite the same address while there are unsaved changes', async () => {
+    render(<NavigationGuard hasUnsavedChanges />)
+    act(() => {
+      window.history.pushState({}, '', window.location.pathname)
+      window.history.replaceState({}, '', `${window.location.pathname}#x`)
+    })
+    await flush()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })

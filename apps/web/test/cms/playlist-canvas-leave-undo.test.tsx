@@ -129,6 +129,14 @@ describe('PlaylistCanvas: leaving and undoing', () => {
     expect(log[1]).toMatchObject({ itemsUpserted: [{ id: 'i2', position_x: 2 }] })
   })
 
+  it('announces in the language of the screen that leaving waits for the save', async () => {
+    renderCanvas({ onSaveDelta: slow([]) }, <a key="a" href="/cms/blog" onClick={(e) => e.preventDefault()}>Blog</a>)
+    await flush()
+    act(() => drag.move([{ itemId: 'i1', x: 1, y: 0 }])); await flush(100)
+    fireEvent.click(screen.getByRole('link', { name: 'Blog' })); await flush()
+    expect(screen.getByText('Saving before leaving…').getAttribute('role')).toBe('status')
+  })
+
   it('asks the server what exists after undoing a removal left in the queue', async () => {
     renderCanvas({ graph: edged, onDeleteEdge: boom })
     await flush()
