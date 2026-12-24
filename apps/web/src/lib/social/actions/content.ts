@@ -75,14 +75,14 @@ export async function getContentForSocialPost(
     if (parsedType.data === 'blog') {
       const { data: rows, error: dbErr } = await supabase
         .from('blog_posts')
-        .select('id, cover_image_url, blog_translations(title, slug, meta_description, locale)')
+        .select('id, cover_image_url, blog_translations(title, slug, meta_description, excerpt, locale)')
         .eq('id', contentId)
         .eq('site_id', siteId)
         .limit(1)
       if (dbErr || !rows?.[0]) return { ok: false, error: dbErr?.message ?? 'not_found' }
       const data = rows[0]
       const record = data as unknown as Record<string, unknown>
-      const translations = record.blog_translations as Array<{ title: string; slug: string; meta_description: string | null; locale: string }> | undefined
+      const translations = record.blog_translations as Array<{ title: string; slug: string; meta_description: string | null; excerpt: string | null; locale: string }> | undefined
       const tx = translations?.[0]
       return {
         ok: true,
@@ -90,7 +90,7 @@ export async function getContentForSocialPost(
           title: tx?.title ?? '',
           url: `${process.env.NEXT_PUBLIC_APP_URL}/blog/${tx?.slug ?? contentId}`,
           image: data.cover_image_url as string | null,
-          excerpt: tx?.meta_description ?? null,
+          excerpt: tx?.meta_description || tx?.excerpt || null,
           tags: [],
           locale: tx?.locale ?? 'pt-BR',
           contentType,
