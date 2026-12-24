@@ -106,12 +106,13 @@ const EphemeralContext = createContext<EphemeralContextValue | null>(null)
 
 const noopSaveFn = async () => ({ ok: true as const })
 
-/** Ações que só mexem na tela: não são mudança a salvar. */
-const VIEW_ONLY = new Set<EditorAction['type']>([
+/** Ações que não são mudança a salvar: só de tela, ou já gravadas no servidor. */
+const NO_SAVE = new Set<EditorAction['type']>([
   'SET_STAGE', 'SET_LANG', 'TOGGLE_FOCUS', 'TOGGLE_INSPECTOR', 'SET_EDIT_MODE',
   'SCROLL_TO_IMAGE', 'CLEAR_SCROLL_TARGET',
   // Idioma recém-criado não tem título: o servidor recusaria.
   'ADD_VERSION',
+  'PUBLISH', 'STATUS_CONFIRMED',
 ])
 
 /* ------------------------------------------------------------------ */
@@ -224,7 +225,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
 
   const dispatchAndSave = useCallback((action: EditorAction) => {
     dispatchRef.current(action)
-    if (postIdRef.current && !VIEW_ONLY.has(action.type)) {
+    if (postIdRef.current && !NO_SAVE.has(action.type)) {
       const nextState = editorReducer(stateRef.current, action)
       scheduleSaveRef.current(buildSavePayload(buildSnapshot(nextState)))
     }

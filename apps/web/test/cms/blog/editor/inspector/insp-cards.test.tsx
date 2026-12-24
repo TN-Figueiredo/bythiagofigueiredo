@@ -368,9 +368,8 @@ describe('InspArquivar', () => {
 
     await waitFor(() => {
       expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'SET_SHARED',
-        field: 'status',
-        value: 'archived',
+        type: 'STATUS_CONFIRMED',
+        status: 'archived',
       })
     })
     expect(mockArchivePost).toHaveBeenCalledWith('p1')

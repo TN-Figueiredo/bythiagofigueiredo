@@ -289,13 +289,23 @@ export function editorReducer(
 
     /* ---- Publishing ---- */
 
-    case 'PUBLISH':
-      return updateActiveVersion(state, {
+    case 'PUBLISH': {
+      // O status compartilhado decide o modo de salvar: publicado nunca salva sozinho.
+      const next = updateActiveVersion(state, {
         published: true,
         publishedAt: new Date().toISOString(),
         dirty: false,
         fresh: false,
       })
+      return { ...next, shared: { ...next.shared, status: 'published' } }
+    }
+
+    case 'STATUS_CONFIRMED': {
+      const next = action.publishedAt
+        ? updateActiveVersion(state, { publishedAt: action.publishedAt })
+        : state
+      return { ...next, shared: { ...next.shared, status: action.status } }
+    }
 
     case 'UPDATE_PUBLISHED':
       return updateActiveVersion(state, {

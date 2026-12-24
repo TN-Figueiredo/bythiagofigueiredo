@@ -630,3 +630,90 @@ describe('blog/[id]: adicionar idioma', () => {
     expect(m.dirty()).toBe(true)
   })
 })
+
+describe('blog/[id]: publicar, agendar e arquivar na própria sessão', () => {
+  async function mountSessao(status: string) {
+    const ctx = await import('@/app/cms/(authed)/blog/[id]/edit/context')
+    const { EMPTY_VERSION } = await import('@/app/cms/(authed)/blog/[id]/edit/types')
+    const save = vi.fn().mockResolvedValue({ ok: true })
+    const initialState = {
+      postId: 'p1', code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
+      activeStage: 'publicacao', activeLang: 'pt', focus: false, inspectorOpen: false,
+      categories: [], content: { pt: { ...EMPTY_VERSION, title: 'T', slug: 't' } },
+      shared: {
+        status, category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
+        plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
+        pullQuote: '', notes: [], colophon: '', coverPrompt: '', history: [],
+      },
+      saveStatus: 'idle', scrollToImageId: null,
+    } as Parameters<typeof ctx.EditorProvider>[0]['initialState']
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ctx.EditorProvider initialState={initialState} saveFn={save}>{children}</ctx.EditorProvider>
+    )
+    const hook = renderHook(
+      () => ({
+        actions: ctx.useSaveActions(),
+        dispatch: ctx.useEditorDispatch(),
+        state: ctx.useEditorState(),
+        auto: ctx.useAutosaveState(),
+      }),
+      { wrapper },
+    )
+    const dispatch = (a: Parameters<typeof hook.result.current.dispatch>[0]) =>
+      act(async () => { hook.result.current.dispatch(a) })
+    const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(3500) })
+    return { save, hook, dispatch, wait, now: () => hook.result.current }
+  }
+
+  it('depois de Publicar, o que se digita só vai ao ar com Salvar', async () => {
+    vi.useFakeTimers()
+    try {
+      const m = await mountSessao('draft')
+      await m.dispatch({ type: 'PUBLISH' })
+      expect(m.now().state.shared.status).toBe('published')
+      expect(m.now().auto.hasUnsavedChanges).toBe(false)
+
+      await m.dispatch({ type: 'SET_TITLE', title: 'Meia frase' })
+      await m.wait()
+      expect(m.save).not.toHaveBeenCalled()
+      expect(m.now().auto.hasUnsavedChanges).toBe(true)
+
+      await act(async () => { await m.now().actions.saveNow() })
+      expect(m.save).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('texto digitado enquanto publicava não sai sozinho', async () => {
+    vi.useFakeTimers()
+    try {
+      const m = await mountSessao('draft')
+      await m.dispatch({ type: 'SET_TITLE', title: 'Durante' })
+      await m.dispatch({ type: 'PUBLISH' })
+      await m.wait()
+      expect(m.save).not.toHaveBeenCalled()
+      expect(m.now().auto.hasUnsavedChanges).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['agendar', 'scheduled', '2030-01-01T12:00:00.000Z'],
+    ['arquivar', 'archived', undefined],
+  ] as const)('%s: o status confirmado pelo servidor não vira mudança a salvar', async (_n, status, publishedAt) => {
+    vi.useFakeTimers()
+    try {
+      const m = await mountSessao('ready')
+      await m.dispatch({ type: 'STATUS_CONFIRMED', status, publishedAt })
+      await m.wait()
+      expect(m.now().state.shared.status).toBe(status)
+      if (publishedAt) expect(m.now().state.content.pt!.publishedAt).toBe(publishedAt)
+      expect(m.now().auto.hasUnsavedChanges).toBe(false)
+      expect(m.save).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

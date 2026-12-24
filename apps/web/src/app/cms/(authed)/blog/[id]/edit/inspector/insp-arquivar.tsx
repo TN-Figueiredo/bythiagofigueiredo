@@ -19,7 +19,7 @@ export function InspArquivar() {
     setPending(true)
     try {
       await archivePost(postId)
-      dispatch({ type: 'SET_SHARED', field: 'status', value: 'archived' })
+      dispatch({ type: 'STATUS_CONFIRMED', status: 'archived' })
       toast.info('Post arquivado')
       setConfirming(false)
     } catch {

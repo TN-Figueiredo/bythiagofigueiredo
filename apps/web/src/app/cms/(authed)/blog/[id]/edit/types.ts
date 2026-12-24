@@ -147,6 +147,8 @@ export type EditorAction =
   | { type: 'ADD_VERSION'; lang: 'pt' | 'en' }
   | { type: 'REMOVE_VERSION'; lang: 'pt' | 'en' }
   | { type: 'PUBLISH' }
+  /** Status que o servidor já aceitou (agendar, arquivar). */
+  | { type: 'STATUS_CONFIRMED'; status: PostStatus; publishedAt?: string }
   | { type: 'UPDATE_PUBLISHED'; publishedAt: string }
   | { type: 'MARK_DIRTY' }
   | { type: 'CLEAR_DIRTY' }

@@ -424,8 +424,7 @@ export function StagePublicacao() {
             }
             const result = await movePost(postId, 'scheduled', scheduledFor)
             if (result.ok) {
-              dispatch({ type: 'SET_SHARED', field: 'status', value: 'scheduled' })
-              dispatch({ type: 'SET_FIELD', field: 'publishedAt', value: scheduledFor })
+              dispatch({ type: 'STATUS_CONFIRMED', status: 'scheduled', publishedAt: scheduledFor })
               setShowSchedule(false)
               toast.success('Post agendado')
             } else {
