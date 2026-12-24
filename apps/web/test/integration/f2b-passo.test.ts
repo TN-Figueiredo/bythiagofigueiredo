@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarCanal, criarSite } from '../helpers/mg6'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
@@ -21,7 +21,7 @@ vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn(), captureException: vi
 
 import { medirD2 } from '@/lib/youtube/observatorio/sinais/medida/passo'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const PT = `(now() at time zone 'America/Los_Angeles')::date`
 
 describe.skipIf(skipIfNoLocalDb())('F2b T4: medirD2 contra o banco de integração', () => {

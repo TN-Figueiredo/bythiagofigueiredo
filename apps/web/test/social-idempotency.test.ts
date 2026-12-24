@@ -129,7 +129,7 @@ vi.mock('next/server', () => ({
 }))
 
 // Prevent actual workflow execution
-const mockPublishSocialPost = vi.fn().mockResolvedValue(undefined)
+const mockPublishSocialPost = vi.fn().mockResolvedValue({ status: 'completed' })
 vi.mock('../src/lib/social/workflows', () => ({
   publishSocialPost: (...args: unknown[]) => mockPublishSocialPost(...args),
 }))
@@ -218,8 +218,8 @@ describe('CAS idempotency — publishDraftPost', () => {
     const result = await publishDraftPost(POST_ID)
     expect(result.ok).toBe(true)
 
-    // after() called with the workflow promise
-    expect(mockAfter).toHaveBeenCalledTimes(1)
+    // A ação espera o workflow, sem after()
+    expect(mockAfter).not.toHaveBeenCalled()
     expect(mockPublishSocialPost).toHaveBeenCalledTimes(1)
 
     const postArg = mockPublishSocialPost.mock.calls[0][0] as Record<string, unknown>

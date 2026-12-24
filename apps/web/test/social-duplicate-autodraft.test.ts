@@ -30,6 +30,8 @@ vi.mock('@/lib/supabase/service', () => ({
       select: () => ({
         eq: () => ({
           single: () => mockSelectData,
+          // prova de que o conteúdo citado é do site
+          eq: () => ({ maybeSingle: () => Promise.resolve({ data: { id: 'content' }, error: null }) }),
         }),
       }),
       insert: (row: unknown) => {

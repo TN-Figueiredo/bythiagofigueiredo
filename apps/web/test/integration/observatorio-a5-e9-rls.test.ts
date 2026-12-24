@@ -10,10 +10,10 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearCena, criarSite, criarUsuario, escalar } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const TABELAS = ['competitor_missing_baseline', 'competitor_removed_items'] as const
 const TREZE = [
   'competitor_jsonb_sum', 'competitor_cascade_counts', 'competitor_purge_preview', 'competitor_video_purge', 'competitor_channel_purge',

@@ -9,11 +9,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite, criarUsuario, escalar } from '../helpers/mg6'
 import { apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 
 interface Item { kind?: string; subject_key: string; evidence?: unknown; forca?: number; acao?: string; motivo?: string; notificar_como?: string; modo?: string }
 const ESTADO = { rule_version: 'sinais-v1+semente-1', motivo_vazio: null, contagens: { n: 1 } }

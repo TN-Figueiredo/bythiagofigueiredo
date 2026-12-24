@@ -190,7 +190,8 @@ describe('AnalyticsView', () => {
       ],
     }
     const { getByText } = render(<AnalyticsView data={withTopLinks} />)
-    expect(getByText(/Top links/)).toBeTruthy()
+    // The clicks listed are all-time totals, so the title names no period.
+    expect(getByText('Top links')).toBeTruthy()
     expect(getByText('My Link')).toBeTruthy()
   })
 

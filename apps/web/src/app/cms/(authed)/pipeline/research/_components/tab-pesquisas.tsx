@@ -1,5 +1,6 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
 import { useState, useMemo } from 'react'
 import { Search, Zap, Pin, Plus } from 'lucide-react'
 import type { ResearchItemSummary, ResearchStatus, ThemeId } from '@/lib/pipeline/research-types'
@@ -15,8 +16,8 @@ import { TemaDot, StatusBadge, SourceTag } from './atoms'
 const normalize = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
+function timeAgo(dateStr: string, now: number): string {
+  const diff = now - new Date(dateStr).getTime()
   const mins = Math.floor(diff / 60_000)
   if (mins < 1) return 'agora'
   if (mins < 60) return `${mins}m`
@@ -47,10 +48,14 @@ const STATUS_FILTERS: Array<{ key: ResearchStatus | null; label: string }> = [
 export function ResearchCard({
   item,
   onOpen,
+  nowMs,
 }: {
+  /** Server clock at render time. */
+  nowMs: number
   item: ResearchItemSummary
   onOpen: (id: string) => void
 }) {
+  const now = useNowMs(nowMs)
   return (
     <button
       type="button"
@@ -86,7 +91,7 @@ export function ResearchCard({
             rather than mislabel item.sources (citations) as decisions. */}
         <div style={{ flex: 1 }} />
         <span className="rcard-time">
-          {timeAgo(item.updated_at)}
+          {timeAgo(item.updated_at, now)}
         </span>
       </div>
 
@@ -105,13 +110,15 @@ export function ResearchCard({
 // ---------------------------------------------------------------------------
 
 interface TabPesquisasProps {
+  /** Server clock at render time. */
+  nowMs: number
   items: ResearchItemSummary[]
   onOpenItem: (id: string) => void
   /** Optional — parent wires the "Nova pesquisa" empty-state action. No-op safe. */
   onCreate?: () => void
 }
 
-export function TabPesquisas({ items, onOpenItem, onCreate }: TabPesquisasProps) {
+export function TabPesquisas({ items, onOpenItem, onCreate, nowMs }: TabPesquisasProps) {
   const [activeTema, setActiveTema] = useState<ThemeId | null>(null)
   const [statusFilter, setStatusFilter] = useState<ResearchStatus | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -247,7 +254,7 @@ export function TabPesquisas({ items, onOpenItem, onCreate }: TabPesquisasProps)
       ) : (
         <div className="rgrid">
           {filtered.map((item) => (
-            <ResearchCard key={item.id} item={item} onOpen={onOpenItem} />
+            <ResearchCard key={item.id} nowMs={nowMs} item={item} onOpen={onOpenItem} />
           ))}
         </div>
       )}

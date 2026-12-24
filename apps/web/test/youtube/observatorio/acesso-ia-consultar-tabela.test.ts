@@ -42,7 +42,7 @@ function linha(i: number, formato: 'longos' | 'shorts', semLikes = false): Linha
 function bloco(formato: 'longos' | 'shorts', n: number, semLikes = false): ResultadoDaConsulta['blocos'][number] {
   return {
     formato, linhas: Array.from({ length: n }, (_, i) => linha(i + 1, formato, semLikes)), cortadasPorLimite: 0,
-    agregado: { n, elegiveis: n, baseFraca: 0, sincAtrasado: 0, porMetrica: { multiplicador: { mediana: 3.2, q1: 2.1, q3: 4.8, n, semOsVideos: [], semOsCanais: [] } } },
+    agregado: { n, elegiveis: n, baseFraca: 0, sincAtrasado: 0, foraDoAr: 0, foraDoArIncerto: 0, porMetrica: { multiplicador: { mediana: 3.2, q1: 2.1, q3: 4.8, n, semOsVideos: [], semOsCanais: [] } } },
   }
 }
 const resultado = (blocos: ResultadoDaConsulta['blocos'], pedido: Partial<PedidoDaConsulta> = {}): ResultadoDaConsulta => ({

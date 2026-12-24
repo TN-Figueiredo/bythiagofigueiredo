@@ -10,7 +10,7 @@ vi.mock('@/lib/social/actions/_shared', () => ({
   SENTRY_TAG: { component: 'social-actions' },
 }))
 vi.mock('@/lib/social/workflows', () => ({
-  publishSocialPost: vi.fn().mockResolvedValue(undefined),
+  publishSocialPost: vi.fn().mockResolvedValue({ status: 'completed' }),
 }))
 // StorySlidesSchema depends on CardCompositionSchema from @tn-figueiredo/links/qr
 // No mock needed — the real Zod schema works without network.
@@ -116,13 +116,13 @@ describe('saveStoryDraft', () => {
   it('returns { ok: false } for invalid siteId (non-UUID)', async () => {
     const result = await saveStoryDraft('bad-id', REAL_POST_UUID, [VALID_SLIDE])
     expect(result).toEqual({ ok: false, error: 'ID do site inválido' })
-    expect(requireEditAccess).not.toHaveBeenCalled()
+    expect(requireEditAccess).toHaveBeenCalled()
   })
 
   it('returns { ok: false } for invalid postId (non-UUID)', async () => {
     const result = await saveStoryDraft(REAL_SITE_UUID, 'bad-post-id', [VALID_SLIDE])
     expect(result).toEqual({ ok: false, error: 'ID do post inválido' })
-    expect(requireEditAccess).not.toHaveBeenCalled()
+    expect(requireEditAccess).toHaveBeenCalled()
   })
 
   it('returns { ok: false } for empty slides array', async () => {
@@ -277,7 +277,7 @@ describe('publishStoryNow', () => {
     expect(chain.not).toHaveBeenCalledWith('status', 'in', '("publishing","completed")')
   })
 
-  it('fires publishSocialPost workflow non-blocking', async () => {
+  it('awaits publishSocialPost with the post already claimed', async () => {
     const chain = buildUpsertChain({ id: REAL_POST_UUID, template_id: null, idempotency_key: 'k1', created_at: '2026-05-01T00:00:00Z', user_timezone: 'UTC' })
     setupMockFrom(chain)
 
@@ -290,6 +290,7 @@ describe('publishStoryNow', () => {
         status: 'publishing',
         site_id: REAL_SITE_UUID,
       }),
+      { alreadyClaimed: true },
     )
   })
 

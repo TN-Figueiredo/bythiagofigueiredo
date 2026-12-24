@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite, seedYoutubeChannelAndVideo, clienteServico } from '../helpers/db-seed'
 import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 
@@ -13,7 +13,7 @@ import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 const DIR = join(__dirname, 'fixtures')
 const SQL_B = readFileSync(join(DIR, 'ab-migration-b.sql'), 'utf8')
 const SQL_PRE = readFileSync(join(DIR, 'ab-migration-b-pre.sql'), 'utf8')
-const URL_DB = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const URL_DB = dbUrlDoTeste()
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 
 async function conectar(): Promise<Client> {

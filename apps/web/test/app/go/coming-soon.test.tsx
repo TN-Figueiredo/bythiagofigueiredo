@@ -30,6 +30,15 @@ describe('ComingSoonPage', () => {
     expect(timeEl!.textContent).toMatch(/2026/)
   })
 
+  it('ignores an invalid activation date instead of failing', async () => {
+    const element = await ComingSoonPage({
+      searchParams: Promise.resolve({ title: 'Bad Date', activates: 'x' }),
+    })
+    render(element)
+    expect(screen.getByText('Bad Date')).toBeTruthy()
+    expect(document.querySelector('time')).toBeNull()
+  })
+
   it('defaults to "Este link" when no title param', async () => {
     const element = await ComingSoonPage({
       searchParams: Promise.resolve({}),

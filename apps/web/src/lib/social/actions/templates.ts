@@ -217,11 +217,12 @@ export async function createTemplate(data: {
   composition: SocialTemplate['composition']
   thumbnailBase64?: string
 }): Promise<ActionResult<{ id: string }>> {
-  const parsed = createTemplateSchema.safeParse(data)
-  if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
-
   try {
     const { siteId } = await requireEditAccess()
+
+    const parsed = createTemplateSchema.safeParse(data)
+    if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
+
     const supabase = getSupabaseServiceClient()
 
     const templateId = crypto.randomUUID()
@@ -268,13 +269,14 @@ export async function updateTemplate(
     thumbnailBase64?: string
   },
 ): Promise<ActionResult> {
-  const idParsed = z.string().uuid().safeParse(id)
-  if (!idParsed.success) return { ok: false, error: 'Invalid template ID' }
-  const parsed = updateTemplateSchema.safeParse(data)
-  if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
-
   try {
     const { siteId } = await requireEditAccess()
+
+    const idParsed = z.string().uuid().safeParse(id)
+    if (!idParsed.success) return { ok: false, error: 'Invalid template ID' }
+    const parsed = updateTemplateSchema.safeParse(data)
+    if (!parsed.success) return { ok: false, error: zodError(parsed.error) }
+
     const supabase = getSupabaseServiceClient()
 
     // Verify template exists and belongs to this site (not a system template)

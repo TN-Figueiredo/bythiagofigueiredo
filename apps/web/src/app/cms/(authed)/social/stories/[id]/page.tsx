@@ -14,6 +14,7 @@ import { PublishDialogClient } from './_components/publish-dialog-client'
 import type { CardComposition } from '@tn-figueiredo/links/qr'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60 // "publicar agora" espera o provedor dentro da ação desta página
 
 interface Props {
   params: Promise<{ id: string }>
@@ -83,6 +84,7 @@ export default async function StoryDetailPage({ params }: Props) {
   function formatDate(iso: string | null): string {
     if (!iso) return '-'
     return new Date(iso).toLocaleString('pt-BR', {
+      timeZone: ctx.timezone,
       day: '2-digit',
       month: 'short',
       year: 'numeric',

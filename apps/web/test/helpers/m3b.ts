@@ -1,6 +1,6 @@
 /** Manutenção M3b: o SQL da migration vive em supabase/rascunhos/m3b.sql até a Tarefa 10 (TRAVA M3b-1). Este é o único lugar que a Tarefa 10 muda. */
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from './db-skip'
+import { skipIfNoLocalDb, localDbUrl } from './db-skip'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -97,6 +97,7 @@ export const corridasLigadas = (): boolean => !skipIfNoLocalDb() && process.env.
 export function urlDasCorridas(): string {
   const u = process.env.SUPABASE_DB_URL
   if (!u) throw new Error('M3B_CORRIDAS=1 exige SUPABASE_DB_URL explícito (banco de integração, ex.: 54422); o padrão 54322 é o do navegador')
+  localDbUrl({ SUPABASE_DB_URL: u }) // recusa host remoto
   if (/:54322\//.test(u)) throw new Error('M3B_CORRIDAS=1 não roda no 54322 (banco do navegador)')
   return u
 }

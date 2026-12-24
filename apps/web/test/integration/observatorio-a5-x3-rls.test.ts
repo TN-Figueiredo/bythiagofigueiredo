@@ -5,11 +5,11 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { semearCena, criarSite, criarUsuario, escalar } from '../helpers/mg6'
 import { emTransacaoComX3 } from '../helpers/x3'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const CINCO = ['competitor_playlist_reads', 'competitor_playlists', 'competitor_playlist_versions', 'competitor_playlist_items', 'competitor_channel_sections'] as const
 
 describe.skipIf(skipIfNoLocalDb())('A5 X3 Tarefa 1: RLS das cinco tabelas (banco local, GUC forjado, tudo desfeito)', () => {

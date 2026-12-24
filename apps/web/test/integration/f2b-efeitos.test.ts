@@ -9,11 +9,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite, escalar } from '../helpers/mg6'
 import { apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const JANELA = 14
 const METRICAS = ['views_total', 'impressoes_total', 'impressoes_busca', 'impressoes_canal', 'impressoes_sugeridos',
   'impressoes_inicio', 'views_sugeridos', 'views_busca', 'views_inicio', 'prova_related']

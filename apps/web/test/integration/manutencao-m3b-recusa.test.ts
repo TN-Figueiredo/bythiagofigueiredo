@@ -7,12 +7,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { aplicarM3b, m3bNoBanco, semearCanal, escalar, tenta } from '../helpers/m3b'
 import { criarUsuario } from '../helpers/mg6'
 import { aplicarRecusa, desfazerRecusa, RECUSA_SQL, MD5_PARTIDA, MD5_COM_RECUSA, MD5_HELPER } from '../helpers/m3b-recusa'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const ASSIN_VIDEO = 'public.competitor_video_purge(uuid,uuid,uuid,integer,text,text)'
 const ASSIN_COMENT = 'public.competitor_comments_purge(uuid,uuid,bigint[],uuid,text,text)'
 const HELPER = 'public.obs_archive_m9_pronto(uuid)'

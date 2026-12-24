@@ -3,11 +3,11 @@
 /** M6 parte 3 (plano M6, Tarefa 3; itens 40, 90, 91, 122, 129 e R27): uma recusa por condição, medida no instante. begin … rollback. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, q1, semearCanal, semearDiaria, SITE_TESTE } from '../helpers/m3b'
 import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
 const D = 'competitor_video_daily'
 type Falta = { codigo: string } & Record<string, unknown>

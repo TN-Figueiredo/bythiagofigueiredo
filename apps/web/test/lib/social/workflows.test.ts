@@ -844,7 +844,7 @@ describe('prepareStoryDelivery (via publishSocialPost)', () => {
     mountMocks()
 
     // Should not throw — falls back gracefully
-    await expect(publishSocialPost(makePost())).resolves.toBeUndefined()
+    await expect(publishSocialPost(makePost())).resolves.toBeDefined() // não lança
 
     // Blob should NOT be called since both renderers failed
     expect(mockBlobPut).not.toHaveBeenCalled()

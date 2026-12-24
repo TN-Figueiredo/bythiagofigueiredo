@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { useCanAdminSite, AdminOnlyNote } from '@/lib/cms/site-admin-context'
 import {
   useState,
@@ -301,6 +302,7 @@ function MobileCard({
   onToggleSelect: () => void
   onOpenDetail: () => void
 }) {
+  const siteTimezone = useSiteTimezone()
   return (
     <div
       className="rounded-lg border border-slate-700 bg-slate-800/50 p-3 mb-2"
@@ -341,6 +343,7 @@ function MobileCard({
           <div className="mt-1 flex items-center justify-between">
             <span className="text-xs text-slate-500">
               {new Date(row.subscribed_at).toLocaleDateString('en-US', {
+                timeZone: siteTimezone,
                 month: 'short',
                 day: 'numeric',
                 year: 'numeric',
@@ -371,6 +374,7 @@ export function SubscribersConnected({
   currentStatus,
   currentType,
 }: Props) {
+  const siteTimezone = useSiteTimezone()
   const canAdminSite = useCanAdminSite()
   const router = useRouter()
   const pathname = usePathname()
@@ -801,6 +805,7 @@ export function SubscribersConnected({
                   </td>
                   <td className="py-2.5 pr-4 text-xs text-slate-400 whitespace-nowrap">
                     {new Date(row.subscribed_at).toLocaleDateString('en-US', {
+                      timeZone: siteTimezone,
                       month: 'short',
                       day: 'numeric',
                       year: 'numeric',

@@ -67,6 +67,7 @@ export default async function EditEditionPage({
     <EditionEditor
       displayId={displayId}
       siteTimezone={siteTimezone}
+      nowMs={Date.now()}
       edition={{
         id: edition.id,
         subject: edition.subject,

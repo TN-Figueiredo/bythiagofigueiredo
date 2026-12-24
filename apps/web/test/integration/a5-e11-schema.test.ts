@@ -16,7 +16,7 @@ import { Client } from 'pg'
 import { randomUUID, createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { addDays, utcDay } from '@/lib/youtube/coleta/day-pt'
@@ -33,7 +33,7 @@ vi.mock('@tn-figueiredo/auth-nextjs/server', () => ({ requireSiteScope: async ()
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }))
 vi.setConfig({ testTimeout: 60_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const RAIZ = fileURLToPath(new URL('../../../../', import.meta.url))
 // Tarefa 1b: o SQL vem do arquivo de migration (a pasta de ensaio em .superpowers/ é ignorada pelo git e não existe na CI)
 const MG7_ARQUIVO = 'observatorio_a5_e11_canal_proprio_em_tabelas'

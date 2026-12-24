@@ -9,8 +9,11 @@ import { z } from 'zod'
 import { getLatestPost, getLatestVideos, pickLatestVideo } from '@/app/go/linktree/_lib/queries'
 import { computeDashboardInsights } from '@/lib/links/compute-dashboard-insights'
 import { formatInsight } from '@/lib/links/insights-formatter'
+import { heatmapSlotter } from '@/lib/links/heatmap-slot'
+import { readPages } from '@/lib/links/read-pages'
 import { LinksHub } from './_hub'
 import type { TabId } from './_components/tab-bar'
+import { toSourceId } from './_components/to-source-id'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,14 +21,9 @@ interface Props {
   searchParams: Promise<Record<string, string | undefined>>
 }
 
-function toSourceId(s: string): SourceId {
-  const valid: SourceId[] = ['newsletter', 'social', 'blog', 'qr', 'campaign', 'manual']
-  return valid.includes(s as SourceId) ? (s as SourceId) : 'manual'
-}
-
-function fmtDate(d: string): string {
+function fmtDate(d: string, timeZone: string): string {
   try {
-    return new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+    return new Date(d).toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short', year: 'numeric' })
   } catch {
     return d
   }
@@ -57,70 +55,61 @@ const fetchLinksDashboardCached = unstable_cache(
   async (siteId: string, timezone: string) => {
     const supabase = getSupabaseServiceClient()
 
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
-    const sixtyDaysAgo = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
+    // One 30-day window of UTC days, cut once, for every origin of the chart, the map and the previous period.
+    const today = Math.floor(Date.now() / 86_400_000)
+    const ageInDays = (at: string) => today - Math.floor(Date.parse(at) / 86_400_000)
+    const inPeriod = (at: string) => ageInDays(at) >= 0 && ageInDays(at) < 30
+    const dayAgo = (age: number) => new Date((today - age) * 86_400_000).toISOString().slice(0, 10)
+    const periodStart = dayAgo(29)
+    const prevStart = dayAgo(59)
+    const until = new Date().toISOString()
 
-    const [linksRes, dailyRes, linktreeStatsRes, siteDataRes, sparkRes, latestPost, latestVideos, ltDevicesRes, ltBrowsersRes, ltReferrersRes, ltOsRes, ltDailyEventsRes] = await Promise.all([
+    const [linksRes, dailyData, linktreeStatsRes, siteDataRes, sparkRows, latestPost, latestVideos, ltEvents] = await Promise.all([
       supabase
         .from('tracked_links')
         .select('*')
         .eq('site_id', siteId)
         .is('deleted_at', null)
         .order('created_at', { ascending: false }),
-      supabase
+      readPages((from, to) => supabase
         .from('link_daily_metrics')
-        .select('date, weekday, clicks, unique_visitors, hourly_clicks')
+        .select('date, clicks, unique_visitors, hourly_clicks')
         .eq('site_id', siteId)
-        .gte('date', sixtyDaysAgo)
-        .order('date', { ascending: true }),
+        .gte('date', prevStart)
+        .order('date', { ascending: false })
+        .order('link_id', { ascending: true })
+        .range(from, to)),
       supabase
         .from('linktree_daily_metrics')
         .select('date, pageviews, unique_visitors, countries')
         .eq('site_id', siteId)
-        .gte('date', sixtyDaysAgo),
+        .gte('date', prevStart),
       supabase
         .from('sites')
         .select('short_domain, primary_domain, linktree_config')
         .eq('id', siteId)
         .single(),
-      supabase
+      readPages((from, to) => supabase
         .from('link_daily_metrics')
         .select('link_id, date, clicks')
         .eq('site_id', siteId)
         .gte('date', new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10))
-        .order('date', { ascending: true }),
+        .order('date', { ascending: false })
+        .order('link_id', { ascending: true })
+        .range(from, to)),
       getLatestPost(siteId, 'en'),
       getLatestVideos(siteId),
-      supabase
+      readPages((from, to) => supabase
         .from('linktree_events')
-        .select('device_type')
+        .select('created_at, country, city, device_type, browser, os, referrer_source')
         .eq('site_id', siteId)
         .eq('event_type', 'pageview')
-        .not('device_type', 'is', null),
-      supabase
-        .from('linktree_events')
-        .select('browser')
-        .eq('site_id', siteId)
-        .eq('event_type', 'pageview')
-        .not('browser', 'is', null),
-      supabase
-        .from('linktree_events')
-        .select('referrer_source')
-        .eq('site_id', siteId)
-        .eq('event_type', 'pageview')
-        .not('referrer_source', 'is', null),
-      supabase
-        .from('linktree_events')
-        .select('os')
-        .eq('site_id', siteId)
-        .eq('event_type', 'pageview')
-        .not('os', 'is', null),
-      supabase
-        .from('linktree_events')
-        .select('created_at, country, city, device_type')
-        .eq('site_id', siteId)
-        .eq('event_type', 'pageview')
-        .gte('created_at', new Date(Date.now() - 60 * 86_400_000).toISOString()),
+        .gte('created_at', `${prevStart}T00:00:00Z`)
+        // Fixed ceiling: an event arriving between pages would shift the offsets.
+        .lte('created_at', until)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)),
     ])
 
     const rawLinks = linksRes.data ?? []
@@ -128,7 +117,7 @@ const fetchLinksDashboardCached = unstable_cache(
 
     // Build per-link sparkline map (last 14 days)
     const sparkMap = new Map<string, number[]>()
-    for (const row of (sparkRes.data ?? [])) {
+    for (const row of sparkRows) {
       const linkId = row.link_id as string
       if (!sparkMap.has(linkId)) {
         sparkMap.set(linkId, Array.from({ length: 14 }, () => 0))
@@ -163,7 +152,7 @@ const fetchLinksDashboardCached = unstable_cache(
       scans: 0,
       topCountry: 'BR',
       ctr: 0,
-      created: fmtDate(l.created_at),
+      created: fmtDate(l.created_at, timezone),
       health: toHealth(l.health_status),
       redirect: (l.redirect_type === 302 ? 302 : 301) as 301 | 302,
       clickIds: l.pass_click_ids,
@@ -172,8 +161,8 @@ const fetchLinksDashboardCached = unstable_cache(
 
     // Build LinktreeDisplay — split into current (last 30d) and previous (30-59d) periods
     const ltStatsAll = linktreeStatsRes?.data ?? []
-    const ltStatsCurrent = ltStatsAll.filter((d) => (d.date as string) >= thirtyDaysAgo)
-    const ltStatsPrev = ltStatsAll.filter((d) => (d.date as string) < thirtyDaysAgo)
+    const ltStatsCurrent = ltStatsAll.filter((d) => (d.date as string) >= periodStart)
+    const ltStatsPrev = ltStatsAll.filter((d) => (d.date as string) < periodStart)
     const ltTotalViews = ltStatsCurrent.reduce((s, d) => s + ((d.pageviews as number) ?? 0), 0)
     const ltUniqueVisitors = ltStatsCurrent.reduce((s, d) => s + ((d.unique_visitors as number) ?? 0), 0)
     const prevLtViews = ltStatsPrev.reduce((s, d) => s + ((d.pageviews as number) ?? 0), 0)
@@ -214,18 +203,17 @@ const fetchLinksDashboardCached = unstable_cache(
     }
 
     // Build AnalyticsDisplay
-    const dailyData = dailyRes.data ?? []
     const totalClicks = validLinks.reduce((s, l) => s + l.total_clicks, 0)
-    const totalUnique = validLinks.reduce((s, l) => s + l.unique_visitors, 0)
 
     const byDay = Array.from({ length: 30 }, () => 0)
     const byDayPrev = Array.from({ length: 30 }, () => 0)
     const uniqueByDayPrev = Array.from({ length: 30 }, () => 0)
+    let linkUniqueVisitors = 0
     for (const row of dailyData) {
-      const d = new Date(row.date as string)
-      const daysAgo = Math.floor((Date.now() - d.getTime()) / 86_400_000)
+      const daysAgo = ageInDays(row.date as string)
       if (daysAgo >= 0 && daysAgo < 30) {
         byDay[29 - daysAgo]! += (row.clicks as number) ?? 0
+        linkUniqueVisitors += (row.unique_visitors as number) ?? 0
       } else if (daysAgo >= 30 && daysAgo < 60) {
         byDayPrev[29 - (daysAgo - 30)]! += (row.clicks as number) ?? 0
         uniqueByDayPrev[29 - (daysAgo - 30)]! += (row.unique_visitors as number) ?? 0
@@ -240,7 +228,7 @@ const fetchLinksDashboardCached = unstable_cache(
       sourceMap.set(src, (sourceMap.get(src) ?? 0) + row.total_clicks)
     }
     const allSourceTotal = Array.from(sourceMap.values()).reduce((s, v) => s + v, 0) || 1
-    const SOURCE_DISPLAY: Record<string, string> = { linktree: 'Linktree', newsletter: 'Newsletter', social: 'Social', blog: 'Blog', qr: 'QR / impresso', campaign: 'Campanha', manual: 'Manual' }
+    const SOURCE_DISPLAY: Record<string, string> = { linktree: 'Linktree', newsletter: 'Newsletter', social: 'Social', blog: 'Blog', qr: 'QR / impresso', print: 'QR / impresso', campaign: 'Campanha', manual: 'Manual' }
     const bySource = Array.from(sourceMap.entries())
       .filter(([, v]) => v > 0)
       .sort((a, b) => b[1] - a[1])
@@ -251,24 +239,29 @@ const fetchLinksDashboardCached = unstable_cache(
         pct: Math.round((clicks / allSourceTotal) * 100),
       }))
 
+    // Daily rows and events are stored in UTC; the map is read on the site's clock.
+    const slot = heatmapSlotter(timezone)
     const heatmap: number[][] = Array.from({ length: 7 }, () => new Array(24).fill(0))
     for (const row of dailyData) {
-      const weekday = (row.weekday as number) ?? 0
+      if (!inPeriod(row.date as string)) continue
       const hourly = row.hourly_clicks as Record<string, number> | null
-      if (hourly && typeof hourly === 'object' && weekday >= 0 && weekday < 7) {
+      if (hourly && typeof hourly === 'object') {
         for (const [h, count] of Object.entries(hourly)) {
-          const hour = parseInt(h, 10)
-          if (Number.isFinite(hour) && hour >= 0 && hour < 24) {
-            heatmap[weekday]![hour]! += typeof count === 'number' ? count : 0
+          const utcHour = parseInt(h, 10)
+          if (Number.isFinite(utcHour) && utcHour >= 0 && utcHour < 24) {
+            const { day, hour } = slot(new Date(`${row.date}T${String(utcHour).padStart(2, '0')}:00:00Z`))
+            heatmap[day]![hour]! += typeof count === 'number' ? count : 0
           }
         }
       }
     }
 
     // Aggregate linktree events for device/browser/referrer breakdowns
+    const periodEvents = ltEvents.filter((r) => inPeriod(r.created_at as string))
     const deviceCounts = new Map<string, number>()
-    for (const row of ltDevicesRes.data ?? []) {
-      const dt = (row.device_type as string) ?? 'other'
+    for (const row of periodEvents) {
+      const dt = row.device_type as string | null
+      if (!dt) continue
       deviceCounts.set(dt, (deviceCounts.get(dt) ?? 0) + 1)
     }
     const deviceTotal = Array.from(deviceCounts.values()).reduce((s, v) => s + v, 0) || 1
@@ -279,8 +272,9 @@ const fetchLinksDashboardCached = unstable_cache(
       .map(([k, v]) => ({ k: DEVICE_LABELS[k] ?? k, v: Math.round((v / deviceTotal) * 100), color: DEVICE_COLORS[k] ?? '#8A8F98' }))
 
     const browserCounts = new Map<string, number>()
-    for (const row of ltBrowsersRes.data ?? []) {
-      const b = (row.browser as string) ?? 'Outro'
+    for (const row of periodEvents) {
+      const b = row.browser as string | null
+      if (!b) continue
       browserCounts.set(b, (browserCounts.get(b) ?? 0) + 1)
     }
     const browserTotal = Array.from(browserCounts.values()).reduce((s, v) => s + v, 0) || 1
@@ -290,8 +284,9 @@ const fetchLinksDashboardCached = unstable_cache(
       .map(([k, v]) => ({ k, v: Math.round((v / browserTotal) * 100) }))
 
     const referrerCounts = new Map<string, number>()
-    for (const row of ltReferrersRes.data ?? []) {
-      const r = (row.referrer_source as string) ?? 'direct'
+    for (const row of periodEvents) {
+      const r = row.referrer_source as string | null
+      if (!r) continue
       const label = r === 'direct' ? 'Direto / QR' : r === 'social' ? 'Social' : r === 'search' ? 'Google' : r === 'email' ? 'Newsletter' : r
       referrerCounts.set(label, (referrerCounts.get(label) ?? 0) + 1)
     }
@@ -303,8 +298,9 @@ const fetchLinksDashboardCached = unstable_cache(
 
     // OS aggregation from linktree_events
     const osCounts = new Map<string, number>()
-    for (const row of ltOsRes.data ?? []) {
-      const o = (row.os as string) ?? 'Outro'
+    for (const row of periodEvents) {
+      const o = row.os as string | null
+      if (!o) continue
       osCounts.set(o, (osCounts.get(o) ?? 0) + 1)
     }
     const osTotal = Array.from(osCounts.values()).reduce((s, v) => s + v, 0) || 1
@@ -314,9 +310,8 @@ const fetchLinksDashboardCached = unstable_cache(
       .map(([k, v]) => ({ k, v: Math.round((v / osTotal) * 100) }))
 
     // Add linktree events to byDay + byDayPrev
-    for (const row of ltDailyEventsRes.data ?? []) {
-      const d = new Date(row.created_at as string)
-      const daysAgo = Math.floor((Date.now() - d.getTime()) / 86_400_000)
+    for (const row of ltEvents) {
+      const daysAgo = ageInDays(row.created_at as string)
       if (daysAgo >= 0 && daysAgo < 30) {
         byDay[29 - daysAgo]! += 1
       } else if (daysAgo >= 30 && daysAgo < 60) {
@@ -325,19 +320,17 @@ const fetchLinksDashboardCached = unstable_cache(
     }
 
     // Add linktree events to heatmap
-    for (const row of ltDailyEventsRes.data ?? []) {
-      const d = new Date(row.created_at as string)
-      const weekday = (d.getDay() + 6) % 7 // Mon=0, Sun=6
-      const hour = d.getHours()
-      if (weekday >= 0 && weekday < 7 && hour >= 0 && hour < 24) {
-        heatmap[weekday]![hour]! += 1
-      }
+    for (const row of ltEvents) {
+      if (!inPeriod(row.created_at as string)) continue
+      const { day, hour } = slot(new Date(row.created_at as string))
+      heatmap[day]![hour]! += 1
     }
 
     // Countries + cities from linktree_events
     const countryCounts = new Map<string, number>()
     const countryCities = new Map<string, Map<string, number>>()
-    for (const row of ltDailyEventsRes.data ?? []) {
+    for (const row of ltEvents) {
+      if (!inPeriod(row.created_at as string)) continue
       const c = (row.country as string | null)
       if (c) {
         countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1)
@@ -363,8 +356,8 @@ const fetchLinksDashboardCached = unstable_cache(
         return { code, name: COUNTRY_NAMES[code] ?? code, v: Math.round((v / countryTotal) * 100), cities: topCities }
       })
 
+    // All-time, only for the milestone insight, whose text says "totais".
     const allClicks = totalClicks + ltTotalViews
-    const allUnique = totalUnique + ltUniqueVisitors
     const engagementCtr = ltTotalViews > 0 ? Math.round((ltUniqueVisitors / ltTotalViews) * 1000) / 10 : 0
 
     // Build top links including linktree
@@ -385,11 +378,13 @@ const fetchLinksDashboardCached = unstable_cache(
     }
     const allTopLinks = [linktreeAsLink, ...links].sort((a, b) => b.clicks - a.clicks).slice(0, 10)
 
+    const periodClicks = byDay.reduce((s, v) => s + v, 0)
+    const periodUnique = linkUniqueVisitors + ltUniqueVisitors
     const prevPeriodClicks = byDayPrev.reduce((s, v) => s + v, 0)
     const prevUnique = uniqueByDayPrev.reduce((s, v) => s + v, 0) + prevLtUniqueVisitors
     const prevCtr = prevLtViews > 0
       ? Math.round((prevLtUniqueVisitors / prevLtViews) * 1000) / 10
-      : 0
+      : null
 
     const rawInsights = computeDashboardInsights({
       byDay,
@@ -401,9 +396,9 @@ const fetchLinksDashboardCached = unstable_cache(
     })
 
     const analytics: AnalyticsDisplay = {
-      totalClicks: allClicks,
+      totalClicks: periodClicks,
       prevClicks: prevPeriodClicks,
-      unique: allUnique,
+      unique: periodUnique,
       prevUnique,
       ctr: engagementCtr,
       prevCtr,
@@ -423,14 +418,14 @@ const fetchLinksDashboardCached = unstable_cache(
 
     const latestContentPost = latestPost ? {
       title: latestPost.title,
-      meta: `${new Date(latestPost.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestPost.readingTimeMin} min${latestPost.tagName ? ` · ${latestPost.tagName}` : ''}`,
+      meta: `${new Date(latestPost.publishedAt).toLocaleDateString('pt-BR', { timeZone: timezone, day: '2-digit', month: 'short', year: 'numeric' })} · ${latestPost.readingTimeMin} min${latestPost.tagName ? ` · ${latestPost.tagName}` : ''}`,
     } : null
 
     // Painel do CMS: o vídeo mais recente (por publishedAt) entre os canais vitrine.
     const latestVideo = pickLatestVideo(latestVideos)
     const latestContentVideo = latestVideo ? {
       title: latestVideo.title,
-      meta: `${new Date(latestVideo.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · ${latestVideo.duration} · ${latestVideo.viewCount.toLocaleString('pt-BR')} views`,
+      meta: `${new Date(latestVideo.publishedAt).toLocaleDateString('pt-BR', { timeZone: timezone, day: '2-digit', month: 'short', year: 'numeric' })} · ${latestVideo.duration} · ${latestVideo.viewCount.toLocaleString('pt-BR')} views`,
     } : null
 
     return { tree, links, analytics, latestPost: latestContentPost, latestVideo: latestContentVideo }

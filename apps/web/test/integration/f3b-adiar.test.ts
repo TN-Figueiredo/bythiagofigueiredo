@@ -8,11 +8,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { DIAS_DO_ADIAR } from '@/lib/youtube/observatorio/sinais/frases'
 import { criarSite, criarUsuario, escalar } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const ESTADO = { rule_version: 'sinais-v1+semente-1', motivo_vazio: null, contagens: { n: 1 } }
 type R = { ok: boolean; motivo?: string; adiado_ate?: string; expira_em?: string }
 

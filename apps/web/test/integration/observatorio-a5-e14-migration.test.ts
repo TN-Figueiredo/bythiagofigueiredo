@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { seedSite } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { COMMENT_RULES, MOTIVOS, RATIO_BANDS, SIZE_BANDS } from '@/lib/youtube/observatorio/comentarios/regras'
@@ -26,7 +26,7 @@ import { runAnularIdentidade } from '@/lib/youtube/observatorio/comentarios/anul
 import type { AgregadosDoLote, Conversa, Devido, Escolhido, Marco } from '@/lib/youtube/observatorio/comentarios/tipos'
 import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const H = 3_600_000
 const D = 24 * H
 const MIN = 60_000

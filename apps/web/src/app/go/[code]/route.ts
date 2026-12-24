@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import * as Sentry from '@sentry/nextjs'
 import { resolveLink } from '@/lib/links/resolver'
-import { recordClick } from '@/lib/links/click-recorder'
+import { linkScheduled, linkUnavailable, recordLinkClick } from '@/lib/links/link-access'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { safePassthrough } from '@tn-figueiredo/links'
 
@@ -48,39 +48,28 @@ export async function GET(
     const link = await resolveLink(siteId, code)
 
     if (!link) {
-      return NextResponse.json({ error: 'not_found' }, { status: 404 })
+      return NextResponse.json(
+        { error: 'not_found' },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } },
+      )
     }
 
-    if (!link.active || link.deleted_at) {
-      return new Response('Gone — this link has expired.', { status: 410 })
+    // Antes da ativação (com ou sem senha) o visitante vê a página de espera.
+    if (linkScheduled(link)) {
+      const comingSoon = new URL('/go/coming-soon', request.url)
+      comingSoon.searchParams.set('title', link.title ?? code)
+      comingSoon.searchParams.set('activates', link.activates_at!)
+      const response = NextResponse.redirect(comingSoon, 302)
+      response.headers.set('Cache-Control', 'no-store')
+      return response
     }
 
-    if (link.expires_at && new Date(link.expires_at) < new Date()) {
-      return new Response('Gone — this link has expired.', { status: 410 })
-    }
-
-    if (link.click_limit && link.total_clicks >= link.click_limit) {
-      return new Response('Gone — this link has reached its click limit.', { status: 410 })
-    }
+    const unavailable = linkUnavailable(link)
+    if (unavailable) return unavailable
 
     if (link.password_hash != null) {
       return NextResponse.redirect(new URL(`/go/${code}/unlock`, request.url), 302)
     }
-
-    if (link.activates_at && new Date(link.activates_at) > new Date()) {
-      const comingSoonUrl = new URL('/go/coming-soon', request.url)
-      comingSoonUrl.searchParams.set('title', link.title ?? link.code)
-      comingSoonUrl.searchParams.set('activates', link.activates_at)
-      return NextResponse.rewrite(comingSoonUrl)
-    }
-
-    // Extract visitor info
-    const ip =
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-      request.headers.get('x-real-ip') ??
-      '0.0.0.0'
-    const userAgent = request.headers.get('user-agent') ?? ''
-    const referrer = request.headers.get('referer') ?? null
 
     // ── Build destination URL ──────────────────────────────────────────
     let destination = new URL(link.destination_url)
@@ -145,30 +134,17 @@ export async function GET(
       }
     }
 
-    // Fire-and-forget click recording (non-blocking)
-    void recordClick({
-      linkId: link.id,
+    // Grava depois da resposta sem atrasar o redirecionamento; `after()` impede
+    // a função de congelar antes da escrita.
+    after(() => recordLinkClick(
+      link,
       siteId,
-      ip,
-      userAgent,
-      referrer,
-      headers: new Headers(
-        Object.fromEntries(
-          [...new Headers(request.headers).entries()].filter(
-            ([k]) => k.startsWith('cf-') || k === 'x-forwarded-for',
-          ),
-        ),
-      ),
-      utmSource: link.utm_source,
-      utmMedium: link.utm_medium,
-      utmCampaign: link.utm_campaign,
-      utmTerm: link.utm_term,
-      utmContent: link.utm_content,
-      utmId: link.utm_id,
-      adClickIds: clickIds,
-    }).catch((err) => {
+      new Headers(request.headers),
+      request.headers.get('referer'),
+      clickIds,
+    ).catch((err) => {
       Sentry.captureException(err, { tags: { links: 'true', component: 'redirect' } })
-    })
+    }))
 
     const response = NextResponse.redirect(destination.toString(), link.redirect_type)
     if (link.redirect_type === 301 && clickIds) {

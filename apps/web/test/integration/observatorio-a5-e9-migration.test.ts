@@ -12,10 +12,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { tenta, q1, escalar, semearCena, criarSite, criarCanal, criarVideo, criarUsuario, type Cena } from '../helpers/mg6'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const TITULO = 'TITULO-SEMEADO-NAO-PODE-VAZAR'
 
 describe.skipIf(skipIfNoLocalDb())('A5 E9 Tarefa 2: a MG18, função por função (banco local, cada teste desfeito)', () => {

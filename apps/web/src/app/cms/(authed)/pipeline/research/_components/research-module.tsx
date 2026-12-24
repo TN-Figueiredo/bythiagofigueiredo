@@ -45,6 +45,8 @@ type DrawerState =
     }
 
 interface ResearchModuleProps {
+  /** Server clock at render time. */
+  nowMs: number
   items: ResearchItemSummary[]
   stats: ResearchStats
   focos: FocoWithRelations[]
@@ -89,6 +91,7 @@ export function ResearchModule({
   decisions,
   themes,
   decisionSources,
+  nowMs,
 }: ResearchModuleProps) {
   const router = useRouter()
   const [tab, setTab] = useState<ResearchTab>(readHashTab)
@@ -437,6 +440,7 @@ export function ResearchModule({
           {tab === 'foco' && (
             <div className="fade-in" role="tabpanel" aria-labelledby={`tab-${tab}`}>
               <TabFoco
+                nowMs={nowMs}
                 focos={focos}
                 decisions={decisions}
                 items={items}
@@ -458,6 +462,7 @@ export function ResearchModule({
           {tab === 'pesquisas' && (
             <div className="fade-in" role="tabpanel" aria-labelledby={`tab-${tab}`}>
               <TabPesquisas
+                nowMs={nowMs}
                 items={items}
                 onOpenItem={handleOpenItem}
                 onCreate={handleCreatePesquisa}
@@ -468,6 +473,7 @@ export function ResearchModule({
           {tab === 'decisoes' && (
             <div className="fade-in" role="tabpanel" aria-labelledby={`tab-${tab}`}>
               <TabDecisoes
+                nowMs={nowMs}
                 decisions={decisions}
                 decisionSources={decisionSources}
                 onOpenItem={handleOpenItem}

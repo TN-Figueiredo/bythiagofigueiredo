@@ -37,6 +37,14 @@ function buildInsertChain(error: { message: string } | null = null) {
   return chain
 }
 
+function buildLookupChain(row: { id: string } | null) {
+  const chain = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn() }
+  chain.select.mockReturnValue(chain)
+  chain.eq.mockReturnValue(chain)
+  chain.maybeSingle.mockResolvedValue({ data: row, error: null })
+  return chain
+}
+
 function buildRpcChain(error: { message: string } | null = null) {
   return {
     rpc: vi.fn(() => Promise.resolve({ data: null, error })),
@@ -184,17 +192,35 @@ describe('recordFanInteraction', () => {
   })
 
   it('includes optional post_id when provided', async () => {
-    const chain = buildInsertChain()
-    mockFrom.mockReturnValue(chain)
+    const postId = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+    const lookup = buildLookupChain({ id: postId })
+    const insert = buildInsertChain()
+    mockFrom.mockImplementation((table: string) => (table === 'social_posts' ? lookup : insert))
 
-    await recordFanInteraction(REAL_SITE_UUID, {
-      ...validInteraction,
-      post_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
-    })
+    await recordFanInteraction(REAL_SITE_UUID, { ...validInteraction, post_id: postId })
 
-    expect(chain.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ post_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc' }),
-    )
+    expect(mockFrom).toHaveBeenCalledWith('social_posts')
+    expect(lookup.eq).toHaveBeenCalledWith('id', postId)
+    expect(lookup.eq).toHaveBeenCalledWith('site_id', REAL_SITE_UUID)
+    expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({ post_id: postId }))
+  })
+
+  it.each([
+    ['post_id', 'social_posts', 'Post not found'],
+    ['link_id', 'tracked_links', 'Link not found'],
+  ])('rejects %s from another site and does not insert', async (field, table, message) => {
+    const id = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+    const lookup = buildLookupChain(null)
+    const insert = buildInsertChain()
+    mockFrom.mockImplementation((t: string) => (t === table ? lookup : insert))
+
+    await expect(
+      recordFanInteraction(REAL_SITE_UUID, { ...validInteraction, [field]: id }),
+    ).rejects.toThrow(message)
+
+    expect(lookup.eq).toHaveBeenCalledWith('id', id)
+    expect(lookup.eq).toHaveBeenCalledWith('site_id', REAL_SITE_UUID)
+    expect(insert.insert).not.toHaveBeenCalled()
   })
 
   it('throws DB error when insert fails', async () => {

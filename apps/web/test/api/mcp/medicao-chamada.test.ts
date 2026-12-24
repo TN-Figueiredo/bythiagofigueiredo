@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({ log: vi.fn() }))
 vi.mock('@/lib/pipeline/logger', () => ({ pipelineLog: h.log }))
 
 import { medirChamada as medir, _reiniciarFrio } from '@/lib/pipeline/mcp/medicao-chamada'
+import { ACOES } from '@/lib/youtube/observatorio/acesso-ia/acoes'
 
 const chamada = (ua = 'claude-ai/1.2 (Macintosh; Thiago)') =>
   new Request('http://localhost/api/mcp', {
@@ -92,5 +93,38 @@ describe('mcp-chamada: uma linha por chamada', () => {
     const req = new Request('http://localhost/api/mcp', { method: 'POST', headers: { 'content-length': '100000' }, body: 'lixo' })
     await medirChamada(req, async () => new Response('ok'))
     expect(linhas()[0]).toMatchObject({ ferramenta: 'grande' })
+  })
+})
+
+describe('mcp-chamada: a ação do Observatório', () => {
+  const pedido = (args: unknown, name = 'observatorio_leitura') =>
+    new Request('http://localhost/api/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+  const linhaDe = async (req: Request) => { h.log.mockReset(); await medirChamada(req, async () => new Response('ok')); return linhas()[0] }
+
+  it('grava o nome de cada ação da lista fechada, sem os argumentos', async () => {
+    for (const acao of ACOES) {
+      const l = await linhaDe(pedido({ acao, canal_id: 'NAO-LOGAR' }))
+      expect(l, acao).toMatchObject({ ferramenta: 'observatorio_leitura', acao })
+      expect(JSON.stringify(h.log.mock.calls)).not.toContain('NAO-LOGAR')
+    }
+  })
+  it('ação fora da lista, ou que não é texto, vira desconhecida e o valor não sai no log', async () => {
+    for (const acao of ['NAO-LOGAR', 'comparar NAO-LOGAR', { x: 'NAO-LOGAR' }, ['comparar'], 7]) {
+      const l = await linhaDe(pedido({ acao }))
+      expect(l.acao, JSON.stringify(acao)).toBe('desconhecida')
+      expect(JSON.stringify(h.log.mock.calls)).not.toContain('NAO-LOGAR')
+    }
+  })
+  it('sem ação, sem argumentos ou de outra ferramenta: a linha não tem o campo', async () => {
+    for (const req of [pedido({}), pedido(undefined), pedido(null), pedido({ acao: 'comparar' }, 'outra_ferramenta')]) {
+      expect(await linhaDe(req)).not.toHaveProperty('acao')
+    }
+  })
+  it('lote JSON-RPC: a linha diz quantos itens eram (só o 1º é descrito); pedido sozinho não tem o campo', async () => {
+    const um = (acao: string) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'observatorio_leitura', arguments: { acao } } })
+    const lote = (itens: unknown[]) => new Request('http://localhost/api/mcp', { method: 'POST', body: JSON.stringify(itens) })
+    expect(await linhaDe(lote([um(ACOES[0]), um(ACOES[1]), um(ACOES[1])]))).toMatchObject({ acao: ACOES[0], lote: 3 })
+    expect(await linhaDe(pedido({ acao: ACOES[0] }))).not.toHaveProperty('lote')
+    expect(await linhaDe(lote([um(ACOES[0])]))).not.toHaveProperty('lote')
   })
 })

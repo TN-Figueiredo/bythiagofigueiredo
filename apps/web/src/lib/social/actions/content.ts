@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { boundedArray, boundedRecord, limitedZodMessage } from '../../../../lib/validation/bounded-array'
 import * as Sentry from '@sentry/nextjs'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
 import { decrypt, getMasterKey } from '@tn-figueiredo/social/vault'
@@ -29,14 +30,18 @@ const providerSchema = z.enum(['youtube', 'facebook', 'instagram', 'bluesky'])
 const deliveryFormatSchema = z.enum([
   'link_share', 'image_post', 'story', 'reel', 'link_card', 'video_share',
 ])
-const socialConfigSchema: z.ZodType<SocialConfig> = z.object({
+// GHSA-mrhx-c7xc-m3w5: uma entrada por rede; conexões por site, máximo 5 em produção (23/12).
+const targetPlatformsSchema = boundedArray(providerSchema, providerSchema.options.length)
+const connectionIdsSchema = boundedArray(z.string().uuid(), 50)
+const socialConfigSchema: z.ZodType<SocialConfig, z.ZodTypeDef, unknown> = z.object({
   enabled: z.boolean(),
-  platforms: z.array(providerSchema),
-  captions: z.record(z.string(), z.record(z.string(), z.string())),
-  hashtags: z.array(z.string()),
+  // GHSA-mrhx-c7xc-m3w5: tetos acima do uso real (4 redes; idiomas/default por rede).
+  platforms: boundedArray(providerSchema, providerSchema.options.length),
+  captions: boundedRecord(z.string(), boundedRecord(z.string(), z.string(), 10), 10),
+  hashtags: boundedArray(z.string(), 100),
   image_source: z.enum(['og_image', 'cover_image', 'custom']),
   ig_template: z.enum(['minimal', 'card', 'bold']),
-  formats: z.record(z.string(), deliveryFormatSchema),
+  formats: boundedRecord(z.string(), deliveryFormatSchema, 10),
 })
 
 export async function getContentForSocialPost(
@@ -260,16 +265,19 @@ export async function checkDuplicatesAction(
   contentId: string,
   targetPlatforms: string[],
 ): Promise<{ ok: true; data: DuplicateWarnings } | { ok: false; error: string }> {
-  const parsedType = contentTypeSchema.safeParse(contentType)
-  if (!parsedType.success) return { ok: false, error: 'Invalid content type' }
-  const parsedId = contentIdSchema.safeParse(contentId)
-  if (!parsedId.success) return { ok: false, error: 'Invalid content ID' }
-
   try {
     const { siteId } = await requireEditAccess()
+
+    const parsedType = contentTypeSchema.safeParse(contentType)
+    if (!parsedType.success) return { ok: false, error: 'Invalid content type' }
+    const parsedId = contentIdSchema.safeParse(contentId)
+    if (!parsedId.success) return { ok: false, error: 'Invalid content ID' }
+    const parsedPlatforms = targetPlatformsSchema.safeParse(targetPlatforms)
+    if (!parsedPlatforms.success) return { ok: false, error: limitedZodMessage(parsedPlatforms.error) }
+
     const supabase = getSupabaseServiceClient()
     const { posts } = await checkDuplicates(supabase, parsedType.data, parsedId.data, siteId)
-    const warnings = getDuplicateWarnings(posts, targetPlatforms)
+    const warnings = getDuplicateWarnings(posts, parsedPlatforms.data)
     return { ok: true, data: warnings }
   } catch (err) {
     Sentry.captureException(err, { tags: { ...SENTRY_TAG, action: 'checkDuplicatesAction' } })
@@ -359,6 +367,10 @@ export async function getBestTimes(
 ): Promise<ActionResult<Record<string, string[]>>> {
   try {
     const { siteId } = await requireEditAccess()
+
+    const parsedIds = connectionIdsSchema.safeParse(connectionIds)
+    if (!parsedIds.success) return { ok: false, error: limitedZodMessage(parsedIds.error) }
+
     const supabase = getSupabaseServiceClient()
 
     const { data: site } = await supabase
@@ -373,7 +385,8 @@ export async function getBestTimes(
     const { data: connections } = await supabase
       .from('social_connections')
       .select('id, provider')
-      .in('id', connectionIds)
+      .eq('site_id', siteId)
+      .in('id', parsedIds.data)
 
     const result: Record<string, string[]> = {}
     for (const conn of (connections ?? []) as Array<{ id: string; provider: string }>) {

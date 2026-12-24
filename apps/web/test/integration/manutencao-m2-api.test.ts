@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { skipIfNoLocalDb, localSupabaseUrl } from '../helpers/db-skip'
+import { skipIfNoLocalDb, localSupabaseUrl, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite, criarCanal, criarVideo, criarUsuario, escalar } from '../helpers/mg6'
 import { M2_EM_MIGRATION, m2NoBanco } from '../helpers/m2'
 import { gravarLeituras } from '@/lib/youtube/horaria/gravar'
@@ -17,7 +17,7 @@ import type { Alvo } from '@/lib/youtube/horaria/lista'
 import type { Contagem } from '@/lib/youtube/horaria/leitura'
 import { apagarSites } from '../helpers/limpa-cena'
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 // Pula até a conversão existir no banco (rascunho aplicado no Step 1, ou a migration pelo `db reset` da CI depois da Tarefa 8,
 // Step 0). Com M2_EM_MIGRATION = true a condição volta a ser só a do banco: migration ausente FALHA, não pula (sem verde falso).
 const pular = skipIfNoLocalDb() || (!M2_EM_MIGRATION && !(await m2NoBanco(PG_URL)))

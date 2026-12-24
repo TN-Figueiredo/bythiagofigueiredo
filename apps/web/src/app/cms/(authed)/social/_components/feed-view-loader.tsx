@@ -44,5 +44,5 @@ export async function FeedViewLoader({ siteId, status }: { siteId: string; statu
     }
   })
 
-  return <FeedGrid items={feedItems} />
+  return <FeedGrid items={feedItems} nowMs={Date.now()} />
 }

@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest'
 import { Client } from 'pg'
 import { randomUUID } from 'node:crypto'
-import { skipIfNoLocalDb } from '../helpers/db-skip'
+import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { travarS4, destravarS4 } from '../helpers/a5-s4-trava'
 import { seedSite, seedYoutubeChannelAndVideo } from '../helpers/db-seed'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
@@ -18,7 +18,7 @@ import { apagarCanais, apagarSites } from '../helpers/limpa-cena'
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 300_000 })
 
-const PG_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+const PG_URL = dbUrlDoTeste()
 const HORA = 3_600_000
 const DIA = 24 * HORA
 
@@ -159,12 +159,12 @@ describe.skipIf(skipIfNoLocalDb())('A5 S4 B6: yt_watch_conciliar (banco local)',
       expect(await motivoRodadasFaltando()).toBe(false)
     })
 
-    it('Phil N1: alvo 1/dia com 1 leitura em 24 h que vira 4/dia: ativo_desde = p_agora e a prova não acende rodadas_faltando', async () => {
+    it('Phil N1: alvo 1/dia com 1 rodada completa em 24 h que vira 4/dia: ativo_desde = p_agora e a prova não acende rodadas_faltando', async () => {
       await inserirAlvo(ytId(1), { porDia: 1, ativoDesde: Date.now() - 3 * DIA, proxima: Date.now() + 14 * HORA })
       await pg.query(`insert into public.yt_watch_readings (site_id, youtube_video_id, lida_em, rodada_id, origem_rede, versao_leitor, http, idioma, titulo_oficial, titulo_oficial_fonte, titulo_exibido, renderers_presentes)
-        values ($1, $2, now() - interval '10 hours', $3, 'vercel', 1, 200, 'pt-BR', 'T', 'videoDetails', 'T', 7)`, [site, ytId(1), randomUUID()])
+        select $1::uuid, $2, now() - interval '10 hours' + n * interval '1 second', $3::uuid, 'vercel', 1, 200, 'pt-BR', 'T', 'videoDetails', 'T', 7 from generate_series(0, 2) n`, [site, ytId(1), randomUUID()])
       await execucoes(30, 1)
-      expect(await motivoRodadasFaltando()).toBe(false) // a 1/dia, 1 leitura em 26 h basta
+      expect(await motivoRodadasFaltando()).toBe(false) // a 1/dia, 1 rodada completa (3 leituras) em 26 h basta
       const agora = Date.now()
       await rpc(agora, [{ site_id: site, youtube_video_id: ytId(1), tipo: 'proprio', motivo_ate: 'janela_propria', coleta_ate: iso(agora + DIA), hora_base_min: 100, rodadas_por_dia: 4 }])
       const a = (await alvoDe(ytId(1)))!

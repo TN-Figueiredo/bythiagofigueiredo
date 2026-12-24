@@ -163,6 +163,7 @@ async function InboxContent({
 
   return (
     <InboxClient
+      nowMs={Date.now()}
       initialNotifications={data.notifications}
       totalCount={data.totalCount}
       unreadCount={data.unreadCount}

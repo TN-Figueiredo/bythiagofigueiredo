@@ -1,5 +1,7 @@
 'use client'
 
+import { useNowMs } from '@/lib/cms/use-now-ms'
+import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 import { useTransition, useState, useRef, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -170,6 +172,7 @@ export function PinButton({ videoId, channelId, pinnedUntil, hasExistingPin }: P
   const [showUnpinConfirm, setShowUnpinConfirm] = useState(false)
   const [customDays, setCustomDays] = useState('')
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const siteTimezone = useSiteTimezone()
   const isPinned = !!pinnedUntil && new Date(pinnedUntil) > new Date()
 
   const closeDropdown = useCallback(() => {
@@ -210,7 +213,7 @@ export function PinButton({ videoId, channelId, pinnedUntil, hasExistingPin }: P
   }
 
   if (isPinned) {
-    const until = new Date(pinnedUntil!).toLocaleDateString('pt-BR', { month: 'short', day: 'numeric' })
+    const until = new Date(pinnedUntil!).toLocaleDateString('pt-BR', { timeZone: siteTimezone, month: 'short', day: 'numeric' })
     return (
       <div className="flex flex-col items-center gap-1">
         <span className="inline-flex items-center rounded-full bg-amber-900/30 px-2 py-0.5 text-xs font-semibold text-amber-400">
@@ -314,11 +317,14 @@ export function PinButton({ videoId, channelId, pinnedUntil, hasExistingPin }: P
   )
 }
 
-export function AbStatusBadge({ test, videoId, isShort }: {
+export function AbStatusBadge({ test, videoId, isShort, nowMs }: {
+  /** Server clock at render time. */
+  nowMs: number
   test: { id: string; status: string; started_at: string | null } | null
   videoId: string
   isShort: boolean
 }) {
+  const now = useNowMs(nowMs)
   if (isShort) return <span className="text-cms-text-muted">—</span>
 
   if (!test) {
@@ -336,7 +342,7 @@ export function AbStatusBadge({ test, videoId, isShort }: {
 
   if (test.status === 'active') {
     const dayCount = test.started_at
-      ? Math.floor((Date.now() - new Date(test.started_at).getTime()) / 86400000)
+      ? Math.floor((now - new Date(test.started_at).getTime()) / 86400000)
       : 0
     return (
       <Link href={href} className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-green-900/30 text-green-400">

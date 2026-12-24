@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
+import { dayProgressInTz } from '@/lib/cms/format-site-datetime'
 import { getSiteContext } from '@/lib/cms/site-context'
 import { requireSiteScope } from '@tn-figueiredo/auth-nextjs/server'
 import { CmsTopbar } from '@tn-figueiredo/cms-ui/client'
@@ -26,7 +27,7 @@ async function ScheduleData({
   const supabase = getSupabaseServiceClient()
   const data = await fetchScheduleData(supabase, siteId, month, timezone)
 
-  return <ScheduleCalendar data={data} />
+  return <ScheduleCalendar data={data} todayProgress={dayProgressInTz(timezone)} />
 }
 
 /* ------------------------------------------------------------------ */

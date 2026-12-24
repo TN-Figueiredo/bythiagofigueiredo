@@ -391,6 +391,8 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
               onClick={async () => {
                 if (!canPublish || publishing) return
                 setPublishing(true)
+                // Saindo da tela, o botão fica travado até a navegação: outro clique criaria um segundo post.
+                let leaving = false
                 try {
                   const scheduledAt = schedMode === 'schedule' && selectedDate && selectedTime
                     ? new Date(`${selectedDate.toISOString().split('T')[0]}T${selectedTime}:00`).toISOString()
@@ -407,17 +409,28 @@ export function CompositorNew({ sourceMode = 'freeform', siteId }: CompositorNew
                   })
                   const result = await createSocialPost(payload)
                   if (result.ok) {
+                    leaving = true
                     // Redirect to post detail when publishing immediately so user can see progress
                     if (schedMode === 'now') {
                       router.push(`/cms/social/${result.data.id}`)
                     } else {
                       router.push('/cms/social')
                     }
+                  } else if ('id' in result) {
+                    // O post já existe: ir ao detalhe (erro e reenvio) evita criar e publicar de novo.
+                    leaving = true
+                    alert(result.error)
+                    router.push(`/cms/social/${result.id}`)
                   } else {
                     alert('Erro ao publicar')
                   }
+                } catch {
+                  // Estouro ou resposta perdida: o post pode existir e ter saído.
+                  leaving = true
+                  alert('Não sei se saiu. Confira em Social e na rede antes de publicar de novo')
+                  router.push('/cms/social')
                 } finally {
-                  setPublishing(false)
+                  if (!leaving) setPublishing(false)
                 }
               }}
               className="inline-flex items-center gap-[7px] rounded-[9px] border px-[15px] py-[9px] text-[13.5px] font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none"

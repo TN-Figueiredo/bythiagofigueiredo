@@ -52,6 +52,7 @@ export function ReadyToPost({
   const [marking, setMarking] = useState(false)
   const [marked, setMarked] = useState(status === 'completed')
   const [downloading, setDownloading] = useState(false)
+  const [markFailed, setMarkFailed] = useState(false)
 
   const activeSlide = allSlides[currentIndex]
   const hasPrev = currentIndex > 0
@@ -75,11 +76,16 @@ export function ReadyToPost({
 
   const handleMarkAsPosted = useCallback(async () => {
     setMarking(true)
+    setMarkFailed(false)
     try {
       const result = await onMarkAsPosted(postId)
       if (result.ok) {
         setMarked(true)
+      } else {
+        setMarkFailed(true)
       }
+    } catch {
+      setMarkFailed(true)
     } finally {
       setMarking(false)
     }
@@ -264,6 +270,10 @@ export function ReadyToPost({
                 ? `Baixar ${total} Imagens`
                 : 'Baixar Imagem'}
           </button>
+        )}
+
+        {markFailed && (
+          <p role="alert" className="text-center text-sm text-red-400">Erro ao atualizar post</p>
         )}
 
         {/* Mark as published */}

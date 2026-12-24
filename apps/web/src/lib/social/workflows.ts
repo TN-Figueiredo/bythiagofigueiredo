@@ -112,10 +112,11 @@ export async function executeWithRetry(
   connection: SocialConnection,
   post: SocialPost,
   publishFn: ISocialProvider,
-  options?: { ogData?: OGTags },
+  options?: { ogData?: OGTags; singleAttempt?: boolean },
 ): Promise<{ status: DeliveryStatus; platformPostId?: string; platformUrl?: string; error?: string; errorType?: ErrorType }> {
   const supabase = getSupabaseServiceClient()
-  const maxAttempts = Math.min(delivery.max_attempts, RETRY_DELAYS.length + 1)
+  const limit = Math.min(delivery.max_attempts, RETRY_DELAYS.length + 1)
+  const maxAttempts = options?.singleAttempt ? Math.min(limit, delivery.attempt + 1) : limit
 
   for (let attempt = delivery.attempt; attempt < maxAttempts; attempt++) {
     try {
@@ -160,13 +161,15 @@ export async function executeWithRetry(
 
               // Update in-memory connection for retry
               connection = { ...connection, access_token_enc: newTokenEnc }
-              continue
+              // Com tentativa única o token fica salvo para o próximo clique.
+              if (!options?.singleAttempt) continue
             }
           } catch {
             // Refresh failed
           }
         }
-        return { status: 'skipped', error: `Auth failed: ${errorMessage}`, errorType }
+        // No "publicar agora" (post já reservado) precisa ser 'failed': só ele mostra o reenvio.
+        return { status: options?.singleAttempt ? 'failed' : 'skipped', error: `Auth failed: ${errorMessage}`, errorType }
       }
 
       // Transient: retry with backoff if not last attempt
@@ -390,12 +393,23 @@ async function prepareStoryDelivery(
 
 export interface PublishOptions {
   ogData?: OGTags
+  /**
+   * A ação de "publicar agora" já reservou o post em 'publishing': pula a guarda e tenta cada entrega
+   * uma vez só (a resposta perdida pode ter publicado; quem decide repetir é a pessoa). O cron nunca passa isto.
+   */
+  alreadyClaimed?: boolean
+}
+
+export interface PublishOutcome {
+  status: PostStatus
+  /** Primeiro erro de entrega, quando houve. */
+  error?: string
 }
 
 export async function publishSocialPost(
   post: SocialPostWithSlides,
   options?: PublishOptions,
-): Promise<void> {
+): Promise<PublishOutcome | null> {
   const supabase = getSupabaseServiceClient()
 
   try {
@@ -403,15 +417,17 @@ export async function publishSocialPost(
     // Only transition if status is still 'draft' or 'scheduled'.
     // If a concurrent call already moved it to 'publishing', maybeSingle() returns
     // null and we return early — idempotent, no double-publish.
-    const { data: locked } = await supabase
-      .from('social_posts')
-      .update({ status: 'publishing' as PostStatus, updated_at: new Date().toISOString() })
-      .eq('id', post.id)
-      .or('status.eq.draft,status.eq.scheduled')
-      .select('id')
-      .maybeSingle()
+    if (!options?.alreadyClaimed) {
+      const { data: locked } = await supabase
+        .from('social_posts')
+        .update({ status: 'publishing' as PostStatus, updated_at: new Date().toISOString() })
+        .eq('id', post.id)
+        .or('status.eq.draft,status.eq.scheduled')
+        .select('id')
+        .maybeSingle()
 
-    if (!locked) return
+      if (!locked) return null
+    }
 
     // Step 2: Get pending deliveries
     let { data: deliveries, error: delError } = await supabase
@@ -468,7 +484,7 @@ export async function publishSocialPost(
           level: 'error',
           tags: { ...SENTRY_TAG, action: 'publishSocialPost:noDeliveries', postId: post.id },
         })
-        return
+        return { status: 'failed', error: 'Nenhuma entrega para publicar' }
       }
     }
 
@@ -557,44 +573,33 @@ export async function publishSocialPost(
             const metaMod = await import('@tn-figueiredo/social/providers/meta')
             const token = createDecryptor()(pageToken)
 
-            const MAX_MULTI_RETRIES = 3
-            for (let attempt = 0; attempt < MAX_MULTI_RETRIES; attempt++) {
-              try {
-                const multiResults = await metaMod.publishMultiSlideStory(igUserId, token, mediaUrls, 100)
-                const firstResult = multiResults[0]
-                return {
-                  deliveryId: delivery.id,
-                  mediaUrls,
-                  status: 'published' as DeliveryStatus,
-                  platformPostId: firstResult?.id,
-                  platformUrl: firstResult?.url,
-                }
-              } catch (retryErr) {
-                const errorType = classifyError(retryErr)
-                if (errorType === 'permanent' || attempt === MAX_MULTI_RETRIES - 1) {
-                  return {
-                    deliveryId: delivery.id,
-                    status: 'failed' as DeliveryStatus,
-                    error: retryErr instanceof Error ? retryErr.message : String(retryErr),
-                    errorType,
-                  }
-                }
-                await sleep(RETRY_DELAYS[attempt] ?? 5000)
+            // Uma tentativa só: repetir recomeça da primeira tela e solta cópias.
+            try {
+              const multiResults = await metaMod.publishMultiSlideStory(igUserId, token, mediaUrls, 100)
+              const firstResult = multiResults[0]
+              return {
+                deliveryId: delivery.id,
+                mediaUrls,
+                status: 'published' as DeliveryStatus,
+                platformPostId: firstResult?.id,
+                platformUrl: firstResult?.url,
               }
-            }
-            return {
-              deliveryId: delivery.id,
-              status: 'failed' as DeliveryStatus,
-              error: 'Max multi-slide retry attempts exceeded',
-              errorType: 'transient' as ErrorType,
+            } catch (multiErr) {
+              return {
+                deliveryId: delivery.id,
+                status: 'failed' as DeliveryStatus,
+                error: multiErr instanceof Error ? multiErr.message : String(multiErr),
+                errorType: classifyError(multiErr),
+              }
             }
           }
 
           const provider = await getProvider(delivery.provider)
 
-          const providerOptions = delivery.provider === 'bluesky' && options?.ogData
-            ? { ogData: options.ogData }
-            : undefined
+          const providerOptions = {
+            ogData: delivery.provider === 'bluesky' ? options?.ogData : undefined,
+            singleAttempt: options?.alreadyClaimed,
+          }
 
           const result = await executeWithRetry(
             delivery,
@@ -622,12 +627,14 @@ export async function publishSocialPost(
     let publishedCount = 0
     let failedCount = 0
     const mergedMediaUrls: string[] = []
+    let firstError: string | undefined
 
     for (let i = 0; i < results.length; i++) {
       const settledResult = results[i]!
 
       if (settledResult.status === 'rejected') {
         failedCount++
+        firstError ??= settledResult.reason instanceof Error ? settledResult.reason.message : String(settledResult.reason)
         const rejectedDelivery = typedDeliveries[i]
         if (rejectedDelivery) {
           const reason = settledResult.reason
@@ -650,7 +657,10 @@ export async function publishSocialPost(
 
       if ('platformPostId' in result && result.platformPostId) update.platform_post_id = result.platformPostId
       if ('platformUrl' in result && result.platformUrl) update.platform_url = result.platformUrl
-      if (result.error) update.last_error = result.error
+      if (result.error) {
+        update.last_error = result.error
+        firstError ??= result.error
+      }
       if (result.errorType) update.error_type = result.errorType
       if (result.status === 'published') {
         update.published_at = new Date().toISOString()
@@ -738,6 +748,8 @@ export async function publishSocialPost(
         })
       })
     }
+
+    return { status: postStatus, error: firstError }
   } catch (err) {
     Sentry.captureException(err, {
       tags: { ...SENTRY_TAG, action: 'publishSocialPost', postId: post.id },
@@ -747,5 +759,7 @@ export async function publishSocialPost(
       .from('social_posts')
       .update({ status: 'failed' as PostStatus, updated_at: new Date().toISOString() })
       .eq('id', post.id)
+
+    return { status: 'failed', error: err instanceof Error ? err.message : String(err) }
   }
 }
