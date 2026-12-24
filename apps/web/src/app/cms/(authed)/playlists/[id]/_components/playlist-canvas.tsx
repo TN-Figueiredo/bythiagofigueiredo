@@ -170,8 +170,12 @@ export function PlaylistCanvas({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isSavingRef = useRef(false)
   const retryCountRef = useRef(0)
-  // A failure with nothing to send again (edge not created, edge count not read).
+  // A failure with nothing to send again that the person has to act on.
   const actionFailedRef = useRef(false)
+  // Items whose position the server refused because they are not there.
+  const refusedItemIdsRef = useRef<string[]>([])
+  // An action with no answer: the screen may differ from the server until it is read again.
+  const unreadRef = useRef(false)
   const actionsInFlightRef = useRef(0)
   // Removed by the person and not undone.
   const removedItemIdsRef = useRef(new Set<string>())
@@ -265,11 +269,31 @@ export function PlaylistCanvas({
 
   // "saved" only with an empty queue, nothing in flight and no open failure.
   const settle = useCallback(() => {
-    if (actionFailedRef.current) setSaveState('error')
+    // A refusal about an item whose removal the server confirmed leaves nothing to redo.
+    const refused = refusedItemIdsRef.current.some(id => !deletedItemIdsRef.current.has(id))
+    if (actionFailedRef.current || refused || unreadRef.current) setSaveState('error')
     else if (isSavingRef.current || actionsInFlightRef.current > 0) setSaveState('saving')
     else if (hasPending(pendingDeltaRef.current)) setSaveState(saveTimerRef.current && retryCountRef.current === 0 ? 'saving' : 'error')
     else setSaveState('saved')
   }, [])
+
+  // A new graph from the server: what an unanswered action did is on screen now.
+  useEffect(() => {
+    if (!unreadRef.current) return
+    unreadRef.current = false
+    settle()
+  }, [graph, settle])
+
+  const readServer = useCallback(() => {
+    unreadRef.current = true
+    if (navigator.onLine) router.refresh()
+  }, [router])
+
+  useEffect(() => {
+    const retry = () => { if (unreadRef.current) router.refresh() }
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [router])
 
   // The server removed these. An undo made meanwhile no longer holds.
   const confirmRemovals = useCallback((itemIds: string[], edgeIds: string[]) => {
@@ -346,7 +370,7 @@ export function PlaylistCanvas({
     // "not_found": the server stored every part that still exists; sending again cannot help.
     const refused = !result.ok && result.error === 'not_found'
     if (refused) {
-      actionFailedRef.current = true
+      refusedItemIdsRef.current = payload.itemsUpserted.map(i => i.id)
       router.refresh()
     }
 
@@ -376,6 +400,7 @@ export function PlaylistCanvas({
   const scheduleSave = useCallback(() => {
     retryCountRef.current = 0
     actionFailedRef.current = false
+    refusedItemIdsRef.current = []
     const integrity = checkGraphIntegrity(state.items, state.edges)
     if (!integrity.valid) {
       actionFailedRef.current = true
@@ -389,6 +414,7 @@ export function PlaylistCanvas({
   // Runs one direct action of the person, keeping "saved" off while it is in flight.
   const runAction = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
     actionFailedRef.current = false
+    refusedItemIdsRef.current = []
     actionsInFlightRef.current++
     setSaveState('saving')
     try {
@@ -396,11 +422,6 @@ export function PlaylistCanvas({
     } finally {
       actionsInFlightRef.current--
     }
-  }, [])
-
-  const failAction = useCallback(() => {
-    actionFailedRef.current = true
-    setSaveState('error')
   }, [])
 
   // A removal already applied on screen that the server did not confirm goes to the queue,
@@ -492,8 +513,9 @@ export function PlaylistCanvas({
         router.refresh()
         settle()
       } else if (!result.ok) {
-        failAction()
-        if (result.error === 'unavailable') router.refresh()
+        toast.error("Couldn't connect these items. Try again.", { id: 'connect-failed' })
+        if (result.error === 'unavailable') readServer()
+        settle()
       } else {
         settle()
         const newEdge: PlaylistEdgeRow = {
@@ -514,7 +536,7 @@ export function PlaylistCanvas({
         dispatch({ type: 'ADD_EDGE', edge: newEdge })
       }
     },
-    [edgeSelector, onCreateEdge, siteId, graph.playlist.id, pushSnapshot, state, runAction, failAction, settle, router],
+    [edgeSelector, onCreateEdge, siteId, graph.playlist.id, pushSnapshot, state, runAction, settle, readServer, router],
   )
 
   // ── Selection ────────────────────────────────────────────────────────
@@ -556,8 +578,10 @@ export function PlaylistCanvas({
       if (!item) return
 
       const result = await runAction(() => onGetItemEdgeCount(siteId, graph.playlist.id, itemId).catch(unavailable))
+      // Only a read failed: nothing changed here or there.
       if (!result.ok) {
-        failAction()
+        toast.error("Couldn't remove this item. Try again.", { id: 'remove-failed' })
+        settle()
         return
       }
 
@@ -580,7 +604,7 @@ export function PlaylistCanvas({
       else queueRemovals([itemId], [])
       settle()
     },
-    [isPreviewMode, state, siteId, graph.playlist.id, onGetItemEdgeCount, onRemoveItem, pushSnapshot, runAction, failAction, settle, markItemRemoved, queueRemovals, confirmRemovals],
+    [isPreviewMode, state, siteId, graph.playlist.id, onGetItemEdgeCount, onRemoveItem, pushSnapshot, runAction, settle, markItemRemoved, queueRemovals, confirmRemovals],
   )
 
   const confirmCascadeRemove = useCallback(async () => {
@@ -965,6 +989,8 @@ export function PlaylistCanvas({
       clearHistory()
       retryCountRef.current = 0
       actionFailedRef.current = false
+      refusedItemIdsRef.current = []
+      unreadRef.current = false
       settle()
       isPreviewModeRef.current = false
       setIsPreviewMode(false)
@@ -1148,25 +1174,30 @@ export function PlaylistCanvas({
   const cameraRef = useRef(camera)
   cameraRef.current = camera
 
+  // The camera position is secondary: a save that fails is dropped without a word.
+  const saveViewport = useCallback((viewport: Parameters<typeof onSaveViewport>[2]) => {
+    void onSaveViewport(graph.playlist.id, siteId, viewport).catch(() => {})
+  }, [graph.playlist.id, siteId, onSaveViewport])
+
   useEffect(() => {
     if (viewportTimerRef.current) clearTimeout(viewportTimerRef.current)
     viewportTimerRef.current = setTimeout(() => {
-      onSaveViewport(graph.playlist.id, siteId, camera)
+      saveViewport(camera)
     }, 2000)
     return () => {
       if (viewportTimerRef.current) clearTimeout(viewportTimerRef.current)
     }
-  }, [camera, graph.playlist.id, siteId, onSaveViewport])
+  }, [camera, saveViewport])
 
   useEffect(() => {
     function handleBeforeUnload() {
-      onSaveViewport(graph.playlist.id, siteId, cameraRef.current)
+      saveViewport(cameraRef.current)
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload)
     }
-  }, [graph.playlist.id, siteId, onSaveViewport])
+  }, [saveViewport])
 
   // ── Flush on unmount ─────────────────────────────────────────────────
 
