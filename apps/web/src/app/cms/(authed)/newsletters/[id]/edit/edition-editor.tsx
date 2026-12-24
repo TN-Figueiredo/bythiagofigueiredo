@@ -230,7 +230,7 @@ export function EditionEditor({
   }
   useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
   const confirmLeave = useWarnUncreated(
-    isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || hasHtmlText(contentHtml)),
+    isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || notes.trim() !== '' || hasHtmlText(contentHtml)),
   )
 
   // ── Ephemeral creation ────────────────────────────────────────────────────

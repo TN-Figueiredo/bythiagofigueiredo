@@ -72,6 +72,8 @@ export function useWarnUncreated(active: boolean): () => boolean {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const link = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
       if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return
+      // Link dentro do texto em edição não navega: não há saída a confirmar.
+      if (link.closest('[contenteditable="true"]')) return
       const url = new URL(link.href, window.location.href)
       if (url.pathname === window.location.pathname && url.search === window.location.search) return
       if (window.confirm(UNCREATED_MESSAGE)) return

@@ -77,6 +77,7 @@ import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-
 import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
 import { NewPostWithPipelineSource } from '@/app/cms/(authed)/blog/new/new-post-with-pipeline-source'
 import { toast } from 'sonner'
+import { getCmsEditorLabels } from '@/app/cms/(authed)/blog/_shared/labels'
 
 function deferred<T>() {
   let resolve!: (v: T) => void
@@ -451,6 +452,46 @@ describe('item novo: sair com texto e sem id avisa', () => {
     await act(async () => { fireEvent.click(document.querySelector('a[href^="/cms/"]')!) })
     expect(confirm).toHaveBeenCalled()
     expect(router.back).not.toHaveBeenCalled()
+  })
+
+  it.each(screens)('%s: link dentro do texto do editor não pergunta', async (_kind, screenNew) => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(screenNew())
+    change(body(), 'só o corpo')
+    link?.remove()
+    const editor = document.body.appendChild(document.createElement('div'))
+    editor.setAttribute('contenteditable', 'true')
+    editor.innerHTML = '<a href="/x"><strong>x</strong></a>'
+    // O jsdom não navega: o link fica só no editor, como no TipTap com openOnClick:false.
+    expect(fireEvent.click(editor.querySelector('strong')!)).toBe(true)
+    editor.remove()
+    expect(confirm).not.toHaveBeenCalled()
+    window.history.replaceState(null, '', '/')
+  })
+
+  const fillSeo = (placeholder: string) => async () => {
+    await click('Customize')
+    change(screen.getByPlaceholderText(placeholder), 'só este campo')
+  }
+  it.each([
+    ['blog: meta título', postNew, fillSeo('Leave empty to use post title')],
+    ['blog: meta descrição', postNew, fillSeo('Leave empty to use excerpt')],
+    ['blog: notas', postNew, async () => {
+      const list = screen.getByText(getCmsEditorLabels().notes).parentElement!
+      const add = list.querySelector('button')!
+      await act(async () => { fireEvent.click(add) })
+      // Item em branco ainda não é texto.
+      expect(unload()).toBe(false)
+      change(list.querySelector('input')!, 'só este campo')
+    }],
+    ['newsletter: notas', () => newsletter(null), async () => {
+      change(screen.getByPlaceholderText('Internal notes (not included in email)'), 'só este campo')
+    }],
+  ] as const)('%s preenchido sozinho avisa', async (_name, screenNew, fill) => {
+    render(screenNew())
+    expect(unload()).toBe(false)
+    await fill()
+    expect(unload()).toBe(true)
   })
 
   it.each(screens)('%s: depois de criado, não pergunta', async (kind) => {

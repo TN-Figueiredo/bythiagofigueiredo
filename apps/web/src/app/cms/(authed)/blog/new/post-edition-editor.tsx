@@ -680,7 +680,9 @@ export function PostEditionEditor({
     if (await flushBeforeLeave()) router.push(url)
   }
   useReopenCreated('blog', !existingPostId, postId, (id) => router.replace(`/cms/blog/${id}/edit`))
-  const uncreatedText = isEphemeral && (title.trim() !== '' || excerpt.trim() !== '' || hasHtmlText(contentHtml))
+  const uncreatedText = isEphemeral && (
+    [title, excerpt, metaTitle, metaDescription, ...notes].some((v) => v.trim() !== '') || hasHtmlText(contentHtml)
+  )
   const confirmLeave = useWarnUncreated(uncreatedText)
 
   const draftState: DraftState = createdHere ? 'created' : uncreatedText ? 'text' : 'empty'
