@@ -109,7 +109,8 @@ describe('social: dates hydrate in the site timezone', () => {
         onDisconnect={vi.fn() as never}
         connections={[{
           id: 'c', provider: 'facebook', provider_account_name: 'N', connected_at: '2026-12-31T16:00:00Z',
-          token_expires_at: '2027-02-28T16:00:00Z', renews_automatically: false, metadata: {},
+          // 28 Feb 16:00 UTC, already 1 March in Tokyo (counted from the pinned clock).
+          token_expires_at: new Date(NOW_MS + 66 * 86_400_000 + (15 * 60 + 27) * 60_000).toISOString(), renews_automatically: false, metadata: {},
         }] as never}
       />,
     )
