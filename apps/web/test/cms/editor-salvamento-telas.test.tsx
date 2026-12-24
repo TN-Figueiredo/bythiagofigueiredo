@@ -765,3 +765,16 @@ describe('newsletter: o tipo gravado deixa de ser reenviado', () => {
     expect((nl.saveEdition.mock.calls[1]![1] as Record<string, unknown>).newsletter_type_id).toBeUndefined()
   })
 })
+
+describe('blog/[id]: idioma com texto e sem título', () => {
+  it('a troca pede o título em vez de um erro genérico', async () => {
+    const m = await mountLang('draft', { pt: { title: 'Antigo', slug: 'a' }, en: { title: '', slug: '' } })
+    await m.toEn()
+    await m.dispatch({ type: 'SET_EXCERPT', excerpt: 'texto' })
+    await m.toPt()
+
+    expect(m.lang()).toBe('en')
+    expect(m.save).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Dê um título a este idioma antes de trocar.')
+  })
+})

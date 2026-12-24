@@ -82,6 +82,11 @@ export function LangToggle() {
   // Trocar de idioma descarta o que não foi gravado do atual: grava antes.
   async function leaveLang(change: () => void) {
     if (!hasUnsavedChanges) return change()
+    // Sem título o servidor recusa: dizer o que falta.
+    if (!state.content[state.activeLang]?.title.trim()) {
+      toast.error('Dê um título a este idioma antes de trocar.')
+      return
+    }
     // Publicado: gravar aqui poria no ar um texto sem a confirmação.
     if (state.shared.status === 'published') {
       toast.error('Salve antes de trocar de idioma.')
