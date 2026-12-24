@@ -25,8 +25,10 @@ interface AutosaveReturn {
   /** `untilLatest: false`: grava só o texto deste chamado, sem levar o digitado depois. */
   forceSave: (data: Record<string, unknown>, opts?: { untilLatest?: boolean }) => Promise<{ ok: boolean }>
   setHasUnsavedChanges: (v: boolean) => void
-  /** Larga o envio pendente sem mandá-lo; o texto fica em cópia local. */
-  discard: () => void
+  /** Larga o envio pendente sem mandá-lo; o texto fica em cópia local, salvo `keepCopy: false`. */
+  discard: (opts?: { keepCopy?: boolean }) => void
+  /** Há texto não aceito pelo servidor (debounce, fila ou em voo)? Vale já no mesmo instante da tecla. */
+  isDirty: () => boolean
   /** Resolve quando não há envio em andamento nem na fila. */
   whenIdle: () => Promise<void>
   needsConfirmation: boolean
@@ -101,6 +103,8 @@ export function useAutosave({
   const mountedRef = useRef(true)
   // A cópia antiga não pôde ser movida: a chave ativa não pode ser tocada.
   const keepDraftRef = useRef(false)
+  // Versão descartada pela pessoa: um envio anterior a ela não volta a gravar cópia local.
+  const droppedRef = useRef(0)
   const optionsRef = useRef({ editionId, saveFn, enabled, maxRetries, mode })
   optionsRef.current = { editionId, saveFn, enabled, maxRetries, mode }
   const getPayloadRef = useRef(getPayload)
@@ -199,6 +203,7 @@ export function useAutosave({
         return { ok: true, stale }
       }
 
+      if (version < droppedRef.current) return { ok: false }
       saveDraft(id, latestRef.current ?? data)
       setState('error')
       // Edição mais nova manda: o debounce ou a fila cuidam dela.
@@ -277,12 +282,12 @@ export function useAutosave({
     setNeedsConfirmation(false)
   }, [])
 
-  const discard = useCallback(() => {
+  const discard = useCallback(({ keepCopy = true }: { keepCopy?: boolean } = {}) => {
     clearDebounce()
     clearRetry()
     const id = optionsRef.current.editionId
     if (id && latestRef.current) {
-      try {
+      if (keepCopy) try {
         localStorage.setItem(`${LS_RECOVERED_PREFIX}${id}-${Date.now()}`, JSON.stringify(latestRef.current))
       } catch {
         /* cheio ou bloqueado: o texto segue na tela */
@@ -292,6 +297,7 @@ export function useAutosave({
     latestRef.current = null
     confirmedRef.current = null
     versionRef.current++
+    if (!keepCopy) droppedRef.current = versionRef.current
     setNeedsConfirmation(false)
     setHasUnsavedChanges(false)
     setState('saved')
@@ -300,6 +306,8 @@ export function useAutosave({
   const whenIdle = useCallback(async () => {
     while (runningRef.current) await (queuedRef.current ?? runningRef.current)
   }, [])
+
+  const isDirty = useCallback(() => dirtyRef.current, [])
 
   // Mode transition effects
   const prevModeRef = useRef(mode)
@@ -379,7 +387,7 @@ export function useAutosave({
   return {
     state, lastSavedAt, hasUnsavedChanges,
     scheduleSave, saveNow, forceSave,
-    setHasUnsavedChanges, discard, whenIdle,
+    setHasUnsavedChanges, discard, isDirty, whenIdle,
     needsConfirmation, confirmSave, cancelSave,
     mode,
   }

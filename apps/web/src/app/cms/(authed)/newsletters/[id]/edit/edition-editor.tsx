@@ -21,7 +21,7 @@ import { useAutosave, writeDraft } from '../../../_shared/editor/use-autosave'
 import { useReopenCreated, useWarnUncreated, hasHtmlText, LEAVE_FAILED_MESSAGE } from '../../../_shared/editor/new-item-leave'
 import { AutosaveIndicator } from '../../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../../_shared/editor/save-bar'
-import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
+import { NavigationGuard, inEditableText } from '../../../_shared/editor/navigation-guard'
 import { ReadOnlyOverlay } from '../../../_shared/editor/read-only-overlay'
 import { DeleteConfirmModal } from '../../../_shared/editor/delete-confirm-modal'
 import { MoreMenu } from '../../../_shared/editor/more-menu'
@@ -188,7 +188,7 @@ export function EditionEditor({
     return result
   }, [editionId])
 
-  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, mode: currentSaveMode } = useAutosave({
+  const { state: saveState, lastSavedAt, hasUnsavedChanges, scheduleSave, saveNow: saveImmediate, forceSave, isDirty, discard, mode: currentSaveMode } = useAutosave({
     editionId,
     saveFn,
     enabled: !isReadOnly && !isEphemeral,
@@ -514,6 +514,17 @@ export function EditionEditor({
     }
   }, [editionId, forceSave])
 
+  const navigationGuard = (
+    <NavigationGuard
+      hasUnsavedChanges={hasUnsavedChanges}
+      onSave={handleGuardSave}
+      onDiscard={() => discard({ keepCopy: false })}
+      holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
+      askOnLinks={saveMode !== 'auto'}
+      waitingLabel="Saving before leaving…"
+    />
+  )
+
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -581,7 +592,7 @@ export function EditionEditor({
   if (showPreview && editionId) {
     return (
       <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
-        <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
+        {navigationGuard}
         <EmailPreview
           editionId={editionId}
           renderPreview={renderEmailPreview}
@@ -601,7 +612,7 @@ export function EditionEditor({
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
-      <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
+      {navigationGuard}
 
       {/* ── Top bar ────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between h-12 px-4 border-b border-[#1f2937] bg-[#030712] shrink-0 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap">
@@ -610,8 +621,9 @@ export function EditionEditor({
           <Link
             href="/cms/newsletters?tab=editorial"
             onClick={(e) => {
+              // Texto pendente: a NavigationGuard segura o clique antes deste onClick.
               e.preventDefault()
-              void flushBeforeLeave().then((ok) => { if (ok) router.back() })
+              router.back()
             }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >

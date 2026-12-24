@@ -61,7 +61,9 @@ export const hasHtmlText = (html: string) => /<img\b/i.test(html) || html.replac
  * Sem id não há autosave nem cópia local: enquanto há texto, fechar, recarregar ou clicar num
  * link pergunta antes. Devolve a mesma pergunta para as saídas por código.
  */
-export function useWarnUncreated(active: boolean): () => boolean {
+export function useWarnUncreated(active: boolean, onLeave?: () => void): () => boolean {
+  const onLeaveRef = useRef(onLeave)
+  onLeaveRef.current = onLeave
   useEffect(() => {
     if (!active) return
     function handleBeforeUnload(e: BeforeUnloadEvent) {
@@ -76,7 +78,10 @@ export function useWarnUncreated(active: boolean): () => boolean {
       if (link.closest('[contenteditable="true"]')) return
       const url = new URL(link.href, window.location.href)
       if (url.pathname === window.location.pathname && url.search === window.location.search) return
-      if (window.confirm(UNCREATED_MESSAGE)) return
+      if (window.confirm(UNCREATED_MESSAGE)) {
+        onLeaveRef.current?.()
+        return
+      }
       e.preventDefault()
       e.stopPropagation()
     }
@@ -89,5 +94,10 @@ export function useWarnUncreated(active: boolean): () => boolean {
     }
   }, [active])
 
-  return useCallback(() => !active || window.confirm(UNCREATED_MESSAGE), [active])
+  return useCallback(() => {
+    if (!active) return true
+    const leave = window.confirm(UNCREATED_MESSAGE)
+    if (leave) onLeaveRef.current?.()
+    return leave
+  }, [active])
 }

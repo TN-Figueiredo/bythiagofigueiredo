@@ -37,7 +37,10 @@ export interface VideoData {
    */
   saveRoteiro: (lang: 'pt' | 'en', content: RoteiroContentV3, opts?: { force?: boolean }) => Promise<void>
   hasUnsavedChanges: boolean
-  saveAll: () => Promise<void>
+  /** false (ou void, em quem não informa) — ver editor-client. */
+  saveAll: () => Promise<boolean | void>
+  /** Vale já no clique, antes de um novo render: edição sem resposta, em voo ou recusada. */
+  hasPendingChanges?: () => boolean
   autosaveState: 'saving' | 'saved' | 'unsaved' | 'error' | 'offline'
 
   // --- P3: Pós / Publicação / gating wiring (§5.5) ---

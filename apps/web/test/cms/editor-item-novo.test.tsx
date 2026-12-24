@@ -360,7 +360,9 @@ describe('item novo: navegação pedida pela pessoa grava antes', () => {
     await run()
     await tick()
     expect(done).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/still on this page/))
+    // O link "Hub" é barrado pela NavigationGuard (diálogo); as ações por código avisam por toast.
+    if (name === 'Hub') expect(screen.getByRole('dialog', { name: 'Alterações não salvas' })).toBeTruthy()
+    else expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/still on this page/))
     stayed()
   })
 })

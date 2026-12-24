@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState } from 'react'
+import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState, useRef } from 'react'
 import { AutosaveGate, useAutosaveGateRef } from './use-autosave'
 import type { RoteiroContentV3 } from '@/lib/pipeline/roteiro-schemas'
 import type { SectionData } from '@/lib/pipeline/sections'
@@ -136,12 +136,28 @@ export function VideoEditorClient({
     await hook.save()
   }, [ideiaPt, ideiaEn, canEditRef])
 
-  const saveTitle = useCallback(async (lang: 'pt' | 'en', title: string) => {
-    if (!canEditRef.current) return // view mode / published lock — never persist content
-    const res = await saveVideoTitle(initialState.itemId, lang, title, version)
-    if (res.ok) setVersion(res.version)
-    setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
-  }, [initialState.itemId, version, canEditRef])
+  // O título não passa pelas seções: o que ainda não foi aceito fica aqui.
+  const titlePendingRef = useRef<Partial<Record<'pt' | 'en', string>>>({})
+  const titleRunningRef = useRef<Partial<Record<'pt' | 'en', Promise<void>>>>({})
+  const versionRef = useRef(version)
+  versionRef.current = version
+
+  const saveTitle = useCallback((lang: 'pt' | 'en', title: string) => {
+    if (!canEditRef.current) return Promise.resolve() // view mode / published lock — never persist content
+    titlePendingRef.current[lang] = title
+    const running = (async () => {
+      // Falhou (recusa ou exceção): segue pendente, e a saída da tela tenta de novo.
+      const res = await saveVideoTitle(initialState.itemId, lang, title, versionRef.current).catch(() => null)
+      if (res?.ok) {
+        setVersion(res.version)
+        versionRef.current = res.version
+        if (titlePendingRef.current[lang] === title) delete titlePendingRef.current[lang]
+      }
+      setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
+    })()
+    titleRunningRef.current[lang] = running
+    return running
+  }, [initialState.itemId, canEditRef])
 
   const saveRoteiro = useCallback(async (lang: 'pt' | 'en', content: RoteiroContentV3, opts?: { force?: boolean }) => {
     // CREATE-from-empty path passes { force: true }: the seed is dispatched in the SAME tick as
@@ -210,13 +226,24 @@ export function VideoEditorClient({
 
   const anyDirty = ideiaPt.isDirty || ideiaEn.isDirty || roteiroPt.isDirty || roteiroEn.isDirty || postprodPt.isDirty || postprodEn.isDirty || publishPt.isDirty || publishEn.isDirty
   const anySaving = ideiaPt.isSaving || ideiaEn.isSaving || roteiroPt.isSaving || roteiroEn.isSaving || postprodPt.isSaving || postprodEn.isSaving || publishPt.isSaving || publishEn.isSaving
+  const sections = [ideiaPt, ideiaEn, roteiroPt, roteiroEn, postprodPt, postprodEn, publishPt, publishEn]
+  const sectionsRef = useRef(sections)
+  sectionsRef.current = sections
+  const hasPendingChanges = useCallback(
+    () => sectionsRef.current.some((s) => s.isPending()) || Object.keys(titlePendingRef.current).length > 0,
+    [],
+  )
+  /** false: sobrou mudança sem gravar. */
   const saveAll = useCallback(async () => {
-    if (!canEditRef.current) return // ⌘S / nav-guard flush — view mode / published lock never persists
-    await Promise.all([
-      ideiaPt.save(), ideiaEn.save(), roteiroPt.save(), roteiroEn.save(),
-      postprodPt.save(), postprodEn.save(), publishPt.save(), publishEn.save(),
-    ])
-  }, [ideiaPt, ideiaEn, roteiroPt, roteiroEn, postprodPt, postprodEn, publishPt, publishEn, canEditRef])
+    if (!canEditRef.current) return !hasPendingChanges() // ⌘S / nav-guard flush — view mode / published lock never persists
+    const titles = (['pt', 'en'] as const).map(async (lang) => {
+      await titleRunningRef.current[lang]
+      const title = titlePendingRef.current[lang]
+      if (title !== undefined) await saveTitle(lang, title)
+    })
+    await Promise.all([...sectionsRef.current.map((s) => s.save()), ...titles])
+    return !hasPendingChanges()
+  }, [saveTitle, hasPendingChanges, canEditRef])
 
   // Live section-content map (unwrapped) keyed by getSectionKey output — StageBody reads
   // postprod_<lang>/publish_<lang> off this and parses the content with the section schemas.
@@ -245,6 +272,7 @@ export function VideoEditorClient({
     saveRoteiro,
     appendSiblings,
     hasUnsavedChanges: anyDirty,
+    hasPendingChanges,
     saveAll,
     autosaveState: anySaving ? 'saving' : anyDirty ? 'unsaved' : 'saved',
     sections: sectionsContent,
@@ -256,7 +284,7 @@ export function VideoEditorClient({
     publishVideo,
   }), [
     ideia, roteiro, versions, initial.pillar, initial.durationRange, saveIdeia, saveTitle, saveRoteiro, appendSiblings,
-    anyDirty, anySaving, saveAll, sectionsContent, initial.abJoinFacts, initial.winnerVariantId,
+    anyDirty, anySaving, hasPendingChanges, saveAll, sectionsContent, initial.abJoinFacts, initial.winnerVariantId,
     savePostprod, savePublish, advanceToRecorded, publishVideo,
   ])
 
