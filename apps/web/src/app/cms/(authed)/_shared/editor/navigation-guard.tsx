@@ -16,12 +16,17 @@ interface NavigationGuardProps {
    * `onSave`. A gravação disparada depois da troca de tela vai para o endereço de destino e é
    * recusada (o Next reencaminha a action com outro Host, e o middleware resolve outro site).
    */
-  holdLinksWhen?: () => boolean
+  holdLinksWhen?: (link: HTMLAnchorElement) => boolean
+  /** Com mudança pendente, o clique num link pergunta na hora, sem gravar sozinho (manual, no ar). */
+  askOnLinks?: boolean
   /** Anúncio da espera para leitor de tela, no idioma dos avisos da tela. */
   waitingLabel?: string
 }
 
 const HOLD_LIMIT_MS = 4_000
+
+/** Link dentro do texto em edição: clicar nele não é sair da tela. */
+export const inEditableText = (a: Element) => a.closest('[contenteditable="true"]') !== null
 
 /** O link que este clique seguiria para outra tela desta aba, se houver. */
 function leavingLink(e: MouseEvent): HTMLAnchorElement | null {
@@ -33,7 +38,7 @@ function leavingLink(e: MouseEvent): HTMLAnchorElement | null {
   return to.pathname === window.location.pathname && to.search === window.location.search ? null : a
 }
 
-export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLinksWhen, waitingLabel = 'Salvando antes de sair…' }: NavigationGuardProps) {
+export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLinksWhen, askOnLinks, waitingLabel = 'Salvando antes de sair…' }: NavigationGuardProps) {
   const [showDialog, setShowDialog] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -46,8 +51,8 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
   // Liberado: a troca de endereço do link já esperado passa direto, até o próximo clique.
   const releasedRef = useRef(false)
   const replayingRef = useRef(false)
-  const holdRef = useRef({ holdLinksWhen, onSave })
-  holdRef.current = { holdLinksWhen, onSave }
+  const holdRef = useRef({ holdLinksWhen, onSave, askOnLinks })
+  holdRef.current = { holdLinksWhen, onSave, askOnLinks }
 
   const follow = useCallback((a: HTMLAnchorElement) => {
     heldLinkRef.current = null
@@ -66,13 +71,17 @@ export function NavigationGuard({ hasUnsavedChanges, onSave, onDiscard, holdLink
       const a = leavingLink(e)
       if (!a) return
       releasedRef.current = false
-      const { holdLinksWhen: pending, onSave: save } = holdRef.current
-      if (!pending?.()) return
+      const { holdLinksWhen: pending, onSave: save, askOnLinks: ask } = holdRef.current
+      if (!pending?.(a)) return
       e.preventDefault()
       e.stopPropagation()
       // Um segundo clique durante a espera só troca o destino.
       heldLinkRef.current = a
       if (holdingRef.current) return
+      if (ask) {
+        setShowDialog(true)
+        return
+      }
       holdingRef.current = true
       setWaiting(true)
       let ok = false

@@ -19,7 +19,7 @@ import { VideoEdBar } from './ed-bar'
 import { VidStages } from './vid-stages'
 import { FocusExit } from './focus-exit'
 import { useEdBarHeight } from './use-ed-bar-height'
-import { NavigationGuard } from '@/app/cms/(authed)/_shared/editor/navigation-guard'
+import { NavigationGuard, inEditableText } from '@/app/cms/(authed)/_shared/editor/navigation-guard'
 import { useVideoData } from './data-context'
 import { LockedStage } from './stages/locked-stage'
 import { PosStage } from './stages/pos-stage'
@@ -349,7 +349,17 @@ export function EditorShell() {
           : data.autosaveState === 'offline' ? 'Sem conexão — salvo localmente'
           : ''}
       </div>
-      <NavigationGuard hasUnsavedChanges={data.hasUnsavedChanges} onSave={async () => { await data.saveAll() }} />
+      <NavigationGuard
+        hasUnsavedChanges={data.hasUnsavedChanges}
+        onSave={async () => ({ ok: (await data.saveAll()) !== false })}
+        holdLinksWhen={(link) => {
+          if (inEditableText(link)) return false
+          // Os campos gravam ao perder o foco: o que está sendo digitado entra na conta.
+          const field = document.activeElement
+          if (field instanceof HTMLElement && field.matches('input, textarea, [contenteditable="true"]')) field.blur()
+          return data.hasPendingChanges ? data.hasPendingChanges() : data.hasUnsavedChanges
+        }}
+      />
     </div>
   )
 }

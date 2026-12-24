@@ -85,6 +85,7 @@ const EditorDispatchContext = createContext<
 interface AutosaveContextValue {
   state: string
   hasUnsavedChanges: boolean
+  mode: SaveMode
 }
 
 const AutosaveContext = createContext<AutosaveContextValue | null>(null)
@@ -93,6 +94,10 @@ interface SaveActionsContextValue {
   saveNow: () => Promise<{ ok: boolean }> | void
   /** Antes de publicar ou agendar: false se o texto mais recente não pôde ser gravado. */
   flush: () => Promise<boolean>
+  /** Há texto ainda não gravado, contando o que acabou de ser digitado. */
+  isDirty: () => boolean
+  /** "Descartar" ao sair: larga o pendente sem gravar nem copiar. */
+  discardPending: () => void
   /** Larga o idioma recusado por post no ar; false se não houve essa recusa. */
   dropRefused: () => boolean
   /** Apaga o idioma no servidor, depois de qualquer salvamento em andamento. */
@@ -217,6 +222,8 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
       // Publicado: vai ao ar só o que estava na tela no clique.
       return autosave.forceSave(payload, { untilLatest: stateRef.current.shared.status !== 'published' })
     },
+    isDirty: autosave.isDirty,
+    discardPending: () => autosave.discard({ keepCopy: false }),
     flush: async () => {
       if (!unsavedRef.current) return true
       return (await autosave.forceSave(buildSavePayload(fieldsRef.current))).ok
@@ -236,7 +243,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
       await autosave.whenIdle()
       return action(pid, toDbLocale(lang))
     },
-  }), [autosave.forceSave, autosave.discard, autosave.whenIdle])
+  }), [autosave.forceSave, autosave.discard, autosave.isDirty, autosave.whenIdle])
 
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {
@@ -312,7 +319,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
   return (
     <EditorStateContext.Provider value={state}>
       <EditorDispatchContext.Provider value={dispatchAndSave}>
-        <AutosaveContext.Provider value={{ state: autosave.state, hasUnsavedChanges: autosave.hasUnsavedChanges }}>
+        <AutosaveContext.Provider value={{ state: autosave.state, hasUnsavedChanges: autosave.hasUnsavedChanges, mode: saveMode }}>
           <SaveActionsContext.Provider value={saveActions}>
             <EphemeralContext.Provider value={{ isEphemeral, ensurePostCreated }}>
               {children}

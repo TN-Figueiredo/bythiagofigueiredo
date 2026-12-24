@@ -38,7 +38,7 @@ import type { } from '../[id]/edit/context'
 import { AutosaveIndicator } from '../../_shared/editor/autosave-indicator'
 import { SaveBar } from '../../_shared/editor/save-bar'
 import { PublishSaveDialog } from '../../_shared/editor/publish-save-dialog'
-import { NavigationGuard } from '../../_shared/editor/navigation-guard'
+import { NavigationGuard, inEditableText } from '../../_shared/editor/navigation-guard'
 import { DeleteConfirmModal } from '../../_shared/editor/delete-confirm-modal'
 import { MoreMenu } from '../../_shared/editor/more-menu'
 import { useMediaGallery } from '../../_shared/media/use-media-gallery'
@@ -623,6 +623,8 @@ export function PostEditionEditor({
     hasUnsavedChanges,
     scheduleSave,
     saveNow: saveImmediate,
+    isDirty,
+    discard,
     forceSave,
     needsConfirmation,
     confirmSave,
@@ -688,7 +690,11 @@ export function PostEditionEditor({
   const uncreatedText = isEphemeral && (
     [title, excerpt, metaTitle, metaDescription, ...notes].some((v) => v.trim() !== '') || hasHtmlText(contentHtml)
   )
-  const confirmLeave = useWarnUncreated(uncreatedText)
+  const confirmLeave = useWarnUncreated(uncreatedText, () => {
+    // Saída confirmada: a nova tentativa não pode criar o que a pessoa aceitou perder.
+    creationFailedRef.current = false
+    clearTimeout(creationRetryRef.current)
+  })
 
   const draftState: DraftState = createdHere ? 'created' : uncreatedText ? 'text' : 'empty'
   useEffect(() => {
@@ -1066,6 +1072,17 @@ export function PostEditionEditor({
     }
   }, [postId, forceSave])
 
+  const navigationGuard = (
+    <NavigationGuard
+      hasUnsavedChanges={hasUnsavedChanges}
+      onSave={handleGuardSave}
+      onDiscard={() => discard({ keepCopy: false })}
+      holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
+      askOnLinks={saveMode !== 'auto'}
+      waitingLabel="Saving before leaving…"
+    />
+  )
+
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -1122,7 +1139,7 @@ export function PostEditionEditor({
   if (showPreview && postId) {
     return (
       <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
-        <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
+        {navigationGuard}
         <MdxPreviewPanel html={previewHtml} onClose={() => setShowPreview(false)} />
       </div>
     )
@@ -1131,7 +1148,7 @@ export function PostEditionEditor({
   // ── Main render ───────────────────────────────────────────────────────────
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] bg-[#030712]">
-      <NavigationGuard hasUnsavedChanges={hasUnsavedChanges} onSave={handleGuardSave} />
+      {navigationGuard}
 
       {/* ── Top bar ────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between h-12 px-4 border-b border-[#1f2937] bg-[#030712] shrink-0">
@@ -1140,8 +1157,9 @@ export function PostEditionEditor({
           <Link
             href="/cms/blog"
             onClick={(e) => {
+              // Texto pendente: a NavigationGuard segura o clique antes deste onClick.
               e.preventDefault()
-              void flushBeforeLeave().then((ok) => { if (ok) router.back() })
+              router.back()
             }}
             className="flex items-center gap-1.5 text-xs text-[#9ca3af] hover:text-[#d1d5db] transition-colors shrink-0"
           >

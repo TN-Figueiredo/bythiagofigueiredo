@@ -16,7 +16,7 @@ const StageIdeia = lazy(() => import('./stages/stage-ideia').then(m => ({ defaul
 const StageImagens = lazy(() => import('./stages/stage-imagens').then(m => ({ default: m.StageImagens })))
 const StageSeo = lazy(() => import('./stages/stage-seo').then(m => ({ default: m.StageSeo })))
 const StagePublicacao = lazy(() => import('./stages/stage-publicacao').then(m => ({ default: m.StagePublicacao })))
-import { NavigationGuard } from '@/app/cms/(authed)/_shared/editor/navigation-guard'
+import { NavigationGuard, inEditableText } from '@/app/cms/(authed)/_shared/editor/navigation-guard'
 import { savePost, type SavePostActionInput } from './actions'
 import { createPost, removeTranslationLocale } from '../../actions'
 import './editor-theme.css'
@@ -188,7 +188,7 @@ function EditorLayout() {
   const state = useEditorState()
   const dispatch = useEditorDispatch()
   const autosaveState = useAutosaveState()
-  const { saveNow } = useSaveActions()
+  const { saveNow, isDirty, discardPending } = useSaveActions()
 
   /* Esc exits focus mode. (The drawer owns its own Esc via the focus trap,
      so we skip it here when the inspector is open to avoid a double toggle.) */
@@ -282,7 +282,13 @@ function EditorLayout() {
       </div>
 
       {/* Navigation guard */}
-      <NavigationGuard hasUnsavedChanges={autosaveState.hasUnsavedChanges} onSave={async () => await saveNow()} />
+      <NavigationGuard
+        hasUnsavedChanges={autosaveState.hasUnsavedChanges}
+        onSave={async () => await saveNow()}
+        onDiscard={discardPending}
+        holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
+        askOnLinks={autosaveState.mode !== 'auto'}
+      />
     </div>
   )
 }
