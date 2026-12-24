@@ -5,6 +5,7 @@ import { Plus, X, AlertTriangle, Archive } from 'lucide-react'
 import { toast } from 'sonner'
 import { useEditorState, useEditorDispatch, useAutosaveState, useSaveActions } from './context'
 import { isEmptyVersion } from './helpers'
+import { isLivePost, LOCALE_ERROR_MESSAGES } from '@/lib/cms/blog-locale'
 import type { VersionContent } from './types'
 
 /* ------------------------------------------------------------------ */
@@ -76,12 +77,14 @@ export function LangToggle() {
   const [confirmLang, setConfirmLang] = useState<Lang | null>(null)
 
   const { hasUnsavedChanges } = useAutosaveState()
-  const { flush } = useSaveActions()
+  const { flush, dropRefused } = useSaveActions()
   const switchingRef = useRef(false)
 
   // Trocar de idioma descarta o que não foi gravado do atual: grava antes.
   async function leaveLang(change: () => void) {
     if (!hasUnsavedChanges) return change()
+    // Sem isto a troca ficaria barrada; o texto segue na tela e em cópia local.
+    if (dropRefused()) return change()
     // Sem título o servidor recusa: dizer o que falta.
     if (!state.content[state.activeLang]?.title.trim()) {
       toast.error('Dê um título a este idioma antes de trocar.')
@@ -122,10 +125,16 @@ export function LangToggle() {
           className="ver-add"
           data-testid="lang-add"
           title={`Adicionar versão ${LANG_META[addLang].label}`}
-          onClick={() => void leaveLang(() => {
-            dispatch({ type: 'ADD_VERSION', lang: addLang })
-            toast.info(`Versão ${LANG_META[addLang].label} criada`)
-          })}
+          onClick={() => {
+            if (isLivePost(state.shared.status)) {
+              toast.error(LOCALE_ERROR_MESSAGES.post_live, { id: 'post_live' })
+              return
+            }
+            void leaveLang(() => {
+              dispatch({ type: 'ADD_VERSION', lang: addLang })
+              toast.info(`Versão ${LANG_META[addLang].label} criada`)
+            })
+          }}
         >
           <Plus className="lucide" size={12} />
           {addLang === 'en' ? 'EN' : 'PT-BR'}

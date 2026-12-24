@@ -14,6 +14,7 @@ import { revalidateBlogPostSeo } from '@/lib/seo/cache-invalidation'
 import { parseMdxFrontmatter, SeoExtrasValidationError } from '@/lib/seo/frontmatter'
 import { trackMediaUsage } from '@/lib/media/track-usage'
 import { compileJsonContent } from '@/lib/cms/compile-json'
+import { ensureTranslation, toDbLocale } from '@/lib/cms/blog-locale'
 import { sanitizeForLike } from '@/lib/pipeline/sanitize'
 import type { JSONContent } from '@tiptap/core'
 import type { ZodIssue } from 'zod'
@@ -48,6 +49,7 @@ export type SavePostActionResult =
   | { ok: false; error: 'compile_failed'; message: string }
   | { ok: false; error: 'invalid_seo_extras'; details: ZodIssue[] }
   | { ok: false; error: 'db_error'; message: string }
+  | { ok: false; error: 'post_live' | 'slug_taken' }
 
 // supabase-js não lança: a falha de escrita volta em `error`.
 function writeFailed(error: { message: string }) {
@@ -73,12 +75,22 @@ export async function savePost(
   }
 
   const { siteId } = await requireSiteAdminForRow('blog_posts', id)
+  locale = toDbLocale(locale)
+  // O update do repositório não insere: a linha do idioma tem de existir antes.
+  const ensure = () => ensureTranslation(getSupabaseServiceClient(), id, locale, {
+    title: input.title,
+    slug: input.slug,
+    content_mdx: '',
+  })
 
   // TipTap JSON path — compile JSON to HTML, skip MDX pipeline entirely
   // Deep-clone to strip Next.js client reference proxies that block property access in server actions
   if (input.content_json && Object.keys(input.content_json).length > 0) {
     const plainJson = JSON.parse(JSON.stringify(input.content_json)) as JSONContent
     const compiled = await compileJsonContent(plainJson)
+
+    const ensured = await ensure()
+    if (!ensured.ok) return ensured
 
     try {
       await postRepo().update(id, {
@@ -123,13 +135,15 @@ export async function savePost(
 
     {
       const supabase = getSupabaseServiceClient()
-      const postPatch: Record<string, unknown> = { locale }
+      const postPatch: Record<string, unknown> = {}
       if (input.tag_id !== undefined) postPatch.tag_id = input.tag_id
       if (input.category !== undefined) postPatch.category = input.category
       if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
       if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
-      const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
-      if (error) return writeFailed(error)
+      if (Object.keys(postPatch).length > 0) {
+        const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
+        if (error) return writeFailed(error)
+      }
     }
 
     if (input.hashtag_ids !== undefined) {
@@ -174,6 +188,9 @@ export async function savePost(
     }
   }
 
+  const ensured = await ensure()
+  if (!ensured.ok) return ensured
+
   try {
     await postRepo().update(id, {
       ...(input.cover_image_url !== undefined ? { cover_image_url: input.cover_image_url } : {}),
@@ -201,13 +218,15 @@ export async function savePost(
 
   {
     const supabase = getSupabaseServiceClient()
-    const postPatch: Record<string, unknown> = { locale }
+    const postPatch: Record<string, unknown> = {}
     if (input.tag_id !== undefined) postPatch.tag_id = input.tag_id
     if (input.category !== undefined) postPatch.category = input.category
     if (input.previous_post_id !== undefined) postPatch.previous_post_id = input.previous_post_id || null
     if (input.continues_in_next !== undefined) postPatch.continues_in_next = input.continues_in_next
-    const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
-    if (error) return writeFailed(error)
+    if (Object.keys(postPatch).length > 0) {
+      const { error } = await supabase.from('blog_posts').update(postPatch).eq('id', id)
+      if (error) return writeFailed(error)
+    }
   }
 
   // Workaround: @tn-figueiredo/cms@0.2.0 `UpdatePostInput.translation` does
@@ -569,6 +588,7 @@ export async function savePostField(
   }
 
   const supabase = getSupabaseServiceClient()
+  locale = toDbLocale(locale)
 
   if (POST_LEVEL_FIELDS.has(field)) {
     const { error } = await supabase

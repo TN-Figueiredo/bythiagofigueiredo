@@ -7,7 +7,8 @@ export type SaveMode = 'auto' | 'manual' | 'guarded'
 
 interface AutosaveOptions {
   editionId: string | null
-  saveFn: (data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
+  /** `retry: false`: recusa definitiva, não repete sozinho. */
+  saveFn: (data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; retry?: boolean }>
   debounceMs?: number
   maxRetries?: number
   enabled?: boolean
@@ -24,6 +25,8 @@ interface AutosaveReturn {
   /** `untilLatest: false`: grava só o texto deste chamado, sem levar o digitado depois. */
   forceSave: (data: Record<string, unknown>, opts?: { untilLatest?: boolean }) => Promise<{ ok: boolean }>
   setHasUnsavedChanges: (v: boolean) => void
+  /** Larga o envio pendente sem mandá-lo; o texto fica em cópia local. */
+  discard: () => void
   needsConfirmation: boolean
   confirmSave: () => void
   cancelSave: () => void
@@ -158,6 +161,7 @@ export function useAutosave({
       // Antes do envio: fechar a aba durante a espera não perde o texto.
       saveDraft(id, latestRef.current ?? data)
       let ok = false
+      let retry = true
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
         // A resposta que chegar depois do limite é ignorada.
@@ -168,6 +172,7 @@ export function useAutosave({
           }),
         ])
         ok = result?.ok === true
+        retry = (result as { retry?: boolean } | undefined)?.retry !== false
       } catch {
         // Sessão encerrada, rede ou resposta inesperada. Nenhuma das actions destes
         // editores chama redirect(), então não há redirecionamento a repassar.
@@ -195,7 +200,7 @@ export function useAutosave({
       saveDraft(id, latestRef.current ?? data)
       setState('error')
       // Edição mais nova manda: o debounce ou a fila cuidam dela.
-      if (!stale && mountedRef.current && retryCountRef.current < optionsRef.current.maxRetries) {
+      if (retry && !stale && mountedRef.current && retryCountRef.current < optionsRef.current.maxRetries) {
         const delay = RETRY_DELAYS[retryCountRef.current] ?? 8000
         retryCountRef.current++
         retryRef.current = setTimeout(() => void requestSave(), delay)
@@ -269,6 +274,26 @@ export function useAutosave({
   const cancelSave = useCallback(() => {
     setNeedsConfirmation(false)
   }, [])
+
+  const discard = useCallback(() => {
+    clearDebounce()
+    clearRetry()
+    const id = optionsRef.current.editionId
+    if (id && latestRef.current) {
+      try {
+        localStorage.setItem(`${LS_RECOVERED_PREFIX}${id}-${Date.now()}`, JSON.stringify(latestRef.current))
+      } catch {
+        /* cheio ou bloqueado: o texto segue na tela */
+      }
+      if (!keepDraftRef.current) removeDraft(id)
+    }
+    latestRef.current = null
+    confirmedRef.current = null
+    versionRef.current++
+    setNeedsConfirmation(false)
+    setHasUnsavedChanges(false)
+    setState('saved')
+  }, [clearDebounce, clearRetry, setHasUnsavedChanges])
 
   // Mode transition effects
   const prevModeRef = useRef(mode)
@@ -348,7 +373,7 @@ export function useAutosave({
   return {
     state, lastSavedAt, hasUnsavedChanges,
     scheduleSave, saveNow, forceSave,
-    setHasUnsavedChanges,
+    setHasUnsavedChanges, discard,
     needsConfirmation, confirmSave, cancelSave,
     mode,
   }

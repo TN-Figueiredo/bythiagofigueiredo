@@ -101,6 +101,11 @@ const { seoExtrasUpdateEqMock, seoExtrasUpdateBuilder, seoExtrasUpdateMock, from
   }))
   return { seoExtrasUpdateEqMock, seoExtrasUpdateBuilder, seoExtrasUpdateMock, fromMock }
 })
+// A linha do idioma já existe nestes casos; a criação está em test/cms/blog-novo-idioma.test.ts.
+vi.mock('@/lib/cms/blog-locale', async (orig) => ({
+  ...(await orig<typeof import('@/lib/cms/blog-locale')>()),
+  ensureTranslation: async () => ({ ok: true, created: false }),
+}))
 vi.mock('../../lib/supabase/service', () => ({
   getSupabaseServiceClient: () => ({ from: fromMock }),
 }))
@@ -178,7 +183,7 @@ describe('savePost: gravação do corpo que volta com {error}', () => {
     fromMock.mockImplementation(((table: string) =>
       table === alvo ? builder : { update: () => ({ eq: eqDuplo }) }) as never)
     try {
-      const result = await savePost('p1', 'pt-BR', { ...corpo, hashtag_ids: ['h1'] })
+      const result = await savePost('p1', 'pt-BR', { ...corpo, tag_id: 't1', hashtag_ids: ['h1'] })
       expect(result).toEqual({ ok: false, error: 'db_error', message: 'boom' })
     } finally {
       fromMock.mockImplementation(padrao)
@@ -221,7 +226,7 @@ describe('savePost MDX: cada escrita que volta com {error}', () => {
   it.each([
     ['seo_extras', 'blog_translations', porColuna('seo_extras')],
     ['txPatch', 'blog_translations', porColuna('colophon')],
-    ['blog_posts.update', 'blog_posts', porColuna('locale')],
+    ['blog_posts.update', 'blog_posts', porColuna('tag_id')],
     ['post_hashtags.insert', 'post_hashtags', { ...semFalha, insert: () => Promise.resolve(falha) }],
   ])('%s', async (_nome, alvo, builder) => {
     const padrao = fromMock.getMockImplementation()!
@@ -232,6 +237,7 @@ describe('savePost MDX: cada escrita que volta com {error}', () => {
         title: 'T',
         slug: 's',
         colophon: 'c',
+        tag_id: 't1',
         hashtag_ids: ['h1'],
       })
       expect(result).toEqual({ ok: false, error: 'db_error', message: 'boom' })
@@ -300,8 +306,8 @@ describe('savePost frontmatter parsing', () => {
     expect(updateCall).toBeDefined()
     const patch = updateCall![1] as { translation?: { content_mdx?: string } }
     expect(patch.translation!.content_mdx).toBe(mdx)
-    // blog_posts.locale update fires, but no seo_extras update on blog_translations.
-    expect(fromMock).toHaveBeenCalledWith('blog_posts')
+    // Sem campo do post nem frontmatter: nada de update direto.
+    expect(fromMock).not.toHaveBeenCalledWith('blog_posts')
     expect(fromMock).not.toHaveBeenCalledWith('blog_translations')
   })
 })

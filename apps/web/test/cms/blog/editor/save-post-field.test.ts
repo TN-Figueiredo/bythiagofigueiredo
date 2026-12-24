@@ -65,7 +65,7 @@ describe('savePostField', () => {
     expect(fromMock).toHaveBeenCalledWith('blog_translations')
     expect(updateMock).toHaveBeenCalledWith({ slug: 'new-slug' })
     expect(eqMock).toHaveBeenCalledWith('post_id', 'p1')
-    expect(eqMock2).toHaveBeenCalledWith('locale', 'pt')
+    expect(eqMock2).toHaveBeenCalledWith('locale', 'pt-BR')
   })
 
   it('returns ok:false with invalid_field for unknown field', async () => {
@@ -78,7 +78,7 @@ describe('savePostField', () => {
   it('calls revalidateBlogPostSeo when updating slug', async () => {
     await savePostField('p1', 'pt', 'slug', 'my-new-slug')
 
-    expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'pt', 'my-new-slug')
+    expect(revalidateBlogPostSeoMock).toHaveBeenCalledWith('s1', 'p1', 'pt-BR', 'my-new-slug')
     expect(revalidateTagMock).toHaveBeenCalledWith('blog-hub', { expire: 0 })
   })
 

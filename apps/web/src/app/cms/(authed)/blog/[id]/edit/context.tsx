@@ -16,6 +16,7 @@ import { AUTO_SAVE_STATUSES } from './types'
 import type { EditorState, EditorAction, VersionContent } from './types'
 import { useAutosave } from '@/app/cms/(authed)/_shared/editor/use-autosave'
 import type { SaveMode } from '@/app/cms/(authed)/_shared/editor/use-autosave'
+import { isLocaleError, LOCALE_ERROR_MESSAGES, toDbLocale } from '@/lib/cms/blog-locale'
 
 /* ------------------------------------------------------------------ */
 /*  Snapshot helpers                                                  */
@@ -89,6 +90,8 @@ interface SaveActionsContextValue {
   saveNow: () => Promise<{ ok: boolean }> | void
   /** Antes de publicar ou agendar: false se o texto mais recente não pôde ser gravado. */
   flush: () => Promise<boolean>
+  /** Larga o idioma recusado por post no ar; false se não houve essa recusa. */
+  dropRefused: () => boolean
 }
 
 const SaveActionsContext = createContext<SaveActionsContextValue | null>(null)
@@ -160,13 +163,18 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
   const postIdRef = useRef(state.postId)
   postIdRef.current = state.postId
 
+  // Código da última recusa do servidor; some quando um salvamento dá certo.
+  const saveErrorRef = useRef<string | undefined>(undefined)
+
   // Derive saveFn from saveAction if saveFn is not explicitly provided
   const derivedSaveFn = useCallback(async (data: Record<string, unknown>) => {
     const action = saveActionRef.current
     const pid = postIdRef.current
     if (!action || !pid) return { ok: false, error: 'no_save_action' }
-    const locale = activeLangRef.current === 'pt' ? 'pt-BR' : 'en'
-    return action(pid, locale, data)
+    const result = await action(pid, toDbLocale(activeLangRef.current), data)
+    saveErrorRef.current = result.ok ? undefined : result.error
+    // Recusa de idioma não muda sozinha: repetir não adianta.
+    return isLocaleError(result.error) ? { ...result, retry: false } : result
   }, [])
 
   const effectiveSaveFn = saveFn ?? (saveAction ? derivedSaveFn : noopSaveFn)
@@ -202,7 +210,14 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       if (!unsavedRef.current) return true
       return (await autosave.forceSave(buildSavePayload(fieldsRef.current))).ok
     },
-  }), [autosave.forceSave])
+    // Idioma que o servidor não cria (post no ar): larga o envio pendente, com cópia local.
+    dropRefused: () => {
+      if (saveErrorRef.current !== 'post_live') return false
+      saveErrorRef.current = undefined
+      autosave.discard()
+      return true
+    },
+  }), [autosave.forceSave, autosave.discard])
 
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {
@@ -212,7 +227,9 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       toast.info('Rascunho salvo')
     }
     if (prev !== 'error' && autosave.state === 'error') {
-      toast.error('Erro ao salvar — tente novamente')
+      const code = saveErrorRef.current
+      if (isLocaleError(code)) toast.error(LOCALE_ERROR_MESSAGES[code], { id: code })
+      else toast.error('Erro ao salvar — tente novamente')
     }
   }, [autosave.state])
 
@@ -252,7 +269,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
 
     const promise = actionFn({
       title: version.title,
-      locale: current.activeLang === 'pt' ? 'pt-BR' : 'en',
+      locale: toDbLocale(current.activeLang),
       status: 'draft',
     }).then(result => {
       if (result.ok) {

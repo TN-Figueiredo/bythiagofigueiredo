@@ -47,6 +47,7 @@ import { HashtagInput } from '../_shared/hashtag-input'
 import { SeriesFields } from '../_shared/series-fields'
 import { createPost, deleteHubPost, duplicatePost, removeTranslationLocale, movePost, addLocale } from '../actions'
 import { createTag } from '../tag-actions'
+import { isLocaleError, LOCALE_ERROR_MESSAGES } from '@/lib/cms/blog-locale'
 import { savePost, saveCoverImage, uploadAsset, searchPosts } from '../[id]/edit/actions'
 import type { SavePostActionInput } from '../[id]/edit/actions'
 import { getValidTargets } from '../_hub/hub-utils'
@@ -1075,7 +1076,11 @@ export function PostEditionEditor({
                 toast.success('Locale added')
                 router.push(`/cms/blog/${postId}/edit?locale=${newLocale}`)
               } else {
-                toast.error(result.error === 'locale_exists' ? 'Locale already exists' : 'Failed to add locale')
+                toast.error(
+                  result.error === 'locale_exists' ? 'Locale already exists'
+                    : isLocaleError(result.error) ? LOCALE_ERROR_MESSAGES[result.error]
+                      : 'Failed to add locale',
+                )
               }
             }}
           />

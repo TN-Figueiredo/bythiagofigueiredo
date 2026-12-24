@@ -883,7 +883,16 @@ describe('addLocale', () => {
     })
   })
 
+  // blog_translations, na ordem: título, slug em uso, linha do idioma, insert.
+  const titulo = { rows: [{ title: 'Original Title' }] }
+  const vazio = { rows: [] }
+  const rascunho = { blog_posts: [{ id: 'p1', status: 'draft' }] }
+
   it('creates translation with fallback title from primary locale', async () => {
+    resetMockState({
+      perTable: rascunho,
+      perTableSeq: { blog_translations: [titulo, vazio, vazio, { rows: [{ id: 't1' }] }] },
+    })
     const result = await addLocale('p1', 'en')
     expect(result).toEqual({ ok: true })
     const insertCalls = callLog.filter((c) => c.method === 'insert' && c.table === 'blog_translations')
@@ -892,8 +901,8 @@ describe('addLocale', () => {
 
   it('returns locale_exists on duplicate (23505)', async () => {
     resetMockState({
-      perTable: { blog_posts: [{ id: 'p1' }] },
-      perTableErr: { blog_translations: { message: 'dup', code: '23505' } },
+      perTable: rascunho,
+      perTableSeq: { blog_translations: [titulo, vazio, { rows: [{ id: 't1' }] }] },
     })
     const result = await addLocale('p1', 'en')
     expect(result).toEqual({ ok: false, error: 'locale_exists' })
@@ -901,8 +910,10 @@ describe('addLocale', () => {
 
   it('returns generic error for other DB errors', async () => {
     resetMockState({
-      perTable: { blog_posts: [{ id: 'p1' }] },
-      perTableErr: { blog_translations: { message: 'db-oops' } },
+      perTable: rascunho,
+      perTableSeq: {
+        blog_translations: [titulo, vazio, vazio, { error: { message: 'db-oops' } }],
+      },
     })
     const result = await addLocale('p1', 'en')
     expect(result).toEqual({ ok: false, error: 'db-oops' })

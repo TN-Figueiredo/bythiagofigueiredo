@@ -306,3 +306,14 @@ describe('LangToggle', () => {
     expect(screen.queryByTestId('lang-remove-en')).toBeNull()
   })
 })
+
+describe('+ EN em post no ar', () => {
+  it.each(['published', 'scheduled', 'queued'] as const)('%s: avisa e não troca de idioma', async (status) => {
+    mockDispatch.mockClear()
+    const LangToggle = await loadLangToggle()
+    mockState = makeState({ content: { pt: makeVersion({ title: 'Olá' }) }, shared: { ...makeShared(), status } })
+    render(<LangToggle />)
+    fireEvent.click(screen.getByTestId('lang-add'))
+    expect(mockDispatch).not.toHaveBeenCalled()
+  })
+})

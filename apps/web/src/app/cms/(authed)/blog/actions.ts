@@ -14,6 +14,7 @@ import { ensureTrackedLink, deactivateSourceLinks } from '@/lib/links/auto-link'
 import { buildShortUrl } from '@/lib/links/short-url'
 import * as Sentry from '@sentry/nextjs'
 import { afterWrite } from '@/lib/cms/after-write'
+import { ensureTranslation, toDbLocale } from '@/lib/cms/blog-locale'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bythiagofigueiredo.com'
 import { socialConfigSchema } from '@/lib/social/schemas'
@@ -484,6 +485,7 @@ export async function addLocale(
   await requireEditScope(siteId)
 
   const supabase = getSupabaseServiceClient()
+  locale = toDbLocale(locale)
 
   // Verify post belongs to this site
   const { data: postCheck } = await supabase
@@ -515,20 +517,9 @@ export async function addLocale(
 
   const slug = slugConflict ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug
 
-  const { error } = await supabase
-    .from('blog_translations')
-    .insert({
-      post_id: postId,
-      locale,
-      title: baseTitle,
-      slug,
-      content_mdx: '',
-    })
-
-  if (error) {
-    if (error.code === '23505') return { ok: false, error: 'locale_exists' }
-    return { ok: false, error: error.message }
-  }
+  const ensured = await ensureTranslation(supabase, postId, locale, { title: baseTitle, slug, content_mdx: '' })
+  if (!ensured.ok) return { ok: false, error: ensured.error === 'db_error' ? ensured.message : ensured.error }
+  if (!ensured.created) return { ok: false, error: 'locale_exists' }
 
   revalidateBlogHub(siteId)
   return { ok: true }
