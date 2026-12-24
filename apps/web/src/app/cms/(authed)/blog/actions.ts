@@ -251,7 +251,7 @@ export async function createPost(input: {
   locale: string
   tagId?: string | null
   status?: 'idea' | 'draft'
-}): Promise<{ ok: true; postId: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; postId: string; slug: string } | { ok: false; error: string }> {
   const { siteId } = await getSiteContext()
   await requireEditScope(siteId)
 
@@ -318,7 +318,7 @@ export async function createPost(input: {
   }
 
   revalidateBlogHub(siteId)
-  return { ok: true, postId: post.id as string }
+  return { ok: true, postId: post.id as string, slug }
 }
 
 export async function movePost(

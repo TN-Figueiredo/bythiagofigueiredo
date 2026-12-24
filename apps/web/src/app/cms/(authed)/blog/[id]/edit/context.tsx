@@ -8,11 +8,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useState,
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
+import { peekHandoff, clearHandoff } from '@/app/cms/(authed)/_shared/editor/new-item-handoff'
 import type { EditorState, EditorAction, VersionContent } from './types'
 import { useAutosave } from '@/app/cms/(authed)/_shared/editor/use-autosave'
 import type { SaveMode } from '@/app/cms/(authed)/_shared/editor/use-autosave'
@@ -67,6 +69,67 @@ export function buildSavePayload(snap: ReturnType<typeof buildSnapshot>): Record
     previous_post_id: snap.previousPostId,
     continues_in_next: snap.continuesInNext,
     hashtag_ids: snap.hashtags.map(h => h.id),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Post recém-criado em blog/new                                     */
+/* ------------------------------------------------------------------ */
+
+/** O que a tela de criação tem na mão e passa para a tela do post. */
+export interface NewPostHandoff {
+  /** Idioma do banco em que o texto foi digitado. */
+  lang: string
+  title: string
+  slug: string
+  excerpt: string
+  contentJson: object | string | null
+  contentHtml: string
+  coverImageUrl: string | null
+  metaTitle: string
+  metaDescription: string
+  ogImageUrl: string
+  selectedTagId: string | null
+  keyPoints: string[]
+  pullQuote: string
+  notes: string[]
+  colophon: string
+  previousPostId: string | null
+  continuesInNext: boolean
+  hashtags: EditorState['shared']['hashtags']
+}
+
+function applyHandoff([state, handoff]: [EditorState, NewPostHandoff | null]): EditorState {
+  const version = state.content[state.activeLang]
+  if (!handoff || !version) return state
+  return {
+    ...state,
+    content: {
+      ...state.content,
+      [state.activeLang]: {
+        ...version,
+        title: handoff.title,
+        slug: handoff.slug,
+        excerpt: handoff.excerpt,
+        body: typeof handoff.contentJson === 'object' && handoff.contentJson ? handoff.contentJson : version.body,
+        bodyHtml: handoff.contentHtml,
+        coverImageUrl: handoff.coverImageUrl ?? version.coverImageUrl,
+        metaTitle: handoff.metaTitle || version.metaTitle,
+        metaDesc: handoff.metaDescription || version.metaDesc,
+        ogImageUrl: handoff.ogImageUrl || version.ogImageUrl,
+      },
+    },
+    shared: {
+      ...state.shared,
+      tagId: handoff.selectedTagId,
+      keyPoints: handoff.keyPoints,
+      pullQuote: handoff.pullQuote,
+      notes: handoff.notes,
+      colophon: handoff.colophon,
+      previousPostId: handoff.previousPostId,
+      continuesInNext: handoff.continuesInNext,
+      hashtags: handoff.hashtags,
+    },
   }
 }
 
@@ -140,7 +203,14 @@ interface EditorProviderProps {
 }
 
 export function EditorProvider({ initialState, saveFn, saveAction, createPostAction, children }: EditorProviderProps) {
-  const [state, dispatch] = useReducer(editorReducer, initialState)
+  // O que blog/new passou em memória; é mais novo que o que o servidor releu.
+  const [handoff] = useState(() => {
+    const { postId, activeLang, shared } = initialState
+    if (!postId || !AUTO_SAVE_STATUSES.has(shared.status)) return null
+    const found = peekHandoff<NewPostHandoff>(postId)
+    return found && found.lang === toDbLocale(activeLang) ? found : null
+  })
+  const [state, dispatch] = useReducer(editorReducer, [initialState, handoff], applyHandoff)
 
   // Stable dispatch — never changes reference identity across re-renders
   const dispatchRef = useRef(dispatch)
@@ -218,6 +288,15 @@ export function EditorProvider({ initialState, saveFn, saveAction, createPostAct
       return true
     },
   }), [autosave.forceSave, autosave.discard])
+
+  // Chegou com texto em memória: ele vai ao servidor.
+  useEffect(() => {
+    if (!handoff || !initialState.postId) return
+    clearHandoff(initialState.postId)
+    void saveActions.saveNow()
+    // Uma vez, na montagem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {

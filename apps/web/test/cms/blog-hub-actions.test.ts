@@ -385,7 +385,7 @@ describe('createPost', () => {
 
   it('creates post with correct site_id and author resolution', async () => {
     const result = await createPost({ locale: 'pt-BR' })
-    expect(result).toEqual({ ok: true, postId: 'post-new' })
+    expect(result).toEqual({ ok: true, postId: 'post-new', slug: expect.stringMatching(/-\d+$/) })
     // Verify blog_posts insert was called
     const insertCalls = callLog.filter((c) => c.method === 'insert')
     const postInsert = insertCalls.find((c) => c.table === 'blog_posts')

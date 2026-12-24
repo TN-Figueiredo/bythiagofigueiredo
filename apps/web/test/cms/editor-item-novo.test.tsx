@@ -1,19 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { StrictMode } from 'react'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 
 // Item novo: o que se digita antes, durante e depois da criação chega ao servidor e continua
 // na tela depois do redirecionamento. Editores de verdade; só o TipTap é uma textarea que,
 // como ele, lê o conteúdo ao montar.
 
 const nl = vi.hoisted(() => ({ saveEdition: vi.fn(), createEdition: vi.fn() }))
+const blog = vi.hoisted(() => ({ savePost: vi.fn(), createPost: vi.fn() }))
+const tiptap = vi.hoisted(() => ({ upload: null as null | ((file: File) => Promise<string | null>) }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/dynamic', () => ({
-  default: () => (props: { content?: unknown; onChange?: (json: object, html: string) => void }) => {
+  default: () => (props: { content?: unknown; onChange?: (json: object, html: string) => void; onImageUpload?: (file: File) => Promise<string | null> }) => {
     if (!('content' in props)) return null
+    if (props.onImageUpload) tiptap.upload = props.onImageUpload
     const doc = props.content as { content?: { content?: { text?: string }[] }[] } | null
     return (
       <textarea
@@ -37,7 +40,27 @@ vi.mock('@/app/cms/(authed)/newsletters/actions', () => ({
   uploadNewsletterImage: vi.fn(), retryEdition: vi.fn(),
 }))
 
+vi.mock('@/app/cms/(authed)/blog/actions', () => ({
+  createPost: blog.createPost, deleteHubPost: vi.fn(), duplicatePost: vi.fn(),
+  removeTranslationLocale: vi.fn(), movePost: vi.fn(), addLocale: vi.fn(),
+}))
+vi.mock('@/app/cms/(authed)/blog/tag-actions', () => ({ createTag: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/actions', () => ({
+  savePost: blog.savePost, saveCoverImage: vi.fn(), uploadAsset: vi.fn(),
+  searchPosts: vi.fn().mockResolvedValue({ ok: true, posts: [] }),
+}))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/hashtag-actions', () => ({ createHashtag: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-actions', () => ({ swapBlogDirection: vi.fn() }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/use-pipeline-draft-poll', () => ({ usePipelineDraftPoll: () => {} }))
+vi.mock('@/app/cms/(authed)/blog/[id]/edit/pipeline-pill', () => ({ PipelinePill: () => null }))
+vi.mock('@/app/cms/(authed)/blog/_shared/hashtag-input', () => ({ HashtagInput: () => null }))
+vi.mock('@/app/cms/(authed)/blog/_shared/series-fields', () => ({ SeriesFields: () => null }))
+
 import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-editor'
+import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
+import { EditorProvider } from '@/app/cms/(authed)/blog/[id]/edit/context'
+import { DocumentCanvas } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
+import { EMPTY_VERSION } from '@/app/cms/(authed)/blog/[id]/edit/types'
 
 function deferred<T>() {
   let resolve!: (v: T) => void
@@ -52,6 +75,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   nl.saveEdition.mockResolvedValue({ ok: true })
+  blog.savePost.mockResolvedValue({ ok: true })
   const store = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', {
     value: {
@@ -169,5 +193,90 @@ describe('newsletters/new: nada do que se digita some', () => {
     view.rerender(newsletter(staleEdition('n5')))
     await tick()
     expect(body().value).toBe('só meu')
+  })
+})
+
+const postNew = () => (
+  <StrictMode>
+    <PostEditionEditor key="new" locale="pt-BR" tagId={null} defaultLocale="pt-BR" tags={[]} supportedLocales={['pt-BR']} siteId="s1" />
+  </StrictMode>
+)
+
+/** blog/[id] como o servidor o releu logo depois de criar: sem o corpo. */
+function postEdit(id: string, lang: 'pt' | 'en' = 'pt') {
+  const initialState = {
+    postId: id, pipelineItemId: null, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
+    activeStage: 'rascunho', editMode: 'edit', activeLang: lang, focus: false, inspectorOpen: false,
+    categories: [],
+    content: { [lang]: { ...EMPTY_VERSION, title: 'Título', slug: 'titulo-123' } },
+    shared: {
+      status: 'draft', category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
+      plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
+      pullQuote: '', notes: [], colophon: '', coverPrompt: '', imagePrompts: {}, history: [],
+    },
+    saveStatus: 'idle', scrollToImageId: null,
+  } as Parameters<typeof EditorProvider>[0]['initialState']
+  return (
+    <StrictMode>
+      <EditorProvider key={id} initialState={initialState} saveAction={blog.savePost}>
+        <DocumentCanvas />
+      </EditorProvider>
+    </StrictMode>
+  )
+}
+const lastPost = () => blog.savePost.mock.calls.at(-1)![2] as { title: string; slug: string; content_html: string }
+
+describe('blog/new: nada do que se digita some', () => {
+  it('corpo antes, durante e depois da criação', async () => {
+    const creation = deferred<{ ok: true; postId: string; slug: string }>()
+    blog.createPost.mockReturnValue(creation.promise)
+    const view = render(postNew())
+    change(screen.getByLabelText('Post title'), 'Título')
+    change(body(), 'antes')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+    change(body(), 'antes durante')
+    await act(async () => { creation.resolve({ ok: true, postId: 'p9', slug: 'titulo-123' }) })
+    await tick()
+    expect(lastPost().content_html).toBe('<p>antes durante</p>')
+    // O slug que o servidor criou não é trocado (o limpo pode ser de outro post).
+    expect(lastPost().slug).toBe('titulo-123')
+    expect(router.replace).toHaveBeenCalledWith('/cms/blog/p9/edit')
+    change(body(), 'antes durante navegando')
+    view.rerender(postEdit('p9'))
+    await tick()
+    expect(body().value).toBe('antes durante navegando')
+    expect(lastPost().content_html).toBe('<p>antes durante navegando</p>')
+    change(body(), 'antes durante navegando depois')
+    await tick(3100)
+    expect(lastPost().content_html).toBe('<p>antes durante navegando depois</p>')
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('a memória não é aplicada a outro item nem a outro idioma', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p10', slug: 'titulo-123' })
+    render(postNew())
+    change(screen.getByLabelText('Post title'), 'Título')
+    change(body(), 'texto em português')
+    fireEvent.blur(screen.getByLabelText('Post title'))
+    await tick()
+    expect(router.replace).toHaveBeenCalledWith('/cms/blog/p10/edit')
+    cleanup()
+    blog.savePost.mockClear()
+    for (const [id, lang] of [['p11', 'pt'], ['p10', 'en']] as const) {
+      render(postEdit(id, lang))
+      await tick()
+      expect(body().value).toBe('')
+      cleanup()
+    }
+    expect(blog.savePost).not.toHaveBeenCalled()
+  })
+
+  it('criado pelo envio de imagem não navega', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p12', slug: 'sem-titulo-1' })
+    render(postNew())
+    await act(async () => { await tiptap.upload!(new File(['x'], 'a.png', { type: 'image/png' })) })
+    await tick(11_000)
+    expect(blog.createPost).toHaveBeenCalledTimes(1)
+    expect(router.replace).not.toHaveBeenCalled()
   })
 })
