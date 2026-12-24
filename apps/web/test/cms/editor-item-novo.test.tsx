@@ -203,12 +203,12 @@ const postNew = () => (
 )
 
 /** blog/[id] como o servidor o releu logo depois de criar: sem o corpo. */
-function postEdit(id: string, lang: 'pt' | 'en' = 'pt') {
+function postEdit(id: string, lang: 'pt' | 'en' = 'pt', stored = { title: 'Título', slug: 'titulo-1700000000000' }) {
   const initialState = {
     postId: id, pipelineItemId: null, code: 'tg-01', siteId: 's1', siteTimezone: 'America/Sao_Paulo',
     activeStage: 'rascunho', editMode: 'edit', activeLang: lang, focus: false, inspectorOpen: false,
     categories: [],
-    content: { [lang]: { ...EMPTY_VERSION, title: 'Título', slug: 'titulo-123' } },
+    content: { [lang]: { ...EMPTY_VERSION, ...stored } },
     shared: {
       status: 'draft', category: '', tagId: null, tags: [], hashtags: [], hook: '', synopsis: '',
       plevel: null, previousPostId: null, continuesInNext: false, keyPoints: [],
@@ -235,11 +235,11 @@ describe('blog/new: nada do que se digita some', () => {
     change(body(), 'antes')
     fireEvent.blur(screen.getByLabelText('Post title'))
     change(body(), 'antes durante')
-    await act(async () => { creation.resolve({ ok: true, postId: 'p9', slug: 'titulo-123' }) })
+    await act(async () => { creation.resolve({ ok: true, postId: 'p9', slug: 'titulo-1700000000000' }) })
     await tick()
     expect(lastPost().content_html).toBe('<p>antes durante</p>')
-    // O slug que o servidor criou não é trocado (o limpo pode ser de outro post).
-    expect(lastPost().slug).toBe('titulo-123')
+    // O sufixo do servidor fica: o endereço limpo pode ser de outro post.
+    expect(lastPost().slug).toBe('titulo-1700000000000')
     expect(router.replace).toHaveBeenCalledWith('/cms/blog/p9/edit')
     change(body(), 'antes durante navegando')
     view.rerender(postEdit('p9'))
@@ -253,7 +253,7 @@ describe('blog/new: nada do que se digita some', () => {
   })
 
   it('a memória não é aplicada a outro item nem a outro idioma', async () => {
-    blog.createPost.mockResolvedValue({ ok: true, postId: 'p10', slug: 'titulo-123' })
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p10', slug: 'titulo-1700000000000' })
     render(postNew())
     change(screen.getByLabelText('Post title'), 'Título')
     change(body(), 'texto em português')
@@ -278,5 +278,59 @@ describe('blog/new: nada do que se digita some', () => {
     await tick(11_000)
     expect(blog.createPost).toHaveBeenCalledTimes(1)
     expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('blog: o endereço do rascunho acompanha o título', () => {
+  const TS = '-1700000000000'
+  const title = () => screen.getByLabelText('Post title')
+  const docTitle = () => screen.getByTestId('doc-title') as HTMLTextAreaElement
+
+  it('"Meu", sair do campo, voltar e completar: nas duas telas', async () => {
+    const creation = deferred<{ ok: true; postId: string; slug: string }>()
+    blog.createPost.mockReturnValue(creation.promise)
+    const view = render(postNew())
+    change(title(), 'Meu')
+    fireEvent.blur(title())
+    change(title(), 'Meu post')
+    await act(async () => { creation.resolve({ ok: true, postId: 'p20', slug: `meu${TS}` }) })
+    await tick()
+    expect(lastPost().slug).toBe(`meu-post${TS}`)
+    change(title(), 'Meu post sobre X')
+    view.rerender(postEdit('p20', 'pt', { title: 'Meu', slug: `meu${TS}` }))
+    await tick()
+    expect(lastPost().slug).toBe(`meu-post-sobre-x${TS}`)
+    change(docTitle(), '')
+    change(docTitle(), 'Outro nome')
+    await tick(3100)
+    expect(lastPost().slug).toBe(`outro-nome${TS}`)
+  })
+
+  it('endereço editado à mão na criação não muda em nenhuma das telas', async () => {
+    const creation = deferred<{ ok: true; postId: string; slug: string }>()
+    blog.createPost.mockReturnValue(creation.promise)
+    const view = render(postNew())
+    change(title(), 'Meu')
+    fireEvent.blur(title())
+    change(screen.getByLabelText('Post slug'), 'meu-endereco')
+    await act(async () => { creation.resolve({ ok: true, postId: 'p21', slug: `meu${TS}` }) })
+    await tick()
+    change(title(), 'Meu post')
+    view.rerender(postEdit('p21', 'pt', { title: 'Meu', slug: `meu${TS}` }))
+    await tick()
+    change(docTitle(), 'Meu post sobre X')
+    await tick(3100)
+    expect(lastPost().slug).toBe('meu-endereco')
+  })
+
+  it('criado pelo envio de imagem com título preenchido: segue o título', async () => {
+    blog.createPost.mockResolvedValue({ ok: true, postId: 'p22', slug: `foto${TS}` })
+    render(postNew())
+    change(title(), 'Foto')
+    await act(async () => { await tiptap.upload!(new File(['x'], 'a.png', { type: 'image/png' })) })
+    await tick()
+    change(title(), 'Foto nova')
+    await tick(3100)
+    expect(lastPost().slug).toBe(`foto-nova${TS}`)
   })
 })

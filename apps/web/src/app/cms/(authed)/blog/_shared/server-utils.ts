@@ -16,12 +16,4 @@ export function revalidateBlogHub(siteId?: string): void {
   if (siteId) revalidateTag(`sitemap:${siteId}`, { expire: 0 }) // sem leitor — candidata a remoção
 }
 
-export function generateTagSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80)
-}
+export { generateTagSlug } from '@/lib/cms/slug'

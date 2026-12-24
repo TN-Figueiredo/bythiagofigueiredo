@@ -545,7 +545,7 @@ export async function addLocale(
     .eq('slug', baseSlug)
     .maybeSingle()
 
-  const slug = slugConflict ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug
+  const slug = slugConflict ? `${baseSlug}-${Date.now()}` : baseSlug
 
   const ensured = await ensureTranslation(supabase, postId, locale, { title: baseTitle, slug, content_mdx: '' })
   if (!ensured.ok) return { ok: false, error: ensured.error === 'db_error' ? ensured.message : ensured.error }

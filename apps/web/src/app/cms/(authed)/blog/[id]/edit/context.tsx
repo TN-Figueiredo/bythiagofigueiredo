@@ -82,6 +82,8 @@ export interface NewPostHandoff {
   lang: string
   title: string
   slug: string
+  slugTouched: boolean
+  slugSuffix: string
   excerpt: string
   contentJson: object | string | null
   contentHtml: string
@@ -110,6 +112,8 @@ function applyHandoff([state, handoff]: [EditorState, NewPostHandoff | null]): E
         ...version,
         title: handoff.title,
         slug: handoff.slug,
+        slugTouched: handoff.slugTouched,
+        slugSuffix: handoff.slugSuffix,
         excerpt: handoff.excerpt,
         body: typeof handoff.contentJson === 'object' && handoff.contentJson ? handoff.contentJson : version.body,
         bodyHtml: handoff.contentHtml,

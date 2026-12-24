@@ -49,7 +49,8 @@ import { HashtagInput } from '../_shared/hashtag-input'
 import { SeriesFields } from '../_shared/series-fields'
 import { createPost, deleteHubPost, duplicatePost, removeTranslationLocale, movePost, addLocale } from '../actions'
 import { createTag } from '../tag-actions'
-import { isLocaleError, LOCALE_ERROR_MESSAGES } from '@/lib/cms/blog-locale'
+import { isLivePost, isLocaleError, LOCALE_ERROR_MESSAGES } from '@/lib/cms/blog-locale'
+import { generateTagSlug } from '@/lib/cms/slug'
 import { savePost, saveCoverImage, uploadAsset, searchPosts } from '../[id]/edit/actions'
 import type { SavePostActionInput } from '../[id]/edit/actions'
 import { getValidTargets } from '../_hub/hub-utils'
@@ -127,16 +128,6 @@ const AUTO_SAVE_STATUSES = new Set(['idea', 'draft'])
 
 // Digitando sem parar, a criação não segura a navegação para sempre.
 const MAX_LEAVE_WAIT_MS = 10_000
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80)
-}
 
 // ─── Tag Selector ───────────────────────────────────────────────────────────
 
@@ -519,8 +510,10 @@ export function PostEditionEditor({
   const fromTitleRef = useRef(false)
   const [persisted, setPersisted] = useState(false)
   const leftRef = useRef(false)
-  // Slug que o servidor criou: o limpo pode ser de outro post.
-  const serverSlugRef = useRef(false)
+  // Sufixo do slug que o servidor criou: o limpo pode ser de outro post.
+  const slugSuffixRef = useRef('')
+  // Já esteve no ar ou agendado: o endereço não muda mais sozinho.
+  const wasLiveRef = useRef(false)
 
   // ── Field state ───────────────────────────────────────────────────────────
   const [title, setTitle] = useState(initTitle ?? '')
@@ -581,7 +574,12 @@ export function PostEditionEditor({
   }
 
   const readHandoff = useCallback(
-    (): NewPostHandoff => ({ ...fieldsRef.current, lang: locale }),
+    (): NewPostHandoff => ({
+      ...fieldsRef.current,
+      lang: locale,
+      slugTouched: slugEditedRef.current,
+      slugSuffix: slugSuffixRef.current,
+    }),
     [locale],
   )
 
@@ -711,13 +709,16 @@ export function PostEditionEditor({
   // ── Field handlers ────────────────────────────────────────────────────────
   function handleTitleChange(value: string) {
     setTitle(value)
-    const followTitle = !slugManuallyEdited && !serverSlugRef.current
-    if (followTitle) {
-      setSlug(slugify(value))
-    }
+    const base = generateTagSlug(value)
+    const frozen = wasLiveRef.current || isLivePost(currentStatus)
+    // Título vazio depois de criado mantém o endereço: o servidor não aceita vazio.
+    const nextSlug = slugManuallyEdited || frozen || (!base && !isEphemeral)
+      ? null
+      : base && base + slugSuffixRef.current
+    if (nextSlug !== null) setSlug(nextSlug)
     if (!isEphemeral) {
       fieldsRef.current.title = value
-      if (followTitle) fieldsRef.current.slug = slugify(value)
+      if (nextSlug !== null) fieldsRef.current.slug = nextSlug
       scheduleAutosave()
     }
   }
@@ -815,10 +816,13 @@ export function PostEditionEditor({
         creationPromiseRef.current = null
         return null
       }
-      if (sentTitle && !slugEditedRef.current) {
-        serverSlugRef.current = true
-        fieldsRef.current.slug = result.slug
-        setSlug(result.slug)
+      slugSuffixRef.current = result.slug.match(/-\d{13}$/)?.[0] ?? ''
+      // O título de agora, não o enviado: pode ter mudado durante a criação.
+      const base = generateTagSlug(fieldsRef.current.title)
+      if (!slugEditedRef.current && (base || sentTitle)) {
+        const next = base ? base + slugSuffixRef.current : result.slug
+        fieldsRef.current.slug = next
+        setSlug(next)
       }
       // Já aqui: vale mesmo se a tela do post montar antes de gravarmos.
       if (fromTitleRef.current) putHandoff(result.postId, readHandoff)
@@ -972,6 +976,7 @@ export function PostEditionEditor({
     const result = await movePost(postId, newStatus)
     if (result.ok) {
       setCurrentStatus(newStatus)
+      if (isLivePost(newStatus)) wasLiveRef.current = true
       if (newStatus === 'published' && result.shortUrl) {
         const copied = await navigator.clipboard.writeText(result.shortUrl).then(() => true).catch(() => false)
         toast.success(
@@ -1001,6 +1006,7 @@ export function PostEditionEditor({
     const result = await movePost(postId, 'scheduled', scheduledFor)
     if (result.ok) {
       setCurrentStatus('scheduled')
+      wasLiveRef.current = true
       toast.success('Scheduled!')
     } else {
       toast.error(result.message ?? `Failed: ${result.error}`)
