@@ -41,6 +41,13 @@ function linhasFixas(texto: string): number[] {
   })
 }
 
+// m3b.ts exige a variável explícita e passa o valor por localDbUrl(); `!process.env.X` só pergunta se ela existe
+const LE_DIRETO = /(?<!!)process\.env(?:\.SUPABASE_DB_URL\b|\[['"]SUPABASE_DB_URL['"]\])(?! \? dbUrlDoTeste\(\))/
+const RAIZES_DE_TESTE = ['web/test', 'api/test'] // src e lib não podem importar auxiliar de teste
+
+const leDireto = (texto: string): boolean =>
+  texto.split('\n').some((l) => !/^\s*(\/\/|\/?\*)/.test(l) && LE_DIRETO.test(l))
+
 const arquivos = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true, recursive: true })
     .filter((e) => e.isFile() && /\.[cm]?[jt]sx?$/.test(e.name))
@@ -61,15 +68,25 @@ describe('banco local: nenhum teste conecta por endereço fixo sem ler a variáv
   })
 
   it('SUPABASE_DB_URL só é lida pelos auxiliares, que recusam host remoto', () => {
-    // m3b.ts exige a variável explícita e passa o valor por localDbUrl(); os demais só perguntam se ela existe
-    const LE_DIRETO = /process\.env\.SUPABASE_DB_URL(?! \? dbUrlDoTeste\(\))/
     const fora = ['web/test/unit/banco-local-forma.test.ts', 'web/test/helpers/m3b.ts']
-    const achados = RAIZES.flatMap((raiz) => arquivos(join(APPS, raiz)))
+    const achados = RAIZES_DE_TESTE.flatMap((raiz) => arquivos(join(APPS, raiz)))
       .map((p) => relative(APPS, p).split(sep).join('/'))
       .filter((rel) => !fora.includes(rel))
-      .filter((rel) => readFileSync(join(APPS, rel), 'utf8').split('\n')
-        .some((l) => !/^\s*(\/\/|\/?\*)/.test(l) && LE_DIRETO.test(l)))
+      .filter((rel) => leDireto(readFileSync(join(APPS, rel), 'utf8')))
     expect(achados, 'use dbUrlDoTeste() (constante) ou localDbUrl() (na hora de conectar)').toEqual([])
+  })
+
+  it('a leitura direta: acusa o valor usado, libera a pergunta se existe (mutante)', () => {
+    expect(RAIZES_DE_TESTE).toEqual(['web/test', 'api/test']) // src e lib não importam auxiliar de teste
+    for (const r of ["const u = process.env['SUPABASE_DB_URL']", 'const u = process.env["SUPABASE_DB_URL"] ?? x', 'new Client(process.env.SUPABASE_DB_URL)']) {
+      expect(leDireto(r), r).toBe(true)
+    }
+    for (const b of [
+      'it.skipIf(!process.env.SUPABASE_DB_URL)',
+      "it.skipIf(!process.env['SUPABASE_DB_URL'])",
+      "const u = process.env.SUPABASE_DB_URL ? dbUrlDoTeste() : ''",
+      'const u = process.env.SUPABASE_DB_URL_OUTRA',
+    ]) expect(leDireto(b), b).toBe(false)
   })
 
   it('cada exceção ainda existe (a lista não apodrece)', () => {

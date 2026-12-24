@@ -54,3 +54,33 @@ describe('banco local (api): host remoto é recusado', () => {
     expect(new URL(m.PG_URL).hostname).toBe('recusado-banco-nao-local.invalid')
   })
 })
+
+describe('banco local: API e banco da mesma pilha', () => {
+  const API = 'SUPABASE_URL'
+  const rodar = (api?: string, db?: string) => () => exigeBancoLocalNoAmbiente({ HAS_LOCAL_DB: '1', [API]: api, SUPABASE_DB_URL: db })
+  const api = (porta: number) => `http://127.0.0.1:${porta}`
+  const db = (porta: number) => `postgresql://postgres:${SENHA}@127.0.0.1:${porta}/postgres`
+
+  it('passam: nenhuma exportada (CI), 54321+54322 (CI) e 54421+54422 (bythiago_int)', () => {
+    expect(rodar()).not.toThrow()
+    expect(rodar(api(54321), db(54322))).not.toThrow()
+    expect(rodar(api(54421), db(54422))).not.toThrow()
+  })
+
+  it.each([
+    ['só a API', api(54421), undefined, 'SUPABASE_DB_URL'],
+    ['só o banco', undefined, db(54422), API],
+    ['API de outra pilha, banco padrão', api(54421), db(54322), 'SUPABASE_DB_URL'],
+    ['API padrão, banco de outra pilha', api(54321), db(54422), API],
+  ])('recusa %s e diz qual variável falta, sem o valor', (_caso, a, b, falta) => {
+    let msg = ''
+    try { rodar(a, b)() } catch (e) { msg = `${(e as Error).message} ${JSON.stringify(e)}` }
+    expect(msg).toContain(`falta exportar ${falta}`)
+    expect(msg).not.toContain(SENHA)
+    expect(msg).not.toMatch(/127\.0\.0\.1:|544\d\d/)
+  })
+
+  it('sem HAS_LOCAL_DB não confere', () => {
+    expect(() => exigeBancoLocalNoAmbiente({ [API]: api(54421) })).not.toThrow()
+  })
+})

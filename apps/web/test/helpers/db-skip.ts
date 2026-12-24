@@ -97,4 +97,17 @@ export function exigeBancoLocalNoAmbiente(env: Env = process.env): void {
     const v = env[nome]
     if (v) exigeHostLocal(v, nome)
   }
+  exigeMesmaPilha(env)
+}
+
+/**
+ * Uma URL sozinha (ou par trocado) mandaria a outra metade para a pilha padrão, que nesta máquina pode ser o banco de outro
+ * projeto. Ou as duas ficam na pilha padrão (54321 e 54322, a CI), ou nenhuma. A mensagem leva só o nome da variável.
+ */
+function exigeMesmaPilha(env: Env): void {
+  const apiPadrao = new URL(env.NEXT_PUBLIC_SUPABASE_URL || LOCAL_SUPABASE_URL_DEFAULT).port === new URL(LOCAL_SUPABASE_URL_DEFAULT).port
+  const dbPadrao = new URL(env.SUPABASE_DB_URL || LOCAL_DB_URL_DEFAULT).port === new URL(LOCAL_DB_URL_DEFAULT).port
+  if (apiPadrao === dbPadrao) return
+  const falta = apiPadrao ? 'NEXT_PUBLIC_SUPABASE_URL' : 'SUPABASE_DB_URL'
+  throw new Error(`banco de teste recusado: API e banco de pilhas diferentes; falta exportar ${falta} (ausente ou na porta padrão)`)
 }
