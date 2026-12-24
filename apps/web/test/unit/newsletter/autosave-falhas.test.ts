@@ -332,3 +332,36 @@ describe('useAutosave: cópia recuperada', () => {
     expect(store.get(KEY)).toBe('{"t":"velho"}')
   })
 })
+
+describe('useAutosave: sobras', () => {
+  beforeEach(() => {
+    store.clear()
+    vi.useFakeTimers()
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, writable: true, configurable: true })
+    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('o debounce não reenvia o texto que já foi', async () => {
+    const { saveFn, pending } = deferred()
+    const { result } = setup(saveFn)
+    act(() => { void result.current.forceSave({ t: '1' }) })
+    act(() => { result.current.scheduleSave({ t: '2' }) })
+    await act(async () => { pending[0]!.resolve({ ok: true }) })
+    await act(async () => { pending[1]!.resolve({ ok: true }) })
+    await tick(3000)
+    expect(saveFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('desmontar com mudança pendente guarda a cópia', () => {
+    const hook = setup(vi.fn())
+    act(() => { hook.result.current.scheduleSave({ t: 'a' }) })
+    hook.unmount()
+    expect(JSON.parse(store.get(KEY)!)).toEqual({ t: 'a' })
+  })
+
+  it('desmontar sem mudança não cria cópia', () => {
+    setup(vi.fn()).unmount()
+    expect(store.has(KEY)).toBe(false)
+  })
+})

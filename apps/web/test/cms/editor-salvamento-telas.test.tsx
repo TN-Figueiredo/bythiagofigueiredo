@@ -177,6 +177,7 @@ describe.each(['newsletter', 'blog/new'] as const)('%s: falha ao salvar', (name)
     await waitFor(() => expect(guard()).toBeNull())
     expect(ed.save).toHaveBeenCalled()
     expect(window.location.pathname).toBe('/cms/origem')
+    expect(toast.error).toHaveBeenCalledWith('Não foi possível salvar. Você continua nesta página.')
   })
 
   it('"Salvar e sair" sai depois de gravar', async () => {

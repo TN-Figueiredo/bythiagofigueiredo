@@ -183,6 +183,8 @@ export function useAutosave({
         if (stale) {
           setState('unsaved')
         } else {
+          // O texto já foi: um debounce pendente só o reenviaria.
+          clearDebounce()
           setState('saved')
           setHasUnsavedChanges(false)
           if (!keepDraftRef.current) removeDraft(id)
@@ -206,7 +208,7 @@ export function useAutosave({
     })
     runningRef.current = running
     return running
-  }, [clearRetry, saveDraft, setHasUnsavedChanges])
+  }, [clearDebounce, clearRetry, saveDraft, setHasUnsavedChanges])
 
   const sendNow = useCallback((data: Record<string, unknown>) => {
     if (!optionsRef.current.editionId || !optionsRef.current.enabled) return
@@ -334,10 +336,13 @@ export function useAutosave({
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      // Sair com mudança na fila: fica a cópia local.
+      const id = optionsRef.current.editionId
+      if (dirtyRef.current && latestRef.current && id) saveDraft(id, latestRef.current)
       clearDebounce()
       clearRetry()
     }
-  }, [clearDebounce, clearRetry])
+  }, [clearDebounce, clearRetry, saveDraft])
 
   return {
     state, lastSavedAt, hasUnsavedChanges,

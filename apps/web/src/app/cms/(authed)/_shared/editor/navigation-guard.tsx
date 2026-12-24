@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { toast } from 'sonner'
 import { useModalFocusTrap } from './use-modal-focus-trap'
 
 interface NavigationGuardProps {
@@ -36,6 +37,7 @@ export function NavigationGuard({ hasUnsavedChanges, onSave }: NavigationGuardPr
     const result = await onSave?.()
     if (result && !result.ok) {
       handleCancel()
+      toast.error('Não foi possível salvar. Você continua nesta página.')
       return
     }
     handleDiscard()
