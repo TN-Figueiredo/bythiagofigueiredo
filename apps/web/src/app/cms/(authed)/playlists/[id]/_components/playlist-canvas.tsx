@@ -279,7 +279,12 @@ export function PlaylistCanvas({
 
   // A new graph from the server: what an unanswered action did is on screen now.
   useEffect(() => {
-    if (!unreadRef.current) return
+    // A refused position of an item the server no longer has leaves nothing to redo either.
+    const ids = new Set(graph.items.map(i => i.id))
+    const left = refusedItemIdsRef.current.filter(id => ids.has(id))
+    const dropped = left.length !== refusedItemIdsRef.current.length
+    refusedItemIdsRef.current = left
+    if (!unreadRef.current && !dropped) return
     unreadRef.current = false
     settle()
   }, [graph, settle])
@@ -514,7 +519,9 @@ export function PlaylistCanvas({
         settle()
       } else if (!result.ok) {
         toast.error("Couldn't connect these items. Try again.", { id: 'connect-failed' })
-        if (result.error === 'unavailable') readServer()
+        // Only these say the edge was not stored; after any other answer it may have been.
+        if (['forbidden', 'cycle_detected', 'not_found'].includes(result.error)) router.refresh()
+        else readServer()
         settle()
       } else {
         settle()

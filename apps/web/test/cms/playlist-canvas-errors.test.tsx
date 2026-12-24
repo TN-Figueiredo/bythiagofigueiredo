@@ -572,10 +572,35 @@ describe('PlaylistCanvas: the badge and the warning say what happened', () => {
 
   it('a refused connection warns and leaves no error', async () => {
     const warn = vi.spyOn(toast, 'error')
-    renderCanvas({ onCreateEdge: async () => ({ ok: false, error: 'db down' }) })
+    renderCanvas({ onCreateEdge: async () => ({ ok: false, error: 'cycle_detected' }) })
     await flush()
     await connect()
     expect(warn.mock.calls).toEqual([connectWarning])
+    expect(state()).toBe('saved')
+  })
+
+  it('a database error on connecting reads the server before saying saved', async () => {
+    const view = renderCanvas({ onCreateEdge: async () => ({ ok: false, error: 'TypeError: fetch failed' }) })
+    await flush()
+    router.refresh.mockClear()
+    await connect()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('error')
+    view.rerender(view.element({ ...graph }))
+    await flush()
+    expect(state()).toBe('saved')
+  })
+
+  it('a refused move stops being an error once the item is gone from the server', async () => {
+    const view = renderCanvas({ onSaveDelta: async () => ({ ok: false, error: 'not_found' }) })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    view.rerender(view.element({ ...graph }))
+    await flush()
+    expect(state()).toBe('error')
+    view.rerender(view.element({ ...graph, items: graph.items.filter(i => i.id !== 'i1') }))
+    await flush()
     expect(state()).toBe('saved')
   })
 
