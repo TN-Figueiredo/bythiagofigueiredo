@@ -9,6 +9,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vites
 import { createClient } from '@supabase/supabase-js'
 import { skipIfNoLocalDb } from '../helpers/db-skip'
 import { SUPABASE_URL, SERVICE_KEY, seedSite, insertAuthUser, deleteAuthUser } from '../helpers/db-seed'
+import { apagarSitesDeTeste } from '../helpers/limpa-cena'
 
 const ctx = vi.hoisted(() => ({
   siteId: 'unset',
@@ -103,7 +104,7 @@ describe.skipIf(skipIfNoLocalDb())('um item, um post', () => {
     await db.from('content_pipeline').delete().eq('site_id', ctx.siteId)
     await db.from('blog_posts').delete().eq('site_id', ctx.siteId)
     await db.from('authors').delete().eq('site_id', ctx.siteId)
-    await db.from('sites').delete().eq('id', ctx.siteId)
+    await apagarSitesDeTeste('id = $1', [ctx.siteId])
     await deleteAuthUser(ctx.userId)
   })
 
