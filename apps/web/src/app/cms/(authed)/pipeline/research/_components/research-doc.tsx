@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { toast } from 'sonner'
 import {
   ChevronLeft,
@@ -142,11 +143,21 @@ export function ResearchDoc({
   // trigger bumps `version` on every UPDATE, so we must propagate the returned
   // value or the next save hits a stale version and fails.
   const versionRef = useRef(item.version)
+  // Conteúdo enviado e ainda sem resposta, e se o último envio falhou: sair espera por eles.
+  const contentWritesRef = useRef(0)
+  const contentFailedRef = useRef(false)
+  // Número do último envio: só ele devolve o texto à fila quando falha.
+  const sendSeqRef = useRef(0)
+  // Sobe a cada "Descartar": o que ainda estava na fila antes disso não é mais enviado.
+  const discardGenRef = useRef(0)
   // Serialize ALL writes (status / content / title) through a single in-flight
   // chain. Each save reads `versionRef.current` only AFTER the previous write
   // resolves, so two concurrent saves can never read the same stale version and
   // race the DB optimistic-concurrency `.eq('version')` guard.
   const inflightRef = useRef<Promise<unknown>>(Promise.resolve())
+  // Para os avisos: numa ref, para o título não mudar a identidade de flushContent.
+  const titleTextRef = useRef(item.title)
+  titleTextRef.current = item.title
   // Guard against setState-after-unmount: post-await content writes check this.
   const mountedRef = useRef(true)
 
@@ -221,8 +232,20 @@ export function ResearchDoc({
     const html = pendingHtml.current
     if (html == null) return
     pendingHtml.current = null
+    contentWritesRef.current++
+    const seq = ++sendSeqRef.current
+    const gen = discardGenRef.current
+    // Falhou: o texto volta a esperar envio, sem passar por cima de um mais novo.
+    const keepUnsent = () => {
+      contentFailedRef.current = true
+      if (seq === sendSeqRef.current) pendingHtml.current ??= html
+      if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+      // Já fora do documento, a mensagem na tela não existe mais.
+      else toast.error('Erro ao salvar conteudo', { description: titleTextRef.current })
+    }
     await enqueueWrite(async () => {
       try {
+        if (gen !== discardGenRef.current) return
         onItemUpdated({ id: item.id, content_html: html, source: 'thiago' })
         const { saveResearchItem } = await import('../actions')
         const result = await saveResearchItem(item.id, versionRef.current, {
@@ -232,19 +255,46 @@ export function ResearchDoc({
         if (result.ok) {
           const nextVersion = readReturnedVersion(result, versionRef.current)
           versionRef.current = nextVersion
+          contentFailedRef.current = false
           if (mountedRef.current) {
             onItemUpdated({ id: item.id, version: nextVersion })
             setContentError(null)
             router.refresh()
           }
-        } else if (mountedRef.current) {
-          setContentError('Erro ao salvar conteudo')
+        } else {
+          keepUnsent()
         }
       } catch {
-        if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+        keepUnsent()
+      } finally {
+        contentWritesRef.current--
       }
     })
   }, [item.id, onItemUpdated, router, enqueueWrite])
+
+  const hasUnstoredContent = useCallback(
+    () => pendingHtml.current != null || contentWritesRef.current > 0,
+    [],
+  )
+  const saveBeforeLeaving = useCallback(async () => {
+    await flushContent()
+    // Espera até a última gravação, inclusive as que entrarem na fila durante a espera.
+    // O limite de tempo da espera inteira é o da NavigationGuard.
+    let tail: Promise<unknown>
+    do {
+      tail = inflightRef.current
+      await tail
+    } while (tail !== inflightRef.current)
+    return { ok: !contentFailedRef.current && pendingHtml.current == null }
+  }, [flushContent])
+
+  const discardContent = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = null
+    pendingHtml.current = null
+    sendSeqRef.current++
+    discardGenRef.current++
+  }, [])
 
   const handleContentChange = useCallback(
     (html: string) => {
@@ -280,6 +330,7 @@ export function ResearchDoc({
 
   return (
     <div className="doc-view fade-in">
+      <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnstoredContent} onSave={saveBeforeLeaving} onDiscard={discardContent} />
       {/* ---- Top bar ---- */}
       <div className="doc-bar">
         <button
@@ -392,6 +443,7 @@ export function ResearchDoc({
                             titleRef.current.textContent = item.title
                           }
                           onItemUpdated({ id: item.id, title: item.title })
+                          if (!mountedRef.current) toast.error('Erro ao salvar titulo', { description: item.title })
                           setTitleError('Erro ao salvar titulo')
                           setTimeout(() => setTitleError(null), 3000)
                         }

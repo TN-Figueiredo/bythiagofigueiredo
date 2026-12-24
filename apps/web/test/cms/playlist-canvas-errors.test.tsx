@@ -483,7 +483,8 @@ describe('PlaylistCanvas: restore and reorder are stored', () => {
 })
 
 describe('PlaylistCanvas: leaving and lost answers', () => {
-  beforeEach(() => { vi.useFakeTimers() })
+  // Parte de outro endereço: ir para o endereço atual não é sair da tela.
+  beforeEach(() => { vi.useFakeTimers(); window.history.replaceState(null, '', '/') })
   afterEach(() => { vi.useRealTimers() })
 
   const openLeaveDialog = async () => {
@@ -668,5 +669,24 @@ describe('PlaylistCanvas: the camera position is secondary', () => {
     await flush()
     expect(calls).toBe(2)
     expect(state()).toBe('saved')
+  })
+})
+
+describe('PlaylistCanvas: a refused restore', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('says nothing changed and lets the person try again', async () => {
+    const error = vi.spyOn(toast, 'error')
+    renderCanvas({ onRestoreSnapshot: async () => ({ ok: false, error: 'Insufficient permissions' }) })
+    await flush()
+    fireEvent.keyDown(document.body, { key: 'h', metaKey: true })
+    fireEvent.click(screen.getByText('preview version'))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Restaurar' }))
+    fireEvent.click(screen.getByText('confirm restore'))
+    await flush()
+    expect(error).toHaveBeenCalledWith("Couldn't restore this version. Nothing was changed.")
+    expect(screen.getByText('confirm restore')).toBeTruthy()
   })
 })
