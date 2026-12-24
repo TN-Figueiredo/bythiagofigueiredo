@@ -162,6 +162,21 @@ describe('linkPostToItem', () => {
     expect(result).toEqual({ ok: false, error: 'Blog post belongs to a different site', code: 'FORBIDDEN' })
   })
 
+  it.each([
+    ['0 linhas gravadas: outra chamada venceu', { data: null, error: null }, { ok: false, error: 'Item already linked to a blog post', code: 'ALREADY_LINKED' }],
+    ['erro do banco continua erro', { data: null, error: { message: 'boom', code: '57014' } }, { ok: false, error: 'boom' }],
+  ])('update do vínculo, %s', async (_what, written, expected) => {
+    enqueue('content_pipeline', makeChain({ data: { id: 'item-1', blog_post_id: null, code: 'VID-001' }, error: null }))
+    enqueue('blog_posts', makeChain({ data: { id: 'post-1', site_id: 'site-1', status: 'draft' }, error: null }))
+    const update = makeChain(written)
+    ;(update as Record<string, unknown>).is = vi.fn(() => update)
+    enqueue('content_pipeline', update)
+
+    expect(await linkPostToItem('item-1', 'post-1', 'site-1', 'user-1')).toEqual(expected)
+    expect((update as Record<string, unknown>).is).toHaveBeenCalledWith('blog_post_id', null)
+    expect(mockSvc.from).not.toHaveBeenCalledWith('content_pipeline_history')
+  })
+
   it('returns ok:true and inserts history on successful link', async () => {
     const pipelineSelectChain = makeChain({
       data: { id: 'item-1', blog_post_id: null, code: 'VID-001' },

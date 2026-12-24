@@ -911,6 +911,31 @@ export async function createPostFromPipeline(
   const linkResult = await linkPostToItem(pipelineItemId, result.postId, siteId, user.id)
   if (!linkResult.ok) {
     console.error('[createPostFromPipeline] link failed:', linkResult.error)
+    // Sem vínculo o post fica solto: apaga só o desta chamada, e só se ninguém mexeu nele.
+    const { data: removed, error: removeError } = await svc
+      .from('blog_posts')
+      .delete()
+      .eq('id', result.postId)
+      .eq('status', 'idea')
+      .is('published_at', null)
+      .select('id')
+    if (removeError || !removed?.length) {
+      Sentry.captureException(removeError ?? new Error('unlinked post not removed'), {
+        tags: { component: 'blog-actions', action: 'pipeline-unlinked-discard' },
+      })
+    }
+    revalidateBlogHub(siteId)
+
+    if (linkResult.code === 'ALREADY_LINKED') {
+      const { data: winner } = await svc
+        .from('content_pipeline')
+        .select('blog_post_id')
+        .eq('id', pipelineItemId)
+        .eq('site_id', siteId)
+        .single()
+      if (winner?.blog_post_id) return { ok: true, postId: winner.blog_post_id as string }
+    }
+    return { ok: false, error: linkResult.error }
   }
 
   if (scheduledFor && result.ok) {

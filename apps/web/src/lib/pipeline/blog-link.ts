@@ -49,11 +49,15 @@ export async function linkPostToItem(
   if (postErr || !post) return { ok: false, error: 'Blog post not found', code: 'NOT_FOUND' }
   if (post.site_id !== siteId) return { ok: false, error: 'Blog post belongs to a different site', code: 'FORBIDDEN' }
 
-  const { error: updateErr } = await svc
+  // Só grava em item ainda livre: a leitura acima não segura outra chamada em paralelo.
+  const { data: linked, error: updateErr } = await svc
     .from('content_pipeline')
     .update({ blog_post_id: postId })
     .eq('id', itemId)
     .eq('site_id', siteId)
+    .is('blog_post_id', null)
+    .select('id')
+    .maybeSingle()
 
   if (updateErr) {
     if (updateErr.code === '23505') {
@@ -66,6 +70,8 @@ export async function linkPostToItem(
     }
     return { ok: false, error: updateErr.message }
   }
+
+  if (!linked) return { ok: false, error: 'Item already linked to a blog post', code: 'ALREADY_LINKED' }
 
   await svc.from('content_pipeline_history').insert({
     pipeline_id: itemId,
