@@ -155,6 +155,9 @@ export function ResearchDoc({
   // resolves, so two concurrent saves can never read the same stale version and
   // race the DB optimistic-concurrency `.eq('version')` guard.
   const inflightRef = useRef<Promise<unknown>>(Promise.resolve())
+  // Para os avisos: numa ref, para o título não mudar a identidade de flushContent.
+  const titleTextRef = useRef(item.title)
+  titleTextRef.current = item.title
   // Guard against setState-after-unmount: post-await content writes check this.
   const mountedRef = useRef(true)
 
@@ -237,6 +240,8 @@ export function ResearchDoc({
       contentFailedRef.current = true
       if (seq === sendSeqRef.current) pendingHtml.current ??= html
       if (mountedRef.current) setContentError('Erro ao salvar conteudo')
+      // Já fora do documento, a mensagem na tela não existe mais.
+      else toast.error('Erro ao salvar conteudo', { description: titleTextRef.current })
     }
     await enqueueWrite(async () => {
       try {
@@ -438,6 +443,7 @@ export function ResearchDoc({
                             titleRef.current.textContent = item.title
                           }
                           onItemUpdated({ id: item.id, title: item.title })
+                          if (!mountedRef.current) toast.error('Erro ao salvar titulo', { description: item.title })
                           setTitleError('Erro ao salvar titulo')
                           setTimeout(() => setTitleError(null), 3000)
                         }

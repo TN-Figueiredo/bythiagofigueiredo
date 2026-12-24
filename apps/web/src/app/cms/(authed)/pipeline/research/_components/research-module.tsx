@@ -110,6 +110,9 @@ export function ResearchModule({
   })
   const activateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Número da abertura em vigor: a leitura que volta depois de outra abertura é ignorada.
+  const openSeqRef = useRef(0)
+
   // Cleanup timer on unmount
   useEffect(() => {
     return () => {
@@ -125,6 +128,7 @@ export function ResearchModule({
   // --- Callbacks ---
 
   const handleOpenItem = useCallback(async (id: string, mode: 'read' | 'edit' = 'read') => {
+    const seq = ++openSeqRef.current
     setOpenDecId(null) // doc view and decision fullscreen are mutually exclusive
     setDocStartMode(mode)
     setOpenDocId(id)
@@ -134,15 +138,16 @@ export function ResearchModule({
     try {
       const { getResearchItemFull } = await import('../actions')
       const result = await getResearchItemFull(id)
+      if (seq !== openSeqRef.current) return
       if (result.ok && result.data) {
         setDocItem(result.data as ResearchItemFull)
       } else {
         setDocError('Erro ao carregar pesquisa')
       }
     } catch {
-      setDocError('Erro ao carregar pesquisa')
+      if (seq === openSeqRef.current) setDocError('Erro ao carregar pesquisa')
     } finally {
-      setDocLoading(false)
+      if (seq === openSeqRef.current) setDocLoading(false)
     }
   }, [])
 
@@ -160,6 +165,7 @@ export function ResearchModule({
 
   const handleOpenDecision = useCallback((id: string) => {
     // decision fullscreen and doc view are mutually exclusive
+    openSeqRef.current++
     setOpenDocId(null)
     setDocItem(null)
     setDocError(null)
@@ -245,6 +251,7 @@ export function ResearchModule({
   )
 
   const handleBackFromDoc = useCallback(() => {
+    openSeqRef.current++
     setOpenDocId(null)
     setDocItem(null)
     setDocError(null)
@@ -373,6 +380,7 @@ export function ResearchModule({
         />
       ) : openDocId && docItem ? (
         <ResearchDoc
+          key={docItem.id}
           item={docItem}
           onBack={handleBackFromDoc}
           onItemUpdated={handleItemUpdated}
