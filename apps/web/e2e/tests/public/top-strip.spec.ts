@@ -22,7 +22,9 @@ function misses(target: Locator, skipCorners: boolean): Promise<number> {
         const dx = Math.max(radius - (x + 0.5), x + 0.5 - (44 - radius), 0)
         const dy = Math.max(radius - (y + 0.5), y + 0.5 - (44 - radius), 0)
         if (dx > 0 && dy > 0 && Math.hypot(dx, dy) > radius - 1) continue
-        const hit = document.elementFromPoint(r.left + x + 0.5, r.top + y + 0.5)
+        // Coordenada inteira: o Chromium testa o toque numa área de 1x1 a partir do ponto; em +0.5 a última
+        // coluna invadiria o alvo vizinho encostado (gap 0) e acusaria perda que não existe.
+        const hit = document.elementFromPoint(r.left + x, r.top + y)
         if (!hit || !el.contains(hit)) n++
       }
     return n
