@@ -39,8 +39,8 @@ describe('compileJsonContent — nós do editor do blog', () => {
   it.each(['javascript:alert(1)', 'data:image/png;base64,AA', '//evil.com/a.jpg', '/\\evil.com/a.jpg', 'ftp://e.com/a.jpg'])(
     'src recusado: %s',
     async (src) => {
-      expect(await html(img({ src }))).toContain('src="#"')
-      expect(await html({ type: 'image', attrs: { src } })).toContain('src="#"')
+      expect(await html(img({ src }))).not.toContain('<img')
+      expect(await html({ type: 'image', attrs: { src } })).not.toContain('<img')
     },
   )
 

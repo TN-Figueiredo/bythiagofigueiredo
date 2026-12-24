@@ -46,10 +46,6 @@ function sanitizeUrl(url: string): string {
 // Imagem: só http(s) ou caminho interno ('/x', nunca '//host' nem '/\\host').
 const SAFE_IMAGE_SRC = /^(https?:\/\/|\/(?![/\\]))/i
 
-function sanitizeImageSrc(src: string): string {
-  return SAFE_IMAGE_SRC.test(src) ? src : '#'
-}
-
 // ─── HTML escaping ────────────────────────────────────────────────────────────
 
 function escapeHtml(str: string): string {
@@ -248,7 +244,10 @@ function renderHorizontalRule(): string {
 }
 
 function renderImage(node: JSONContent, captionText: unknown): string {
-  const src = escapeHtml(sanitizeImageSrc(String(node.attrs?.src ?? '')))
+  const raw = String(node.attrs?.src ?? '')
+  // Recusado não vira '<img src="#">': seria ícone quebrado e um pedido da própria página.
+  if (!SAFE_IMAGE_SRC.test(raw)) return ''
+  const src = escapeHtml(raw)
   const alt = escapeHtml(node.attrs?.alt ?? '')
   const caption = captionText ? `<figcaption class="pb-figcaption">${escapeHtml(String(captionText))}</figcaption>` : ''
   return `<figure class="pb-figure"><img src="${src}" alt="${alt}" class="pb-img">${caption}</figure>`

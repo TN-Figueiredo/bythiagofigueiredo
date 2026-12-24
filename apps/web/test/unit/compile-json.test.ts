@@ -261,7 +261,7 @@ describe('compileJsonContent', () => {
       type: 'image',
       attrs: { src: 'data:text/html,<script>alert(1)</script>', alt: 'test' },
     }))
-    expect(result.html).toContain('src="#"')
+    expect(result.html).not.toContain('<img')
     expect(result.html).not.toContain('data:')
   })
 
