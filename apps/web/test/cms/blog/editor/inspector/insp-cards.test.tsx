@@ -221,7 +221,7 @@ describe('InspDistribuicao', () => {
     })
     expect(mockPublishPost).toHaveBeenCalledWith('p1')
     // Also check that publishedAt is a string (ISO date)
-    const call = mockDispatch.mock.calls[0][0]
+    const call = mockDispatch.mock.calls.map((c) => c[0]).find((c) => c.type === 'UPDATE_PUBLISHED')
     expect(typeof call.publishedAt).toBe('string')
   })
 
