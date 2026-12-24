@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
+import { toast } from 'sonner'
 import { PlaylistCanvas } from '@/app/cms/(authed)/playlists/[id]/_components/playlist-canvas'
 import type { PlaylistGraph } from '@/lib/playlists/types'
 
@@ -93,7 +94,8 @@ function renderCanvas(over: Record<string, unknown>) {
     onListSnapshots: boom, onRestoreSnapshot: ok, onRenameSnapshot: ok, onDeleteSnapshot: ok,
     ...over,
   }
-  return render(<PlaylistCanvas {...(props as unknown as React.ComponentProps<typeof PlaylistCanvas>)} />)
+  const element = (g: unknown) => <PlaylistCanvas {...({ ...props, graph: g } as unknown as React.ComponentProps<typeof PlaylistCanvas>)} />
+  return { ...render(element(props.graph)), element }
 }
 
 const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
@@ -120,11 +122,8 @@ describe('PlaylistCanvas: a server action that throws', () => {
     expect(state()).toBe('error')
   })
 
-  it.each([
-    ['the edge count', { onGetItemEdgeCount: boom }],
-    ['the removal', { onRemoveItem: boom }],
-  ])('removing an item shows the error state when %s throws', async (_name, over) => {
-    renderCanvas(over)
+  it('a failed removal keeps the error while it waits to be sent again', async () => {
+    renderCanvas({ onRemoveItem: boom })
     await flush()
     fireEvent.click(screen.getByText('remove'))
     await flush()
@@ -538,6 +537,136 @@ describe('PlaylistCanvas: leaving and lost answers', () => {
     fireEvent.click(screen.getByText('pick type'))
     await flush()
     expect(router.refresh).toHaveBeenCalled()
+    expect(state()).toBe('saved')
+  })
+})
+
+describe('PlaylistCanvas: the badge and the warning say what happened', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  const connect = async () => {
+    act(() => drag.edge('i1', 'i2'))
+    fireEvent.click(screen.getByText('pick type'))
+    await flush()
+  }
+  const connectWarning = ["Couldn't connect these items. Try again.", { id: 'connect-failed' }]
+
+  it.each([['before', true], ['after', false]])(
+    'undo of a removal the server confirmed %s the refused position leaves no error',
+    async (_when, removalFirst) => {
+      const removal = held({ ok: true, data: undefined })
+      const upsert = held({ ok: false, error: 'not_found' })
+      renderCanvas({ onRemoveItem: removal.fn, onSaveDelta: upsert.fn })
+      await flush()
+      fireEvent.click(screen.getByText('remove'))
+      await flush()
+      undo()
+      await flush(1600)
+      for (const step of removalFirst ? [removal, upsert] : [upsert, removal]) await step.release()
+      await flush(20_000)
+      expect(nodes()).toBe(1)
+      expect(state()).toBe('saved')
+    },
+  )
+
+  it('a refused connection warns and leaves no error', async () => {
+    const warn = vi.spyOn(toast, 'error')
+    renderCanvas({ onCreateEdge: async () => ({ ok: false, error: 'cycle_detected' }) })
+    await flush()
+    await connect()
+    expect(warn.mock.calls).toEqual([connectWarning])
+    expect(state()).toBe('saved')
+  })
+
+  it('a database error on connecting reads the server before saying saved', async () => {
+    const view = renderCanvas({ onCreateEdge: async () => ({ ok: false, error: 'TypeError: fetch failed' }) })
+    await flush()
+    router.refresh.mockClear()
+    await connect()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('error')
+    view.rerender(view.element({ ...graph }))
+    await flush()
+    expect(state()).toBe('saved')
+  })
+
+  it('a refused move stops being an error once the item is gone from the server', async () => {
+    const view = renderCanvas({ onSaveDelta: async () => ({ ok: false, error: 'not_found' }) })
+    await flush()
+    move('i1', 5)
+    await flush(1600)
+    view.rerender(view.element({ ...graph }))
+    await flush()
+    expect(state()).toBe('error')
+    view.rerender(view.element({ ...graph, items: graph.items.filter(i => i.id !== 'i1') }))
+    await flush()
+    expect(state()).toBe('saved')
+  })
+
+  it('a connection with no answer warns and keeps the error until the server is read', async () => {
+    const warn = vi.spyOn(toast, 'error')
+    router.refresh.mockClear()
+    const props = { onCreateEdge: boom }
+    const view = renderCanvas(props)
+    await flush()
+    await connect()
+    expect(warn.mock.calls).toEqual([connectWarning])
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('error')
+    view.rerender(view.element({ ...graph }))
+    await flush()
+    expect(state()).toBe('saved')
+  })
+
+  it('a connection with no answer and no network reads the server when it is back', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    router.refresh.mockClear()
+    renderCanvas({ onCreateEdge: boom })
+    await flush()
+    await connect()
+    expect(router.refresh).not.toHaveBeenCalled()
+    online.mockReturnValue(true)
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('the server read does not say saved while a position is still waiting', async () => {
+    const view = renderCanvas({ onCreateEdge: boom, onSaveDelta: fail })
+    await flush()
+    move('i1', 5)
+    await flush(60_000)
+    await connect()
+    view.rerender(view.element({ ...graph }))
+    await flush()
+    expect(state()).toBe('error')
+  })
+
+  it('a removal that could not start warns and leaves no error', async () => {
+    const warn = vi.spyOn(toast, 'error')
+    renderCanvas({ onGetItemEdgeCount: boom })
+    await flush()
+    fireEvent.click(screen.getByText('remove'))
+    await flush()
+    expect(warn.mock.calls).toEqual([["Couldn't remove this item. Try again.", { id: 'remove-failed' }]])
+    expect(nodes()).toBe(2)
+    expect(state()).toBe('saved')
+  })
+})
+
+describe('PlaylistCanvas: the camera position is secondary', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a rejected viewport save is silent, on the timer and on leaving', async () => {
+    // A plain function: a vi.fn would attach its own handler and hide an unhandled rejection.
+    let calls = 0
+    const onSaveViewport = () => { calls++; return boom() }
+    renderCanvas({ onSaveViewport })
+    await flush(2100)
+    leaving()
+    await flush()
+    expect(calls).toBe(2)
     expect(state()).toBe('saved')
   })
 })
