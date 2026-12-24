@@ -28,7 +28,7 @@ export default async function EditionAnalyticsPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requireCmsPage()
+  await requireCmsPage('edit')
   const { id } = await params
   const ctx = await getSiteContext()
   const supabase = getSupabaseServiceClient()

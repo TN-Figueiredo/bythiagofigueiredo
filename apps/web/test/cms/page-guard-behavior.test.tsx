@@ -59,10 +59,13 @@ import YouTubeLayout from '@/app/cms/(authed)/youtube/layout'
 import { GET } from '@/app/cms/(authed)/blog/from-pipeline/[pipelineId]/route'
 
 const params = Promise.resolve({ id: 'x-1' })
+/** Telas com dado de inscrito: pedem edição e a recusa vai para a home do CMS. */
+const telasDeEdicao: Array<[string, () => Promise<unknown>]> = [
+  ['waitlists/[id]', () => WaitlistDetailPage({ params, searchParams: Promise.resolve({ tab: 'signups' }) })],
+  ['newsletters/[id]/analytics', () => EditionAnalyticsPage({ params })],
+]
 const telas: Array<[string, () => Promise<unknown>]> = [
   ['waitlists', () => WaitlistsPage()],
-  ['waitlists/[id]', () => WaitlistDetailPage({ params, searchParams: Promise.resolve({}) })],
-  ['newsletters/[id]/analytics', () => EditionAnalyticsPage({ params })],
   ['blog/[id]/edit', () => BlogEditorPage({ params })],
   ['pipeline/list', () => PipelineListPage()],
   ['youtube (layout)', () => YouTubeLayout({ children: null })],
@@ -81,6 +84,20 @@ describe('sem papel no site, nada é lido', () => {
     expect(h.signups).not.toHaveBeenCalled()
     // a mesma regra do layout: quem vê o site entra (reporter incluído)
     expect(h.guard).toHaveBeenCalledWith({ area: 'cms', siteId: 'site-1', mode: 'view' })
+  })
+
+  it.each(telasDeEdicao)('%s pede edição', async (_nome, abrir) => {
+    await expect(abrir()).rejects.toThrow(/^REDIRECT:\/cms$/)
+    expect(h.service).not.toHaveBeenCalled()
+    expect(h.waitlist).not.toHaveBeenCalled()
+    expect(h.signups).not.toHaveBeenCalled()
+    expect(h.guard).toHaveBeenCalledWith({ area: 'cms', siteId: 'site-1', mode: 'edit' })
+  })
+
+  it.each(telasDeEdicao)('%s sem sessão vai para o login', async (_nome, abrir) => {
+    h.scope = { ok: false, reason: 'unauthenticated' }
+    await expect(abrir()).rejects.toThrow('REDIRECT:/cms/login')
+    expect(h.service).not.toHaveBeenCalled()
   })
 
   it('sem sessão vai para o login', async () => {

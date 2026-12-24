@@ -20,7 +20,7 @@ interface Props {
 }
 
 export default async function WaitlistDetailPage({ params, searchParams }: Props) {
-  await requireCmsPage()
+  await requireCmsPage('edit')
   const { id } = await params
   const { tab, status: statusParam, q, c } = await searchParams
   const { siteId } = await getSiteContext()
