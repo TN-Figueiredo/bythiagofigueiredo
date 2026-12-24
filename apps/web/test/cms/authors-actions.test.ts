@@ -18,6 +18,7 @@ const mockInsert = vi.fn()
 const mockDelete = vi.fn()
 const mockLimit = vi.fn()
 const mockIn = vi.fn()
+const mockNot = vi.fn()
 let deleted: unknown[] = []
 
 function makeChain() {
@@ -29,6 +30,8 @@ function makeChain() {
     data: { slug: 'test-site' },
     error: null,
   })
+  chain.maybeSingle = vi.fn(() => mockSingle())
+  chain.not = mockNot.mockReturnValue(chain)
   chain.select = vi.fn().mockReturnValue(chain)
   chain.update = mockUpdate.mockReturnValue(chain)
   chain.insert = mockInsert.mockResolvedValue({ error: null })
@@ -246,7 +249,15 @@ describe('deleteAuthor', () => {
     deleted = []
     const { deleteAuthor } = await import('@/app/cms/(authed)/authors/actions')
     expect((await deleteAuthor('author-1')).ok).toBe(false)
-    expect(mockEq).toHaveBeenCalledWith('is_default', false)
+    // is_default nulo também pode ser apagado
+    expect(mockNot).toHaveBeenCalledWith('is_default', 'is', true)
+  })
+
+  it('autor que não existe devolve mensagem própria', async () => {
+    mockSingle.mockResolvedValueOnce({ data: null, error: null })
+    const { deleteAuthor } = await import('@/app/cms/(authed)/authors/actions')
+    expect(await deleteAuthor('author-1')).toEqual({ ok: false, error: 'Author not found.' })
+    expect(mockDelete).not.toHaveBeenCalled()
   })
 
   it('returns ok when no posts assigned', async () => {

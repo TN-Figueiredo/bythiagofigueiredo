@@ -1367,6 +1367,8 @@ export function AuthorsConnected({ authors, readOnly = false, supportedLocales =
         const res = await deleteAuthor(id)
         if (res.ok) {
           setSelectedId(null)
+        } else {
+          alert(res.error)
         }
       })
     },

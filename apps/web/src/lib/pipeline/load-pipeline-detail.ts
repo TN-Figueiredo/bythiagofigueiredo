@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation'
 import { getSupabaseServiceClient } from '@/lib/supabase/service'
-import { computeValidationScore } from './validation'
-import type { Format } from './schemas'
+import { scoreFromRow } from './validation'
 
 interface LinkedPost {
   id: string
@@ -48,15 +47,7 @@ export async function loadPipelineItemDetail(id: string, siteId: string) {
     }))
     .filter((d): d is Dependency => d.depends_on_pipeline !== null)
 
-  const score = computeValidationScore({
-    title_pt: item.title_pt, title_en: item.title_en, hook: item.hook, synopsis: item.synopsis,
-    body_content: item.body_content, tags: item.tags ?? [], production_checklist: item.production_checklist ?? [],
-    format_metadata: item.format_metadata ?? {}, format: item.format as Format,
-    sections: item.sections ?? null,
-    language: item.language ?? undefined,
-  })
-
-  const enrichedItem = { ...item, validation_score: score.overall, site_id: siteId, linked_post: linkedPost }
+  const enrichedItem = { ...item, validation_score: scoreFromRow(item), site_id: siteId, linked_post: linkedPost }
 
   return { item: enrichedItem, history: historyRes.data ?? [], dependencies }
 }

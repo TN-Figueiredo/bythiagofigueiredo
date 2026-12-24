@@ -224,40 +224,61 @@ export function computeValidationScore(input: ValidationInput): ValidationScore 
   return { overall: Math.round(overall), breakdown, computed_at: new Date().toISOString() }
 }
 
+/**
+ * Leitura leve para telas com várias linhas: só os caminhos de `sections` que a
+ * conta usa (o resto pode pesar centenas de KB). Caminho novo na conta entra aqui.
+ */
+export const SCORE_SECTIONS_SELECT =
+  's_pt_slug:sections->draft_pt->content->slug, s_pt_excerpt:sections->draft_pt->content->excerpt, ' +
+  's_en_slug:sections->draft_en->content->slug, s_en_excerpt:sections->draft_en->content->excerpt, ' +
+  'seo_pt_title:sections->seo_pt->content->meta_title, seo_pt_desc:sections->seo_pt->content->meta_description, ' +
+  'seo_en_title:sections->seo_en->content->meta_title, seo_en_desc:sections->seo_en->content->meta_description, ' +
+  's_cover:sections->images_shared->content->cover'
+
+/** Remonta, das colunas de SCORE_SECTIONS_SELECT, o `sections` que a conta lê. */
+export function scoreSections(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    draft_pt: { content: { slug: row.s_pt_slug, excerpt: row.s_pt_excerpt } },
+    draft_en: { content: { slug: row.s_en_slug, excerpt: row.s_en_excerpt } },
+    seo_pt: { content: { meta_title: row.seo_pt_title, meta_description: row.seo_pt_desc } },
+    seo_en: { content: { meta_title: row.seo_en_title, meta_description: row.seo_en_desc } },
+    images_shared: { content: { cover: row.s_cover } },
+  }
+}
+
 /** Linha de content_pipeline como o select devolve. */
 export interface ScorableRow {
   title_pt: string | null
   title_en: string | null
   hook: string | null
+  synopsis: string | null
   body_content: string | null
   tags: string[] | null
   production_checklist: unknown
   format_metadata: unknown
   format: string
-  synopsis?: string | null
-  sections?: unknown
-  language?: string | null
+  sections: unknown
+  language: string | null
 }
 
 /**
- * Nota (0-100) mostrada em quadro, lista e hub. A coluna validation_score guarda o
- * objeto ValidationScore (ou {}), por isso a nota sai do conteúdo da linha.
- * Blog tem pesos de sinopse/sections e entra com tudo, como na tela do item;
- * o quadro não lista blog e os demais formatos mantêm a conta dele.
+ * Nota (0-100) mostrada em item, quadro, lista e hub. A coluna validation_score
+ * guarda o objeto ValidationScore (ou {}), por isso a nota sai do conteúdo da linha.
  */
 export function scoreFromRow(row: ScorableRow): number {
-  const isBlogPost = row.format === 'blog_post'
   return computeValidationScore({
     title_pt: row.title_pt,
     title_en: row.title_en,
     hook: row.hook,
-    synopsis: isBlogPost ? row.synopsis ?? null : null,
+    synopsis: row.synopsis,
     body_content: row.body_content,
     tags: row.tags ?? [],
-    production_checklist: (row.production_checklist ?? []) as ValidationInput['production_checklist'],
+    production_checklist: (Array.isArray(row.production_checklist)
+      ? row.production_checklist
+      : []) as ValidationInput['production_checklist'],
     format_metadata: (row.format_metadata ?? {}) as Record<string, unknown>,
     format: row.format as Format,
-    sections: isBlogPost ? (row.sections ?? null) as ValidationInput['sections'] : null,
-    language: isBlogPost ? row.language ?? undefined : undefined,
+    sections: (row.sections ?? null) as ValidationInput['sections'],
+    language: row.language ?? undefined,
   }).overall
 }

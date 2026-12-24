@@ -5,9 +5,24 @@ import { computeValidationScore } from '@/lib/pipeline/validation'
 
 let rows: Record<string, unknown>[] = []
 
+/** 'col' ou 'alias:col->a->b', como o PostgREST devolve. */
+function readColumn(row: Record<string, unknown>, column: string): [string, unknown] {
+  const [alias, path = alias] = column.split(':') as [string, string?]
+  const value = path.split('->').reduce<unknown>((v, k) => (v as Record<string, unknown> | null | undefined)?.[k] ?? null, row)
+  return [alias, value]
+}
+
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }))
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
 vi.mock('@tn-figueiredo/cms-ui/client', () => ({ CmsTopbar: () => null }))
+vi.mock('next/navigation', () => ({ notFound: vi.fn(), redirect: vi.fn() }))
+let boardItems: { id: string; validation_score: number }[] = []
+vi.mock('@/app/cms/(authed)/pipeline/_components/pipeline-board', () => ({
+  PipelineBoard: ({ items }: { items: typeof boardItems }) => {
+    boardItems = items
+    return null
+  },
+}))
 vi.mock('@/lib/cms/require-cms-page', () => ({ requireCmsPage: vi.fn() }))
 vi.mock('@/lib/cms/site-context', () => ({ getSiteContext: vi.fn().mockResolvedValue({ siteId: 's1' }) }))
 vi.mock('@/lib/supabase/service', () => ({
@@ -18,7 +33,7 @@ vi.mock('@/lib/supabase/service', () => ({
         get: (_, prop) => {
           if (prop === 'then') {
             // devolve só as colunas pedidas, como o PostgREST
-            const data = table !== 'content_pipeline' ? [] : rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => columns.includes(k))))
+            const data = table !== 'content_pipeline' ? [] : rows.map((r) => Object.fromEntries(columns.map((c) => readColumn(r, c))))
             return (resolve: (v: unknown) => void) => resolve({ data, error: null })
           }
           return (arg: unknown) => {
@@ -34,6 +49,8 @@ vi.mock('@/lib/supabase/service', () => ({
 
 import PipelineListPage from '@/app/cms/(authed)/pipeline/list/page'
 import { fetchPipelineData } from '@/app/cms/(authed)/blog/_hub/hub-queries'
+import FormatBoardPage from '@/app/cms/(authed)/pipeline/[format]/page'
+import { FORMATS, type Format } from '@/lib/pipeline/schemas'
 
 const base = {
   id: 'i1', code: 'A-1', title_pt: 'Título', title_en: null, format: 'video', stage: 'draft', priority: 1,
@@ -87,5 +104,69 @@ describe('hub do blog', () => {
     rows = [{ ...blog, synopsis: 'resumo', sections: { draft_pt: section({ slug: 'a', excerpt: 'b' }) }, validation_score: storedObject }]
     const [item] = await fetchPipelineData('s1')
     expect(item?.validation_score).toBe(40) // 22 + sinopse 8 + slug 5 + excerpt 5
+  })
+})
+
+const section = (content: Record<string, unknown>) => ({ rev: 1, content, source: 'x', edited: false, updated_at: '' })
+const cover = { image_url: 'https://example.com/c.webp' }
+// cheia e torta: a torta tem metade dos campos em cada idioma, para um caminho ou idioma trocado mudar a nota
+const FIXTURES = {
+  cheia: {
+    ...base, title_en: 'Title', synopsis: 'resumo', body_content: 'texto', tags: ['a'],
+    production_checklist: [{ label: 'a', done: true }],
+    sections: {
+      draft_pt: section({ slug: 'a', excerpt: 'b' }), draft_en: section({ slug: 'c', excerpt: 'd' }),
+      seo_pt: section({ meta_title: 't', meta_description: 'd' }), seo_en: section({ meta_title: 't', meta_description: 'd' }),
+      images_shared: section({ cover }),
+    },
+  },
+  torta: {
+    ...base, title_pt: null, title_en: 'Title', synopsis: 'resumo',
+    sections: {
+      draft_pt: section({ slug: 'a' }), draft_en: section({ excerpt: 'd' }),
+      seo_pt: section({ meta_title: 't' }), seo_en: section({ meta_title: 't', meta_description: 'd' }),
+      images_shared: section({ cover }),
+    },
+  },
+}
+type Row = (typeof FIXTURES)[keyof typeof FIXTURES]
+/** A conta da tela do item, com a linha inteira. */
+const fullScore = (row: Row, format: Format, language: string) =>
+  computeValidationScore({ ...row, format, language }).overall
+const CASES = FORMATS.flatMap((format) => ['pt-br', 'en', 'both'].flatMap((language) =>
+  (['cheia', 'torta'] as const).map((name) => [format, language, name] as const)))
+
+describe('leitura leve dá a nota da linha inteira', () => {
+  it.each(CASES)('%s %s %s: lista', async (format, language, name) => {
+    rows = [{ ...FIXTURES[name], format, language }]
+    render(await PipelineListPage())
+    expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe(String(fullScore(FIXTURES[name], format, language)))
+  })
+
+  it.each(CASES.filter(([format]) => format === 'blog_post'))('%s %s %s: hub', async (format, language, name) => {
+    rows = [{ ...FIXTURES[name], format, language }]
+    const [item] = await fetchPipelineData('s1')
+    expect(item?.validation_score).toBe(fullScore(FIXTURES[name], format, language))
+  })
+
+  it.each(CASES.filter(([format]) => format !== 'blog_post'))('%s %s %s: quadro', async (format, language, name) => {
+    rows = [{ ...FIXTURES[name], format, language }]
+    boardItems = []
+    render(await FormatBoardPage({ params: Promise.resolve({ format }), searchParams: Promise.resolve({}) }))
+    expect(boardItems[0]?.validation_score).toBe(fullScore(FIXTURES[name], format, language))
+  })
+})
+
+describe('checklist que não é lista', () => {
+  it('não derruba a lista', async () => {
+    rows = [{ ...base, production_checklist: {} }]
+    render(await PipelineListPage())
+    expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('35')
+  })
+
+  it('não derruba o hub', async () => {
+    rows = [{ ...base, format: 'blog_post', production_checklist: {} }]
+    const [item] = await fetchPipelineData('s1')
+    expect(item?.validation_score).toBe(22)
   })
 })

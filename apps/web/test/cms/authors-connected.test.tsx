@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 /* ------------------------------------------------------------------ */
 /*  Mocks                                                             */
@@ -275,6 +275,18 @@ describe('AuthorsConnected', () => {
     fireEvent.click(screen.getByTestId('author-card-a2'))
     fireEvent.click(screen.getByTestId('delete-author-btn'))
     expect(screen.getByTestId('confirm-delete-btn')).toBeTruthy()
+  })
+
+  it('mostra o erro quando a exclusão falha', async () => {
+    const { deleteAuthor } = await import('@/app/cms/(authed)/authors/actions')
+    vi.mocked(deleteAuthor).mockResolvedValueOnce({ ok: false, error: 'Author was not deleted.' })
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    await renderAuthors()
+    fireEvent.click(screen.getByTestId('author-card-a2'))
+    fireEvent.click(screen.getByTestId('delete-author-btn'))
+    fireEvent.click(screen.getByTestId('confirm-delete-btn'))
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Author was not deleted.'))
+    alertSpy.mockRestore()
   })
 
   it('disables confirm delete when author has posts', async () => {

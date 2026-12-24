@@ -29,9 +29,10 @@ export default async function FormatBoardPage({
 
   const itemsRes = await supabase
     .from('content_pipeline')
+    // sections inteira: o cartão de curso também a usa (curriculum_shared)
     .select(`
       id, code, title_pt, title_en, stage, priority, language, tags,
-      production_checklist, version, sort_order, format, hook, body_content, updated_at,
+      production_checklist, version, sort_order, format, hook, synopsis, body_content, updated_at,
       youtube_video_id, blog_post_id, newsletter_edition_id, campaign_id, social_post_id,
       is_archived, format_metadata, cover_image_url, sections, blog_posts(status)
     `)
@@ -45,7 +46,7 @@ export default async function FormatBoardPage({
       id: item.id, code: item.code, title_pt: item.title_pt, title_en: item.title_en,
       format: item.format, stage: item.stage, language: item.language, priority: item.priority,
       hook: item.hook, body_content: item.body_content, tags: item.tags ?? [],
-      production_checklist: item.production_checklist ?? [], updated_at: item.updated_at,
+      production_checklist: Array.isArray(item.production_checklist) ? item.production_checklist : [], updated_at: item.updated_at,
       youtube_video_id: item.youtube_video_id, blog_post_id: item.blog_post_id,
       newsletter_edition_id: item.newsletter_edition_id, campaign_id: item.campaign_id,
       social_post_id: (item as Record<string, unknown>).social_post_id as string | null,

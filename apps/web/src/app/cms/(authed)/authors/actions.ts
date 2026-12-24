@@ -163,10 +163,11 @@ export async function deleteAuthor(id: string): Promise<ActionResult> {
     .select('id, is_default')
     .eq('id', id)
     .eq('site_id', siteId)
-    .single()
+    .maybeSingle()
   if (authorError) return { ok: false, error: authorError.message }
+  if (!authorRow) return { ok: false, error: 'Author not found.' }
 
-  if (authorRow?.is_default) {
+  if (authorRow.is_default) {
     return {
       ok: false,
       error: 'Default author cannot be deleted. Remove the default flag first.',
@@ -194,7 +195,7 @@ export async function deleteAuthor(id: string): Promise<ActionResult> {
     .delete()
     .eq('id', id)
     .eq('site_id', siteId)
-    .eq('is_default', false)
+    .not('is_default', 'is', true)
     .select('id')
   if (error) return { ok: false, error: error.message }
   if (!removed?.length) return { ok: false, error: 'Author was not deleted.' }
