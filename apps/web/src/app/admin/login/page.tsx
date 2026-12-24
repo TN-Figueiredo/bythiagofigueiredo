@@ -1,17 +1,26 @@
 import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
 import { AdminLogin } from '@tn-figueiredo/admin/login'
 import { loadBranding } from '@/lib/auth/auth-branding'
 import { buildAuthTheme } from '@/lib/auth/auth-theme'
 import { LoginSemGoogle } from '@/lib/auth/login-sem-google'
+import { destinoSeguro } from '../../cms/login/destino'
 import { signInWithPassword, signInWithGoogle } from './actions'
 
 export default async function Page({
   searchParams,
 }: {
-  searchParams?: Promise<{ next?: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { next } = (await searchParams) ?? {}
-  const redirectTo = next ?? '/admin'
+  const { next, ...resto } = (await searchParams) ?? {}
+  const redirectTo = destinoSeguro(next, '/admin')
+  // O endereço do login só guarda `next` quando ele é o destino validado; senão recarrega sem ele.
+  if (next !== undefined && next !== redirectTo) {
+    const query = new URLSearchParams(
+      Object.entries(resto).flatMap(([chave, valor]) => [valor ?? []].flat().map((v) => [chave, v])),
+    ).toString()
+    redirect(query ? `/admin/login?${query}` : '/admin/login')
+  }
   const branding = await loadBranding()
   const logo = branding?.logo_url ? (
     <img
@@ -22,13 +31,9 @@ export default async function Page({
   ) : undefined
   const theme = buildAuthTheme(branding?.primary_color)
 
-  // AdminLogin internally calls useSearchParams (reads `?redirect=`). In Next 15
-  // App Router, components that read searchParams during prerender must be
-  // wrapped in a Suspense boundary — otherwise the build errors with
-  // "missing-suspense-with-csr-bailout". Before the T10a split this page
-  // inherited an implicit Suspense from `/admin/layout.tsx` (async server
-  // layout); moving the authed layout under `(authed)/` removed that, so we
-  // wrap explicitly here.
+  // AdminLogin calls useSearchParams, so it needs a Suspense boundary (without
+  // it the build fails with "missing-suspense-with-csr-bailout"). Before the
+  // T10a split this page inherited one from `/admin/layout.tsx`.
   return (
     <Suspense fallback={null}>
       <LoginSemGoogle>

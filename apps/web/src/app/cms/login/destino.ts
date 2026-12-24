@@ -1,6 +1,8 @@
-// Só caminho relativo do próprio site: fecha o open redirect do `next` (D15).
-export function destinoSeguro(next: unknown): string {
-  return typeof next === 'string' && next && /^\/(?!\/)[^\\\x00-\x1f\x7f]*$/.test(next) ? next : '/cms'
+// Só caminho relativo do próprio site (D15). `padrao` é o destino de cada área.
+export function destinoSeguro(next: unknown, padrao = '/cms'): string {
+  if (typeof next !== 'string' || !/^\/(?!\/)[^\\\x00-\x1f\x7f]*$/.test(next)) return padrao
+  // Segmentos de ponto não podem normalizar o caminho para `//...`.
+  return new URL(next, 'http://site.invalid').pathname.startsWith('//') ? padrao : next
 }
 
 // Ruling T21b: o middleware leva só o pathname em `next` e deixa `ia` solto no
