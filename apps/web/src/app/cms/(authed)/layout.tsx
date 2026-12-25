@@ -25,6 +25,7 @@ import { CmsTopbar } from './_shared/cms-topbar'
 import { buildCmsSections, CMS_SETTINGS_ITEM } from './_shared/cms-sections'
 import CmsLink from './_shared/cms-link'
 import { CmsToaster } from './_shared/cms-toaster'
+import { SaveFailedBands } from './_shared/save-failed-bands'
 import { mostraItemDoMenu } from '@/lib/youtube/observatorio/acesso-ia/estado-da-pessoa'
 import { estadoDaSessao } from '@/lib/youtube/observatorio/acesso-ia/estado-da-sessao'
 
@@ -112,6 +113,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
             >
               <PasswordChangedNotice />
               <CmsTopbar />
+              <SaveFailedBands layout />
               <SidebarBadges data={badgeData} />
               {children}
             </CmsShell>
