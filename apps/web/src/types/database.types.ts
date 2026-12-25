@@ -18779,7 +18779,7 @@ export type Database = {
       refresh_newsletter_stats: { Args: never; Returns: number }
       restore_playlist_snapshot: {
         Args: { p_mode?: string; p_playlist_id: string; p_snapshot_id: string }
-        Returns: undefined
+        Returns: number
       }
       save_research_foco_full: {
         Args: {

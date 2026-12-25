@@ -41,8 +41,8 @@ export function useAutoSnapshot({
 
       if (accumulatedTimeRef.current >= AUTO_SNAPSHOT_INTERVAL_S) {
         const currentHash = computeGraphHash(
-          items.map(i => ({ id: i.id, position_x: i.position_x, position_y: i.position_y, sort_order: i.sort_order })),
-          edges.map(e => ({ source_item_id: e.source_item_id, target_item_id: e.target_item_id, edge_type: e.edge_type })),
+          items,
+          edges,
         )
 
         if (currentHash !== lastSnapshotHashRef.current) {

@@ -82,7 +82,7 @@ interface PlaylistCanvasProps {
   onGetItemEdgeCount: (siteId: string, playlistId: string, itemId: string) => Promise<ActionResult<{ count: number; edges: Array<{ id: string; target_title: string; edge_type: string }> }>>
   onCreateSnapshot: (siteId: string, playlistId: string, type: SnapshotType, label: string) => Promise<ActionResult<{ id: string | null; deduplicated: boolean }>>
   onListSnapshots: (siteId: string, playlistId: string, cursor?: string, limit?: number) => Promise<ActionResult<{ snapshots: SnapshotRow[]; hasMore: boolean }>>
-  onRestoreSnapshot: (siteId: string, playlistId: string, snapshotId: string, mode: RestoreMode) => Promise<ActionResult<void>>
+  onRestoreSnapshot: (siteId: string, playlistId: string, snapshotId: string, mode: RestoreMode) => Promise<ActionResult<{ skipped: number }>>
   onRenameSnapshot: (siteId: string, snapshotId: string, label: string) => Promise<ActionResult<void>>
   onDeleteSnapshot: (siteId: string, snapshotId: string) => Promise<ActionResult<void>>
 }
@@ -1001,6 +1001,8 @@ export function PlaylistCanvas({
       setPreviewSnapshot(null)
       setShowRestoreDialog(false)
       router.refresh()
+      const skipped = result.data?.skipped ?? 0
+      if (skipped > 0) toast.warning(`${skipped} item(s) or connection(s) could not be restored because what they depend on is gone.`)
     }
   }, [previewSnapshot, siteId, graph.playlist.id, onRestoreSnapshot, router, settle, clearHistory, handleExitPreview])
 

@@ -102,6 +102,56 @@ describe('createSnapshot', () => {
   })
 })
 
+describe('createSnapshot: read errors', () => {
+  it.each(['playlist_items', 'playlist_edges'])('saves no copy when reading %s fails', async broken => {
+    const insert = vi.fn()
+    mockFrom.mockImplementation((table: string) => table === 'playlist_snapshots'
+      ? { insert }
+      : { select: () => ({ eq: () => (table === broken ? { data: null, error: { message: 'down' } } : { data: [], error: null }) }) })
+    expect(await createSnapshot('pl-1', 'site-1', 'user-1', 'pre_destructive', 'Before')).toEqual({ id: null, deduplicated: false })
+    expect(insert).not.toHaveBeenCalled()
+  })
+})
+
+describe('createSnapshot: reused pre_destructive copy', () => {
+  function setupDuplicate(renewal: { data: unknown; error: unknown }) {
+    const filters: [string, unknown][] = []
+    const chain = {
+      eq: (col: string, value: unknown) => { filters.push([col, value]); return chain },
+      select: () => Promise.resolve(renewal),
+    }
+    const update = vi.fn((_values: { expires_at: string }) => chain)
+    mockFrom.mockImplementation((table: string) => table === 'playlist_snapshots'
+      ? { insert: () => ({ select: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate' } }) }) }), update }
+      : { select: () => ({ eq: () => ({ data: [], error: null }) }) })
+    return { update, filters }
+  }
+
+  it('renews the expiry of the existing copy', async () => {
+    const { update, filters } = setupDuplicate({ data: [{ id: 'old' }], error: null })
+    const before = Date.now()
+    expect(await createSnapshot('pl-1', 'site-1', 'user-1', 'pre_destructive', 'Before')).toEqual({ id: null, deduplicated: true })
+    const expires = Date.parse(update.mock.calls[0]![0].expires_at)
+    expect(expires).toBeGreaterThanOrEqual(before + 90 * 86400000)
+    expect(expires).toBeLessThanOrEqual(Date.now() + 90 * 86400000)
+    expect(filters).toEqual([['playlist_id', 'pl-1'], ['type', 'pre_destructive'], ['content_hash', expect.any(String)]])
+  })
+
+  it.each([
+    ['errors', { data: null, error: { message: 'down' } }],
+    ['finds no copy', { data: [], error: null }],
+  ])('counts as no copy when the renewal %s', async (_case, renewal) => {
+    setupDuplicate(renewal)
+    expect(await createSnapshot('pl-1', 'site-1', 'user-1', 'pre_destructive', 'Before')).toEqual({ id: null, deduplicated: false })
+  })
+
+  it('does not touch the expiry of other types', async () => {
+    const { update } = setupDuplicate({ data: [], error: null })
+    expect((await createSnapshot('pl-1', 'site-1', 'user-1', 'auto', 'Auto')).deduplicated).toBe(true)
+    expect(update).not.toHaveBeenCalled()
+  })
+})
+
 describe('withSnapshot', () => {
   it('executes mutation and returns its result', async () => {
     setupMockDb()
