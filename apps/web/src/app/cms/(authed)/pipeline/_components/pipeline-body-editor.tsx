@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { NavigationGuard } from '../../_shared/editor/navigation-guard'
 import { useItemWriter } from './use-item-writer'
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 
 interface Props {
   itemId: string
@@ -27,8 +28,6 @@ function BodyEditor({ itemId, version: initialVersion, initialContent, format, c
     { id: itemId, version: initialVersion, body_content: initialContent },
     {
       toastId: () => `save-failed:body:${itemId}`,
-      failedMessage: () => 'Não salvou. O texto continua na tela: toque em Salvar antes de sair.',
-      changedMessage: 'Não salvou: este item mudou em outro lugar. Copie seu texto e recarregue a página.',
       drafted: ['body_content'],
       sync: (_field, value) => {
         contentRef.current = (value as string | null) ?? ''
@@ -81,6 +80,7 @@ function BodyEditor({ itemId, version: initialVersion, initialContent, format, c
           <Link href={`/cms/pipeline/items/${itemId}`} className="text-xs px-3 py-1 rounded border" style={{ borderColor: 'var(--gem-border)', color: 'var(--gem-muted)' }}>Cancelar</Link>
         </div>
       </div>
+      <SaveFailedBands />
       <textarea
         value={content}
         onChange={(e) => handleChange(e.target.value)}

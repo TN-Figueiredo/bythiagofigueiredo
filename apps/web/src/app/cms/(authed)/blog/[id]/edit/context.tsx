@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
-import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
 import type { EditorState, EditorAction, VersionContent } from './types'
@@ -223,7 +223,10 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
       return autosave.forceSave(payload, { untilLatest: stateRef.current.shared.status !== 'published' })
     },
     isDirty: autosave.isDirty,
-    discardPending: () => autosave.discard({ keepCopy: false }),
+    discardPending: () => {
+      clearSaveFailed(`save-failed:blog:${postIdRef.current}`)
+      autosave.discard({ keepCopy: false })
+    },
     flush: async () => {
       if (!unsavedRef.current) return true
       return (await autosave.forceSave(buildSavePayload(fieldsRef.current))).ok
@@ -245,6 +248,22 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
     },
   }), [autosave.forceSave, autosave.discard, autosave.isDirty, autosave.whenIdle])
 
+  // A faixa sobrevive à saída da tela, e o autosave não envia depois dela: aí grava direto.
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+  const saveNowRef = useRef(saveActions.saveNow)
+  saveNowRef.current = saveActions.saveNow
+  const retrySave = useCallback(async () => {
+    if (mountedRef.current) return saveNowRef.current()
+    const result = await effectiveSaveFnRef.current(buildSavePayload(fieldsRef.current))
+    if (result.ok) clearSaveFailed(`save-failed:blog:${postIdRef.current}`)
+  }, [])
+  const effectiveSaveFnRef = useRef(effectiveSaveFn)
+  effectiveSaveFnRef.current = effectiveSaveFn
+
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {
     const prev = prevSaveStateRef.current
@@ -255,13 +274,13 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
     if (prev !== 'error' && autosave.state === 'error') {
       const code = saveErrorRef.current
       if (isLocaleError(code)) toast.error(LOCALE_ERROR_MESSAGES[code], { id: code })
-      else saveFailedToast(`save-failed:blog:${state.postId}`, 'Não salvou. O texto continua na tela: não feche a página até aparecer "Rascunho salvo".')
+      else saveFailed(`save-failed:blog:${state.postId}`, { retry: retrySave })
     }
   }, [autosave.state])
 
   // Todo envio aceito muda lastSavedAt, inclusive o que já saiu velho (estado 'unsaved').
   useEffect(() => {
-    if (autosave.lastSavedAt) toast.dismiss(`save-failed:blog:${state.postId}`)
+    if (autosave.lastSavedAt) clearSaveFailed(`save-failed:blog:${state.postId}`)
   }, [autosave.lastSavedAt])
 
   // Keep refs for values used by dispatchAndSave so its identity stays stable

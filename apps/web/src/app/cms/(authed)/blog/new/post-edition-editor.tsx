@@ -7,7 +7,8 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import type { JSONContent } from '@tiptap/core'
 import {
   ArrowLeft,
@@ -823,6 +824,8 @@ export function PostEditionEditor({
   }
 
   // ── Ensure post exists (shared by cover + inline image upload) ─────────
+  const ensureRef = useRef<(() => Promise<string | null>) | null>(null)
+  ensureRef.current = ensurePostCreated
   async function ensurePostCreated(): Promise<string | null> {
     if (postId) return postId
     if (creationPromiseRef.current) return creationPromiseRef.current
@@ -840,12 +843,12 @@ export function PostEditionEditor({
         status: 'draft',
       }).catch(() => null)
       if (!result?.ok) {
-        saveFailedToast('create-failed:post', "Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.")
+        saveFailed('create-failed:post', { retry: () => ensureRef.current?.() })
         creationPromiseRef.current = null
         creationFailedRef.current = true
         return null
       }
-      toast.dismiss('create-failed:post')
+      clearSaveFailed('create-failed:post')
       slugSuffixRef.current = result.slug.match(/-\d{13}$/)?.[0] ?? ''
       // O título de agora, não o enviado: pode ter mudado durante a criação.
       const base = generateTagSlug(fieldsRef.current.title)
@@ -873,7 +876,7 @@ export function PostEditionEditor({
   async function handleCoverUpload(file: File) {
     const currentPostId = await ensurePostCreated()
     if (!currentPostId) {
-      saveFailedToast('create-failed:post', 'Cannot upload: post creation failed')
+      toast.error('Não enviou a imagem: o post ainda não foi criado.')
       return
     }
 
@@ -1081,7 +1084,7 @@ export function PostEditionEditor({
     <NavigationGuard
       hasUnsavedChanges={hasUnsavedChanges}
       onSave={handleGuardSave}
-      onDiscard={() => discard({ keepCopy: false })}
+      onDiscard={() => { clearSaveFailed('create-failed:post'); discard({ keepCopy: false }) }}
       holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
       askOnLinks={saveMode !== 'auto' || leavingDraft}
       waitingLabel="Saving before leaving…"
@@ -1300,6 +1303,7 @@ export function PostEditionEditor({
           )}
         </div>
       </div>
+      <SaveFailedBands />
 
       {/* ── Pipeline banner ────────────────────────────────────────────────── */}
       {initialPipelineItem && (

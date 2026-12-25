@@ -2,7 +2,7 @@
 
 import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState, useRef } from 'react'
 import { toast } from 'sonner'
-import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
 import { AutosaveGate, useAutosaveGateRef } from './use-autosave'
 import type { RoteiroContentV3 } from '@/lib/pipeline/roteiro-schemas'
 import type { SectionData } from '@/lib/pipeline/sections'
@@ -147,6 +147,7 @@ export function VideoEditorClient({
   const [titleDirty, setTitleDirty] = useState(false)
   const syncTitleDirty = useCallback(() => setTitleDirty(Object.keys(titlePendingRef.current).length > 0), [])
 
+  const saveTitleRef = useRef<((lang: 'pt' | 'en', title: string) => Promise<void>) | null>(null)
   const saveTitle = useCallback((lang: 'pt' | 'en', title: string) => {
     if (!canEditRef.current) return Promise.resolve() // view mode / published lock — never persist content
     titlePendingRef.current[lang] = title
@@ -160,15 +161,16 @@ export function VideoEditorClient({
         versionRef.current = res.version
         if (titlePendingRef.current[lang] === title) delete titlePendingRef.current[lang]
         syncTitleDirty()
-        toast.dismiss(toastId)
+        clearSaveFailed(toastId)
       } else if (titlePendingRef.current[lang] === title) {
-        saveFailedToast(toastId, 'Não salvou o título. Ele continua na tela: salve de novo antes de sair.')
+        saveFailed(toastId, { retry: () => saveTitleRef.current?.(lang, titlePendingRef.current[lang] ?? title) })
       }
       setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
     })()
     titleRunningRef.current[lang] = running
     return running
   }, [initialState.itemId, canEditRef, syncTitleDirty])
+  saveTitleRef.current = saveTitle
 
   const saveRoteiro = useCallback(async (lang: 'pt' | 'en', content: RoteiroContentV3, opts?: { force?: boolean }) => {
     // CREATE-from-empty path passes { force: true }: the seed is dispatched in the SAME tick as
@@ -261,6 +263,7 @@ export function VideoEditorClient({
     return !hasPendingChanges()
   }, [saveTitle, hasPendingChanges, canEditRef])
   const discardPending = useCallback(() => {
+    for (const lang of ['pt', 'en'] as const) clearSaveFailed(`save-failed:video-title:${initialState.itemId}:${lang}`)
     titlePendingRef.current = {}
     setTitleDirty(false)
     sectionsRef.current.forEach((s) => s.discard())

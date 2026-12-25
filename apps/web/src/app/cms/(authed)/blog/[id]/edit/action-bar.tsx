@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Check, ChevronLeft, Eye, Pencil, SlidersHorizontal } from 'lucide-react'
+import { Check, TriangleAlert, ChevronLeft, Eye, Pencil, SlidersHorizontal } from 'lucide-react'
 import { useEditorState, useEditorDispatch, useEditorVersion, useSaveActions, useAutosaveState } from './context'
 
 /* ------------------------------------------------------------------ */
@@ -125,11 +125,12 @@ export function ActionBar({ children }: ActionBarProps) {
         type="button"
         data-testid="save-btn"
         disabled={autosave.state === 'saving'}
-        className="btn sm primary"
+        className={autosave.state === 'error' ? 'btn sm' : 'btn sm primary'}
+        style={autosave.state === 'error' ? { color: 'var(--danger)', borderColor: 'var(--danger)' } : undefined}
         onClick={() => saveNow()}
         aria-label="Salvar (Ctrl+S)"
       >
-        <Check size={14} />
+        {autosave.state === 'error' ? <TriangleAlert size={14} /> : <Check size={14} />}
         {autosave.state === 'saving' ? 'Salvando...'
           : autosave.state === 'error' ? 'Erro'
           : autosave.state === 'offline' ? 'Offline'

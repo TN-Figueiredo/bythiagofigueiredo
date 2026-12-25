@@ -1,8 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
 import { getPipelineItem, updatePipelineItem } from '../actions'
 
 /**
@@ -19,8 +18,6 @@ export type WriteOutcome = 'ok' | 'changed' | 'failed'
 
 interface Options {
   toastId: (field: string) => string
-  failedMessage: (field: string, value: unknown) => string
-  changedMessage?: string
   /** Campos com estado próprio na tela (inputs, capa, config social). */
   drafted?: readonly string[]
   /** Campos em que a tela volta ao valor do servidor quando a gravação não entra. */
@@ -77,7 +74,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       if (refs.failed.has(field)) {
         if (key(refs.failed.get(field)) !== value) continue
         refs.failed.delete(field)
-        toast.dismiss(optionsRef.current.toastId(field))
+        clearSaveFailed(optionsRef.current.toastId(field))
       }
       if (field in refs.drafts) {
         const draft = key(refs.drafts[field])
@@ -134,6 +131,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
     return 'ok'
   }, [refs, adopt, refresh])
 
+  const writeRef = useRef<(field: string, value: unknown) => Promise<WriteOutcome>>(async () => 'failed')
   const write = useCallback((field: string, value: unknown): Promise<WriteOutcome> => {
     const generation = refs.generation
     refs.pending[field] = (refs.pending[field] ?? 0) + 1
@@ -148,14 +146,20 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       } finally {
         refs.pending[field]!--
       }
-      const { toastId, failedMessage, changedMessage = CHANGED_ELSEWHERE, revertible, sync, onState } = optionsRef.current
+      const { toastId, revertible, sync, onState } = optionsRef.current
       onState?.(outcome)
       if (outcome === 'ok') {
         refs.failed.delete(field)
-        toast.dismiss(toastId(field))
+        clearSaveFailed(toastId(field))
         return outcome
       }
-      saveFailedToast(toastId(field), outcome === 'changed' ? changedMessage : failedMessage(field, value))
+      // Tentar de novo manda o que está na tela; o campo que volta ao valor do servidor manda o que foi digitado.
+      const latest = () => revertible?.includes(field) ? value
+        : field in refs.drafts ? refs.drafts[field]
+        : refs.failed.has(field) ? refs.failed.get(field) : value
+      saveFailed(toastId(field), outcome === 'changed'
+        ? { movedText: typeof value === 'string' ? value : JSON.stringify(value) }
+        : { retry: () => writeRef.current(field, latest()) })
       if (!revertible?.includes(field)) refs.failed.set(field, value)
       else if (!refs.pending[field]) {
         const server = read(itemRef.current, field)
@@ -166,6 +170,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       return outcome
     })
   }, [refs, enqueue, attempt])
+  writeRef.current = write
 
   const cancelTimer = useCallback((field: string) => {
     const waiting = refs.timers.get(field)
@@ -214,6 +219,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
 
   const discard = useCallback(() => {
     for (const field of [...refs.timers.keys()]) cancelTimer(field)
+    for (const field of Object.keys(refs.base)) clearSaveFailed(optionsRef.current.toastId(field))
     refs.failed.clear()
     refs.generation++
   }, [refs, cancelTimer])

@@ -7,6 +7,7 @@ import { EditorProvider, useEditorState, useEditorDispatch, useAutosaveState, us
 import type { EditorState, Stage } from './types'
 import { STAGES } from './types'
 import { ActionBar } from './action-bar'
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import { LangToggle } from './lang-toggle'
 import { StageBar } from './stage-bar'
 import { Inspector } from './inspector/inspector'
@@ -247,6 +248,7 @@ function EditorLayout() {
       <ActionBar>
         <LangToggle />
       </ActionBar>
+      <SaveFailedBands />
 
       {/* Stage bar — hidden in focus mode */}
       {!state.focus && <StageBar />}

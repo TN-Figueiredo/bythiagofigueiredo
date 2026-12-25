@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { saveFailed, clearSaveFailed, useSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import { advancePipelineItem, retreatPipelineItem, archivePipelineItem, restorePipelineItem, toggleChecklist, searchBlogPostsAction } from '../actions'
 import { getFormatIcon, getPriorityConfig } from '@/lib/pipeline/gem-design'
 import { TabContainer } from './detail/tab-container'
@@ -159,6 +161,7 @@ function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCo
   const extractedSeo = sectionType === 'seo' && sectionData === null ? extractMisplacedSeo(sections, lang, format) : null
   const effectiveData = sectionData ?? extractedSeo
 
+  const titleFailed = useSaveFailures().some((f) => f.id.startsWith(`save-failed:item:${itemId}:title`))
   const section = useSection({ itemId, sectionKey, initialData: effectiveData, itemVersion })
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -245,7 +248,7 @@ function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCo
         <EmptySection sectionLabel={title} itemCode={itemCode} sectionKey={sectionKey} />
       )}
 
-      <SaveFooter nowMs={nowMs} isDirty={section.isDirty} updatedAt={section.updatedAt ?? undefined} />
+      <SaveFooter nowMs={nowMs} isDirty={section.isDirty} updatedAt={section.updatedAt ?? undefined} titleFailed={titleFailed} />
     </div>
   )
 }
@@ -310,11 +313,6 @@ const FIELD_FAILED: Record<string, string> = {
   language: 'Erro ao salvar idioma',
 }
 
-function failedMessage(field: string, value: unknown): string {
-  if (field === 'cover_image_url') return value ? 'Erro ao salvar capa' : 'Erro ao remover capa'
-  return FIELD_FAILED[field] ?? TEXT_FAILED
-}
-
 function parseSocialConfig(raw: unknown): SocialConfig | null {
   if (!raw || typeof raw !== 'object' || typeof (raw as Record<string, unknown>).enabled !== 'boolean') return null
   return raw as SocialConfig
@@ -332,7 +330,6 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
 
   const { item, itemRef, setItem, adopt, refresh, enqueue, edit, writeNow, flush, hasUnsaved, saveBeforeLeaving, discard } = useItemWriter(initialItem, {
     toastId: (field) => failId(initialItem.id, field),
-    failedMessage,
     drafted: ['title_pt', 'hook', 'synopsis', 'cover_image_url', 'social_config'],
     revertible: ['cover_image_url', 'category', 'language'],
     sync: (field, value) => {
@@ -541,17 +538,19 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
     }
   }, [router, itemRef, actionFailed, actionDone])
 
+  const checklistRef = useRef<((index: number, done: boolean) => Promise<void>) | null>(null)
   const handleToggleChecklist = useCallback(async (index: number, done: boolean) => {
     const toastKey = failId(itemRef.current.id, 'production_checklist')
     const mark = (value: boolean) => setItem((prev) => ({ ...prev, production_checklist: prev.production_checklist.map((c, i) => i === index ? { ...c, done: value } : c) }))
     mark(done)
     try {
       const result = await enqueue(() => toggleChecklist(itemRef.current.id, index, done))
-      if (result.ok && result.data) { adopt(result.data as typeof initialItem); toast.dismiss(toastKey); return }
+      if (result.ok && result.data) { adopt(result.data as typeof initialItem); clearSaveFailed(toastKey); return }
     } catch { /* o aviso abaixo cobre */ }
     mark(!done)
-    saveFailedToast(toastKey, 'Erro ao salvar checklist')
+    saveFailed(toastKey, { retry: () => checklistRef.current?.(index, done) })
   }, [itemRef, setItem, enqueue, adopt])
+  checklistRef.current = handleToggleChecklist
 
   // Normalise sections to a safe Record
   const sectionsMap = (item.sections ?? {}) as Record<string, SectionData>
@@ -586,6 +585,8 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
           <span aria-hidden="true">/</span>
           <span style={{ color: 'var(--gem-muted)' }}>{item.code}</span>
         </nav>
+
+        <SaveFailedBands />
 
         {/* Cover image */}
         <CoverImageSection

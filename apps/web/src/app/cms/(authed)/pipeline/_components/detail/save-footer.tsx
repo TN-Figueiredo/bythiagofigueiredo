@@ -5,6 +5,8 @@ import { useSiteTimezone } from '@/lib/cms/site-timezone-context'
 interface SaveFooterProps {
   isDirty: boolean
   updatedAt?: string
+  /** O título do item não salvou. */
+  titleFailed?: boolean
   /** Server clock at render time. */
   nowMs: number
 }
@@ -26,7 +28,7 @@ function relativeTime(iso: string, now: number, timeZone: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: 'short' })
 }
 
-export function SaveFooter({ isDirty, updatedAt, nowMs }: SaveFooterProps) {
+export function SaveFooter({ isDirty, updatedAt, nowMs, titleFailed = false }: SaveFooterProps) {
   const now = useNowMs(nowMs)
   const siteTimezone = useSiteTimezone()
   const timeLabel = updatedAt ? relativeTime(updatedAt, now, siteTimezone) : ''
@@ -41,16 +43,13 @@ export function SaveFooter({ isDirty, updatedAt, nowMs }: SaveFooterProps) {
         background: 'var(--gem-surface, rgba(26,29,40,0.4))',
       }}
     >
-      <span className="flex items-center gap-1">
-        <span
-          aria-hidden="true"
-          className="w-1.5 h-1.5 rounded-full inline-block"
-          style={{
-            background: isDirty ? 'var(--gem-warn)' : 'var(--gem-done)',
-          }}
-        />
-        <span style={{ color: isDirty ? 'var(--gem-warn)' : 'var(--gem-done)' }}>
-          {isDirty ? 'Alterações não salvas' : 'Salvo'}
+      <span
+        className="flex items-center gap-1"
+        style={{ color: isDirty ? 'var(--gem-warn)' : titleFailed ? 'var(--gem-danger)' : 'var(--gem-done)', fontWeight: !isDirty && titleFailed ? 600 : undefined }}
+      >
+        <span aria-hidden="true">{isDirty || titleFailed ? '⚠' : '✓'}</span>
+        <span>
+          {isDirty ? 'Seção não salva: toque em Salvar' : titleFailed ? 'Seção salva. Título não salvou.' : 'Seção salva'}
         </span>
       </span>
       <span style={{ color: 'var(--gem-dim)' }}>

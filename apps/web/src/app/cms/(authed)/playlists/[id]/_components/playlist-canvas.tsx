@@ -513,7 +513,7 @@ export function PlaylistCanvas({
         router.refresh()
         settle()
       } else if (!result.ok) {
-        toast.error("Couldn't connect these items. Try again.", { id: 'connect-failed' })
+        toast.error('Não conectou os itens. Tente de novo.', { id: 'connect-failed' })
         // Only these say the edge was not stored; after any other answer it may have been.
         if (['forbidden', 'cycle_detected', 'not_found'].includes(result.error)) router.refresh()
         else readServer()
@@ -582,7 +582,7 @@ export function PlaylistCanvas({
       const result = await runAction(() => onGetItemEdgeCount(siteId, graph.playlist.id, itemId).catch(unavailable))
       // Only a read failed: nothing changed here or there.
       if (!result.ok) {
-        toast.error("Couldn't remove this item. Try again.", { id: 'remove-failed' })
+        toast.error('Não removeu o item. Tente de novo.', { id: 'remove-failed' })
         settle()
         return
       }
@@ -1233,6 +1233,13 @@ export function PlaylistCanvas({
     saveState !== 'saved' &&
     (isSavingRef.current || actionsInFlightRef.current > 0 || hasPending(pendingDeltaRef.current))
 
+  const retrySave = useCallback(() => {
+    retryCountRef.current = 0
+    actionFailedRef.current = false
+    setSaveState('saving')
+    void flushDelta()
+  }, [flushDelta])
+
   const hasUnstoredDelta = useCallback(
     () => isSavingRef.current || hasPending(pendingDeltaRef.current),
     [],
@@ -1264,6 +1271,7 @@ export function PlaylistCanvas({
         playlistName={graph.playlist.name_en || graph.playlist.name_pt}
         status={graph.playlist.status}
         saveState={saveState}
+        onRetry={hasPending(pendingDeltaRef.current) ? retrySave : undefined}
         canUndo={canUndo()}
         canRedo={canRedo()}
         zoomPercent={Math.round(camera.zoom * 100)}

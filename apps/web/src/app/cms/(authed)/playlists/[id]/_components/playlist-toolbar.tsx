@@ -11,6 +11,8 @@ interface PlaylistToolbarProps {
   playlistName: string
   status: PlaylistStatus
   saveState: SaveState
+  /** Ausente quando não há nada na fila para mandar de novo. */
+  onRetry?: () => void
   canUndo: boolean
   canRedo: boolean
   zoomPercent: number
@@ -33,6 +35,7 @@ export function PlaylistToolbar({
   playlistName,
   status,
   saveState,
+  onRetry,
   canUndo,
   canRedo,
   zoomPercent,
@@ -57,15 +60,15 @@ export function PlaylistToolbar({
   }
 
   const saveIndicator: Record<SaveState, { text: string; color: string }> = {
-    saved: { text: 'Saved', color: 'text-green-400/60' },
-    saving: { text: 'Saving...', color: 'text-white/40' },
-    error: { text: 'Error', color: 'text-red-400' },
+    saved: { text: 'Salvo', color: 'text-green-400/60' },
+    saving: { text: 'Salvando...', color: 'text-white/40' },
+    error: { text: 'Não salvou', color: 'text-[#FCA5A5] font-semibold' },
   }
 
   const indicator = saveIndicator[saveState]
 
   return (
-    <div className="flex h-12 items-center justify-between border-b border-white/10 bg-[#0a0a12] px-4">
+    <div className="flex min-h-12 flex-wrap items-center justify-between border-b border-white/10 bg-[#0a0a12] px-4">
       {/* Left */}
       <div className="flex items-center gap-3">
         <Link
@@ -84,7 +87,14 @@ export function PlaylistToolbar({
       </div>
 
       {/* Center */}
-      <div className={`text-xs ${indicator.color}`}>{indicator.text}</div>
+      <div className={`flex items-center gap-2.5 text-xs ${indicator.color} ${saveState === 'error' ? 'max-sm:order-last max-sm:w-full' : ''}`}>
+        <span role={saveState === 'error' ? 'alert' : undefined} className="max-sm:flex-1">{indicator.text}</span>
+        {saveState === 'error' && onRetry && (
+          <button type="button" onClick={onRetry} className="min-h-[44px] rounded-lg bg-[#FF8240] px-3 text-[13px] font-semibold text-[#1A1714]">
+            Tentar de novo
+          </button>
+        )}
+      </div>
 
       {/* Right */}
       <div className="flex items-center gap-1">

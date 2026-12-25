@@ -5,7 +5,8 @@ import { useHubHref } from '../../../_shared/hub-query'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { saveFailedToast } from '@/app/cms/(authed)/_shared/save-failed-toast'
+import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import type { JSONContent } from '@tiptap/core'
 import { ArrowLeft, Calendar, Eye, BarChart3, RotateCcw, Command } from 'lucide-react'
 import dynamic from 'next/dynamic'
@@ -242,6 +243,7 @@ export function EditionEditor({
   )
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
+  const createRef = useRef<(() => Promise<void>) | null>(null)
   const handleFirstEdit = useCallback(async () => {
     if (!isEphemeral || isCreatingRef.current) return
     isCreatingRef.current = true
@@ -256,12 +258,12 @@ export function EditionEditor({
     // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
     const result = await createEdition(payload).catch(() => null)
     if (result?.ok && result.editionId) {
-      toast.dismiss('create-failed:newsletter')
+      clearSaveFailed('create-failed:newsletter')
       const typeNow = selectedTypeRef.current
       if (typeNow !== payload.newsletter_type_id) {
         changedTypeRef.current = typeNow
         const saved = await saveEdition(result.editionId, { newsletter_type_id: typeNow }).catch(() => null)
-        if (!saved?.ok) toast.error('Could not save the newsletter type. Check it before sending.')
+        if (!saved?.ok) toast.error('Não salvou o tipo da newsletter. Confira antes de enviar.')
       }
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current) {
@@ -274,10 +276,11 @@ export function EditionEditor({
       }
       setEditionId(result.editionId)
     } else {
-      saveFailedToast('create-failed:newsletter', "Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.")
+      saveFailed('create-failed:newsletter', { retry: () => createRef.current?.() })
       isCreatingRef.current = false
     }
   }, [isEphemeral, selectedTypeId])
+  createRef.current = handleFirstEdit
 
   function maybeCreateEphemeral() {
     if (isEphemeral && fieldsRef.current.subject.trim().length > 0) {
@@ -529,7 +532,7 @@ export function EditionEditor({
     <NavigationGuard
       hasUnsavedChanges={hasUnsavedChanges}
       onSave={handleGuardSave}
-      onDiscard={() => discard({ keepCopy: false })}
+      onDiscard={() => { clearSaveFailed('create-failed:newsletter'); discard({ keepCopy: false }) }}
       holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
       askOnLinks={saveMode !== 'auto' || leavingDraft}
       waitingLabel="Saving before leaving…"
@@ -787,6 +790,7 @@ export function EditionEditor({
           )}
         </div>
       </div>
+      <SaveFailedBands />
 
       {/* ── Contextual banner ──────────────────────────────────────────────── */}
       <ContextualBanner
