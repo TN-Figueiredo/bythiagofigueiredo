@@ -7,7 +7,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, newSaveFailureId } from '@/app/cms/(authed)/_shared/save-failed'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import type { JSONContent } from '@tiptap/core'
 import {
@@ -584,6 +584,8 @@ export function PostEditionEditor({
     previousPostId, continuesInNext, hashtags,
   }
 
+  // Um por instância: dois rascunhos recusados não dividem a faixa.
+  const [createFailId] = useState(() => newSaveFailureId('create-failed:post'))
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -702,7 +704,7 @@ export function PostEditionEditor({
     creationFailedRef.current = false
     clearTimeout(creationRetryRef.current)
     gaveUpRef.current = true
-    clearSaveFailed('create-failed:post')
+    clearSaveFailed(createFailId)
   })
 
   const draftState: DraftState = createdHere ? 'created' : uncreatedText ? 'text' : 'empty'
@@ -850,7 +852,7 @@ export function PostEditionEditor({
       if (!result?.ok) {
         creationPromiseRef.current = null
         if (!gaveUpRef.current) {
-          saveFailed('create-failed:post', { retry: () => ensureRef.current?.() })
+          saveFailed(createFailId, { retry: () => ensureRef.current?.() })
           creationFailedRef.current = true
         }
         return null
@@ -865,7 +867,7 @@ export function PostEditionEditor({
       }
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current && hasTypedText()) await saveAfterClose(result.postId, result.slug)
-      else clearSaveFailed('create-failed:post')
+      else clearSaveFailed(createFailId)
       setPostId(result.postId)
       return result.postId
     })()
@@ -894,7 +896,7 @@ export function PostEditionEditor({
     async function send() {
       const saved = await savePost(id, locale, toSaveInput(data)).catch(() => null)
       if (!saved?.ok) writeDraft(id, data)
-      clearSaveFailed('create-failed:post')
+      clearSaveFailed(createFailId)
       if (saved?.ok) clearSaveFailed(failureId)
       else if (!gaveUpRef.current) saveFailed(failureId, { retry: send, text, dead: true })
     }
@@ -1113,7 +1115,7 @@ export function PostEditionEditor({
     <NavigationGuard
       hasUnsavedChanges={hasUnsavedChanges}
       onSave={handleGuardSave}
-      onDiscard={() => { clearSaveFailed('create-failed:post'); discard({ keepCopy: false }) }}
+      onDiscard={() => { clearSaveFailed(createFailId); discard({ keepCopy: false }) }}
       holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
       askOnLinks={saveMode !== 'auto' || leavingDraft}
       waitingLabel="Saving before leaving…"

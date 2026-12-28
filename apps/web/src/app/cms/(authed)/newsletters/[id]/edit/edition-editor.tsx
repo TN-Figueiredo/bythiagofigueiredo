@@ -5,7 +5,7 @@ import { useHubHref } from '../../../_shared/hub-query'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, newSaveFailureId } from '@/app/cms/(authed)/_shared/save-failed'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import type { JSONContent } from '@tiptap/core'
 import { ArrowLeft, Calendar, Eye, BarChart3, RotateCcw, Command } from 'lucide-react'
@@ -179,6 +179,8 @@ export function EditionEditor({
   const fieldsRef = useRef({ subject, preheader, contentJson, contentHtml, notes, segment })
   fieldsRef.current = { subject, preheader, contentJson, contentHtml, notes, segment }
 
+  // Um por instância: dois rascunhos recusados não dividem a faixa.
+  const [createFailId] = useState(() => newSaveFailureId('create-failed:newsletter'))
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -244,7 +246,7 @@ export function EditionEditor({
     () => {
       clearSubjectTimer()
       gaveUpRef.current = true
-      clearSaveFailed('create-failed:newsletter')
+      clearSaveFailed(createFailId)
     },
   )
 
@@ -273,13 +275,13 @@ export function EditionEditor({
       }
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
       if (!mountedRef.current) await saveAfterClose(result.editionId)
-      else clearSaveFailed('create-failed:newsletter')
+      else clearSaveFailed(createFailId)
       setEditionId(result.editionId)
     } else {
-      if (!gaveUpRef.current) saveFailed('create-failed:newsletter', { retry: () => createRef.current?.() })
+      if (!gaveUpRef.current) saveFailed(createFailId, { retry: () => createRef.current?.() })
       isCreatingRef.current = false
     }
-  }, [isEphemeral, selectedTypeId])
+  }, [isEphemeral, selectedTypeId, createFailId])
   createRef.current = handleFirstEdit
 
   // A faixa de criação só sai com o texto gravado; recusado, vira a da edição, com cópia local.
@@ -290,7 +292,7 @@ export function EditionEditor({
     async function send() {
       const saved = await saveEdition(id, data).catch(() => null)
       if (!saved?.ok) writeDraft(id, data)
-      clearSaveFailed('create-failed:newsletter')
+      clearSaveFailed(createFailId)
       if (saved?.ok) clearSaveFailed(failureId)
       else if (!gaveUpRef.current) saveFailed(failureId, { retry: send, text, dead: true })
     }
@@ -547,7 +549,7 @@ export function EditionEditor({
     <NavigationGuard
       hasUnsavedChanges={hasUnsavedChanges}
       onSave={handleGuardSave}
-      onDiscard={() => { clearSaveFailed('create-failed:newsletter'); discard({ keepCopy: false }) }}
+      onDiscard={() => { clearSaveFailed(createFailId); discard({ keepCopy: false }) }}
       holdLinksWhen={(link) => isDirty() && !inEditableText(link)}
       askOnLinks={saveMode !== 'auto' || leavingDraft}
       waitingLabel="Saving before leaving…"

@@ -688,6 +688,14 @@ describe('item novo: tentar de novo depois de a tela fechar', () => {
   }
 
   describe.each(screens)('%s', (_n, view, field, create, save, answer, draftKey) => {
+    it('dois rascunhos recusados: cada um tem a sua faixa', async () => {
+      create.mockRejectedValue(new Error('rede'))
+      await failAndLeave(view, field, true)
+      cleanup()
+      await failAndLeave(view, field, true)
+      expect(screen.getAllByText(MSG)).toHaveLength(2)
+    })
+
     it.each(refusals)('gravação %s: a faixa fica, com cópia local, até gravar', async (_r, refuse) => {
       create.mockRejectedValueOnce(new Error('rede'))
       create.mockResolvedValue(answer)
