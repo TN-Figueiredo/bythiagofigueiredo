@@ -20,7 +20,7 @@ vi.mock('../../../lib/home/queries', () => ({
   getWeeklyPick: m.getWeeklyPick,
   getHomeVideos: m.getHomeVideos,
 }))
-vi.mock('../../../lib/home/instagram', () => ({ getHomeInstagram: m.getHomeInstagram }))
+vi.mock('../../../lib/home/instagram', () => ({ getHomeInstagram: m.getHomeInstagram, instagramHandle: () => null }))
 vi.mock('../../../lib/home/last-letter', async () => {
   const real = await vi.importActual<typeof import('../../../lib/home/last-letter')>('../../../lib/home/last-letter')
   return { ...real, getHomeNewsletters: m.getHomeNewsletters, getLatestPublicEdition: m.getLatestPublicEdition }
@@ -163,7 +163,7 @@ describe('HomePage', () => {
     expect(m.getLatestPosts).toHaveBeenCalledWith('s1', 'pt-BR', 7)
     expect(m.getFeaturedPost).toHaveBeenCalledWith('s1', 'pt-BR')
     const sec = html.slice(html.indexOf('id="posts"'), html.indexOf('id="youtube"'))
-    expect(sec.match(/class="hm-card"/g)?.length ?? 0).toBe(6)
+    expect(sec.match(/class="hm-post"/g)?.length ?? 0).toBe(6)
   })
 
   it('com uma carta enviada, o botão diz submitNext', async () => {

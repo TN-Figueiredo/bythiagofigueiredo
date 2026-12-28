@@ -45,7 +45,7 @@ describe('home.css (estático)', () => {
     expect(has('.hm-card', /min-width:\s*0/)).toBe(true)
   })
   it('5º polaroid some no celular', () => {
-    expect(css).toMatch(/@media \(max-width: 760px\)\s*\{[^@]*\.hm-ig-pola--extra\s*\{\s*display:\s*none/)
+    expect(css).toMatch(/@media \(max-width:760px\)\s*\{[^@]*\.hm-ig-pola--extra\s*\{\s*display:\s*none/)
   })
   it('letra da capa em Fraunces, não em variável inexistente', () => {
     expect(has('.hm-cover-letter', /var\(--font-fraunces\), Georgia, serif/)).toBe(true)
@@ -59,8 +59,11 @@ describe('home.css (estático)', () => {
     expect(has('.hm-form--close .hm-box .on-band.hm-msg:not(:first-child)', /border-top:\s*1px solid var\(--pb-on-btn\)/)).toBe(true)
     expect(css).not.toContain('.hm-form--close .hm-box .hm-msg--err')
   })
-  it('seção do Instagram e widget do Turnstile têm regra', () => {
-    expect(has('.hm-ig', /padding:\s*56px 0/)).toBe(true)
+  it('polaroid, folha do blog e faixa de e-mail do mural; widget do Turnstile com regra', () => {
+    expect(has('.hm-ig-pola', /flex:\s*0 1 218px/)).toBe(true)
+    expect(has('.hm-post', /linear-gradient\(var\(--pb-tapeR\),var\(--pb-tapeR\)\)/)).toBe(true)
+    expect(has('#carta', /scroll-margin-top:\s*130px/)).toBe(true)
+    expect(css).toContain('[data-theme=dark] :is(.hm-frame,.hm-post,.hm-mail)')
     expect(has('.hm-widget', /max-width:\s*100%/)).toBe(true)
   })
   it('h1 da home: clamp com teto de 56 px (folga até o polaroid) e widget reserva altura', () => {
@@ -118,25 +121,20 @@ describe('home.css T14 (parser postcss)', () => {
     for (const s of ['.hm-grid2', '.hm-card', '.hm-yt-card', '.hm-yt-link', '.hm-hero-l', '.hm-band-form', '.hm-ig-pola'])
       expect(decls(s)['min-width'], s).toBe('0')
   })
-  it('respiros: destaque 72, blog 56/40, YouTube 64; 1 item 40/32', () => {
+  it('respiros: destaque 72, YouTube 64; 1 item 40/32', () => {
     expect(decls('.hm-featured').padding).toBe('72px 0 56px')
     expect(decls('.hm-featured:has(.hm-one)').padding).toBe('48px 0 40px')
     expect(decls('.hm-featured', '(max-width: 760px)').padding).toBe('36px 0 32px')
-    expect(decls('.hm-blog').padding).toBe('56px 0')
-    expect(decls('.hm-blog:has(.hm-one)').padding).toBe('40px 0')
-    expect(decls('.hm-blog', '(max-width: 760px)').padding).toBe('40px 0')
-    expect(decls('.hm-blog:has(.hm-one)', '(max-width: 760px)').padding).toBe('32px 0')
     expect(decls('.hm-yt').padding).toBe('64px 0')
     expect(decls('.hm-yt', '(max-width: 760px)').padding).toBe('40px 0')
-    expect(decls('.hm-ig', '(max-width: 760px)').padding).toBe('40px 0')
   })
   it('polaroids sem sobreposição abaixo de 761 px (sem margem negativa nos .hm-ig-*)', () => {
     root.walkDecls(/^margin/, (d) => {
       const sel = (d.parent as Rule).selector
       if (/\.hm-ig/.test(sel) && !/::?(before|after)/.test(sel)) expect(d.value, sel).not.toMatch(/(^|\s)-\d/)
     })
-    expect(decls('.hm-ig-pola', '(max-width: 760px)').width).toBe('calc(50% - 10px)')
-    expect(decls('.hm-ig-pola--extra', '(max-width: 760px)').display).toBe('none')
+    expect(decls('.hm-ig-polas', '(max-width:760px)')['grid-template-columns']).toBe('repeat(2,minmax(0,1fr))')
+    expect(decls('.hm-ig-pola--extra', '(max-width:760px)').display).toBe('none')
   })
   it('foco: 3px solid --pb-focus; no fecho, outline-color --pb-on-btn', () => {
     expect(decls('.hm-ghost:focus-visible').outline).toBe('3px solid var(--pb-focus)')

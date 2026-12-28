@@ -1,14 +1,17 @@
 import type { HeaderLocale, HeaderCtaVariant } from './header-types'
 import { localePath } from '@/lib/i18n/locale-path'
+import { NewsletterJump } from './newsletter-jump'
 
 type Props = {
   variant: HeaderCtaVariant
   locale: HeaderLocale
   t: Record<string, string>
   channelUrl?: string | null
+  /** Chamado quando o botão da variante `home` pula para o formulário da página. */
+  onJump?: () => void
 }
 
-export function HeaderCTAs({ variant, locale, t, channelUrl }: Props) {
+export function HeaderCTAs({ variant, locale, t, channelUrl, onJump }: Props) {
   if (variant === 'home') {
     return (
       <div className="flex items-center gap-2 shrink-0">
@@ -38,8 +41,9 @@ export function HeaderCTAs({ variant, locale, t, channelUrl }: Props) {
             {locale === 'pt-BR' ? 'Inscrever' : 'Subscribe'}
           </a>
         )}
-        <a
+        <NewsletterJump
           href={localePath('/newsletters', locale)}
+          onJump={onJump}
           className="font-jetbrains no-underline"
           style={{
             background: 'var(--pb-marker)',
@@ -53,7 +57,7 @@ export function HeaderCTAs({ variant, locale, t, channelUrl }: Props) {
           }}
         >
           ✉ Newsletter
-        </a>
+        </NewsletterJump>
       </div>
     )
   }

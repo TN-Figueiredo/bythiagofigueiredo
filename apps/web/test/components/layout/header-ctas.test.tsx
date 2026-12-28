@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { HeaderCTAs } from '../../../src/components/layout/header-ctas'
 
 const ptBR = { 'header.subscribe': 'Inscrever no YouTube', 'header.newsletter': 'Receber newsletter' }
@@ -29,6 +29,26 @@ describe('HeaderCTAs', () => {
       render(<HeaderCTAs variant="home" locale="en" t={en} channelUrl="https://youtube.com/@test" />)
       const nlBtn = screen.getByText(/Newsletter/).closest('a')
       expect(nlBtn!.style.background).toBe('var(--pb-marker)')
+    })
+  })
+
+  describe('pular para #carta', () => {
+    it('só a variante home repassa onJump', () => {
+      const sec = document.createElement('section')
+      sec.id = 'carta'
+      sec.innerHTML = '<input type="email">'
+      document.body.appendChild(sec)
+      Element.prototype.scrollIntoView = vi.fn()
+      const onJump = vi.fn()
+      for (const variant of ['home', 'archive', 'post'] as const) {
+        const { container, unmount } = render(<HeaderCTAs variant={variant} locale="en" t={en} onJump={onJump} />)
+        const a = container.querySelector('a[href="/newsletters"]')!
+        a.addEventListener('click', (e) => queueMicrotask(() => e.preventDefault()))
+        fireEvent.click(a)
+        unmount()
+      }
+      expect(onJump).toHaveBeenCalledOnce()
+      sec.remove()
     })
   })
 

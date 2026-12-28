@@ -183,7 +183,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
             </nav>
 
             <div style={{ borderTop: '1px dashed var(--pb-line)', marginTop: 16, paddingTop: 16 }}>
-              <HeaderCTAs variant={ctas} locale={locale} t={t} channelUrl={channelUrl} />
+              <HeaderCTAs variant={ctas} locale={locale} t={t} channelUrl={channelUrl} onJump={() => setOpen(false)} />
             </div>
           </div>
         </div>

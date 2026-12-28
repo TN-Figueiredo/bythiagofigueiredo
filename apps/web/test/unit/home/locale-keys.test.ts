@@ -52,6 +52,7 @@ describe('locale keys — home.v2', () => {
     'portrait.name', 'portrait.tagline', 'portrait.latest', 'portrait.read',
     'featured.title', 'blog.title', 'blog.all', 'youtube.title', 'youtube.tag', 'youtube.cta', 'youtube.channel',
     'ig.title', 'ig.cta', 'close.title',
+    'blog.minutes', 'mail.title', 'mail.titleNoName', 'mail.fine',
     'form.label', 'form.placeholder', 'form.submit', 'form.submitNext',
     'form.sending', 'form.retry', 'form.loading', 'form.noscript',
     'form.success', 'form.resend', 'form.resendIn', 'form.resent',

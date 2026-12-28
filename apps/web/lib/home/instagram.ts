@@ -21,6 +21,19 @@ export function profileUrlFromHandle(handle: string): string | null {
   return 'https://instagram.com/' + encodeURIComponent(username)
 }
 
+/** `@usuario` para a nota da seção; null quando a URL não é a de um perfil. */
+export function instagramHandle(profileUrl: string | null): string | null {
+  if (!profileUrl) return null
+  try {
+    const url = new URL(profileUrl)
+    if (url.hostname !== 'instagram.com' && url.hostname !== 'www.instagram.com') return null
+    const username = decodeURIComponent(url.pathname.split('/')[1] ?? '')
+    return /^[A-Za-z0-9._]+$/.test(username) ? '@' + username : null
+  } catch {
+    return null
+  }
+}
+
 /** 50 = teto de posts que o leitor lê: a home escolhe os mais recentes com foto entre todos. */
 export async function getHomeInstagram(
   siteId: string,
