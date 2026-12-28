@@ -43,7 +43,6 @@ describe('HeaderCTAs', () => {
       for (const variant of ['home', 'archive', 'post'] as const) {
         const { container, unmount } = render(<HeaderCTAs variant={variant} locale="en" t={en} onJump={onJump} />)
         const a = container.querySelector('a[href="/newsletters"]')!
-        a.addEventListener('click', (e) => queueMicrotask(() => e.preventDefault()))
         fireEvent.click(a)
         unmount()
       }
