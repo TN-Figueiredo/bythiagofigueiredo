@@ -121,12 +121,18 @@ export default async function BlogDetailPage({ params }: Props) {
   const { postExtras } = parseMdxFrontmatter(tx.content_mdx)
   const t = locale === 'pt-BR' ? ptBR : en
 
-  let compiledSource = tx.content_compiled
+  let compiledSource = tx.content_compiled ?? ''
   let toc: TocEntry[] = []
+  let compileError: unknown = null
   if (!compiledSource) {
-    const compiled = await compileMdx(tx.content_mdx, blogRegistry)
-    compiledSource = compiled.compiledSource
-    toc = (compiled.toc ?? []).map((h) => ({ slug: h.slug, text: h.text, depth: h.depth as 2 | 3 }))
+    try {
+      const compiled = await compileMdx(tx.content_mdx, blogRegistry)
+      compiledSource = compiled.compiledSource
+      toc = (compiled.toc ?? []).map((h) => ({ slug: h.slug, text: h.text, depth: h.depth as 2 | 3 }))
+    } catch (e) {
+      // Only fatal when there is no saved HTML to render instead (checked below).
+      compileError = e
+    }
   } else {
     const rawToc = extractToc(tx.content_mdx)
     toc = rawToc.map((h) => ({ slug: h.slug, text: h.text, depth: h.depth as 2 | 3 }))
@@ -171,6 +177,7 @@ export default async function BlogDetailPage({ params }: Props) {
 
   const txExtra = txStructured.data ?? {}
   const contentHtml = (txExtra as { content_html?: string | null }).content_html ?? null
+  if (compileError && !contentHtml) throw compileError
 
   // Override TOC with HTML-extracted headings when TipTap HTML is available
   if (contentHtml) {

@@ -25,15 +25,22 @@ export async function createSnapshot(
 ): Promise<SnapshotResult> {
   const supabase = getSupabaseServiceClient()
 
-  const { data: items } = await supabase
+  const { data: items, error: itemsError } = await supabase
     .from('playlist_items')
-    .select('id, blog_post_id, newsletter_edition_id, pipeline_id, sort_order, position_x, position_y')
+    .select('id, blog_post_id, newsletter_edition_id, pipeline_id, sort_order, position_x, position_y, created_at')
     .eq('playlist_id', playlistId)
 
-  const { data: edges } = await supabase
+  const { data: edges, error: edgesError } = await supabase
     .from('playlist_edges')
-    .select('id, source_item_id, target_item_id, edge_type, label')
+    .select('id, source_item_id, target_item_id, edge_type, label, created_at')
     .eq('playlist_id', playlistId)
+
+  // A copy made from a failed read would be empty and pass for the current state.
+  const readError = itemsError ?? edgesError
+  if (readError) {
+    console.error('[snapshot] read error:', readError.message)
+    return { id: null, deduplicated: false }
+  }
 
   const safeItems: SnapshotItem[] = (items ?? []).map(i => ({
     id: i.id,
@@ -43,6 +50,7 @@ export async function createSnapshot(
     sort_order: i.sort_order,
     position_x: i.position_x,
     position_y: i.position_y,
+    created_at: i.created_at,
   }))
 
   const safeEdges: SnapshotEdge[] = (edges ?? []).map(e => ({
@@ -51,12 +59,10 @@ export async function createSnapshot(
     target_item_id: e.target_item_id,
     edge_type: e.edge_type,
     label: e.label,
+    created_at: e.created_at,
   }))
 
-  const contentHash = computeGraphHash(
-    safeItems.map(i => ({ id: i.id, position_x: i.position_x, position_y: i.position_y, sort_order: i.sort_order })),
-    safeEdges.map(e => ({ source_item_id: e.source_item_id, target_item_id: e.target_item_id, edge_type: e.edge_type })),
-  )
+  const contentHash = computeGraphHash(safeItems, safeEdges)
 
   const contentTypes: Record<string, number> = {}
   for (const item of safeItems) {
@@ -93,6 +99,20 @@ export async function createSnapshot(
 
   if (error) {
     if (error.code === '23505') {
+      // The existing copy is the one the restore relies on: it must not expire with its old date.
+      if (type === 'pre_destructive') {
+        const { data: renewed, error: renewError } = await supabase
+          .from('playlist_snapshots')
+          .update({ expires_at: expiresAt })
+          .eq('playlist_id', playlistId)
+          .eq('type', type)
+          .eq('content_hash', contentHash)
+          .select('id')
+        if (renewError || !renewed?.length) {
+          console.error('[snapshot] renew error:', renewError?.message ?? 'copy not found')
+          return { id: null, deduplicated: false }
+        }
+      }
       return { id: null, deduplicated: true }
     }
     console.error('[snapshot] insert error:', error.message)

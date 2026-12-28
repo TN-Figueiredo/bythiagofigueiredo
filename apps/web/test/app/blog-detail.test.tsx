@@ -1,5 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render } from '@testing-library/react'
+
+const saved = vi.hoisted(() => ({ contentHtml: null as string | null }))
 
 vi.mock('../../lib/cms/site-context', () => ({
   getSiteContext: () => Promise.resolve({ siteId: 's1', orgId: 'o1', defaultLocale: 'pt-BR' }),
@@ -129,7 +131,9 @@ vi.mock('../../lib/supabase/service', () => {
               ? { id: 'a1', display_name: 'Thiago Figueiredo', avatar_url: null, bio: 'Eng. & Writer', social_links: null }
               : table === 'author_about_translations'
                 ? [{ locale: 'pt-BR', subtitle: '37 anos, brasileiro', bio: 'Construo software há seis anos.' }]
-                : null
+                : table === 'blog_translations' && saved.contentHtml !== null
+                  ? { content_html: saved.contentHtml }
+                  : null
         ),
       }),
     }),
@@ -193,6 +197,43 @@ describe('BlogDetailPage', () => {
     const { container } = render(jsx as never)
     expect(container.textContent).toContain('Sobre quem escreveu')
     expect(container.textContent).toContain('Thiago Figueiredo')
+  })
+
+  describe('uncompiled post whose MDX does not compile', () => {
+    // TipTap tables save an unclosed <col>: valid HTML, invalid MDX.
+    const brokenMdx = '<table><colgroup><col></colgroup><tbody><tr><td>x</td></tr></tbody></table>'
+    const translation = samplePost.translations[0]!
+
+    beforeEach(async () => {
+      const cms = await import('@tn-figueiredo/cms')
+      const actual = await vi.importActual<typeof cms>('@tn-figueiredo/cms')
+      vi.mocked(cms.compileMdx).mockImplementationOnce(actual.compileMdx)
+      translation.content_mdx = brokenMdx
+    })
+
+    afterEach(async () => {
+      const cms = await import('@tn-figueiredo/cms')
+      vi.mocked(cms.compileMdx)
+        .mockReset()
+        .mockResolvedValue({ compiledSource: '() => null', toc: [], readingTimeMin: 1 })
+      translation.content_mdx = '# Hello'
+      saved.contentHtml = null
+    })
+
+    it('renders the saved HTML and its TOC', async () => {
+      saved.contentHtml = '<h2>Primeira parte</h2><p>Corpo salvo</p>'
+      const jsx = await BlogDetailPage({ params: Promise.resolve({ slug: 'hello' }) })
+      const { container } = render(jsx as never)
+      expect(container.textContent).toContain('Corpo salvo')
+      expect(container.querySelector('a[href="#primeira-parte"]')).not.toBeNull()
+    })
+
+    it.each([null, ''])('still throws when the saved HTML is %j', async (html) => {
+      saved.contentHtml = html
+      await expect(
+        BlogDetailPage({ params: Promise.resolve({ slug: 'hello' }) }),
+      ).rejects.toThrow(/col/)
+    })
   })
 
   it('calls notFound when post missing', async () => {

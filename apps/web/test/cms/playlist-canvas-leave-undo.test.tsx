@@ -163,6 +163,19 @@ describe('PlaylistCanvas: leaving and undoing', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  it.each([[2, true], [0, false]])('warns about items that did not come back (%i)', async (skipped, warned) => {
+    const warning = vi.spyOn(toast, 'warning')
+    renderCanvas({ onRestoreSnapshot: async () => ({ ok: true, data: { skipped } }) })
+    await flush()
+    fireEvent.keyDown(document.body, { key: 'h', ctrlKey: true }); await flush()
+    fireEvent.click(screen.getByText('preview version')); await flush()
+    fireEvent.click(screen.getByText('Restaurar')); await flush()
+    fireEvent.click(screen.getByText('confirm restore')); await flush()
+    const message = `${skipped} item(s) or connection(s) could not be restored because what they depend on is gone.`
+    expect(warning.mock.calls.filter(c => c[0] === message)).toHaveLength(warned ? 1 : 0)
+    warning.mockRestore()
+  })
+
   it('leaves the preview and asks the server when the restore answer is lost', async () => {
     renderCanvas({ onRestoreSnapshot: boom })
     await flush()

@@ -792,17 +792,20 @@ export async function restorePlaylistSnapshot(
   playlistId: string,
   snapshotId: string,
   mode: RestoreMode,
-): Promise<ActionResult<void>> {
+): Promise<ActionResult<{ skipped: number }>> {
   const { siteId: authSiteId, userId } = await requireEditScope()
   if (authSiteId !== siteId) return { ok: false, error: 'forbidden' }
+  if (!['full', 'edges_only', 'positions_only'].includes(mode)) return { ok: false, error: 'invalid_mode' }
 
   const supabase = getSupabaseServiceClient()
 
   if (!(await playlistBelongsToSite(supabase, playlistId, siteId))) return { ok: false, error: 'not_found' }
 
-  await createSnapshot(playlistId, siteId, userId, 'pre_destructive', `Antes de restaurar (${mode})`)
+  const safety = await createSnapshot(playlistId, siteId, userId, 'pre_destructive', `Antes de restaurar (${mode})`)
+  // Restoring deletes the current arrangement: not without a copy of it.
+  if (!safety.id && !safety.deduplicated) return { ok: false, error: 'snapshot_failed' }
 
-  const { error } = await supabase.rpc('restore_playlist_snapshot', {
+  const { data: skipped, error } = await supabase.rpc('restore_playlist_snapshot', {
     p_playlist_id: playlistId,
     p_snapshot_id: snapshotId,
     p_mode: mode,
@@ -811,7 +814,8 @@ export async function restorePlaylistSnapshot(
   if (error) return { ok: false, error: error.message }
 
   revalidatePlaylists()
-  return { ok: true, data: undefined }
+  // The function still in production returns nothing.
+  return { ok: true, data: { skipped: skipped ?? 0 } }
 }
 
 export async function renamePlaylistSnapshot(

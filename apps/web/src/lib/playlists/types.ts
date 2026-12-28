@@ -172,6 +172,7 @@ export interface SnapshotItem {
   sort_order: number
   position_x: number
   position_y: number
+  created_at?: string | null
 }
 
 export interface SnapshotEdge {
@@ -180,6 +181,7 @@ export interface SnapshotEdge {
   target_item_id: string
   edge_type: string
   label: string | null
+  created_at?: string | null
 }
 
 export interface SnapshotRow {
