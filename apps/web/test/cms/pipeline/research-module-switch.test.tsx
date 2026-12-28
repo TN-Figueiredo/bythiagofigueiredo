@@ -122,4 +122,75 @@ describe('ResearchModule: switching documents', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(shown()).toBe('titulo doc-b')
   })
+
+  const CONFLICT = { ok: false, error: 'Version conflict or item not found' }
+  const copied = async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Copia/ })) })
+    return writeText.mock.calls[0]![0] as string
+  }
+  const openA = async () => {
+    await click('Pesquisas')
+    await click('abrir doc-a')
+    await answer('doc-a')
+  }
+  const retryButton = () => screen.queryByRole('button', { name: 'Tentar de novo' })
+
+  it('reopening A keeps the unsaved text to copy, and a new save does not erase it', async () => {
+    save.mockResolvedValue({ ok: false, error: 'net' })
+    await click('abrir doc-a')
+    await answer('doc-a')
+    type('<p>um</p><p>dois</p>')
+    await openA()
+    expect(retryButton()).toBeNull()
+    save.mockResolvedValue({ ok: true, data: { version: 6 } })
+    type('texto novo')
+    await act(async () => { await new Promise((r) => setTimeout(r, 800)) })
+    expect(await copied()).toBe('um\n\ndois')
+  })
+
+  it('a conflict on the text of a closed doc offers the text to copy, not a retry', async () => {
+    save.mockResolvedValue(CONFLICT)
+    await typeInAThenSwitch()
+    expect(retryButton()).toBeNull()
+    expect(await copied()).toBe('texto de A')
+  })
+
+  it('a failed save with the doc open also raises the band', async () => {
+    save.mockResolvedValue({ ok: false, error: 'net' })
+    await click('abrir doc-a')
+    await answer('doc-a')
+    type('texto de A')
+    await act(async () => { await new Promise((r) => setTimeout(r, 800)) })
+    expect(retryButton()).not.toBeNull()
+  })
+
+  const retitle = async (text: string) => {
+    await click('abrir doc-a')
+    await answer('doc-a')
+    await click('Editar')
+    const heading = screen.getByRole('heading', { name: 'titulo doc-a' })
+    heading.textContent = text
+    await act(async () => { fireEvent.blur(heading) })
+    await flush()
+    return heading
+  }
+
+  it('a retried title comes back to the heading', async () => {
+    save.mockResolvedValueOnce({ ok: false, error: 'net' })
+    const heading = await retitle('outro nome')
+    expect(heading.textContent).toBe('titulo doc-a')
+    await act(async () => { fireEvent.click(retryButton()!) })
+    await flush()
+    expect(heading.textContent).toBe('outro nome')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a conflict on the title offers the text to copy', async () => {
+    save.mockResolvedValue(CONFLICT)
+    await retitle('outro nome')
+    expect(retryButton()).toBeNull()
+    expect(await copied()).toBe('outro nome')
+  })
 })

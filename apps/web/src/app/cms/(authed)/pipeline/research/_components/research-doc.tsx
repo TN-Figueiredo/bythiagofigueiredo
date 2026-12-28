@@ -4,7 +4,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { NavigationGuard } from '../../../_shared/editor/navigation-guard'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, useHoldSaveIds, htmlToPlainText } from '@/app/cms/(authed)/_shared/save-failed'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import {
   ChevronLeft,
@@ -163,6 +163,15 @@ export function ResearchDoc({
   // Guard against setState-after-unmount: post-await content writes check this.
   const mountedRef = useRef(true)
 
+  const contentBandId = `save-failed:research-content:${item.id}`
+  const titleBandId = `save-failed:research-title:${item.id}`
+  useHoldSaveIds([contentBandId, titleBandId])
+  // Sempre o mesmo por tela: com ela fechada, o sucesso só tira a faixa que ainda é desta tentativa.
+  const retryContent = useCallback(() => flushRef.current?.(), [])
+  const titleDraftRef = useRef('')
+  const retryTitleRef = useRef<(() => Promise<unknown>) | null>(null)
+  const retryTitle = useCallback(() => retryTitleRef.current?.(), [])
+
   // Keep the version ref in sync if the parent feeds a newer item.
   useEffect(() => {
     versionRef.current = item.version
@@ -170,6 +179,7 @@ export function ResearchDoc({
 
   // Flip the mounted flag on unmount so post-await callbacks can bail out.
   useEffect(() => {
+    mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
@@ -239,12 +249,17 @@ export function ResearchDoc({
     const seq = ++sendSeqRef.current
     const gen = discardGenRef.current
     // Falhou: o texto volta a esperar envio, sem passar por cima de um mais novo.
-    const keepUnsent = () => {
+    const keepUnsent = (error = '') => {
       contentFailedRef.current = true
       if (seq === sendSeqRef.current) pendingHtml.current ??= html
       if (mountedRef.current) setContentError('Erro ao salvar conteudo')
-      // Já fora do documento, a mensagem na tela não existe mais.
-      else saveFailed(`save-failed:research-content:${item.id}`, { detail: titleTextRef.current, retry: () => flushRef.current?.() })
+      const copy = htmlToPlainText(html)
+      saveFailed(contentBandId, {
+        detail: titleTextRef.current,
+        dead: !mountedRef.current,
+        // O item mudou em outro lugar: tentar de novo com a mesma versão nunca daria certo.
+        ...(error.includes('Version conflict') ? { movedText: copy } : { text: copy, retry: retryContent }),
+      })
     }
     await enqueueWrite(async () => {
       try {
@@ -259,14 +274,14 @@ export function ResearchDoc({
           const nextVersion = readReturnedVersion(result, versionRef.current)
           versionRef.current = nextVersion
           contentFailedRef.current = false
-          clearSaveFailed(`save-failed:research-content:${item.id}`)
+          clearSaveFailed(contentBandId, mountedRef.current ? undefined : retryContent)
           if (mountedRef.current) {
             onItemUpdated({ id: item.id, version: nextVersion })
             setContentError(null)
             router.refresh()
           }
         } else {
-          keepUnsent()
+          keepUnsent(result.error)
         }
       } catch {
         keepUnsent()
@@ -274,7 +289,7 @@ export function ResearchDoc({
         contentWritesRef.current--
       }
     })
-  }, [item.id, onItemUpdated, router, enqueueWrite])
+  }, [item.id, contentBandId, retryContent, onItemUpdated, router, enqueueWrite])
   flushRef.current = flushContent
 
   const hasUnstoredContent = useCallback(
@@ -299,8 +314,8 @@ export function ResearchDoc({
     pendingHtml.current = null
     sendSeqRef.current++
     discardGenRef.current++
-    clearSaveFailed(`save-failed:research-content:${item.id}`)
-  }, [item.id])
+    clearSaveFailed(contentBandId)
+  }, [contentBandId])
 
   const handleContentChange = useCallback(
     (html: string) => {
@@ -325,6 +340,24 @@ export function ResearchDoc({
       }
     }
   }, [flushContent])
+
+  // ---- Título ----
+  const titleUnsent = (text: string, error: string) => saveFailed(titleBandId, {
+    detail: text,
+    dead: !mountedRef.current,
+    ...(error.includes('Version conflict') ? { movedText: text } : { text, retry: retryTitle }),
+  })
+  retryTitleRef.current = () => enqueueWrite(async () => {
+    const text = titleDraftRef.current
+    const { saveResearchItem } = await import('../actions')
+    const result = await saveResearchItem(item.id, versionRef.current, { title: text }).catch(() => null)
+    if (!result?.ok) return titleUnsent(text, result?.error ?? '')
+    versionRef.current = readReturnedVersion(result, versionRef.current)
+    clearSaveFailed(titleBandId, retryTitle)
+    if (titleRef.current) titleRef.current.textContent = text
+    onItemUpdated({ id: item.id, title: text, version: versionRef.current })
+    router.refresh()
+  })
 
   // ---- "Usar em" handler — pushes the doc toward a downstream module ----
   const handleUseIn = useCallback(
@@ -442,28 +475,17 @@ export function ResearchDoc({
                           if (!result.ok) throw new Error(result.error)
                           const nextVersion = readReturnedVersion(result, versionRef.current)
                           versionRef.current = nextVersion
-                          clearSaveFailed(`save-failed:research-title:${item.id}`)
+                          clearSaveFailed(titleBandId, mountedRef.current ? undefined : retryTitle)
                           onItemUpdated({ id: item.id, version: nextVersion })
                           router.refresh()
-                        } catch {
+                        } catch (err) {
                           // Revert title in the DOM and local state
                           if (titleRef.current) {
                             titleRef.current.textContent = item.title
                           }
                           onItemUpdated({ id: item.id, title: item.title })
-                          if (!mountedRef.current) {
-                            const id = `save-failed:research-title:${item.id}`
-                            const retry = () => enqueueWrite(async () => {
-                              const { saveResearchItem } = await import('../actions')
-                              const result = await saveResearchItem(item.id, versionRef.current, { title: text }).catch(() => null)
-                              if (!result?.ok) return saveFailed(id, { detail: text, retry })
-                              versionRef.current = readReturnedVersion(result, versionRef.current)
-                              clearSaveFailed(id)
-                              onItemUpdated({ id: item.id, title: text, version: versionRef.current })
-                              router.refresh()
-                            })
-                            saveFailed(id, { detail: text, retry })
-                          }
+                          titleDraftRef.current = text
+                          titleUnsent(text, err instanceof Error ? err.message : '')
                           setTitleError('Erro ao salvar titulo')
                           setTimeout(() => setTitleError(null), 3000)
                         }
