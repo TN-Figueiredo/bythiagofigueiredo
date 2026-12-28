@@ -565,6 +565,15 @@ describe('faixa e tela que fecha ou reabre', () => {
       expect(moved()).toEqual([undefined])
     })
 
+    it('outra tela com a mesma seção, sem o rascunho, não apaga o texto antigo ao gravar', async () => {
+      const first = await failAndReopen(vi.fn().mockRejectedValueOnce(new Error('net')).mockResolvedValue(ok))
+      first.unmount()
+      const other = sectionHook()
+      act(() => { other.result.current.setContent({ t: 'outro' }) })
+      await act(async () => { await other.result.current.save() })
+      expect(moved()).toEqual(['digitado'])
+    })
+
     it('depois de descartar, nada volta', async () => {
       const first = await failAndReopen(vi.fn().mockRejectedValue(new Error('net')))
       act(() => { first.result.current.discard() })

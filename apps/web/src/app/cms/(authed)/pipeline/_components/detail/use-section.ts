@@ -75,7 +75,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   const versionRef = useRef(version)
   versionRef.current = version
 
-  useHoldSaveIds([bandId])
+  useHoldSaveIds([bandId], restoreDraft)
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true

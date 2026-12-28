@@ -110,8 +110,11 @@ export function orphanSaveFailure(id: string) {
   }))
 }
 
-/** A tela viva segura os seus ids: o sucesso dela não apaga o texto que ficou de antes. */
-export function useHoldSaveIds(ids: readonly string[]) {
+/**
+ * A tela viva segura os seus ids: o sucesso dela não apaga o texto que ficou de antes.
+ * `restores`: esta tela põe o rascunho de volta, então a faixa continua sendo dela.
+ */
+export function useHoldSaveIds(ids: readonly string[], restores = false) {
   const mine = useRef(new Set<string>())
   const key = JSON.stringify(ids)
   useEffect(() => {
@@ -120,7 +123,7 @@ export function useHoldSaveIds(ids: readonly string[]) {
       // `mine`: o efeito que roda de novo não torna órfã a faixa da própria tela.
       // Campo apagado (sem texto) segue com "Tentar de novo".
       const old = failures.find((f) => f.id === id)
-      if (!held.has(id) && !mine.current.has(id) && !old?.draft && (old?.movedText || old?.text)) orphanSaveFailure(id)
+      if (!held.has(id) && !mine.current.has(id) && !(restores && old?.draft) && (old?.movedText || old?.text)) orphanSaveFailure(id)
       mine.current.add(id)
       held.set(id, (held.get(id) ?? 0) + 1)
     }
@@ -131,7 +134,7 @@ export function useHoldSaveIds(ids: readonly string[]) {
         else held.delete(id)
       }
     }
-  }, [key])
+  }, [key, restores])
 }
 
 export const useSaveFailures = () => useSyncExternalStore(subscribe, () => failures, () => NONE)
