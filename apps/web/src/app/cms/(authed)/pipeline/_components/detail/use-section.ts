@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, useHoldSaveIds, toCopyText } from '@/app/cms/(authed)/_shared/save-failed'
 import type { SectionData } from '@/lib/pipeline/sections'
 
 interface UseSectionOptions {
@@ -70,6 +70,14 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   const versionRef = useRef(version)
   versionRef.current = version
 
+  const bandId = `save-failed:section:${itemId}:${sectionKey}`
+  useHoldSaveIds([bandId])
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   const setContent = useCallback((newContent: SectionData['content']) => {
     contentRef.current = newContent // sync: an immediate save() must see the fresh content
     dirtyRef.current = true // sync: an immediate save() must not be gated by stale isDirty
@@ -91,6 +99,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   }, [])
 
   const saveRef = useRef<(() => Promise<void>) | null>(null)
+  const retrySave = useCallback(() => saveRef.current?.(), [])
   const save = useCallback(async () => {
     if (!dirtyRef.current || savingRef.current || !contentRef.current) return
     savingRef.current = true
@@ -100,6 +109,10 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
     const sectionBase = extractSectionBase(sectionKey)
 
     let retried = false
+
+    const unsent = () => saveFailed(bandId, { retry: retrySave, text: toCopyText(contentRef.current), dead: !mountedRef.current })
+    // Tela fechada: não há quem resolva o conflito, resta o texto para copiar.
+    const movedElsewhere = () => saveFailed(bandId, { movedText: toCopyText(contentRef.current), dead: true })
 
     try {
       // Trailing-save loop. Each PATCH persists a SNAPSHOT of the content taken when it
@@ -129,11 +142,16 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
             retried = true
             continue
           }
+          if (!mountedRef.current) movedElsewhere()
           toast.error('Versão desatualizada. Salve novamente para aplicar.')
           return
         }
 
         if (res.status === 409) {
+          if (!mountedRef.current) {
+            movedElsewhere()
+            return
+          }
           const remoteRes = await fetch(`/api/pipeline/items/${itemId}/sections/${sectionBase}?lang=${lang}`)
           if (remoteRes.ok) {
             const remote = await remoteRes.json()
@@ -148,7 +166,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
         }
 
         if (!res.ok) {
-          saveFailed(`save-failed:section:${itemId}:${sectionKey}`, { retry: () => saveRef.current?.() })
+          unsent()
           return
         }
 
@@ -170,17 +188,17 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
         dirtyRef.current = false
         setIsDirty(false)
-        clearSaveFailed(`save-failed:section:${itemId}:${sectionKey}`)
+        clearSaveFailed(bandId, mountedRef.current ? undefined : retrySave)
         if (notify === 'all') toast.success('Seção salva')
         return
       }
     } catch {
-      saveFailed(`save-failed:section:${itemId}:${sectionKey}`, { retry: () => saveRef.current?.() })
+      unsent()
     } finally {
       savingRef.current = false
       setIsSaving(false)
     }
-  }, [itemId, sectionKey, onSaveSuccess, notify, extractLangFromKey, extractSectionBase])
+  }, [itemId, sectionKey, bandId, retrySave, onSaveSuccess, notify, extractLangFromKey, extractSectionBase])
   saveRef.current = save
 
   const discard = useCallback(() => {

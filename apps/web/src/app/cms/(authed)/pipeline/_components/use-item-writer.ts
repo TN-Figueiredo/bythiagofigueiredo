@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, useHoldSaveIds, toCopyText } from '@/app/cms/(authed)/_shared/save-failed'
 import { getPipelineItem, updatePipelineItem } from '../actions'
 
 /**
@@ -51,11 +51,24 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
     /** O que já foi enviado sem resposta de sucesso: o servidor pode ter gravado e a volta se perdido. */
     sent: {} as Record<string, Set<string> | undefined>,
     failed: new Map<string, unknown>(),
+    /** O que "Tentar de novo" manda em cada campo, e a função (uma por campo) que a faixa guarda. */
+    latest: {} as Record<string, () => unknown>,
+    retries: {} as Record<string, () => unknown>,
     timers: new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>(),
     queue: Promise.resolve() as Promise<unknown>,
     inflight: 0,
     generation: 0,
   }))
+
+  useHoldSaveIds([...new Set(Object.keys(initialItem).map(options.toastId))])
+  const mountedRef = useRef(true)
+
+  /** Com a tela fechada, o sucesso só tira a faixa que ainda é desta tela. */
+  const clearBand = useCallback((field: string) => {
+    const id = optionsRef.current.toastId(field)
+    if (mountedRef.current) clearSaveFailed(id)
+    else if (refs.retries[field]) clearSaveFailed(id, refs.retries[field])
+  }, [refs])
 
   const setItem = useCallback((update: (prev: T) => T) => {
     itemRef.current = update(itemRef.current)
@@ -74,7 +87,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       if (refs.failed.has(field)) {
         if (key(refs.failed.get(field)) !== value) continue
         refs.failed.delete(field)
-        clearSaveFailed(optionsRef.current.toastId(field))
+        clearBand(field)
       }
       if (field in refs.drafts) {
         const draft = key(refs.drafts[field])
@@ -85,7 +98,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       refs.base[field] = value
       delete refs.sent[field]
     }
-  }, [refs, setItem])
+  }, [refs, setItem, clearBand])
 
   const refresh = useCallback(async () => {
     const result = await getPipelineItem(itemRef.current.id)
@@ -150,18 +163,22 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       onState?.(outcome)
       if (outcome === 'ok') {
         refs.failed.delete(field)
-        clearSaveFailed(toastId(field))
+        clearBand(field)
         return outcome
       }
       // Tentar de novo manda o que está na tela; o campo que volta ao valor do servidor manda o que foi digitado.
       const latest = () => revertible?.includes(field) ? value
         : field in refs.drafts ? refs.drafts[field]
         : refs.failed.has(field) ? refs.failed.get(field) : value
-      saveFailed(toastId(field), outcome === 'changed'
-        ? { movedText: typeof value === 'string' ? value : JSON.stringify(value) }
-        : { retry: () => writeRef.current(field, latest()) })
       if (!revertible?.includes(field)) refs.failed.set(field, value)
-      else if (!refs.pending[field]) {
+      refs.latest[field] = latest
+      const retry = (refs.retries[field] ??= () => writeRef.current(field, refs.latest[field]!()))
+      const copy = toCopyText(latest())
+      saveFailed(toastId(field), {
+        dead: !mountedRef.current,
+        ...(outcome === 'changed' ? { movedText: copy } : { text: copy, retry }),
+      })
+      if (revertible?.includes(field) && !refs.pending[field]) {
         const server = read(itemRef.current, field)
         refs.base[field] = key(server)
         if (field in refs.drafts) refs.drafts[field] = server
@@ -169,7 +186,7 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
       }
       return outcome
     })
-  }, [refs, enqueue, attempt])
+  }, [refs, enqueue, attempt, clearBand])
   writeRef.current = write
 
   const cancelTimer = useCallback((field: string) => {
@@ -226,12 +243,14 @@ export function useItemWriter<T extends { id: string; version: number }>(initial
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (hasUnsaved()) e.preventDefault() }
+    mountedRef.current = true
     window.addEventListener('beforeunload', warn)
     return () => {
+      mountedRef.current = false
       window.removeEventListener('beforeunload', warn)
       flush()
     }
   }, [hasUnsaved, flush])
 
-  return { item, itemRef, setItem, adopt, refresh, enqueue, edit, writeNow, flush, hasUnsaved, saveBeforeLeaving, discard }
+  return { item, mountedRef, itemRef, setItem, adopt, refresh, enqueue, edit, writeNow, flush, hasUnsaved, saveBeforeLeaving, discard }
 }

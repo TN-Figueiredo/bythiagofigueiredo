@@ -97,7 +97,7 @@ describe('1. exceção ao gravar avisa e a próxima funciona', () => {
     expect(errorIds()).toContain('save-failed:item:a:language')
     fireEvent.click(screen.getByRole('checkbox'))
     await wait(100)
-    expect(errorIds()).toContain('save-failed:item:a:production_checklist')
+    expect(errorIds()).toContain('save-failed:item:a:production_checklist:0')
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
   })
 
@@ -455,5 +455,130 @@ describe('clique repetido nos botões de etapa', () => {
     await together(/Avancar/, /Avancar/)
     await click(/Avancar/)
     expect(h.advance.mock.calls).toEqual([['a', 1], ['a', 2]])
+  })
+})
+
+describe('faixa e tela que fecha ou reabre', () => {
+  const moved = () => unsaved().map((f) => f.movedText)
+  const sectionHook = () => renderHook(() => useSection({ itemId: 'a', sectionKey: 'ideia_pt', initialData: null, itemVersion: 1 }))
+  const ok = { ok: true, status: 200, json: async () => ({ data: { rev: 1, source: 'user', edited: true, cowork_rev: null, updated_at: 't' }, meta: { item_version: 8 } }) }
+  const later = () => {
+    let answer!: (v: unknown) => void
+    return { promise: new Promise((r) => { answer = r }), answer: (v: unknown) => answer(v) }
+  }
+
+  it.each([
+    ['409', [{ ok: false, status: 409, json: async () => ({}) }]],
+    ['412 repetido', [
+      { ok: false, status: 412, json: async () => ({ error: { current: 7 } }) },
+      { ok: false, status: 412, json: async () => ({ error: { current: 9 } }) },
+    ]],
+  ])('seção fechada com %s: texto para copiar', async (_, answers) => {
+    const fetchMock = vi.fn()
+    for (const a of answers) fetchMock.mockResolvedValueOnce(a)
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    const view = sectionHook()
+    act(() => { view.result.current.setContent({ a: '<p>um</p><p>dois</p>', b: ['três'] }) })
+    let done!: Promise<void>
+    act(() => { done = view.result.current.save() })
+    view.unmount()
+    await act(async () => { await done })
+    expect(moved()).toEqual(['um\n\ndois\n\ntrês'])
+  })
+
+  it('seção reaberta: o texto antigo fica para copiar e a gravação nova não o apaga', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('net')).mockResolvedValue(ok))
+    const first = sectionHook()
+    act(() => { first.result.current.setContent('antigo') })
+    await act(async () => { await first.result.current.save() })
+    first.unmount()
+    const second = sectionHook()
+    act(() => { second.result.current.setContent('novo') })
+    await act(async () => { await second.result.current.save() })
+    expect(moved()).toEqual(['antigo'])
+  })
+
+  it('item reaberto: o texto antigo fica para copiar e a gravação nova não o apaga', async () => {
+    h.update.mockRejectedValueOnce(new Error('net')).mockResolvedValue(saved(2, { hook: 'novo' }))
+    const view = detail()
+    type('Hook do conteudo', 'antigo')
+    await wait(600)
+    view.unmount()
+    detail()
+    type('Hook do conteudo', 'novo')
+    await wait(600)
+    expect(moved()).toEqual(['antigo'])
+  })
+
+  it('o texto antigo de um título não deixa o rodapé dizendo que o título não salvou', async () => {
+    h.update.mockRejectedValueOnce(new Error('net')).mockResolvedValue(saved(2, { title_pt: 'novo' }))
+    const view = detail()
+    type('Titulo do conteudo', 'antigo')
+    await wait(600)
+    view.unmount()
+    detail()
+    type('Titulo do conteudo', 'novo')
+    await wait(600)
+    expect(moved()).toEqual(['antigo'])
+    expect(screen.queryByText(/Título não salvou/)).toBeNull()
+  })
+
+  it('falha que chega depois de o item reabrir não toma o lugar da faixa viva', async () => {
+    const late = later()
+    h.update.mockImplementationOnce(() => late.promise)
+    const view = detail()
+    type('Hook do conteudo', 'antigo')
+    await wait(600)
+    view.unmount()
+    detail()
+    await act(async () => { late.answer({ ok: false, error: 'x' }) })
+    await wait(100)
+    expect(moved()).toEqual(['antigo'])
+  })
+
+  it('tentar de novo da tela fechada não apaga a faixa que já é da tela nova', async () => {
+    const late = later()
+    h.update.mockRejectedValueOnce(new Error('net'))
+      .mockImplementationOnce(() => late.promise)
+      .mockRejectedValue(new Error('net'))
+    const writer = () => renderHook(() => useItemWriter(base, { toastId: (f) => f }))
+    const first = writer()
+    await act(async () => { await first.result.current.writeNow('hook', 'antigo') })
+    const retry = unsaved()[0]!.retry!
+    first.unmount()
+    act(() => { void retry() })
+    const second = writer()
+    await act(async () => { await second.result.current.writeNow('hook', 'novo') })
+    await act(async () => { late.answer(saved(2, { hook: 'antigo' })) })
+    await wait(100)
+    expect(unsavedIds()).toContain('hook')
+    expect(unsaved().find((f) => f.id === 'hook')?.retry).toBeTruthy()
+  })
+
+  it('mudou em outro lugar: o texto para copiar é o último digitado', async () => {
+    const answer = later()
+    h.update.mockResolvedValue(CONFLICT)
+    h.get.mockImplementation(() => answer.promise)
+    detail()
+    type('Hook do conteudo', 'meu')
+    await wait(600)
+    type('Hook do conteudo', 'meu texto')
+    await act(async () => { answer.answer(saved(5, { hook: 'de fora' })) })
+    expect(moved()).toEqual(['meu texto'])
+  })
+
+  it('checklist: uma faixa por tarefa, e descartar tira todas', async () => {
+    h.checklist.mockRejectedValue(new Error('net'))
+    h.update.mockRejectedValue(new Error('net'))
+    detailOf({ production_checklist: [{ label: 'Task A', done: false, toggled_at: null }, { label: 'Task B', done: false, toggled_at: null }] })
+    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+    await wait(100)
+    expect(unsavedIds()).toEqual(['save-failed:item:a:production_checklist:0', 'save-failed:item:a:production_checklist:1'])
+    type('Hook do conteudo', 'h')
+    await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'Up Next' })) })
+    await wait(100)
+    await click(/Descartar|Sair sem salvar/)
+    expect(unsavedIds()).toEqual([])
   })
 })

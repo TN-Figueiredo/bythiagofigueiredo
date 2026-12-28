@@ -161,7 +161,7 @@ function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCo
   const extractedSeo = sectionType === 'seo' && sectionData === null ? extractMisplacedSeo(sections, lang, format) : null
   const effectiveData = sectionData ?? extractedSeo
 
-  const titleFailed = useSaveFailures().some((f) => f.id.startsWith(`save-failed:item:${itemId}:title`))
+  const titleFailed = useSaveFailures().some((f) => f.id.startsWith(`save-failed:item:${itemId}:title`) && !f.id.includes(':anterior-'))
   const section = useSection({ itemId, sectionKey, initialData: effectiveData, itemVersion })
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -305,6 +305,7 @@ function CoverImageSection({
 
 // Um aviso por campo: o sucesso de um não apaga a falha de outro.
 const failId = (itemId: string, field: string) => `save-failed:item:${itemId}:${field}`
+const checklistFailId = (itemId: string, index: number) => failId(itemId, `production_checklist:${index}`)
 
 const TEXT_FAILED = 'Não salvou. O texto continua no campo: mude qualquer letra para salvar de novo, antes de sair.'
 const FIELD_FAILED: Record<string, string> = {
@@ -328,7 +329,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
   const [socialConfig, setSocialConfig] = useState<SocialConfig | null>(() => parseSocialConfig(initialItem.social_config))
   const [focusedField, setFocusedField] = useState<'hook' | 'synopsis' | null>(null)
 
-  const { item, itemRef, setItem, adopt, refresh, enqueue, edit, writeNow, flush, hasUnsaved, saveBeforeLeaving, discard } = useItemWriter(initialItem, {
+  const { item, mountedRef, itemRef, setItem, adopt, refresh, enqueue, edit, writeNow, flush, hasUnsaved, saveBeforeLeaving, discard } = useItemWriter(initialItem, {
     toastId: (field) => failId(initialItem.id, field),
     drafted: ['title_pt', 'hook', 'synopsis', 'cover_image_url', 'social_config'],
     revertible: ['cover_image_url', 'category', 'language'],
@@ -539,17 +540,26 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
   }, [router, itemRef, actionFailed, actionDone])
 
   const checklistRef = useRef<((index: number, done: boolean) => Promise<void>) | null>(null)
+  const checklistRetries = useRef(new Map<number, () => unknown>())
   const handleToggleChecklist = useCallback(async (index: number, done: boolean) => {
-    const toastKey = failId(itemRef.current.id, 'production_checklist')
+    const toastKey = checklistFailId(itemRef.current.id, index)
     const mark = (value: boolean) => setItem((prev) => ({ ...prev, production_checklist: prev.production_checklist.map((c, i) => i === index ? { ...c, done: value } : c) }))
     mark(done)
     try {
       const result = await enqueue(() => toggleChecklist(itemRef.current.id, index, done))
-      if (result.ok && result.data) { adopt(result.data as typeof initialItem); clearSaveFailed(toastKey); return }
+      if (result.ok && result.data) {
+        adopt(result.data as typeof initialItem)
+        const mine = checklistRetries.current.get(index)
+        if (mountedRef.current) clearSaveFailed(toastKey)
+        else if (mine) clearSaveFailed(toastKey, mine)
+        return
+      }
     } catch { /* o aviso abaixo cobre */ }
     mark(!done)
-    saveFailed(toastKey, { retry: () => checklistRef.current?.(index, done) })
-  }, [itemRef, setItem, enqueue, adopt])
+    const retry = () => checklistRef.current?.(index, done)
+    checklistRetries.current.set(index, retry)
+    saveFailed(toastKey, { retry })
+  }, [itemRef, setItem, enqueue, adopt, mountedRef])
   checklistRef.current = handleToggleChecklist
 
   // Normalise sections to a safe Record
@@ -573,7 +583,10 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
 
   return (
     <PipelineMediaProvider onRequestImage={handleRequestInlineImage}>
-    <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnsaved} onSave={saveBeforeLeaving} onDiscard={discard} />
+    <NavigationGuard hasUnsavedChanges={false} holdLinksWhen={hasUnsaved} onSave={saveBeforeLeaving} onDiscard={() => {
+      discard()
+      item.production_checklist.forEach((_, i) => clearSaveFailed(checklistFailId(item.id, i)))
+    }} />
     <div className="flex flex-col lg:flex-row gap-5" style={{ padding: '20px 24px', maxWidth: 1440, margin: '0 auto' }}>
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col gap-3.5">

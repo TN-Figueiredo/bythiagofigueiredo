@@ -70,6 +70,16 @@ export function htmlToPlainText(html: string): string {
   return (body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** O mesmo para um valor qualquer: texto, lista ou o conteúdo estruturado de uma seção. */
+export function toCopyText(value: unknown): string {
+  if (typeof value === 'string') return /<\/?[a-z][^>]*>/i.test(value) ? htmlToPlainText(value) : value
+  if (typeof value === 'number') return String(value)
+  if (!value || typeof value !== 'object') return ''
+  // `id` e `type` são estrutura, não texto de ninguém.
+  const parts = Object.entries(value).filter(([k]) => k !== 'id' && k !== 'type').map(([, v]) => toCopyText(v))
+  return parts.filter(Boolean).join('\n\n')
+}
+
 export function resetSaveFailures() {
   held.clear()
   set(NONE)
