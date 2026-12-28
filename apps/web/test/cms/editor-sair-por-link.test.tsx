@@ -632,3 +632,142 @@ describe('blog/[id]: a faixa de texto não salvo', () => {
     expect(band()).toBeNull()
   })
 })
+
+/** O que o botão "Copiar texto" põe na área de transferência. */
+async function copied() {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  await press('Copiar texto')
+  return writeText.mock.calls[0]![0] as string
+}
+const retryButton = () => screen.queryByRole('button', { name: 'Tentar de novo' })
+
+describe('blog/[id]: faixa antiga com a tela reaberta ou publicada', () => {
+  const failDraft = async () => {
+    await openBlogId('draft')
+    blog.savePost.mockResolvedValue({ ok: false, error: 'db' })
+    EDITORS['blog/[id]'].type('Texto velho')
+    await clickOut()
+    await tick()
+    cleanup()
+  }
+
+  it('reaberto o post, a faixa antiga vira "Copiar texto" e não regrava', async () => {
+    await failDraft()
+    blog.savePost.mockResolvedValue({ ok: true })
+    await openBlogId('draft')
+    expect(retryButton()).toBeNull()
+    expect(await copied()).toContain('Texto velho')
+  })
+
+  it('publicado e fora da tela: só "Copiar texto"', async () => {
+    await openBlogId('published')
+    blog.savePost.mockResolvedValue({ ok: false, error: 'db' })
+    EDITORS['blog/[id]'].type('Texto no ar')
+    await clickOut()
+    await press('Salvar e sair')
+    await tick()
+    expect(retryButton()).not.toBeNull()
+    cleanup()
+    render(<SaveFailedBands layout />)
+    expect(retryButton()).toBeNull()
+    expect(await copied()).toContain('Texto no ar')
+  })
+
+  it('o retry antigo que dá certo não tira a faixa da tela nova', async () => {
+    await failDraft()
+    render(<SaveFailedBands layout />)
+    let release = () => {}
+    blog.savePost.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ ok: true }) }))
+    await press('Tentar de novo')
+    cleanup()
+    await openBlogId('draft')
+    EDITORS['blog/[id]'].type('Texto novo')
+    await clickOut()
+    await tick()
+    await act(async () => { release() })
+    await tick()
+    expect(retryButton()).not.toBeNull()
+  })
+})
+
+describe('video: faixa do título', () => {
+  const res = (status: number, body: object) => ({ ok: status < 300, status, json: async () => body })
+  const fetchMock = vi.fn()
+  beforeEach(() => {
+    fetchMock.mockReset().mockImplementation(async () => res(200, { data: { rev: 1, source: 'user', edited: true, updated_at: '' }, meta: { item_version: 2 } }))
+    vi.stubGlobal('fetch', fetchMock)
+    video.saveVideoTitle.mockReset().mockResolvedValue({ ok: false, error: 'db' })
+  })
+
+  async function openVideo() {
+    const ideia = { title: 'Antigo', direction: '', siblings: [], logline: '', angles: '', framework: '' }
+    const view = render(
+      <VideoEditorClient
+        initialState={{
+          itemId: 'vid-1', code: 'V-A07', siteId: 's1', stage: 'idea', version: 1, primaryLang: 'pt',
+          activeLang: 'pt', activeStage: 'ideia', focus: false, notes: false,
+          recordingOpen: false, handoffOpen: false, coworkOpen: false,
+        }}
+        initial={{ ideia: { pt: ideia, en: ideia }, roteiro: { pt: null, en: null }, pillar: undefined, durationRange: undefined } as never}
+      />,
+    )
+    await settle()
+    await act(async () => { fireEvent.click(screen.getByTitle(/clique para editar/)) })
+    return view.container.querySelector<HTMLElement>('.vi-canvas [contenteditable="true"]')!
+  }
+  const blurWith = async (field: HTMLElement, v: string) => {
+    // blur() tira o foco de verdade: focar outro campo não repete o envio deste.
+    await act(async () => { field.focus(); field.textContent = v; field.blur() })
+    await tick()
+  }
+  const toggleMode = () => act(async () => { fireEvent.click(document.querySelector('.ed-editmode') as Element) })
+
+  it('conflito de versão: "Copiar texto" no lugar de tentar de novo', async () => {
+    video.saveVideoTitle.mockResolvedValue({ ok: false, error: 'version_conflict' })
+    await blurWith(await openVideo(), 'Meu título')
+    expect(retryButton()).toBeNull()
+    expect(await copied()).toBe('Meu título')
+    expect(video.saveVideoTitle).toHaveBeenCalledTimes(1)
+  })
+
+  it('a versão subiu durante o envio: reenvia uma vez', async () => {
+    let release = () => {}
+    video.saveVideoTitle
+      .mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ ok: false, error: 'version_conflict' }) }))
+      .mockResolvedValue({ ok: true, version: 3 })
+    await blurWith(await openVideo(), 'Meu título')
+    await blurWith(document.querySelector<HTMLElement>('.vi-seed-text')!, 'rumo')
+    await act(async () => { release() })
+    await tick()
+    expect(video.saveVideoTitle).toHaveBeenCalledTimes(2)
+    expect(video.saveVideoTitle.mock.calls[1]![3]).toBe(2)
+    expect(band()).toBeNull()
+  })
+
+  it('em visualização o botão some, e volta ao editar', async () => {
+    await blurWith(await openVideo(), 'Meu título')
+    expect(retryButton()).not.toBeNull()
+    await toggleMode()
+    expect(retryButton()).toBeNull()
+    await toggleMode()
+    expect(retryButton()).not.toBeNull()
+  })
+
+  it.each(['editando', 'visualizando'])('reaberto o vídeo (saiu %s): só "Copiar texto"', async (mode) => {
+    await blurWith(await openVideo(), 'Título velho')
+    if (mode === 'visualizando') await toggleMode()
+    cleanup()
+    await openVideo()
+    expect(retryButton()).toBeNull()
+    expect(await copied()).toBe('Título velho')
+  })
+
+  it('saiu em visualização: a faixa do layout oferece copiar', async () => {
+    await blurWith(await openVideo(), 'Título velho')
+    await toggleMode()
+    cleanup()
+    render(<SaveFailedBands layout />)
+    expect(await copied()).toBe('Título velho')
+  })
+})

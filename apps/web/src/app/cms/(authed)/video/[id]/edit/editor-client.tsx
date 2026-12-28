@@ -1,8 +1,8 @@
 'use client'
 
-import { Component, type ReactNode, type ErrorInfo, useCallback, useMemo, useState, useRef } from 'react'
+import { Component, type ReactNode, type ErrorInfo, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, patchSaveFailure, orphanSaveFailure, useHoldSaveIds } from '@/app/cms/(authed)/_shared/save-failed'
 import { AutosaveGate, useAutosaveGateRef } from './use-autosave'
 import type { RoteiroContentV3 } from '@/lib/pipeline/roteiro-schemas'
 import type { SectionData } from '@/lib/pipeline/sections'
@@ -148,28 +148,63 @@ export function VideoEditorClient({
   const syncTitleDirty = useCallback(() => setTitleDirty(Object.keys(titlePendingRef.current).length > 0), [])
 
   const saveTitleRef = useRef<((lang: 'pt' | 'en', title: string) => Promise<void>) | null>(null)
+  const titleBandId = useCallback((lang: 'pt' | 'en') => `save-failed:video-title:${initialState.itemId}:${lang}`, [initialState.itemId])
+  // Um por instância: a tela fechada reconhece a própria faixa.
+  const [titleRetry] = useState(() => {
+    const again = (lang: 'pt' | 'en') => () => {
+      const title = titlePendingRef.current[lang]
+      return title === undefined ? undefined : saveTitleRef.current?.(lang, title)
+    }
+    return { pt: again('pt'), en: again('en') }
+  })
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      // Saiu em visualização (ou publicado travado): não grava mais, só copiar.
+      if (!canEditRef.current) for (const lang of ['pt', 'en'] as const) orphanSaveFailure(titleBandId(lang))
+    }
+  }, [titleBandId, canEditRef])
+  useHoldSaveIds([titleBandId('pt'), titleBandId('en')])
+  // Em visualização o botão não faria nada: some, e volta ao editar.
+  const onCanEditChange = useCallback((canEdit: boolean) => {
+    for (const lang of ['pt', 'en'] as const) patchSaveFailure(titleBandId(lang), { retry: canEdit ? titleRetry[lang] : undefined })
+  }, [titleBandId, titleRetry])
   const saveTitle = useCallback((lang: 'pt' | 'en', title: string) => {
     if (!canEditRef.current) return Promise.resolve() // view mode / published lock — never persist content
     titlePendingRef.current[lang] = title
     syncTitleDirty()
-    const toastId = `save-failed:video-title:${initialState.itemId}:${lang}`
+    const toastId = titleBandId(lang)
     const running = (async () => {
       // Falhou (recusa ou exceção): segue pendente, e a saída da tela tenta de novo.
-      const res = await saveVideoTitle(initialState.itemId, lang, title, versionRef.current).catch(() => null)
+      const send = () => saveVideoTitle(initialState.itemId, lang, title, versionRef.current).catch(() => null)
+      const sentVersion = versionRef.current
+      let res = await send()
+      // Uma seção desta tela subiu a versão durante o envio: não é conflito de outro lugar.
+      if (res && !res.ok && res.error === 'version_conflict' && versionRef.current !== sentVersion && titlePendingRef.current[lang] === title) {
+        res = await send()
+      }
       if (res?.ok) {
         setVersion(res.version)
         versionRef.current = res.version
         if (titlePendingRef.current[lang] === title) delete titlePendingRef.current[lang]
         syncTitleDirty()
-        clearSaveFailed(toastId)
+        clearSaveFailed(toastId, mountedRef.current ? undefined : titleRetry[lang])
       } else if (titlePendingRef.current[lang] === title) {
-        saveFailed(toastId, { retry: () => saveTitleRef.current?.(lang, titlePendingRef.current[lang] ?? title) })
+        saveFailed(toastId, {
+          // Conflito: repetir nunca daria certo, resta copiar.
+          movedText: res?.error === 'version_conflict' ? title : undefined,
+          retry: canEditRef.current ? titleRetry[lang] : undefined,
+          text: title,
+          dead: !mountedRef.current,
+        })
       }
       setIdeia((prev) => ({ ...prev, [lang]: { ...prev[lang], title } }))
     })()
     titleRunningRef.current[lang] = running
     return running
-  }, [initialState.itemId, canEditRef, syncTitleDirty])
+  }, [initialState.itemId, canEditRef, syncTitleDirty, titleBandId, titleRetry])
   saveTitleRef.current = saveTitle
 
   const saveRoteiro = useCallback(async (lang: 'pt' | 'en', content: RoteiroContentV3, opts?: { force?: boolean }) => {
@@ -263,7 +298,7 @@ export function VideoEditorClient({
     return !hasPendingChanges()
   }, [saveTitle, hasPendingChanges, canEditRef])
   const discardPending = useCallback(() => {
-    for (const lang of ['pt', 'en'] as const) clearSaveFailed(`save-failed:video-title:${initialState.itemId}:${lang}`)
+    for (const lang of ['pt', 'en'] as const) clearSaveFailed(titleBandId(lang))
     titlePendingRef.current = {}
     setTitleDirty(false)
     sectionsRef.current.forEach((s) => s.discard())
@@ -316,7 +351,7 @@ export function VideoEditorClient({
   return (
     <VideoEditorErrorBoundary>
       <VideoEditorProvider initialState={initialState} liveVersion={version} setLiveVersion={setVersion}>
-        <AutosaveGate canEditRef={canEditRef} />
+        <AutosaveGate canEditRef={canEditRef} onChange={onCanEditChange} />
         <VideoDataProvider value={data}>
           <EditorShell />
         </VideoDataProvider>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type MutableRefObject } from 'react'
+import { useEffect, useRef, type MutableRefObject } from 'react'
 import { useCanEditContent } from './context'
 
 /**
@@ -32,9 +32,13 @@ export function useAutosaveGateRef(): MutableRefObject<boolean> {
  * In-provider bridge: keeps `canEditRef.current` in lockstep with `useCanEditContent()`.
  * Renders nothing. Mount it once inside `VideoEditorProvider`.
  */
-export function AutosaveGate({ canEditRef }: { canEditRef: MutableRefObject<boolean> }): null {
+export function AutosaveGate({ canEditRef, onChange }: {
+  canEditRef: MutableRefObject<boolean>
+  onChange?: (canEdit: boolean) => void
+}): null {
   const canEdit = useCanEditContent()
   // Mirror synchronously on every render so a callback firing in the same tick sees truth.
   canEditRef.current = canEdit
+  useEffect(() => onChange?.(canEdit), [canEdit, onChange])
   return null
 }
