@@ -807,6 +807,7 @@ Cada canal traz `medidas` com as mesmas nove medidas, sempre: `direcao_do_canal`
 
 **Como ler uma medida:**
 - `estado: "medido"` traz `valor`, `n` (quantos itens entraram na conta), `janela` (datas de São Paulo) e, quando houver, `notas`.
+- Em `direcao_do_canal`, a nota `total_do_canal_recuou` (`recente` e `anterior`: quantos dias em cada janela) diz que o total do canal diminuiu, em geral por vídeo que saiu do ar. Esses dias ficam fora da soma: o ganho daquela janela é um mínimo, e a variação é aproximada.
 - `estado: "nao_medido"` traz `motivo` e `frase`: cite a frase e não estime o valor. Nunca escreva zero no lugar de uma medida que não foi feita.
 - Os números saem como a conta os fez, sem arredondar; arredonde só ao escrever para quem lê.
 - Longos e Shorts nunca se misturam: `por_formato.long` e `por_formato.short` são contas separadas. O Short não tem `direcao_dos_videos_novos`: a chave sai sempre `nao_medido` com motivo `nao_se_aplica`, que não conta em `medidas_indisponiveis` (`total` = 8 por canal).

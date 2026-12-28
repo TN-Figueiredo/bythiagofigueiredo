@@ -5,6 +5,8 @@ export interface Janela { de: string | null; ate: string | null; dias: number | 
 
 export type Nota =
   | { tipo: 'mudanca_de_contagem' }
+  /** Dias, em cada janela, em que o total do canal diminuiu (em geral vídeo que saiu do ar). Ficam fora da soma: o ganho vira um mínimo. */
+  | { tipo: 'total_do_canal_recuou'; recente: number; anterior: number }
   | { tipo: 'ao_vivo_fora'; n: number }
   | { tipo: 'fora_do_ar_dentro'; n: number }
   | { tipo: 'formato_nao_confirmado_fora'; n: number }

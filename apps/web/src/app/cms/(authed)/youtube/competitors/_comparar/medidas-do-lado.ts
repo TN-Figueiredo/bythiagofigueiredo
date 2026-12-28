@@ -13,7 +13,7 @@ import type { Medida, MotivoNaoMedido } from '@/lib/youtube/observatorio/medidas
 import type { ExtrasDoCanal } from '@/lib/youtube/observatorio/medidas-telas/ler-extras-dos-canais'
 import { avisoDeContagem, aindaNaoExiste, primeiras24hDesde } from '@/lib/youtube/observatorio/medidas-telas/calendario'
 import { direcaoExibida, type SimboloDeDirecao } from '@/lib/youtube/observatorio/medidas-telas/direcao-exibida'
-import { FRASES, classeDoMotivo } from '@/lib/youtube/observatorio/medidas-telas/frases'
+import { FRASES, classeDoMotivo, comMinimo } from '@/lib/youtube/observatorio/medidas-telas/frases'
 import { ausenciaDoMotivoNaoMedido, type EstadoAusencia } from '../_chrome/ausencia/estado'
 import { celulaDeDirecao, FRASE_CANAL_PROPRIO } from '../_canais/direcao-model'
 import { estadoDaLinha, type EstadoDaLinha } from '../_canais/estado-model'
@@ -259,7 +259,7 @@ export function medidasDoLado(c: { id: string; own: boolean; medidasDoLado?: Med
     const x = direcaoExibida(dirA.pct / 100)
     a = {
       tipo: 'medido', simbolo: x.simbolo, texto: x.texto, pct: dirA.pct, variacao: m.m3a.estado === 'medido' ? m.m3a.valor.variacao : dirA.pct / 100,
-      sub: `${vis(dirA.ganhoRecente)} contra ${vis(dirA.ganhoAnterior)} views ganhas${ate ? `, até ${ate}` : ''}`, marca: dirA.avisoDeContagem,
+      sub: `${comMinimo(vis(dirA.ganhoRecente), dirA.recuo?.recente)} contra ${comMinimo(vis(dirA.ganhoAnterior), dirA.recuo?.anterior)} views ganhas${ate ? `, até ${ate}` : ''}`, marca: dirA.avisoDeContagem,
     }
   } else if (dirA.tipo === 'nao_carregou') a = NAO_CARREGOU
   else if (dirA.tipo === 'canal_proprio') a = PROPRIO

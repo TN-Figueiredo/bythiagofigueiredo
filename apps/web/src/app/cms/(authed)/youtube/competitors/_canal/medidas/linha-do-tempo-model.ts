@@ -1,6 +1,7 @@
 // E5a Tarefa 18: a Linha do tempo (views por dia e o que mudou). Puro: relógio e dados entram por parâmetro.
 // As duas somas da frase são `m3a.ganhoRecente` e `m3a.ganhoAnterior`, os mesmos números do percentual do cabeçalho (emenda 13/10,
-// resposta 1: d:I11): um dia sem retrato ou em que o total diminuiu fica fora das barras e dentro dessas somas. O percentual NÃO é recalculado.
+// resposta 1: d:I11): um dia sem retrato fica fora das barras e dentro dessas somas; um dia em que o total diminuiu fica fora das duas. O percentual NÃO é recalculado.
+import { comMinimo } from '@/lib/youtube/observatorio/medidas-telas/frases'
 import type { Fmt } from '@/lib/youtube/observatorio/fmt'
 import type { RetratoDoCanal } from '@/lib/youtube/observatorio/medidas/direcao'
 import type { MedidasDoCanal } from '@/lib/youtube/observatorio/medidas/do-canal'
@@ -166,10 +167,11 @@ export function linhaDoTempo(o: EntradaDaLinhaDoTempo): LinhaDoTempo {
   } else if (m3a && m3a.estado === 'medido') {
     const { ganhoRecente, ganhoAnterior } = m3a.valor
     const pct = pctDosGanhos(ganhoRecente, ganhoAnterior)
+    const recuo = m3a.notas.find(n => n.tipo === 'total_do_canal_recuou')
     const x = pct === null ? null : direcaoExibida(pct / 100)
     frase = {
       simbolo: x?.simbolo ?? null,
-      negrito: `${pt(ganhoRecente)} views ganhas em ${JANELA} dias, contra ${pt(ganhoAnterior)} nos ${JANELA} anteriores${x ? ` (${x.texto})` : ''}.`,
+      negrito: `${recuo?.recente ? 'Pelo menos ' : ''}${pt(ganhoRecente)} views ganhas em ${JANELA} dias, contra ${comMinimo(pt(ganhoAnterior), recuo?.anterior)} nos ${JANELA} anteriores${x ? ` (${x.texto})` : ''}.`,
       resto: ` Nesse tempo: ${nesseTempo}${nota ? ` ${nota}` : ''}${sufixoErro}`,
     }
   } else {

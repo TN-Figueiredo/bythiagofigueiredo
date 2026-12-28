@@ -4,7 +4,7 @@
  * Quatro estados que nunca se confundem: medido (com percentual e posição), não medido (com o motivo), sem base para comparar (também não
  * medido, fora da posição e da contagem) e não carregou. Dividir por 0 não gera percentual.
  */
-import { FRASES, FRASE_FIXA_DA_FONTE, classeDoMotivo } from '@/lib/youtube/observatorio/medidas-telas/frases'
+import { FRASES, FRASE_FIXA_DA_FONTE, classeDoMotivo, comMinimo } from '@/lib/youtube/observatorio/medidas-telas/frases'
 import { aindaNaoExiste, avisoDeContagem, mesmaIdadeExisteEm, somaDias } from '@/lib/youtube/observatorio/medidas-telas/calendario'
 import { direcaoExibida, posicaoNaRegua, posicoesDeCompeticao, type SimboloDeDirecao } from '@/lib/youtube/observatorio/medidas-telas/direcao-exibida'
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
@@ -69,8 +69,9 @@ function deMedida(l: LeituraDaDirecao, m: Medida<ValorDirecaoCanal> | Medida<Val
     if (!Number.isFinite(v.variacao)) return { tipo: 'nao_carregou' }
     const d = direcaoExibida(v.variacao)
     const j = m.janela.ate ? janelas(m.janela.ate, t.dias) : null
+    const recuo = m.notas.find(x => x.tipo === 'total_do_canal_recuou')
     const base = 'ganhoRecente' in v
-      ? [`${n0(v.ganhoRecente)} views contra ${n0(v.ganhoAnterior)}`, ...(j ? [`${j.recente} contra ${j.anterior}`] : [])]
+      ? [`${comMinimo(n0(v.ganhoRecente), recuo?.recente)} views contra ${comMinimo(n0(v.ganhoAnterior), recuo?.anterior)}`, ...(j ? [`${j.recente} contra ${j.anterior}`] : [])]
       : [`vídeo típico: ${n0(v.medianaRecente)} views contra ${n0(v.medianaAnterior)}`, ...(j ? [`publicados de ${j.recente} contra ${j.anterior}`] : [])]
     return { tipo: 'medido', pct: d.pct, simbolo: d.simbolo, texto: d.texto, variacao: v.variacao, base }
   }
