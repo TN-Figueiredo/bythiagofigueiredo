@@ -236,10 +236,16 @@ export function EditionEditor({
     return ok
   }
   useReopenCreated('newsletter', edition === null, editionId, (id) => router.replace(`/cms/newsletters/${id}/edit`))
+  // Saída confirmada: a criação em voo não põe faixa depois.
+  const gaveUpRef = useRef(false)
   const confirmLeave = useWarnUncreated(
     isEphemeral && (subject.trim() !== '' || preheader.trim() !== '' || notes.trim() !== '' || hasHtmlText(contentHtml)),
     // Saída confirmada: o timer do assunto não pode criar o que a pessoa aceitou perder.
-    () => clearSubjectTimer(),
+    () => {
+      clearSubjectTimer()
+      gaveUpRef.current = true
+      clearSaveFailed('create-failed:newsletter')
+    },
   )
 
   // ── Ephemeral creation ────────────────────────────────────────────────────
@@ -247,6 +253,7 @@ export function EditionEditor({
   const handleFirstEdit = useCallback(async () => {
     if (!isEphemeral || isCreatingRef.current) return
     isCreatingRef.current = true
+    gaveUpRef.current = false
     const payload = {
       subject: fieldsRef.current.subject,
       preheader: fieldsRef.current.preheader || undefined,
@@ -276,7 +283,7 @@ export function EditionEditor({
       }
       setEditionId(result.editionId)
     } else {
-      saveFailed('create-failed:newsletter', { retry: () => createRef.current?.() })
+      if (!gaveUpRef.current) saveFailed('create-failed:newsletter', { retry: () => createRef.current?.() })
       isCreatingRef.current = false
     }
   }, [isEphemeral, selectedTypeId])

@@ -514,6 +514,8 @@ export function PostEditionEditor({
   // Criação recusada: a próxima mudança agenda outra tentativa.
   const creationFailedRef = useRef(false)
   const creationRetryRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Saída confirmada: a criação em voo não põe faixa depois.
+  const gaveUpRef = useRef(false)
   // Criado nesta tela: grava o que foi digitado até aqui. A tela continua em /new.
   const createdHere = !existingPostId && postId !== null
   // Sufixo do slug que o servidor criou: o limpo pode ser de outro post.
@@ -699,6 +701,8 @@ export function PostEditionEditor({
     // Saída confirmada: a nova tentativa não pode criar o que a pessoa aceitou perder.
     creationFailedRef.current = false
     clearTimeout(creationRetryRef.current)
+    gaveUpRef.current = true
+    clearSaveFailed('create-failed:post')
   })
 
   const draftState: DraftState = createdHere ? 'created' : uncreatedText ? 'text' : 'empty'
@@ -832,6 +836,7 @@ export function PostEditionEditor({
 
     clearTimeout(creationRetryRef.current)
     creationFailedRef.current = false
+    gaveUpRef.current = false
 
     creationPromiseRef.current = (async () => {
       const sentTitle = fieldsRef.current.title.trim()
@@ -843,9 +848,11 @@ export function PostEditionEditor({
         status: 'draft',
       }).catch(() => null)
       if (!result?.ok) {
-        saveFailed('create-failed:post', { retry: () => ensureRef.current?.() })
         creationPromiseRef.current = null
-        creationFailedRef.current = true
+        if (!gaveUpRef.current) {
+          saveFailed('create-failed:post', { retry: () => ensureRef.current?.() })
+          creationFailedRef.current = true
+        }
         return null
       }
       clearSaveFailed('create-failed:post')

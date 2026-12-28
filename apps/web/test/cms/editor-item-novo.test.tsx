@@ -457,6 +457,25 @@ describe('item novo: sair com texto e sem id avisa', () => {
     return fireEvent.click(link)
   }
 
+  it.each(screens)('%s: saída confirmada tira a faixa, e a criação em voo não põe outra', async (_kind, screenNew, field, create, hub) => {
+    create.mockRejectedValueOnce(new Error('rede'))
+    let fail!: (e: Error) => void
+    create.mockReturnValue(new Promise((_r, reject) => { fail = reject }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(screenNew())
+    change(field(), 'Texto')
+    fireEvent.blur(field())
+    await tick()
+    expect(screen.getByRole('alert')).toBeTruthy()
+    await act(async () => { clickLink(hub) })
+    expect(screen.queryByText('Não salvou. Não feche a página.')).toBeNull()
+    expect(create).toHaveBeenCalledTimes(1)
+    fireEvent.blur(field())
+    await act(async () => { clickLink(hub) })
+    await act(async () => { fail(new Error('rede')) })
+    expect(screen.queryByText('Não salvou. Não feche a página.')).toBeNull()
+  })
+
   it.each(screens)('%s: título ou assunto, criação falhada', async (_kind, screenNew, field, create, hub) => {
     create.mockRejectedValue(new Error('rede'))
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
