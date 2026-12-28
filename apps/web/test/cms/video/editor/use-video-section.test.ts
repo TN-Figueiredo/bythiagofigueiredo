@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
 import { useVideoSection } from '@/app/cms/(authed)/video/[id]/edit/use-video-section'
+import { resetSaveFailures, useSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 
 vi.mock('sonner', () => ({ toast: { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
@@ -15,7 +16,7 @@ function deferred<T>() {
 }
 
 describe('useVideoSection — format-aware PATCH', () => {
-  beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks() })
+  beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); resetSaveFailures() })
 
   it('PATCHes the ideia_pt key derived from getSectionKey(base,lang,"video")', async () => {
     const fetchMock = vi.fn().mockResolvedValue(okJson({ rev: 2, source: 'user', edited: true, cowork_rev: null, updated_at: 't' }))
@@ -80,7 +81,7 @@ describe('useVideoSection — format-aware PATCH', () => {
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1)
   })
 
-  it("notify:'errors' mutes the success toast but errors still toast", async () => {
+  it("notify:'errors' mutes the success toast but a failed save still raises the band", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(okJson({ rev: 2, source: 'user', edited: true, cowork_rev: null, updated_at: 't' }))
       .mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ error: { code: 'INTERNAL' } }) })
@@ -92,10 +93,12 @@ describe('useVideoSection — format-aware PATCH', () => {
     await act(async () => { await result.current.save() })
     expect(result.current.isDirty).toBe(false)
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled()
-    // Error path: ALWAYS toasts, even in silent mode.
+    const bands = renderHook(() => useSaveFailures())
+    expect(bands.result.current).toHaveLength(0)
+    // Error path: ALWAYS raises the band, even in silent mode.
     act(() => { result.current.setContent({ a: 3 }) })
     await act(async () => { await result.current.save() })
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Não salvou esta seção. O texto continua na tela: salve de novo antes de sair.', expect.objectContaining({ duration: 10_000, closeButton: true }))
+    expect(bands.result.current).toEqual([expect.objectContaining({ id: expect.stringContaining('save-failed:section:vid-1:publish'), retry: expect.any(Function) })])
     expect(result.current.isDirty).toBe(true) // failed save keeps the section dirty
   })
 })
