@@ -37,7 +37,7 @@ export function SaveFooter({ isDirty, updatedAt, nowMs, titleFailed = false }: S
     <div
       role="status"
       aria-live="polite"
-      className="flex justify-between items-center px-4 py-1.5 text-[10px]"
+      className="flex justify-between items-center px-4 py-1.5 text-xs"
       style={{
         borderTop: '1px solid var(--gem-border)',
         background: 'var(--gem-surface, rgba(26,29,40,0.4))',
