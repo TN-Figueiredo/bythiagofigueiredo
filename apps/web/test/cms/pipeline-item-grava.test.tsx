@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { PipelineItemDetail } from '@/app/cms/(authed)/pipeline/_components/pipeline-item-detail'
 import { PipelineBodyEditor } from '@/app/cms/(authed)/pipeline/_components/pipeline-body-editor'
 import { useItemWriter } from '@/app/cms/(authed)/pipeline/_components/use-item-writer'
-import { useSaveFailures, resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, useSaveFailures, resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 import { useSection } from '@/app/cms/(authed)/pipeline/_components/detail/use-section'
 
 const h = vi.hoisted(() => ({ update: vi.fn(), get: vi.fn(), checklist: vi.fn(), advance: vi.fn(), retreat: vi.fn(), archive: vi.fn(), restore: vi.fn(), push: vi.fn() }))
@@ -526,6 +526,58 @@ describe('faixa e tela que fecha ou reabre', () => {
     act(() => { second.result.current.setContent('novo') })
     await act(async () => { await second.result.current.save() })
     expect(moved()).toEqual(['antigo'])
+  })
+
+  describe('aba da seção que falhou, aberta de novo', () => {
+    const tab = () => renderHook(() => useSection({ itemId: 'a', sectionKey: 'ideia_pt', initialData: null, itemVersion: 1, restoreDraft: true }), { reactStrictMode: true })
+    async function failAndReopen(fetchMock: ReturnType<typeof vi.fn>) {
+      vi.stubGlobal('fetch', fetchMock)
+      const first = tab()
+      act(() => { first.result.current.setContent({ t: 'digitado' }) })
+      await act(async () => { await first.result.current.save() })
+      return first
+    }
+
+    it('o texto volta e "Tentar de novo" grava', async () => {
+      const fetchMock = vi.fn().mockRejectedValueOnce(new Error('net')).mockResolvedValue(ok)
+      const first = await failAndReopen(fetchMock)
+      first.unmount()
+      const { result } = tab()
+      expect(result.current.content).toEqual({ t: 'digitado' })
+      expect(result.current.isDirty).toBe(true)
+      expect(moved()).toEqual([undefined])
+      const retry = unsaved()[0]!.retry!
+      await act(async () => { await retry() })
+      expect(JSON.parse(fetchMock.mock.calls[1]![1].body).content).toEqual({ t: 'digitado' })
+      expect(result.current.isDirty).toBe(false)
+      expect(unsavedIds()).toEqual([])
+    })
+
+    it('a tentativa que falha depois de reabrir não cria outra faixa', async () => {
+      const late = later()
+      const first = await failAndReopen(vi.fn().mockRejectedValueOnce(new Error('net')).mockImplementationOnce(() => late.promise))
+      const retry = unsaved()[0]!.retry!
+      act(() => { void retry() })
+      first.unmount()
+      tab()
+      await act(async () => { late.answer({ ok: false, status: 500 }) })
+      await wait(10)
+      expect(moved()).toEqual([undefined])
+    })
+
+    it('depois de descartar, nada volta', async () => {
+      const first = await failAndReopen(vi.fn().mockRejectedValue(new Error('net')))
+      act(() => { first.result.current.discard() })
+      first.unmount()
+      expect(tab().result.current.content).toBeNull()
+    })
+
+    it('a tela do item usa o rascunho', () => {
+      const draft = { content: 'texto digitado na aba', rev: 0 }
+      for (const k of ['ideia_pt', 'ideia_shared']) saveFailed(`save-failed:section:a:${k}`, { retry: vi.fn(), text: 'x', draft })
+      detail()
+      expect(document.querySelector('[data-section-dirty]')?.getAttribute('data-section-dirty')).toBe('true')
+    })
   })
 
   it('item reaberto: o texto antigo fica para copiar e a gravação nova não o apaga', async () => {

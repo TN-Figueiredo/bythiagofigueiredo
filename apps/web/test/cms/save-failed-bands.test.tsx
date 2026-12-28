@@ -81,6 +81,20 @@ describe('save failed bands', () => {
     expect(document.activeElement).toBe(reloadBtn)
   })
 
+  it('with two bands, a copied one still asks before reloading, and only the last copy counts', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true })
+    const reload = vi.fn()
+    render(<SaveFailedBands reload={reload} />)
+    act(() => { saveFailed('a', { movedText: 'A' }); saveFailed('b', { movedText: 'B' }) })
+    const copyAt = (i: number) => act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /^(Copiar texto|Copiado)$/ })[i]!) })
+    await copyAt(0)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Recarregar' })[0]!)
+    expect(reload).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
+    await copyAt(1)
+    expect(screen.getAllByRole('button', { name: /^(Copiar texto|Copiado)$/ }).map((b) => b.textContent)).toEqual(['Copiar texto', 'Copiado'])
+  })
+
   it('copies typed angle brackets as they are, and drops real markup', () => {
     expect(toCopyText('a <meu> "x" < b')).toBe('a <meu> "x" < b')
     expect(toCopyText('<p>um</p><p>dois</p>')).toBe('um\n\ndois')

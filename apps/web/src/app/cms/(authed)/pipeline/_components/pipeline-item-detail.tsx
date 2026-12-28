@@ -162,7 +162,7 @@ function SectionPanel({ sectionDef, activeSub, lang, itemId, itemVersion, itemCo
   const effectiveData = sectionData ?? extractedSeo
 
   const titleFailed = useSaveFailures().some((f) => f.id.startsWith(`save-failed:item:${itemId}:title`) && !f.id.includes(':anterior-'))
-  const section = useSection({ itemId, sectionKey, initialData: effectiveData, itemVersion })
+  const section = useSection({ itemId, sectionKey, initialData: effectiveData, itemVersion, restoreDraft: true })
   const panelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -587,7 +587,7 @@ export function PipelineItemDetail({ item: initialItem, history, dependencies, n
       discard()
       item.production_checklist.forEach((_, i) => clearSaveFailed(checklistFailId(item.id, i)))
     }} />
-    <div className="flex flex-col lg:flex-row gap-5" style={{ padding: '20px 24px', maxWidth: 1440, margin: '0 auto' }}>
+    <div className="save-failed-inset flex flex-col lg:flex-row gap-5" style={{ padding: '20px 24px', maxWidth: 1440, margin: '0 auto' }}>
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col gap-3.5">
         {/* Breadcrumb */}

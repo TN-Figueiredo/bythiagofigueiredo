@@ -13,5 +13,6 @@
 .save-failed-veil{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.65)}
 .save-failed-dialog{max-width:360px;background:var(--sf-surf);border:1px solid var(--sf-strong);border-radius:12px;padding:20px;font-size:15px}
 .save-failed-dialog .save-failed-actions{margin-top:16px;justify-content:flex-end}
-@media (max-width:768px){.save-failed-stack{top:48px}}
+/* .save-failed-inset: tela com 24px de margem dos lados; no celular a faixa vai de ponta a ponta. */
+@media (max-width:768px){.save-failed-stack{top:48px}.save-failed-inset .save-failed-stack{margin-inline:-24px;width:calc(100% + 48px)}}
 .save-failed-stack:has(.save-failed-veil){z-index:100}

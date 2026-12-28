@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed, useHoldSaveIds, toCopyText } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, useHoldSaveIds, patchSaveFailure, saveFailureDraft, toCopyText } from '@/app/cms/(authed)/_shared/save-failed'
 import type { SectionData } from '@/lib/pipeline/sections'
 
 interface UseSectionOptions {
@@ -17,6 +17,8 @@ interface UseSectionOptions {
    * inline-field blur — e.g. the video Pós/Publicação stages); errors ALWAYS toast.
    */
   notify?: 'all' | 'errors'
+  /** Ao abrir de novo depois de uma falha, põe de volta o que não foi gravado. */
+  restoreDraft?: boolean
 }
 
 interface UseSectionReturn {
@@ -40,16 +42,19 @@ interface UseSectionReturn {
   updatedAt: string | null
 }
 
-export function useSection({ itemId, sectionKey, initialData, itemVersion, onSaveSuccess, notify = 'all' }: UseSectionOptions): UseSectionReturn {
-  const [content, setContentState] = useState<SectionData['content'] | null>(initialData?.content ?? null)
-  const [rev, setRev] = useState(initialData?.rev ?? 0)
+export function useSection({ itemId, sectionKey, initialData, itemVersion, onSaveSuccess, notify = 'all', restoreDraft = false }: UseSectionOptions): UseSectionReturn {
+  const bandId = `save-failed:section:${itemId}:${sectionKey}`
+  // O `rev` do rascunho vem junto: se a seção mudou lá fora, gravar devolve 409 e a pessoa decide.
+  const [draft] = useState(() => (restoreDraft ? saveFailureDraft(bandId) : undefined))
+  const [content, setContentState] = useState<SectionData['content'] | null>(draft ? draft.content as SectionData['content'] : initialData?.content ?? null)
+  const [rev, setRev] = useState(draft?.rev ?? initialData?.rev ?? 0)
   const [version, setVersion] = useState(itemVersion)
-  const [isDirty, setIsDirty] = useState(false)
+  const [isDirty, setIsDirty] = useState(!!draft)
   const [isSaving, setIsSaving] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [conflict, setConflict] = useState<UseSectionReturn['conflict']>(null)
   const [source, setSource] = useState(initialData?.source ?? null)
-  const [edited, setEdited] = useState(initialData?.edited ?? false)
+  const [edited, setEdited] = useState(!!draft || (initialData?.edited ?? false))
   const [coworkRev, setCoworkRev] = useState(initialData?.cowork_rev ?? null)
   const [updatedAt, setUpdatedAt] = useState(initialData?.updated_at ?? null)
 
@@ -59,7 +64,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   // `setContent()` (e.g. the video editor's saveRoteiro/saveIdeia) PATCHes the fresh
   // content instead of being gated out by a stale `isDirty` state value. The `isDirty`
   // state is kept for UI (nav guard / autosave indicator).
-  const dirtyRef = useRef(false)
+  const dirtyRef = useRef(!!draft)
   // Sync in-flight gate. The `isSaving` STATE the old gate used is captured per render, so a
   // `setContent() + save()` pair landing before React re-renders could slip past it and fire
   // a concurrent PATCH. The ref closes that window; `isSaving` state stays for UI.
@@ -70,7 +75,6 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
   const versionRef = useRef(version)
   versionRef.current = version
 
-  const bandId = `save-failed:section:${itemId}:${sectionKey}`
   useHoldSaveIds([bandId])
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -100,6 +104,10 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
   const saveRef = useRef<(() => Promise<void>) | null>(null)
   const retrySave = useCallback(() => saveRef.current?.(), [])
+  // "Tentar de novo" passa a ser desta tela, que é quem tem o texto agora.
+  useEffect(() => {
+    if (draft) patchSaveFailure(bandId, { retry: retrySave, busy: false })
+  }, [draft, bandId, retrySave])
   const save = useCallback(async () => {
     if (!dirtyRef.current || savingRef.current || !contentRef.current) return
     savingRef.current = true
@@ -111,7 +119,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
     let retried = false
 
     // Descartado durante o envio: não há mais texto a avisar.
-    const unsent = () => droppedRef.current || saveFailed(bandId, { retry: retrySave, text: toCopyText(contentRef.current), dead: !mountedRef.current })
+    const unsent = () => droppedRef.current || saveFailed(bandId, { retry: retrySave, text: toCopyText(contentRef.current), draft: restoreDraft ? { content: contentRef.current, rev: revRef.current } : undefined, dead: !mountedRef.current })
     // Tela fechada: não há quem resolva o conflito, resta o texto para copiar.
     const movedElsewhere = () => droppedRef.current || saveFailed(bandId, { movedText: toCopyText(contentRef.current), dead: true })
 
@@ -199,7 +207,7 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
       savingRef.current = false
       setIsSaving(false)
     }
-  }, [itemId, sectionKey, bandId, retrySave, onSaveSuccess, notify, extractLangFromKey, extractSectionBase])
+  }, [itemId, sectionKey, bandId, retrySave, onSaveSuccess, notify, restoreDraft, extractLangFromKey, extractSectionBase])
   saveRef.current = save
 
   const discard = useCallback(() => {

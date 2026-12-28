@@ -11,6 +11,8 @@ export interface SaveFailure {
   movedText?: string
   /** O que está pendente: vira texto para copiar se a faixa ficar órfã. */
   text?: string
+  /** O conteúdo inteiro, para a mesma tela o pôr de volta ao abrir de novo. */
+  draft?: { content: unknown; rev: number }
   /** Qual item, quando o texto já não está na tela. */
   detail?: string
   busy?: boolean
@@ -19,7 +21,7 @@ export interface SaveFailure {
   retried?: boolean
 }
 
-type Info = Pick<SaveFailure, 'retry' | 'movedText' | 'detail' | 'text'> & {
+type Info = Pick<SaveFailure, 'retry' | 'movedText' | 'detail' | 'text' | 'draft'> & {
   /** A tela que gravou já fechou: não pode tomar o lugar da faixa de uma tela viva. */
   dead?: boolean
 }
@@ -47,14 +49,25 @@ export function patchSaveFailure(id: string, patch: Partial<SaveFailure>) {
   if (failures.some((f) => f.id === id)) set(failures.map((f) => (f.id === id ? { ...f, ...patch } : f)))
 }
 
+/** A área de transferência guarda um texto só: copiar um desfaz o "copiado" dos outros. */
+export const markCopied = (id: string) => set(failures.map((f) => ({ ...f, copied: f.id === id })))
+
+/** O que a tela deve pôr de volta ao abrir de novo. */
+export function saveFailureDraft(id: string) {
+  const f = failures.find((x) => x.id === id)
+  return f?.retry ? f.draft : undefined
+}
+
 export function saveFailed(id: string, info: Info = {}) {
   const pending = info.movedText ?? info.text
   if (info.dead && held.has(id) && pending !== undefined) {
+    // A tela viva já abriu com este mesmo texto.
+    if (failures.some((f) => f.id === id && f.draft && f.text === pending)) return
     // Campo apagado: nada para copiar, e a faixa da tela viva fica como está.
     if (pending) set([...failures, { id: orphanId(id), movedText: pending, detail: info.detail, copied: false }])
     if (pending || failures.some((f) => f.id === id)) return
   }
-  const next = { retry: info.retry, movedText: info.movedText, text: info.text, detail: info.detail, copied: false }
+  const next = { retry: info.retry, movedText: info.movedText, text: info.text, draft: info.draft, detail: info.detail, copied: false }
   if (failures.some((f) => f.id === id)) patchSaveFailure(id, next)
   else set([...failures, { id, ...next }])
 }
@@ -107,7 +120,7 @@ export function useHoldSaveIds(ids: readonly string[]) {
       // `mine`: o efeito que roda de novo não torna órfã a faixa da própria tela.
       // Campo apagado (sem texto) segue com "Tentar de novo".
       const old = failures.find((f) => f.id === id)
-      if (!held.has(id) && !mine.current.has(id) && (old?.movedText || old?.text)) orphanSaveFailure(id)
+      if (!held.has(id) && !mine.current.has(id) && !old?.draft && (old?.movedText || old?.text)) orphanSaveFailure(id)
       mine.current.add(id)
       held.set(id, (held.get(id) ?? 0) + 1)
     }

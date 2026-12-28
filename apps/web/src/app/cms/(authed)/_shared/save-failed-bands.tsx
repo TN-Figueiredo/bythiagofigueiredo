@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { patchSaveFailure, useSaveFailures, type SaveFailure } from './save-failed'
+import { markCopied, patchSaveFailure, useSaveFailures, type SaveFailure } from './save-failed'
 import './save-failed.css'
 
 // Quantas telas puseram a faixa no seu lugar; sem nenhuma, a do layout mostra.
@@ -37,12 +37,12 @@ export function SaveFailedBands({ layout = false, reload = reloadPage }: Props) 
   if ((layout && taken) || failures.length === 0) return null
   return (
     <div className="save-failed-stack">
-      {failures.map((f) => <Band key={f.id} failure={f} reload={reload} />)}
+      {failures.map((f) => <Band key={f.id} failure={f} alone={failures.length === 1} reload={reload} />)}
     </div>
   )
 }
 
-function Band({ failure, reload }: { failure: SaveFailure; reload: () => void }) {
+function Band({ failure, alone, reload }: { failure: SaveFailure; alone: boolean; reload: () => void }) {
   const [asking, setAsking] = useState(false)
   const reloadRef = useRef<HTMLButtonElement>(null)
   const closeQuestion = () => { setAsking(false); reloadRef.current?.focus() }
@@ -75,7 +75,7 @@ function Band({ failure, reload }: { failure: SaveFailure; reload: () => void })
   async function copy() {
     try {
       await navigator.clipboard.writeText(movedText ?? '')
-      patchSaveFailure(id, { copied: true })
+      markCopied(id)
     } catch { /* sem área de transferência: o texto segue na tela */ }
   }
 
@@ -90,7 +90,7 @@ function Band({ failure, reload }: { failure: SaveFailure; reload: () => void })
         {moved ? (
           <>
             {movedText && <button type="button" className="save-failed-btn go" onClick={() => { void copy() }}>{copied ? 'Copiado' : 'Copiar texto'}</button>}
-            <button ref={reloadRef} type="button" className="save-failed-btn" onClick={() => (copied ? reload() : setAsking(true))}>Recarregar</button>
+            <button ref={reloadRef} type="button" className="save-failed-btn" onClick={() => (copied && alone ? reload() : setAsking(true))}>Recarregar</button>
           </>
         ) : retry && (
           <button type="button" className="save-failed-btn go" disabled={busy} onClick={() => { void tryAgain() }}>Tentar de novo</button>
