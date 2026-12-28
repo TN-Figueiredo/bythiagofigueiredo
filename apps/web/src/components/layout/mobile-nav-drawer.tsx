@@ -156,7 +156,7 @@ export function MobileNavDrawer({ locale, currentTheme, variant, ctas, t, channe
                   transition: 'color 0.15s ease',
                 }
                 return (
-                  <div key={item.key} style={{ borderBottom: '1px solid var(--pb-line)', opacity: 0.15 }}>
+                  <div key={item.key} style={{ borderBottom: '1px solid var(--pb-line)' }}>
                     {item.external ? (
                       <a
                         href={item.href}

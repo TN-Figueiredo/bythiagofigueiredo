@@ -129,4 +129,15 @@ describe('MobileNavDrawer', () => {
     expect(close.style.width).toBe('44px')
     expect(close.style.height).toBe('44px')
   })
+
+  it('os links do menu ficam legíveis, sem opacidade reduzida em nenhum nível', () => {
+    render(<MobileNavDrawer {...defaultProps} />)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    const nav = screen.getByRole('navigation', { name: 'Mobile navigation' })
+    const links = nav.querySelectorAll('a')
+    expect(links.length).toBe(6)
+    for (const a of links) {
+      for (let el: HTMLElement | null = a; el && el !== nav; el = el.parentElement) expect(el.style.opacity).toBe('')
+    }
+  })
 })
