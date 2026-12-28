@@ -11,6 +11,14 @@ type Props = {
   t: Record<string, string>
 }
 
+const YOUTUBE_THUMB = /^https?:\/\/(i\.ytimg\.com|img\.youtube\.com)\//i
+
+/** A capa gravada é pequena (320x180); o quadro grande pede a maxres, salvo capa própria de outro host. */
+function bigCover({ thumbnailUrl, youtubeVideoId }: HomeVideo): string | null {
+  if (!youtubeVideoId || (thumbnailUrl && !YOUTUBE_THUMB.test(thumbnailUrl))) return thumbnailUrl
+  return `https://i.ytimg.com/vi/${youtubeVideoId}/maxresdefault.jpg`
+}
+
 function VideoFrame({ video, big, locale, t }: { video: HomeVideo; big?: boolean } & Pick<Props, 'locale' | 't'>) {
   const date = formatHomeDate(video.publishedAt, locale)
   return (
@@ -22,7 +30,8 @@ function VideoFrame({ video, big, locale, t }: { video: HomeVideo; big?: boolean
     >
       <span className="hm-thumb">
         <CoverImage
-          src={video.thumbnailUrl}
+          src={big ? bigCover(video) : video.thumbnailUrl}
+          fallbackSrc={big ? video.thumbnailUrl : undefined}
           sizes={big ? '(min-width: 901px) 690px, 100vw' : '(min-width: 761px) 190px, 140px'}
           priority={big}
           loading={big ? undefined : 'lazy'}

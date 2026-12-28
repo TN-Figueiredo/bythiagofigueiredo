@@ -103,6 +103,43 @@ describe('HomeVideos', () => {
   it('miniatura que falha sai do DOM (o CSS desenha o play)', () => {
     const { container } = setup()
     fireEvent.error(container.querySelector('.hm-big img')!)
+    fireEvent.error(container.querySelector('.hm-big img')!)
     expect(container.querySelector('.hm-big .hm-thumb img')).toBeNull()
+  })
+
+  const shown = (c: HTMLElement, frame: string) =>
+    decodeURIComponent(c.querySelector(`${frame} img`)!.getAttribute('src')!)
+
+  it('o grande usa maxresdefault e cai na capa do banco se falhar', () => {
+    const { container } = setup()
+    expect(shown(container, '.hm-big')).toContain('https://i.ytimg.com/vi/a/maxresdefault.jpg')
+    fireEvent.error(container.querySelector('.hm-big img')!)
+    expect(shown(container, '.hm-big')).toContain('https://i.ytimg.com/vi/a/hq.jpg')
+  })
+
+  it('os pequenos continuam com a capa do banco', () => {
+    const { container } = setup()
+    expect(shown(container, '.hm-small')).toContain('https://i.ytimg.com/vi/b/hq.jpg')
+    expect(shown(container, '.hm-small')).not.toContain('maxresdefault')
+  })
+
+  it('capa do img.youtube.com ou nula também troca', () => {
+    for (const thumbnailUrl of ['https://img.youtube.com/vi/a/mqdefault.jpg', null]) {
+      const { container, unmount } = setup({ main: video('a', { thumbnailUrl }) })
+      expect(shown(container, '.hm-big')).toContain('/vi/a/maxresdefault.jpg')
+      unmount()
+    }
+  })
+
+  it('capa própria de outro host não troca', () => {
+    const { container } = setup({ main: video('a', { thumbnailUrl: 'https://cdn.example.com/capa.jpg' }) })
+    expect(shown(container, '.hm-big')).toContain('https://cdn.example.com/capa.jpg')
+    expect(shown(container, '.hm-big')).not.toContain('maxresdefault')
+  })
+
+  it('sem youtubeVideoId usa a capa do banco', () => {
+    const { container } = setup({ main: video('a', { youtubeVideoId: '' }) })
+    expect(shown(container, '.hm-big')).toContain('https://i.ytimg.com/vi/a/hq.jpg')
+    expect(shown(container, '.hm-big')).not.toContain('maxresdefault')
   })
 })

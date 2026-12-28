@@ -23,4 +23,43 @@ describe('CoverImage', () => {
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toBe('')
   })
+
+  const shown = (c: HTMLElement) => {
+    const src = c.querySelector('img')?.getAttribute('src')
+    return src ? decodeURIComponent(src) : null
+  }
+
+  it('src falha: mostra o fallbackSrc', () => {
+    const { container } = render(<CoverImage src="https://b/404.webp" fallbackSrc="https://b/ok.webp" sizes="100vw" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(shown(container)).toContain('https://b/ok.webp')
+  })
+
+  it('src e fallbackSrc falham: não desenha nada', () => {
+    const { container } = render(<CoverImage src="https://b/404.webp" fallbackSrc="https://b/405.webp" sizes="100vw" />)
+    fireEvent.error(container.querySelector('img')!)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.textContent).toBe('')
+  })
+
+  it('src nulo: vai direto no fallbackSrc', () => {
+    const { container } = render(<CoverImage src={null} fallbackSrc="https://b/ok.webp" sizes="100vw" />)
+    expect(shown(container)).toContain('https://b/ok.webp')
+  })
+
+  it('fallbackSrc igual ao src não é tentado de novo', () => {
+    const { container } = render(<CoverImage src="https://b/404.webp" fallbackSrc="https://b/404.webp" sizes="100vw" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('src que muda recomeça do zero', () => {
+    const { container, rerender } = render(<CoverImage src="https://b/404.webp" sizes="100vw" />)
+    fireEvent.error(container.querySelector('img')!)
+    rerender(<CoverImage src="https://b/novo.webp" sizes="100vw" />)
+    expect(shown(container)).toContain('https://b/novo.webp')
+    rerender(<CoverImage src="https://b/404.webp" sizes="100vw" />)
+    expect(shown(container)).toContain('https://b/404.webp')
+  })
 })
