@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * Textos que não salvaram. Ficam até quem gravou chamar `clearSaveFailed` com o mesmo id
@@ -9,6 +9,8 @@ export interface SaveFailure {
   retry?: () => unknown
   /** Presente quando o item mudou em outro lugar: o que a pessoa escreveu, para copiar. */
   movedText?: string
+  /** O que está pendente: vira texto para copiar se a faixa ficar órfã. */
+  text?: string
   /** Qual item, quando o texto já não está na tela. */
   detail?: string
   busy?: boolean
@@ -17,11 +19,20 @@ export interface SaveFailure {
   retried?: boolean
 }
 
-type Info = Pick<SaveFailure, 'retry' | 'movedText' | 'detail'>
+type Info = Pick<SaveFailure, 'retry' | 'movedText' | 'detail' | 'text'> & {
+  /** A tela que gravou já fechou: não pode tomar o lugar da faixa de uma tela viva. */
+  dead?: boolean
+}
 
 let failures: readonly SaveFailure[] = []
 const listeners = new Set<() => void>()
 const NONE: readonly SaveFailure[] = []
+/** Ids de uma tela viva, com a contagem de telas. */
+const held = new Map<string, number>()
+let serial = 0
+const orphanId = (id: string) => `${id}:anterior-${++serial}`
+/** Um id só de uma instância de tela. */
+export const newSaveFailureId = (prefix: string) => `${prefix}:${++serial}`
 
 function set(next: readonly SaveFailure[]) {
   failures = next
@@ -37,7 +48,12 @@ export function patchSaveFailure(id: string, patch: Partial<SaveFailure>) {
 }
 
 export function saveFailed(id: string, info: Info = {}) {
-  const next = { retry: info.retry, movedText: info.movedText, detail: info.detail, copied: false }
+  const pending = info.movedText ?? info.text
+  if (info.dead && held.has(id) && pending !== undefined) {
+    set([...failures, { id: orphanId(id), movedText: pending, detail: info.detail, copied: false }])
+    return
+  }
+  const next = { retry: info.retry, movedText: info.movedText, text: info.text, detail: info.detail, copied: false }
   if (failures.some((f) => f.id === id)) patchSaveFailure(id, next)
   else set([...failures, { id, ...next }])
 }
@@ -46,6 +62,41 @@ export function clearSaveFailed(id: string) {
   if (failures.some((f) => f.id === id)) set(failures.filter((f) => f.id !== id))
 }
 
-export const resetSaveFailures = () => set(NONE)
+export function resetSaveFailures() {
+  held.clear()
+  set(NONE)
+}
+
+/** A faixa de antes passa a outro id, só com o texto: gravar na tela viva não a apaga. */
+function orphan(id: string) {
+  set(failures.map((f) => {
+    const pending = f.movedText ?? f.text
+    return f.id === id && pending !== undefined
+      ? { id: orphanId(id), movedText: pending, detail: f.detail, copied: false }
+      : f
+  }))
+}
+
+/** A tela viva segura os seus ids: o sucesso dela não apaga o texto que ficou de antes. */
+export function useHoldSaveIds(ids: readonly string[]) {
+  const mine = useRef(new Set<string>())
+  const key = JSON.stringify(ids)
+  useEffect(() => {
+    const list = JSON.parse(key) as string[]
+    for (const id of list) {
+      // `mine`: o efeito que roda de novo não torna órfã a faixa da própria tela.
+      if (!held.has(id) && !mine.current.has(id)) orphan(id)
+      mine.current.add(id)
+      held.set(id, (held.get(id) ?? 0) + 1)
+    }
+    return () => {
+      for (const id of list) {
+        const left = (held.get(id) ?? 1) - 1
+        if (left > 0) held.set(id, left)
+        else held.delete(id)
+      }
+    }
+  }, [key])
+}
 
 export const useSaveFailures = () => useSyncExternalStore(subscribe, () => failures, () => NONE)

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Failed saves stay at the top of the screen until the text is saved. */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, act, cleanup, fireEvent } from '@testing-library/react'
+import { render, renderHook, screen, act, cleanup, fireEvent } from '@testing-library/react'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
-import { saveFailed, clearSaveFailed, resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, resetSaveFailures, useHoldSaveIds } from '@/app/cms/(authed)/_shared/save-failed'
 
 const MSG = 'Não salvou. Não feche a página.'
 const retryBtn = () => screen.getByRole('button', { name: 'Tentar de novo' }) as HTMLButtonElement
@@ -61,6 +61,41 @@ describe('save failed bands', () => {
     expect(screen.getByText('Texto copiado. Agora pode recarregar.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Recarregar' }))
     expect(reload).toHaveBeenCalled()
+  })
+
+  const MOVED = 'Não salvou: mudou em outro lugar. Copie antes de recarregar.'
+  const copy = async () => {
+    const writeText = vi.fn(async (_t: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copiar texto' })) })
+    return writeText.mock.calls[0]![0]
+  }
+
+  it('a live screen holding the id keeps the older text as a copy-only band', async () => {
+    render(<SaveFailedBands />)
+    act(() => saveFailed('a', { text: 'antigo', retry: vi.fn() }))
+    const hook = renderHook(({ ids }) => useHoldSaveIds(ids), { initialProps: { ids: ['a'] }, reactStrictMode: true })
+    expect(screen.getByText(MOVED)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    act(() => saveFailed('a', { text: 'novo', retry: vi.fn() }))
+    // Mudar a lista não torna órfã a faixa da própria tela.
+    hook.rerender({ ids: ['a', 'b'] })
+    expect(screen.getByRole('alert').textContent).toBe(MSG)
+    act(() => clearSaveFailed('a'))
+    expect(screen.queryByText(MSG)).toBeNull()
+    expect(await copy()).toBe('antigo')
+  })
+
+  it('a late failure of a closed screen does not take the place of the live one', async () => {
+    render(<SaveFailedBands />)
+    const hook = renderHook(() => useHoldSaveIds(['a']))
+    act(() => saveFailed('a', { retry: vi.fn() }))
+    act(() => saveFailed('a', { text: 'atrasado', retry: vi.fn(), dead: true }))
+    expect(screen.getAllByRole('button', { name: 'Tentar de novo' })).toHaveLength(1)
+    expect(await copy()).toBe('atrasado')
+    hook.unmount()
+    act(() => { clearSaveFailed('a'); saveFailed('a', { text: 'sem tela viva', retry: vi.fn(), dead: true }) })
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
   })
 
   it('the layout band gives way to the screen band', () => {
