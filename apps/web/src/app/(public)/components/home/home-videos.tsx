@@ -52,7 +52,7 @@ export function HomeVideos({ main, side, channel, locale, t }: Props) {
 
   return (
     <section className="hm-sec hm-videos" aria-labelledby="hm-videos-title">
-      <div className="hm-mhead">
+      <div className="hm-head">
         <h2 id="hm-videos-title">{t['home.v2.videos.title']}</h2>
         {note && <span className="hm-note">{note}</span>}
         {channel && (

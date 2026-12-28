@@ -73,42 +73,41 @@ describe('HomePage', () => {
     expect(await render()).toMatch(/<main[^>]*id="main-content"/)
   })
 
-  it('ordem: topo, destaque, Instagram, blog, YouTube, fecho', async () => {
+  it('ordem: topo, vídeos, Instagram, blog, e-mail; um só formulário', async () => {
     const html = await render()
-    const idx = ['hm-hero"', 'id="destaque"', 'id="instagram"', 'id="posts"', 'id="youtube"', 'hm-close"'].map((s) => html.indexOf(s))
+    const idx = ['hm-top"', 'hm-videos"', 'id="instagram"', 'id="posts"', 'id="carta"'].map((s) => html.indexOf(s))
     expect(idx.every((i) => i >= 0), JSON.stringify(idx)).toBe(true)
     expect([...idx].sort((a, b) => a - b)).toEqual(idx)
+    expect(html.match(/<form/g)).toHaveLength(1)
   })
 
-  it('a faixa do YouTube mostra 3 cartões (4 lidos, o pick sai)', async () => {
+  it('4 vídeos lidos com o fixado entre eles: 1 grande e 3 menores, sem repetição', async () => {
     const html = await render()
-    const sec = html.slice(html.indexOf('id="youtube"'), html.indexOf('hm-close"'))
-    expect(sec.match(/class="hm-yt-card/g)?.length ?? 0).toBe(3)
     expect(m.getHomeVideos).toHaveBeenCalledWith('s1', 'pt-BR', 4)
-    expect(sec).not.toContain('Video 1<')
+    expect(html.match(/hm-frame hm-big/g)).toHaveLength(1)
+    expect(html.match(/hm-frame hm-small/g)).toHaveLength(3)
+    for (const i of [1, 2, 3, 4]) expect(html.match(new RegExp(`href="https://youtu.be/${i}"`, 'g')), `vídeo ${i}`).toHaveLength(1)
   })
 
-  it('EN de produção (1 post, 0 vídeo, Instagram de 92 dias): topo, destaque, Instagram e fecho', async () => {
+  it('EN sem vídeo (1 post, Instagram de 92 dias): topo, Instagram, blog, e-mail', async () => {
     m.getFeaturedPost.mockResolvedValue(post(0))
     m.getLatestPosts.mockResolvedValue([post(0)])
     m.getWeeklyPick.mockResolvedValue(null)
     m.getHomeVideos.mockResolvedValue([])
     m.getHomeInstagram.mockResolvedValue({ posts: [ig(1, 92)], profileUrl: null })
     const html = await render('en')
-    expect(html).toContain('id="destaque"')
-    expect(html).toContain('hm-hero"')
-    expect(html).toContain('hm-close"')
-    expect(html).not.toContain('id="posts"')
-    expect(html).not.toContain('id="youtube"')
-    expect(html).toContain('id="instagram"')
-    expect(h2s(html)).toHaveLength(3) // destaque + Instagram + fecho
+    expect(html).not.toContain('hm-videos')
+    const idx = ['hm-top"', 'id="instagram"', 'id="posts"', 'id="carta"'].map((s) => html.indexOf(s))
+    expect(idx.every((i) => i >= 0), JSON.stringify(idx)).toBe(true)
+    expect([...idx].sort((a, b) => a - b)).toEqual(idx)
+    expect(h2s(html)).toHaveLength(3) // Instagram + blog + e-mail
   })
 
   it('leitor de posts que falha (guard → []) não derruba a página', async () => {
     m.getFeaturedPost.mockResolvedValue(null)
     m.getLatestPosts.mockResolvedValue([])
     const html = await render()
-    expect(html).toContain('hm-hero"')
+    expect(html).toContain('hm-top"')
     expect(html).toContain('type="email"')
     expect(html).not.toContain('id="posts"')
   })
@@ -117,18 +116,17 @@ describe('HomePage', () => {
     m.getHomeInstagram.mockRejectedValue(new Error('boom'))
     const html = await render()
     expect(html).not.toContain('id="instagram"')
-    expect(html).toContain('hm-close"')
+    expect(html).toContain('id="carta"')
   })
 
-  it('newsletter null → load_failed: fecho aparece com erro; [] → paused: fecho some', async () => {
+  it('newsletter null → load_failed: #carta com o erro do formulário; [] → paused: sem #carta', async () => {
     m.getHomeNewsletters.mockResolvedValue(null)
     let html = await render()
-    expect(html).toContain('hm-close"')
-    expect(html).toContain('Não conseguimos carregar o formulário')
+    expect(html.slice(html.indexOf('id="carta"'))).toContain('Não conseguimos carregar o formulário')
     m.getHomeNewsletters.mockResolvedValue([])
     html = await render()
-    expect(html).not.toContain('hm-close"')
-    expect(html).toContain('Novas inscrições estão pausadas') // o topo mostra a pausa
+    expect(html).not.toContain('id="carta"')
+    expect(html).not.toContain('<form')
   })
 
   it('última carta só é buscada com newsletter primária', async () => {
@@ -140,8 +138,8 @@ describe('HomePage', () => {
     expect(m.getLatestPublicEdition).not.toHaveBeenCalled()
   })
 
-  it('o canal certo vai ao destaque ("Canal <nome>")', async () => {
-    expect(await render()).toContain('Canal Canal Teste')
+  it('o canal do idioma vai aos vídeos ("canal <nome>")', async () => {
+    expect(await render()).toContain('canal Canal Teste')
   })
 
   it('com 2 canais (EN primeiro), a home PT mostra o canal PT; sem canal no idioma, nenhum', async () => {
@@ -149,21 +147,23 @@ describe('HomePage', () => {
     const pt: HomeChannel = { ...channel, id: 'c1', locale: 'pt-BR', name: 'Canal PT' }
     m.getHomeChannels.mockResolvedValue([en, pt])
     let html = await render('pt-BR')
-    expect(html).toContain('Canal Canal PT')
+    expect(html).toContain('canal Canal PT')
     expect(html).not.toContain('Channel EN')
     m.getHomeChannels.mockResolvedValue([en])
     html = await render('pt-BR')
     expect(html).not.toContain('Channel EN')
   })
 
-  it('lê 7 posts recentes e entrega 6 cartões quando o destaque está entre eles', async () => {
+  it('lê 7 posts recentes e entrega 4, o destaque primeiro', async () => {
     m.getFeaturedPost.mockResolvedValue(post(0))
     m.getLatestPosts.mockResolvedValue([0, 1, 2, 3, 4, 5, 6].map(post))
     const html = await render()
     expect(m.getLatestPosts).toHaveBeenCalledWith('s1', 'pt-BR', 7)
     expect(m.getFeaturedPost).toHaveBeenCalledWith('s1', 'pt-BR')
-    const sec = html.slice(html.indexOf('id="posts"'), html.indexOf('id="youtube"'))
-    expect(sec.match(/class="hm-post"/g)?.length ?? 0).toBe(6)
+    const sec = html.slice(html.indexOf('id="posts"'), html.indexOf('id="carta"'))
+    expect(sec.match(/class="hm-post"/g)).toHaveLength(4)
+    expect(sec.indexOf('Post 0')).toBeLessThan(sec.indexOf('Post 1'))
+    expect(sec.match(/>Post 0</g)).toHaveLength(1)
   })
 
   it('com uma carta enviada, o botão diz submitNext', async () => {

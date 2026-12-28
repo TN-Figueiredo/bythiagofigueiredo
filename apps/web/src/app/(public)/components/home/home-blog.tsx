@@ -14,8 +14,8 @@ export function HomeBlog({ posts, locale, t }: Props) {
   if (posts.length === 0) return null
 
   return (
-    <section id="posts" className="hm-sec hm-blog" aria-labelledby="hm-blog-h">
-      <div className="hm-mhead">
+    <section id="posts" className="hm-sec" aria-labelledby="hm-blog-h">
+      <div className="hm-head">
         <h2 id="hm-blog-h">{t['home.v2.blog.title']}</h2>
         <Link className="hm-more" href={localePath('/blog', locale)}>{t['home.v2.blog.all']}</Link>
       </div>

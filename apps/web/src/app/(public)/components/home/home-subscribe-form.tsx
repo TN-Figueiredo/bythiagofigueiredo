@@ -46,7 +46,6 @@ export type FormKey =
   | 'loadFailed'
 
 type Props = {
-  variant: 'hero' | 'close'
   locale: 'en' | 'pt-BR'
   newsletterId: string | null
   status: 'ready' | 'paused' | 'load_failed'
@@ -111,7 +110,6 @@ function Spinner() {
 }
 
 export function HomeSubscribeForm({
-  variant,
   locale,
   newsletterId,
   status,
@@ -399,9 +397,6 @@ export function HomeSubscribeForm({
   }
 
   // ─── Render ───────────────────────────────────────────────────────────────
-  const onBand = variant === 'close'
-  const cls = (base: string, tone: 'ok' | 'err' | 'mute') =>
-    onBand ? `${base} on-band` : `${base} ${base}--${tone}`
   const msgId = `${uid}-msg`
   const inputId = `${uid}-email`
   const sending = phase.k === 'sending'
@@ -419,22 +414,21 @@ export function HomeSubscribeForm({
             ? tx('verification')
             : ''
   const loading = clicked && !(minDone && !refreshPending)
-  const root = `hm-form hm-form--${variant}`
 
   const widget = siteKey ? <div ref={widgetEl} className="hm-widget" /> : null
 
   const isDone = phase.k === 'done' && status === 'ready'
 
   return (
-    <div className={root}>
+    <div className="hm-form">
       {isDone ? (
         <div className={`hm-box${resendError ? ' has-err' : ''}`}>
-          <p ref={statusRef} tabIndex={-1} role="status" className={cls('hm-msg', 'ok')}>
+          <p ref={statusRef} tabIndex={-1} role="status" className="hm-msg hm-msg--ok">
             <Icon name="ck" />
             <span>{resent ? tx('resent') : tx('success')}</span>
           </p>
           {resendError ? (
-            <p role="alert" className={cls('hm-msg', 'err')}>
+            <p role="alert" className="hm-msg hm-msg--err">
               <Icon name="alert" />
               <span>{tx('resendFailed')}</span>
             </p>
@@ -495,20 +489,20 @@ export function HomeSubscribeForm({
             <p className="hm-msg hm-msg--mute">{tx('noscript')}</p>
           </noscript>
           {errCode ? (
-            <p id={msgId} role="alert" className={cls('hm-msg', 'err')}>
+            <p id={msgId} role="alert" className="hm-msg hm-msg--err">
               <Icon name={errCode === 'invalid_email' ? 'x' : 'alert'} />
               <span>{errText}</span>
             </p>
           ) : null}
           {status === 'paused' ? (
-            <p className={cls('hm-msg', 'mute')}>
+            <p className="hm-msg hm-msg--mute">
               <Icon name="info" />
               <span>{tx('paused')}</span>
             </p>
           ) : null}
           {status === 'load_failed' ? (
             <>
-              <p role="alert" className={cls('hm-msg', 'err')}>
+              <p role="alert" className="hm-msg hm-msg--err">
                 <Icon name="alert" />
                 <span>{tx('loadFailed')}</span>
               </p>

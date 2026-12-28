@@ -2,7 +2,6 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import { HomeBlog } from '../../../src/app/(public)/components/home/home-blog'
-import { selectBlogPosts } from '../../../lib/home/select-sections'
 import type { HomePost } from '../../../lib/home/types'
 
 const t: Record<string, string> = {
@@ -19,11 +18,6 @@ const mk = (i: number, extra: Partial<HomePost> = {}): HomePost => ({
 describe('HomeBlog', () => {
   it('0 posts: null, sem título', () => {
     const { container } = render(<HomeBlog posts={[]} locale="en" t={t} />)
-    expect(container.innerHTML).toBe('')
-  })
-  it('latest só com o destaque: seção some', () => {
-    const f = mk(1)
-    const { container } = render(<HomeBlog posts={selectBlogPosts([f], f)} locale="en" t={t} />)
     expect(container.innerHTML).toBe('')
   })
   it('cartão sem imagem, com h3, resumo, data e tempo de leitura', () => {

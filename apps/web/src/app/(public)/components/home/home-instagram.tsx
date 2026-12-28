@@ -18,7 +18,7 @@ export function HomeInstagram({ posts, profileUrl, locale, t }: Props) {
 
   return (
     <section id="instagram" className="hm-sec hm-ig" aria-labelledby="hm-ig-title">
-      <div className="hm-mhead">
+      <div className="hm-head">
         <h2 id="hm-ig-title">{t['home.v2.ig.title']}</h2>
         {handle && <span className="hm-note">{handle}</span>}
         {profileUrl && (

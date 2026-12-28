@@ -3,16 +3,15 @@ import { DICTIONARIES } from '../../../../locales/dictionary'
 import { getFeaturedPost, getLatestPosts, getHomeChannels, getWeeklyPick, getHomeVideos } from '../../../../../lib/home/queries'
 import { getHomeInstagram } from '../../../../../lib/home/instagram'
 import { getHomeNewsletters, getLatestPublicEdition, pickPrimaryNewsletter } from '../../../../../lib/home/last-letter'
-import { selectBlogPosts, selectYouTubeVideos, selectInstagramPosts } from '../../../../../lib/home/select-sections'
+import { selectHomePosts, selectHomeVideos, selectInstagramPosts } from '../../../../../lib/home/select-sections'
 import { guardReader } from '../../../../../lib/home/reader-guard'
 import type { HomeChannel } from '../../../../../lib/home/types'
 import type { InlineState } from '../../actions/newsletter-inline'
-import { HomeHero } from './home-hero'
-import { HomeFeatured } from './home-featured'
-import { HomeBlog } from './home-blog'
-import { HomeYouTube } from './home-youtube'
+import { HomeTop } from './home-top'
+import { HomeVideos } from './home-videos'
 import { HomeInstagram } from './home-instagram'
-import { HomeClose } from './home-close'
+import { HomeBlog } from './home-blog'
+import { HomeMail } from './home-mail'
 import { HomeSubscribeForm, type FormKey } from './home-subscribe-form'
 
 type Props = {
@@ -36,7 +35,7 @@ function channelFor(channels: HomeChannel[], locale: 'en' | 'pt-BR'): HomeChanne
 
 /**
  * Home pública. Cada leitor já devolve null/[] em erro (guardReader) e a seção some;
- * o guardReader do Instagram cobre só o mapeamento (a leitura já tem guarda própria, tag `home-instagram-feed`). Capa do destaque sem `priority`: o topo (retrato) ocupa a 1ª dobra.
+ * o guardReader do Instagram cobre só o mapeamento (a leitura já tem guarda própria, tag `home-instagram-feed`).
  */
 export async function HomePage({ locale, siteId, action }: Props) {
   const t = DICTIONARIES[locale] as Record<string, string>
@@ -60,30 +59,32 @@ export async function HomePage({ locale, siteId, action }: Props) {
   const channel = channelFor(channels, locale)
   const formT = formTexts(t)
 
-  const blogPosts = selectBlogPosts(latest, featured)
-  const ytVideos = selectYouTubeVideos(videos, pick)
+  const blogPosts = selectHomePosts(latest, featured)
+  const { main, side } = selectHomeVideos(videos, pick)
   const igPosts = selectInstagramPosts(instagram.posts)
-
-  const form = (variant: 'hero' | 'close') => (
-    <HomeSubscribeForm
-      variant={variant}
-      locale={locale}
-      newsletterId={primary?.id ?? null}
-      status={status}
-      hasSentLetter={letter !== null}
-      action={action}
-      t={formT}
-    />
-  )
 
   return (
     <main id="main-content" className="hm-page">
-      <HomeHero locale={locale} t={t} newsletter={primary} letter={letter} form={form('hero')} />
-      <HomeFeatured post={featured} video={pick} channel={channel} locale={locale} t={t} />
+      <HomeTop t={t} />
+      <HomeVideos main={main} side={side} channel={channel} locale={locale} t={t} />
       <HomeInstagram posts={igPosts} profileUrl={instagram.profileUrl} locale={locale} t={t} />
       <HomeBlog posts={blogPosts} locale={locale} t={t} />
-      <HomeYouTube videos={ytVideos} channel={channel} locale={locale} t={t} />
-      {status !== 'paused' ? <HomeClose t={t} form={form('close')} /> : null}
+      {status !== 'paused' ? (
+        <HomeMail
+          newsletterName={primary?.name ?? null}
+          t={t}
+          form={
+            <HomeSubscribeForm
+              locale={locale}
+              newsletterId={primary?.id ?? null}
+              status={status}
+              hasSentLetter={letter !== null}
+              action={action}
+              t={formT}
+            />
+          }
+        />
+      ) : null}
     </main>
   )
 }

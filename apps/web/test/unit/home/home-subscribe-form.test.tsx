@@ -27,7 +27,6 @@ type Over = Partial<Parameters<typeof HomeSubscribeForm>[0]>
 function ui(action: Action, over: Over = {}) {
   return (
     <HomeSubscribeForm
-      variant="hero"
       locale="pt-BR"
       newsletterId="n1"
       status="ready"
@@ -64,6 +63,13 @@ afterEach(() => {
 })
 
 describe('HomeSubscribeForm: SSR e rótulo', () => {
+  it('um visual só: sem classe de variante nem de faixa', () => {
+    const html = renderToString(ui(mk(), { status: 'load_failed' }))
+    expect(html).toContain('class="hm-form"')
+    expect(html).not.toMatch(/hm-form--|on-band/)
+    expect(html).toContain('hm-msg hm-msg--err')
+  })
+
   it('pré-hidratação: botão disabled + aria-disabled, noscript, form sem action', () => {
     const html = renderToString(ui(mk()))
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>/)
@@ -374,7 +380,7 @@ describe('HomeSubscribeForm: Turnstile', () => {
 
   it('dois formulários focados antes do load: 1 script, 1 render por formulário', async () => {
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'sk')
-    render(<>{ui(mk())}{ui(mk(), { variant: 'close' })}</>)
+    render(<>{ui(mk())}{ui(mk())}</>)
     await flush()
     screen.getAllByLabelText('E-mail').forEach((f) => fireEvent.focus(f))
     expect(document.head.querySelectorAll('script[src*="turnstile"]').length).toBe(1)
@@ -482,7 +488,7 @@ describe('HomeSubscribeForm: guardas', () => {
 
   it('prop t só aceita a chave curta (tipo)', () => {
     // @ts-expect-error falta chave: erro de tipo, não botão vazio
-    const bad = <HomeSubscribeForm variant="hero" locale="pt-BR" newsletterId="n" status="ready" hasSentLetter={false} action={mk()} t={{ label: 'x' }} />
+    const bad = <HomeSubscribeForm locale="pt-BR" newsletterId="n" status="ready" hasSentLetter={false} action={mk()} t={{ label: 'x' }} />
     expect(bad).toBeTruthy()
   })
 })
@@ -510,23 +516,5 @@ describe('HomeSubscribeForm: status do leitor (null × [])', () => {
     expect(busy.getAttribute('aria-busy')).toBe('true')
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(screen.getByRole('button', { name: t.retry })).toBeTruthy()
-  })
-})
-
-describe('HomeSubscribeForm: variant close', () => {
-  it('mensagens usam on-band, sem classes de ok/err', async () => {
-    render(ui(mk(async () => ({ error: 'x', code: 'rate_limited' })), { variant: 'close' }))
-    await flush()
-    await typeAndSubmit()
-    const alert = screen.getByRole('alert')
-    expect(alert.className).toContain('on-band')
-    expect(alert.className).not.toMatch(/--(ok|err)/)
-  })
-
-  it('hero usa as classes de err', async () => {
-    render(ui(mk(async () => ({ error: 'x', code: 'rate_limited' }))))
-    await flush()
-    await typeAndSubmit()
-    expect(screen.getByRole('alert').className).toContain('hm-msg--err')
   })
 })

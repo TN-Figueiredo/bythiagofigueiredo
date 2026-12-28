@@ -33,31 +33,13 @@ describe('home.css (estático)', () => {
   it('nenhum gradiente usa --pb-cover-* como parada de cor (os tokens já são gradientes)', () => {
     const bad = css.match(/linear-gradient\([^;]*var\(--pb-cover-[^;]*/g)
     expect(bad).toBeNull()
-    expect(has('.hm-yt-cover', /background:\s*var\(--pb-cover-2a\)/)).toBe(true)
-  })
-  it('moldura do retrato: aspect-ratio e fundo de capa (sem buraco)', () => {
-    expect(has('.hm-hero-ret', /aspect-ratio/)).toBe(true)
-    expect(has('.hm-hero-ret', /background:\s*var\(--pb-cover-/)).toBe(true)
-  })
-  it('cartão do destaque/blog quebra palavra longa e não estoura a grade', () => {
-    expect(has('.hm-card-title', /overflow-wrap:\s*anywhere/)).toBe(true)
-    expect(has('.hm-grid2', /min-width:\s*0/)).toBe(true)
-    expect(has('.hm-card', /min-width:\s*0/)).toBe(true)
   })
   it('5º polaroid some no celular', () => {
     expect(css).toMatch(/@media \(max-width:760px\)\s*\{[^@]*\.hm-ig-pola--extra\s*\{\s*display:\s*none/)
   })
-  it('letra da capa em Fraunces, não em variável inexistente', () => {
-    expect(has('.hm-cover-letter', /var\(--font-fraunces\), Georgia, serif/)).toBe(true)
-    expect(css).not.toContain('--font-serif')
-  })
-  it('impressão: capa sem imagem some, inclusive a do YouTube', () => {
-    expect(has('.hm-cover:not(:has(img))', /display:\s*none/)).toBe(true)
-    expect(has('.hm-yt-cover:not(:has(img))', /display:\s*none/)).toBe(true)
-  })
-  it('fecho: mensagens empilhadas na caixa ganham separador; seletor morto saiu', () => {
-    expect(has('.hm-form--close .hm-box .on-band.hm-msg:not(:first-child)', /border-top:\s*1px solid var\(--pb-on-btn\)/)).toBe(true)
-    expect(css).not.toContain('.hm-form--close .hm-box .hm-msg--err')
+  it('impressão: miniatura sem imagem some', () => {
+    expect(has('.hm-thumb:not(:has(img))', /display:\s*none/)).toBe(true)
+    expect(css).toMatch(/@media print\s*\{\s*\.hm-thumb:not\(:has\(img\)\)\s*\{\s*display:\s*none/)
   })
   it('polaroid, folha do blog e faixa de e-mail do mural; widget do Turnstile com regra', () => {
     expect(has('.hm-ig-pola', /flex:\s*0 1 218px/)).toBe(true)
@@ -66,8 +48,7 @@ describe('home.css (estático)', () => {
     expect(css).toContain('[data-theme=dark] :is(.hm-frame,.hm-post,.hm-mail)')
     expect(has('.hm-widget', /max-width:\s*100%/)).toBe(true)
   })
-  it('h1 da home: clamp com teto de 56 px (folga até o polaroid) e widget reserva altura', () => {
-    expect(css).toContain('.hm-hero-h1 { font-size: clamp(2.125rem, 4.2vw, 3.5rem); }')
+  it('widget reserva altura', () => {
     expect(has(".hm-widget[data-size='normal']", /min-height:\s*65px/)).toBe(true)
     expect(has(".hm-widget[data-size='compact']", /min-height:\s*140px/)).toBe(true)
   })
@@ -113,20 +94,14 @@ describe('home.css T14 (parser postcss)', () => {
     })
     expect(bad).toEqual([])
   })
-  it('contêiner 1120 px e gutter 16 px no celular', () => {
-    expect(decls('.hm-wrap')['max-width']).toBe('1120px')
-    expect(decls('.hm-wrap', '(max-width: 760px)').padding).toBe('0 16px')
+  it('contêiner 1180 px e gutter 16 px no celular', () => {
+    expect(decls('.hm-page')['--w']).toBe('1180px')
+    expect(decls('.hm-sec')['max-width']).toBe('var(--w)')
+    expect(decls('.hm-sec', '(max-width:760px)')['padding-left']).toBe('16px')
   })
   it('grades e cartões com min-width: 0', () => {
-    for (const s of ['.hm-grid2', '.hm-card', '.hm-yt-card', '.hm-yt-link', '.hm-hero-l', '.hm-band-form', '.hm-ig-pola'])
+    for (const s of ['.hm-frame', '.hm-body', '.hm-post', '.hm-ig-pola', '.hm-mail .hm-form'])
       expect(decls(s)['min-width'], s).toBe('0')
-  })
-  it('respiros: destaque 72, YouTube 64; 1 item 40/32', () => {
-    expect(decls('.hm-featured').padding).toBe('72px 0 56px')
-    expect(decls('.hm-featured:has(.hm-one)').padding).toBe('48px 0 40px')
-    expect(decls('.hm-featured', '(max-width: 760px)').padding).toBe('36px 0 32px')
-    expect(decls('.hm-yt').padding).toBe('64px 0')
-    expect(decls('.hm-yt', '(max-width: 760px)').padding).toBe('40px 0')
   })
   it('polaroids sem sobreposição abaixo de 761 px (sem margem negativa nos .hm-ig-*)', () => {
     root.walkDecls(/^margin/, (d) => {
@@ -136,45 +111,62 @@ describe('home.css T14 (parser postcss)', () => {
     expect(decls('.hm-ig-polas', '(max-width:760px)')['grid-template-columns']).toBe('repeat(2,minmax(0,1fr))')
     expect(decls('.hm-ig-pola--extra', '(max-width:760px)').display).toBe('none')
   })
-  it('foco: 3px solid --pb-focus; no fecho, outline-color --pb-on-btn', () => {
-    expect(decls('.hm-ghost:focus-visible').outline).toBe('3px solid var(--pb-focus)')
-    expect(decls('.hm-form--close .hm-ghost:focus-visible')['outline-color']).toBe('var(--pb-on-btn)')
+  it('foco: 3px solid --pb-focus', () => {
+    for (const s of ['.hm-ghost:focus-visible', '.hm-more:focus-visible'])
+      expect(decls(s).outline, s).toBe('3px solid var(--pb-focus)')
   })
   it('toda classe de home.css começa com .hm-', () => {
     const bad: string[] = []
     root.walkRules((r) => {
       if (r.parent?.type === 'atrule' && /keyframes$/.test((r.parent as AtRule).name)) return
       for (const s of r.selectors) for (const c of s.match(/\.[A-Za-z_][\w-]*/g) ?? [])
-        if (!c.startsWith('.hm-') && !['.has-err', '.on-band'].includes(c)) bad.push(`${s} -> ${c}`)
+        if (!c.startsWith('.hm-') && c !== '.has-err') bad.push(`${s} -> ${c}`)
     })
     expect(bad).toEqual([])
   })
   it('Turnstile: sem zoom nem rolagem/corte no widget e nos pais (o tamanho vem do size do render)', () => {
     root.walkDecls('zoom', (d) => expect.fail(`zoom em ${(d.parent as Rule).selector}`))
     root.walkRules((r) => {
-      if (!r.selectors.some((s) => /\.hm-(widget|band-form|form)\b/.test(s))) return
+      if (!r.selectors.some((s) => /\.hm-(widget|mail|form)\b/.test(s))) return
       r.walkDecls(/^overflow(-x|-y)?$/, (d) => {
         if (/\.hm-sr\b/.test(r.selector)) return
         expect(d.value, `${r.selector} ${d.prop}`).not.toMatch(/hidden|clip|auto|scroll/)
       })
     })
   })
-  it('títulos da home em Fraunces 600 (voz do mockup 01-cheio)', () => {
-    const found: Record<string, string> = {}
-    root.walkRules((r) => {
-      if (inMedia(r) === null && r.selectors.map(bare).join() === '.hm-page h1,.hm-page h2,.hm-page h3') r.walkDecls((x) => { found[x.prop] = bare(x.value) })
-    })
-    expect(found['font-family']).toMatch(/^var\(--font-fraunces\)/)
-    expect(found['font-weight']).toBe('600')
+  it('títulos da home em Fraunces 600, numa regra só', () => {
+    const d = decls('.hm-top h1')
+    expect(d['font-family']).toBe('var(--ser)')
+    expect(d['font-weight']).toBe('600')
+    for (const s of ['.hm-head h2', '.hm-frame h3', '.hm-post h3', '.hm-mail h2']) expect(decls(s)['font-family'], s).toBe('var(--ser)')
+    expect(decls('.hm-page h1')).toEqual({})
   })
-  it('legenda do retrato: cor do papel claro (não troca com o tema) e filhos herdam', () => {
-    expect(decls('.hm-hero-side').color).toBe('var(--pb-ink-on-accent)')
-    expect(decls('.hm-hero-cap strong').color).toBe('inherit')
-    expect(decls('.hm-hero-link').color).toBe('inherit')
+  it('cabeçalho de seção: nada da regra antiga por cima do desenho', () => {
+    expect(decls('.hm-head')).toEqual({ display: 'flex', 'align-items': 'baseline', 'flex-wrap': 'wrap', gap: '4px 16px', 'margin-bottom': '26px' })
+    expect(decls('.hm-head h2')['font-size']).toBe('28px')
+    expect(decls('.hm-head h2', '(max-width:760px)')['font-size']).toBe('20px')
+    expect(decls('.hm-meta')).toEqual({})
   })
-  it('fecho: coluna única até 1023 px e o formulário quebra linha em vez de esmagar o campo', () => {
-    expect(decls('.hm-band', '(max-width: 1023px)')['grid-template-columns']).toBe('minmax(0, 1fr)')
+  it('o campo quebra linha em vez de ser esmagado', () => {
     expect(decls('.hm-nl')['flex-wrap']).toBe('wrap')
-    expect(decls('.hm-band .hm-nl input[type="email"]').flex).toBe('1 1 200px')
+  })
+})
+
+describe('home.css × .tsx: nada sobrando', () => {
+  const inCss = new Set<string>()
+  root.walkRules((r) => {
+    for (const s of r.selectors) for (const c of s.match(/\.hm-[\w-]+/g) ?? []) inCss.add(c.slice(1))
+  })
+  const inTsx = new Set<string>()
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.tsx'))) {
+    // ids e referências a ids também começam com hm-, mas não são classes
+    const src = readFileSync(resolve(dir, f), 'utf8').replace(/\b(id|aria-labelledby)="[^"]*"/g, '')
+    for (const c of src.match(/(?<![\w-])hm-[\w-]+/g) ?? []) inTsx.add(c)
+  }
+  it('toda classe do CSS aparece em algum .tsx da pasta', () => {
+    expect([...inCss].filter((c) => !inTsx.has(c))).toEqual([])
+  })
+  it('toda classe dos .tsx existe no CSS', () => {
+    expect([...inTsx].filter((c) => !inCss.has(c))).toEqual([])
   })
 })

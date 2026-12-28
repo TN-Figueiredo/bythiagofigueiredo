@@ -24,7 +24,7 @@ const ALLOWED = [
   'getFeaturedPost', 'getLatestPosts', 'getHomeChannels', 'getWeeklyPick', 'getHomeVideos',
   'getHomeInstagram', 'getHomeNewsletters', 'getLatestPublicEdition',
   // puros (sem banco), fora da lista de leitores
-  'pickPrimaryNewsletter', 'guardReader', 'selectBlogPosts', 'selectYouTubeVideos', 'selectInstagramPosts',
+  'pickPrimaryNewsletter', 'guardReader', 'selectHomePosts', 'selectHomeVideos', 'selectInstagramPosts',
 ]
 const FORBIDDEN = [
   'getSubscriberCount', 'getMostReadPosts', 'getTopTags', 'getPostsByTag', 'getPostCount',

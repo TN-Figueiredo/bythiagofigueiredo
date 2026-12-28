@@ -1,6 +1,6 @@
 /* Home pública (H4). Toda classe leva o prefixo .hm- (CSS por tela, sem colisão). Só tokens --pb-*. */
 
-/* ─── Formulário de assinatura (topo e fecho) ─── */
+/* ─── Formulário de assinatura ─── */
 .hm-form { max-width: 520px; }
 .hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hm-nl { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -59,269 +59,18 @@
 .hm-ghost.hm-retry[aria-disabled="true"] { font-weight: 600; }
 .hm-box .hm-msg + .hm-ghost { margin-top: 4px; }
 
-/* Fecho: fundo de faixa (--pb-band); cor vem da faixa, estado se diferencia por forma e texto */
-.hm-form--close .hm-msg, .hm-form--close .hm-box { color: var(--pb-on-btn); }
-.hm-form--close .hm-btn { background: var(--pb-on-btn); color: var(--pb-accent-deep); }
-.hm-form--close .hm-btn:disabled { opacity: 1; background: transparent; color: var(--pb-on-btn); border: 2px solid var(--pb-on-btn); }
-.hm-form--close .hm-nl input:disabled { opacity: .7; }
-.hm-form--close .hm-box { background: transparent; border: 1px solid var(--pb-on-btn); border-left-width: 4px; }
-.hm-form--close .hm-box.has-err { border-left-style: double; border-left-width: 6px; border-left-color: var(--pb-on-btn); }
-.hm-form--close .hm-box .on-band.hm-msg:not(:first-child) { border-top: 1px solid var(--pb-on-btn); padding-top: 8px; margin-top: 8px; }
-.hm-form--close .hm-msg .hm-ico, .hm-form--close .hm-msg span { color: var(--pb-on-btn); }
-.hm-form--close .hm-ghost { color: var(--pb-on-btn); text-decoration: underline; text-underline-offset: 3px; }
-.hm-form--close .hm-ghost[aria-disabled="true"] { text-decoration: none; }
-.hm-form--close .hm-ghost.hm-retry { text-decoration: none; }
-.hm-form--close .hm-msg.on-band span { font-weight: 600; }
-.hm-form--close .hm-msg.on-band:focus-visible, .hm-form--close .hm-nl :focus-visible, .hm-form--close .hm-ghost:focus-visible { outline-color: var(--pb-on-btn); }
-
 @media (max-width: 760px) { .hm-nl { flex-direction: column; } .hm-nl .hm-btn { width: 100%; } }
-
-/* Home nova (H4). Só tokens --pb-*; nenhum hex solto (ver tokens.test.ts). */
-
-.hm-wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-
-/* ── Topo (T10) ── */
-.hm-hero { padding: 72px 0 72px; }
-.hm-hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
-  gap: 56px;
-  align-items: center;
-}
-.hm-hero-l { min-width: 0; }
-
-.hm-hero-h1 {
-  font-size: clamp(24px, 7.4vw, 34px);
-  line-height: 1.06;
-  margin: 0 0 20px;
-  max-width: none;
-  text-wrap: balance;
-}
-.hm-hero-h1 .hm-nw { white-space: nowrap; }
-
-.hm-hero-who { display: flex; gap: 16px; align-items: flex-start; margin: 0 0 28px; }
-.hm-hero-lead { max-width: 56ch; margin: 0; overflow-wrap: anywhere; color: var(--pb-muted); font-size: var(--pb-f3); }
-.hm-hero-av {
-  display: none;
-  flex: none;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: 50% 6%;
-  background: var(--pb-cover-1a);
-}
-
-.hm-hero-fine {
-  margin: 12px 0 0;
-  font-size: var(--pb-f2);
-  color: var(--pb-muted);
-  overflow-wrap: anywhere;
-}
-
-/* Retrato inclinado com legenda (só a partir de 901 px) */
-.hm-hero-side {
-  position: relative;
-  justify-self: center;
-  width: 100%;
-  max-width: 340px;
-  padding: 12px 12px 4px;
-  background: var(--pb-polaroid);
-  color: var(--pb-ink-on-accent);
-  border: 1px solid var(--pb-line);
-  border-radius: 2px;
-  box-shadow: var(--pb-shadow-card);
-  transform: rotate(-1.5deg);
-}
-.hm-hero-side::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -12px;
-  width: 72px;
-  height: 22px;
-  margin-left: -36px;
-  background: var(--pb-tape-photo);
-  transform: rotate(2deg);
-}
-/* A moldura reserva a área e leva o gradiente: se a foto falhar, não há buraco. */
-.hm-hero-ret {
-  aspect-ratio: 1 / 1;
-  width: 100%;
-  overflow: hidden;
-  background: var(--pb-cover-1a);
-}
-.hm-hero-ret img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 6%;
-}
-.hm-hero-cap { display: flex; flex-direction: column; gap: 3px; padding: 14px 6px 12px; min-width: 0; }
-.hm-hero-cap strong { font-size: var(--pb-f3); line-height: 1.2; color: inherit; }
-.hm-hero-cap span,
-.hm-hero-cap small { font-size: var(--pb-f2); line-height: 1.4; color: var(--pb-paper-mu); }
-.hm-hero-latest { font-size: var(--pb-f1); }
-.hm-hero-letter-title {
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.hm-hero-link {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: inherit;
-  font-weight: 600;
-  font-size: var(--pb-f2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-@media (min-width: 901px) {
-  .hm-hero-h1 { font-size: clamp(2.125rem, 4.2vw, 3.5rem); }
-}
-@media (max-width: 900px) {
-  .hm-hero-grid { grid-template-columns: 1fr; }
-  .hm-hero-side { display: none; }
-  .hm-hero-av { display: block; }
-}
-@media (max-width: 760px) {
-  .hm-wrap { padding: 0 16px; }
-  .hm-hero { padding: 40px 0 40px; }
-}
-
-/* Impressão: capas e --pb-on-cover ficam fora do papel (fundo não imprime e a
-   letra clara sumiria). Capa sem imagem não é impressa (o título do cartão
-   nomeia o link); a moldura do retrato perde o gradiente. */
-@media print {
-  .hm-cover:not(:has(img)), .hm-yt-cover:not(:has(img)) { display: none; }
-  .hm-hero-ret { background: none; }
-  .hm-hero-av { background: none; }
-}
-
-/* T11: destaque, blog, capa */
-.hm-head .hm-ghost { padding: 0 10px; flex: none; }
-.hm-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
-.hm-head h2 { font-size: var(--pb-f5); min-width: 0; }
-
-.hm-featured { padding: 72px 0 56px; }
-.hm-featured:has(.hm-one) { padding: 48px 0 40px; }
-
-.hm-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; min-width: 0; }
-.hm-grid2.hm-one { grid-template-columns: minmax(0, 1fr); }
-
-.hm-card {
-  display: flex; flex-direction: column; min-width: 0; overflow: hidden; text-decoration: none;
-  background: var(--pb-paper); border: 1px solid var(--pb-line); border-radius: 3px; box-shadow: var(--pb-shadow-card);
-}
-a.hm-card:hover .hm-card-title { text-decoration: underline; }
-.hm-card-media { position: relative; }
-.hm-card-body { display: flex; flex-direction: column; gap: 8px; padding: 20px; min-width: 0; }
-.hm-card-title { font-size: var(--pb-f4); line-height: 1.25; overflow-wrap: anywhere; min-width: 0; }
-.hm-card-excerpt { margin: 0; color: var(--pb-muted); line-height: 1.55; overflow-wrap: anywhere; }
-.hm-meta { color: var(--pb-muted); font-size: var(--pb-f1); }
-.hm-card-foot { margin-top: auto; padding-top: 12px; }
-
-.hm-one .hm-card { flex-direction: row; }
-.hm-one .hm-card-media { width: 40%; flex: none; }
-.hm-one .hm-cover { aspect-ratio: auto; height: 100%; min-height: 190px; }
-.hm-one .hm-card-body { justify-content: center; padding: 40px 32px; }
-.hm-one .hm-card-title { font-size: var(--pb-f5); line-height: 1.15; }
-
-.hm-cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; color: var(--pb-on-cover); }
-.hm-cover-1 { background: var(--pb-cover-1a); }
-.hm-cover-2 { background: var(--pb-cover-2a); }
-.hm-cover-letter { font: 600 var(--pb-f6) / 1 var(--font-fraunces), Georgia, serif; font-style: normal; opacity: .9; }
-
-.hm-tag {
-  position: absolute; left: 12px; top: 12px; z-index: 1; padding: 6px 9px; border-radius: 2px;
-  background: var(--pb-paper); color: var(--pb-ink); font-size: var(--pb-f1); font-weight: 600; line-height: 1;
-}
-.hm-tag-yt { background: var(--pb-yt-solid); color: var(--pb-on-yt); }
-
-@media (max-width: 760px) {
-  .hm-featured, .hm-featured:has(.hm-one) { padding: 36px 0 32px; }
-  .hm-grid2 { grid-template-columns: minmax(0, 1fr); }
-  .hm-one .hm-card { flex-direction: column; }
-  .hm-one .hm-card-media { width: 100%; }
-  .hm-one .hm-cover { aspect-ratio: 16 / 9; height: auto; min-height: 0; }
-  .hm-one .hm-card-body { padding: 20px; }
-  .hm-one .hm-card-title { font-size: var(--pb-f4); }
-  .hm-head { gap: 8px; }
-  .hm-head h2 { font-size: var(--pb-f4); }
-}
-
-/* H4 T12: faixas YouTube e Instagram. Só tokens --pb-*; toda classe leva .hm-. */
-.hm-yt { background: var(--pb-surf-yt); padding: 64px 0; }
-.hm-yt-h2 { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.hm-yt-grid { display: grid; grid-template-columns: 1fr; gap: 24px; }
-.hm-yt-card {
-  display: flex; flex-direction: column; min-width: 0;
-  background: var(--pb-bg); border: 1px solid var(--pb-line); border-radius: 3px; overflow: hidden;
-  box-shadow: var(--pb-shadow-sm);
-}
-.hm-yt-link { display: flex; flex-direction: row; color: inherit; text-decoration: none; min-width: 0; flex: 1; }
-.hm-yt-link:hover .hm-yt-title { text-decoration: underline; }
-.hm-yt-cover {
-  position: relative; display: grid; place-items: center; overflow: hidden; flex: none; width: 40%; min-height: 190px;
-  background: var(--pb-cover-2a);
-}
-.hm-yt-play { position: relative; width: 56px; height: 40px; border-radius: 10px; background: var(--pb-yt-solid); }
-.hm-yt-play::after {
-  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-35%, -50%);
-  border-style: solid; border-width: 8px 0 8px 14px; border-color: transparent transparent transparent var(--pb-on-yt);
-}
-.hm-yt-dur {
-  position: absolute; right: 10px; bottom: 10px; background: var(--pb-scrim); color: var(--pb-on-yt);
-  font-size: 0.75rem; line-height: 1; padding: 4px 7px; border-radius: 3px;
-}
-.hm-yt-body { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 20px; min-width: 0; }
-.hm-yt-meta { font-size: 0.8125rem; color: var(--pb-muted); }
-.hm-yt-title { font-size: 1.375rem; line-height: 1.15; overflow-wrap: anywhere; min-width: 0; }
-.hm-yt-channel {
-  margin-top: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px;
-  color: var(--pb-accent-text); font-weight: 600; text-decoration: none;
-}
-.hm-yt-channel:hover { text-decoration: underline; }
-@media (max-width: 760px) {
-  .hm-yt { padding: 40px 0; }
-  .hm-yt-link { flex-direction: column; }
-  .hm-yt-cover { width: 100%; min-height: 0; aspect-ratio: 16 / 9; }
-}
 
 .hm-widget { margin-top: 12px; max-width: 100%; min-width: 0; }
 /* Reserva a altura do widget (normal 65 px, compact 140 px) para o foco não empurrar o conteúdo. */
 .hm-widget[data-size='normal'] { min-height: 65px; }
 .hm-widget[data-size='compact'] { min-height: 140px; }
 /* Sem zoom nem rolagem: o formulário pede size 'compact' ao Turnstile quando a largura medida é < 300 px. */
-/* ── Fecho (T13): faixa --pb-band; o foco do formulário vira --pb-on-btn (ver .hm-form--close) ── */
-.hm-page { display: block; }
-/* Voz dos títulos do mockup aprovado (01-cheio.html): Fraunces 600. */
-.hm-page h1, .hm-page h2, .hm-page h3 { font-family: var(--font-fraunces), 'Source Serif 4', Georgia, serif; font-weight: 600; letter-spacing: -.015em; }
-.hm-close { padding: 40px 0 64px; border: 0; }
-.hm-band {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center;
-  padding: 40px; border-radius: 3px; background: var(--pb-band); color: var(--pb-on-btn);
-}
-.hm-band-h { margin: 0; color: var(--pb-on-btn); font-size: var(--pb-f5); line-height: 1.15; overflow-wrap: anywhere; }
-.hm-band-form { min-width: 0; }
-.hm-band .hm-form { max-width: none; }
-.hm-band .hm-nl input[type="email"] { border-color: var(--pb-on-btn); }
-@media (max-width: 1023px) { .hm-band { grid-template-columns: minmax(0, 1fr); } }
-.hm-band .hm-nl input[type="email"] { flex: 1 1 200px; }
-@media (max-width: 760px) {
-  .hm-band { grid-template-columns: minmax(0, 1fr); padding: 28px 20px; }
-}
 
 /* ══ Mural (desenho aprovado em 28/12): topo, cabeçalho de seção e vídeos ══ */
 .hm-page{--w:1180px;--hand:var(--font-caveat),'Caveat',cursive;--ser:var(--font-fraunces),'Source Serif 4',Georgia,serif;color:var(--pb-ink);padding-bottom:72px;overflow-x:clip}
 .hm-top,.hm-sec{max-width:var(--w);margin:0 auto;padding:0 20px}
-.hm-top h1,.hm-mhead h2,.hm-frame h3,.hm-post h3,.hm-mail h2{font-family:var(--ser);font-weight:600;letter-spacing:-.015em;margin:0;overflow-wrap:anywhere}
+.hm-top h1,.hm-head h2,.hm-frame h3,.hm-post h3,.hm-mail h2{font-family:var(--ser);font-weight:600;letter-spacing:-.015em;margin:0;overflow-wrap:anywhere}
 .hm-more,.hm-frame,.hm-post{color:inherit;text-decoration:none}
 .hm-more:focus-visible,.hm-frame:focus-visible,.hm-ig-pola:focus-visible,.hm-post:focus-visible{outline:3px solid var(--pb-focus);outline-offset:3px}
 .hm-me::before,.hm-frame::before,.hm-ig-pola::before,.hm-mail::before{content:"";position:absolute;z-index:2;left:50%;top:-12px;width:84px;height:24px;margin-left:-42px;background:var(--pb-tape);transform:rotate(-3deg);pointer-events:none}
@@ -332,13 +81,13 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 .hm-top h1{font-size:var(--pb-f5);line-height:1.15}
 .hm-top p{margin:6px 0 0;font-size:var(--pb-f3);line-height:1.5;color:var(--pb-muted)}
 .hm-sec + .hm-sec{margin-top:76px}
-.hm-mhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin-bottom:26px}
-.hm-mhead h2{font-size:28px;line-height:1.15}
+.hm-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin-bottom:26px}
+.hm-head h2{font-size:28px;line-height:1.15}
 .hm-note{font-family:var(--hand);font-size:26px;line-height:1;color:var(--pb-accent-text)}
 .hm-more{margin-left:auto;display:inline-flex;align-items:center;min-height:44px;font-size:var(--pb-f2);font-weight:600;color:var(--pb-accent-text)!important}
 .hm-more:hover,.hm-frame:hover h3,.hm-post:hover h3{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 /* vídeos */
-.hm-videos .hm-mhead{margin-bottom:22px}
+.hm-videos .hm-head{margin-bottom:22px}
 .hm-vgrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,37%,420px);gap:30px}
 .hm-side{display:grid;grid-template-rows:repeat(3,1fr);gap:26px}
 .hm-frame{position:relative;display:flex;min-width:0;padding:10px;background:var(--pb-paper);box-shadow:var(--pb-shadow-card)}
@@ -392,7 +141,7 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
 .hm-mail .hm-form{max-width:none;min-width:0}
 .hm-mail .hm-nl input{min-height:46px;font-size:16px;background:var(--pb-bg)}
 .hm-mail .hm-btn{min-height:46px}
-.hm-mhead h2,.hm-frame h3,.hm-post h3,.hm-mail h2{text-wrap:balance}
+.hm-head h2,.hm-frame h3,.hm-post h3,.hm-mail h2{text-wrap:balance}
 /* no escuro a sombra não separa o quadro do fundo */
 [data-theme=dark] :is(.hm-frame,.hm-post,.hm-mail){box-shadow:var(--pb-shadow-card),inset 0 0 0 1px rgba(245,239,230,.22)}
 @media (min-width:901px){
@@ -419,9 +168,9 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
   .hm-top h1{font-size:22px;line-height:1.2}
   .hm-top p{font-size:var(--pb-f2);line-height:1.4}
   .hm-sec + .hm-sec{margin-top:56px}
-  .hm-mhead{margin-bottom:20px}
-  .hm-videos .hm-mhead{margin-bottom:12px}
-  .hm-mhead h2{font-size:20px}
+  .hm-head{margin-bottom:20px}
+  .hm-videos .hm-head{margin-bottom:12px}
+  .hm-head h2{font-size:20px}
   .hm-note{font-size:22px}
   .hm-videos .hm-note{order:3;display:none}
   .hm-frame{padding:8px}
@@ -443,4 +192,10 @@ a.hm-card:hover .hm-card-title { text-decoration: underline; }
   .hm-post h3{font-size:18px}
   .hm-mail{padding:28px 18px 20px}
   .hm-mail h2{font-size:20px}
+}
+
+
+/* Impressão: miniatura sem imagem não é impressa (o fundo não sai e o play ficaria solto). */
+@media print {
+  .hm-thumb:not(:has(img)) { display: none; }
 }

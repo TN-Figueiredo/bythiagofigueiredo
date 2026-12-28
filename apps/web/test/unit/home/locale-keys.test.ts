@@ -48,11 +48,10 @@ describe('locale keys — home.v2', () => {
   const keys = (l: Record<string, unknown>) =>
     Object.keys(l).filter((k) => k.startsWith('home.v2.'))
   const required = [
-    'hero.title1', 'hero.title2', 'hero.lead', 'hero.fine',
-    'portrait.name', 'portrait.tagline', 'portrait.latest', 'portrait.read',
-    'featured.title', 'blog.title', 'blog.all', 'youtube.title', 'youtube.tag', 'youtube.cta', 'youtube.channel',
-    'ig.title', 'ig.cta', 'close.title',
-    'blog.minutes', 'mail.title', 'mail.titleNoName', 'mail.fine',
+    'hero.title1', 'hero.title2', 'top.lead', 'portrait.name',
+    'videos.title', 'videos.note', 'videos.duration', 'youtube.cta',
+    'ig.title', 'ig.cta', 'blog.title', 'blog.all', 'blog.minutes',
+    'mail.title', 'mail.titleNoName', 'mail.fine',
     'form.label', 'form.placeholder', 'form.submit', 'form.submitNext',
     'form.sending', 'form.retry', 'form.loading', 'form.noscript',
     'form.success', 'form.resend', 'form.resendIn', 'form.resent',
@@ -63,6 +62,11 @@ describe('locale keys — home.v2', () => {
   it.each(required)('both locales have "%s"', (key) => {
     expect((ptBR as Record<string, string>)[key]).toBeTruthy()
     expect((en as Record<string, string>)[key]).toBeTruthy()
+  })
+
+  it('nenhuma chave home.v2 sobrando (fora do formulário)', () => {
+    const used = keys(ptBR).filter((k) => !k.startsWith('home.v2.form.')).sort()
+    expect(used).toEqual(required.filter((k) => !k.startsWith('home.v2.form.')).sort())
   })
 
   it('same key set in both locales', () => {
