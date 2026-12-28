@@ -14,3 +14,4 @@
 .save-failed-dialog{max-width:360px;background:var(--sf-surf);border:1px solid var(--sf-strong);border-radius:12px;padding:20px;font-size:15px}
 .save-failed-dialog .save-failed-actions{margin-top:16px;justify-content:flex-end}
 @media (max-width:768px){.save-failed-stack{top:48px}}
+.save-failed-stack:has(.save-failed-veil){z-index:100}
