@@ -31,7 +31,9 @@ vi.mock('@/lib/playlists/canvas', async (importOriginal) => {
 })
 
 vi.mock('@/app/cms/(authed)/playlists/[id]/_components/playlist-toolbar', () => ({
-  PlaylistToolbar: ({ saveState }: { saveState: string }) => <output data-testid="save-state">{saveState}</output>,
+  PlaylistToolbar: ({ saveState, onRetry }: { saveState: string; onRetry?: () => void }) => (
+    <><output data-testid="save-state">{saveState}</output>{onRetry && <button onClick={onRetry}>retry</button>}</>
+  ),
 }))
 vi.mock('@/app/cms/(authed)/playlists/[id]/_components/playlist-sidebar', () => ({
   PlaylistSidebar: ({ onRemoveItem }: { onRemoveItem: (id: string) => void }) => (
@@ -195,6 +197,24 @@ describe('PlaylistCanvas: a save that fails keeps the change', () => {
     await flush(1600)
     expect(xs(sent[4])).toEqual({ i1: 5, i2: 700 })
     expect(state()).toBe('saved')
+  })
+
+  it('"Tentar de novo" sends the queued change after the retries are over', async () => {
+    let up = false
+    const sent: Delta[] = []
+    renderCanvas({ onSaveDelta: async (_id: string, d: Delta) => { sent.push(d); return up ? ok() : fail() } })
+    await flush()
+    move('i1', 5)
+    await flush(600_000)
+    expect(state()).toBe('error')
+    const before = sent.length
+    up = true
+    fireEvent.click(screen.getByText('retry'))
+    await flush()
+    expect(sent).toHaveLength(before + 1)
+    expect(xs(sent.at(-1))).toEqual({ i1: 5 })
+    expect(state()).toBe('saved')
+    expect(screen.queryByText('retry')).toBeNull()
   })
 
   it('a change made while the failing send was in flight wins', async () => {

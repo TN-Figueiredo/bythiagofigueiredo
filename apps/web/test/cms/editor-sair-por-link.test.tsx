@@ -79,6 +79,8 @@ vi.mock('@/app/cms/(authed)/video/[id]/edit/actions', () => ({
   saveVideoTitle: video.saveVideoTitle, advanceToRecorded: vi.fn(), publishVideo: vi.fn(),
 }))
 
+import { resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-editor'
 import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
 import { EditorClient } from '@/app/cms/(authed)/blog/[id]/edit/editor-client'
@@ -107,6 +109,7 @@ const press = async (name: string | RegExp) => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
 }
 const store = new Map<string, string>()
+const band = () => screen.queryByText('Não salvou. Não feche a página.')
 const localCopies = () => [...store.keys()].filter((k) => k.startsWith('editor-'))
 
 beforeEach(() => {
@@ -131,6 +134,7 @@ beforeEach(() => {
 afterEach(() => {
   link?.remove()
   cleanup()
+  resetSaveFailures()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   window.sessionStorage.clear()
@@ -536,8 +540,25 @@ describe('video: sair por link', () => {
     typeTitle(field, 'Texto novo')
     await act(async () => { fireEvent.blur(field) })
     await tick()
-    expect(vi.mocked(toast.error)).toHaveBeenCalled()
+    expect(band()).not.toBeNull()
     expect(screen.queryByText('Rascunho salvo', { selector: '[role="status"]' })).toBeNull()
+    video.saveVideoTitle.mockResolvedValue({ ok: true, version: 2 })
+    await press('Tentar de novo')
+    await tick()
+    expect(video.saveVideoTitle.mock.calls.at(-1)![2]).toBe('Texto novo')
+    expect(band()).toBeNull()
+  })
+
+  it.each(['título', 'seção'])('Descartar tira a faixa: %s', async (what) => {
+    if (what === 'título') video.saveVideoTitle.mockResolvedValue({ ok: false, error: 'db' })
+    else fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
+    const field = (await openVideo())!
+    typeTitle(field, 'Texto novo')
+    await clickOut()
+    await tick()
+    await press('Descartar')
+    await tick()
+    expect(band()).toBeNull()
   })
 })
 
@@ -570,5 +591,44 @@ describe('video: keepLocal em voo', () => {
     await tick()
     expect(n).toBe(4)
     expect(result.current.isPending()).toBe(true)
+  })
+})
+
+describe('blog/[id]: a faixa de texto não salvo', () => {
+  const failed = async () => {
+    await openBlogId('draft')
+    blog.savePost.mockResolvedValue({ ok: false, error: 'db' })
+    EDITORS['blog/[id]'].type('Texto novo')
+    await clickOut()
+    await tick()
+  }
+
+  it('"Tentar de novo" grava o que está na tela e a faixa sai', async () => {
+    await failed()
+    expect(band()).not.toBeNull()
+    blog.savePost.mockResolvedValue({ ok: true })
+    await press('Tentar de novo')
+    await tick()
+    expect(EDITORS['blog/[id]'].sent()).toBe('Texto novo')
+    expect(band()).toBeNull()
+  })
+
+  it('Descartar tira a faixa', async () => {
+    await failed()
+    await press('Descartar')
+    await tick()
+    expect(band()).toBeNull()
+  })
+
+  it('a faixa sobrevive à saída da tela e ainda grava o texto', async () => {
+    await failed()
+    cleanup()
+    render(<SaveFailedBands layout />)
+    expect(band()).not.toBeNull()
+    blog.savePost.mockResolvedValue({ ok: true })
+    await press('Tentar de novo')
+    await tick()
+    expect(EDITORS['blog/[id]'].sent()).toBe('Texto novo')
+    expect(band()).toBeNull()
   })
 })

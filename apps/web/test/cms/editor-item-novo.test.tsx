@@ -73,6 +73,7 @@ vi.mock('@/app/cms/(authed)/blog/_shared/pipeline-search-input', () => ({
 }))
 vi.mock('@/app/cms/(authed)/blog/_shared/series-fields', () => ({ SeriesFields: () => null }))
 
+import { resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-editor'
 import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
 import { NewPostWithPipelineSource } from '@/app/cms/(authed)/blog/new/new-post-with-pipeline-source'
@@ -116,6 +117,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  resetSaveFailures()
   window.sessionStorage.clear()
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -387,7 +389,7 @@ describe('item novo: a criação que lança não trava', () => {
     change(title(), 'Título')
     fireEvent.blur(title())
     await tick()
-    expect(toast.error).toHaveBeenCalledWith("Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.", { id: 'create-failed:post', duration: 10_000, closeButton: true })
+    expect(screen.getByRole('alert').textContent).toBe('Não salvou. Não feche a página.')
     fireEvent.blur(title())
     await tick()
     fireEvent.blur(title())
@@ -396,6 +398,23 @@ describe('item novo: a criação que lança não trava', () => {
     change(body(), 'depois')
     await tick(5000)
     expect(blog.savePost.mock.calls.at(-1)![0]).toBe('p60')
+    expect(screen.queryByText('Não salvou. Não feche a página.')).toBeNull()
+  })
+
+  it.each([
+    ['blog', postNew, () => title(), blog.createPost, { ok: true, postId: 'p61', slug: 's' }],
+    ['newsletter', () => newsletter(null), () => subject(), nl.createEdition, { ok: true, editionId: 'n61' }],
+  ] as const)('%s: "Tentar de novo" cria e a faixa sai', async (_n, view, field, create, answer) => {
+    create.mockRejectedValueOnce(new Error('rede'))
+    create.mockResolvedValue(answer)
+    render(view())
+    change(field(), 'Título')
+    fireEvent.blur(field())
+    await tick()
+    await click('Tentar de novo')
+    await tick()
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Não salvou. Não feche a página.')).toBeNull()
   })
 
   it('newsletter: avisa, e a próxima saída do assunto cria de novo, uma vez só', async () => {
@@ -405,7 +424,7 @@ describe('item novo: a criação que lança não trava', () => {
     change(subject(), 'Assunto')
     fireEvent.blur(subject())
     await tick()
-    expect(toast.error).toHaveBeenCalledWith("Not saved yet. Your text is still on this screen: keep typing to try again, and don't close the page.", { id: 'create-failed:newsletter', duration: 10_000, closeButton: true })
+    expect(screen.getByRole('alert').textContent).toBe('Não salvou. Não feche a página.')
     fireEvent.blur(subject())
     await tick()
     fireEvent.blur(subject())
@@ -747,8 +766,8 @@ describe('blog/new: criação falhada tenta de novo ao continuar escrevendo', ()
     change(body(), 'corpo')
     await tick(60_000)
     expect(blog.createPost).toHaveBeenCalledTimes(2)
-    const ids = vi.mocked(toast.error).mock.calls.map((c) => (c[1] as { id?: string }).id)
-    expect(new Set(ids)).toEqual(new Set(['create-failed:post']))
+    expect(screen.getAllByText('Não salvou. Não feche a página.')).toHaveLength(1)
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('criação em voo e digitar: uma só, e o digitado é gravado', async () => {
