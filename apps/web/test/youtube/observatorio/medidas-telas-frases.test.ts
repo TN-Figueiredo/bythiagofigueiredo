@@ -50,6 +50,7 @@ describe('frases das telas (E5a T1)', () => {
     const notas: Nota[] = [
       { tipo: 'mudanca_de_contagem' }, { tipo: 'ao_vivo_fora', n: 2 }, { tipo: 'fora_do_ar_dentro', n: 1 }, { tipo: 'formato_nao_confirmado_fora', n: 3 },
       { tipo: 'ao_vivo_nao_se_sabe', n: 1 }, { tipo: 'total_de_hoje' }, { tipo: 'so_curtidas' }, { tipo: 'so_comentarios' }, { tipo: 'serie_semanal' }, { tipo: 'agendado_fora', n: 1 },
+      { tipo: 'total_do_canal_recuou', recente: 3, anterior: 0 },
     ]
     for (const n of notas) { const f = fraseDaNota(n); expect(f.length, n.tipo).toBeGreaterThan(10); expect(acharTermoProibido(f), f).toBeNull(); expect(f).not.toMatch(/undefined|NaN/) }
   })

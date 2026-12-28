@@ -74,10 +74,20 @@ export const FRASES: Record<MotivoNaoMedido, (c: ContextoDaFrase, tela?: TelaDeF
 
 const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`
 
+/** Dias em que o total do canal diminuiu, nas duas janelas juntas. */
+export function fraseDoRecuo(r: { recente: number; anterior: number }): string {
+  const dias = r.recente + r.anterior
+  return `O total do canal diminuiu em ${plural(dias, 'dia', 'dias')}, em geral por vídeo que saiu do ar; ${dias === 1 ? 'esse dia fica' : 'esses dias ficam'} fora da conta.`
+}
+
+/** O ganho de uma janela com dias fora da conta é um mínimo. */
+export const comMinimo = (numero: string, recuos: number | undefined): string => (recuos ? `pelo menos ${numero}` : numero)
+
 /** A frase de uma nota que a medida carrega. Textos revistos pelo Logan (17/10). */
 export function fraseDaNota(n: Nota): string {
   switch (n.tipo) {
     case 'mudanca_de_contagem': return `A janela inclui ${dm(MEASURE_RULES.countChange)}, dia em que o YouTube mudou como conta as views.`
+    case 'total_do_canal_recuou': return fraseDoRecuo(n)
     case 'ao_vivo_fora': return `${plural(n.n, 'transmissão', 'transmissões')} ao vivo fora da conta.`
     case 'fora_do_ar_dentro': return `${plural(n.n, 'vídeo', 'vídeos')} fora do ar na conta.`
     case 'formato_nao_confirmado_fora': return `${plural(n.n, 'vídeo', 'vídeos')} de formato não confirmado fora da conta.`

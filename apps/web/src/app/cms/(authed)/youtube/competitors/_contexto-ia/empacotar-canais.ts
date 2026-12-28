@@ -116,7 +116,7 @@ const LINHA = (r: string): Inventario => ({
   [`${r}.agendado`]: CTRL, [`${r}.agendado.*`]: REP,
   [`${r}.direcao.tipo`]: CTRL, [`${r}.direcao.pct`]: REP, [`${r}.direcao.simbolo`]: CTRL, [`${r}.direcao.texto`]: 'numero',
   [`${r}.direcao.ganhoRecente`]: REP, [`${r}.direcao.ganhoAnterior`]: REP, [`${r}.direcao.foraDaEscala`]: APAR, [`${r}.direcao.fracao`]: APAR,
-  [`${r}.direcao.avisoDeContagem`]: REP, [`${r}.direcao.curta`]: REP, [`${r}.direcao.motivo`]: CTRL, [`${r}.direcao.longa`]: 'motivo',
+  [`${r}.direcao.recuo.*`]: REP, [`${r}.direcao.avisoDeContagem`]: REP, [`${r}.direcao.curta`]: REP, [`${r}.direcao.motivo`]: CTRL, [`${r}.direcao.longa`]: 'motivo',
   [`${r}.estado.*`]: CTRL, [`${r}.estado.linha`]: 'base', [`${r}.estado.apoio`]: 'base', [`${r}.estado.quedaLinha`]: 'base', [`${r}.estado.longa`]: REP,
   [`${r}.direcaoNumeros`]: CTRL, [`${r}.direcaoNumeros.recente`]: 'numero', [`${r}.direcaoNumeros.anterior`]: 'numero', [`${r}.subsOculto`]: CTRL,
   [`${r}.valor`]: CTRL, [`${r}.valor.*`]: REP, [`${r}.numero`]: CTRL, [`${r}.numero.*`]: REP, [`${r}.pos`]: CTRL, [`${r}.pos.*`]: REP,
@@ -212,6 +212,9 @@ export const INVENTARIO_CANAIS: Inventario = {
 export const SEM_FOLHA_NA_MATRIZ_CANAIS: readonly string[] = [
   // a nota da segunda medida de "Todos" é sempre null (a nota é do canal, não do formato)
   'list.unranked[].cells.cadence2.nota',
+  // só há recuo quando o total do canal diminuiu na janela; a matriz não tem esse canal
+  'list.ranked[].direcao.recuo.*',
+  'list.unranked[].direcao.recuo.*',
   'list.ranked[].agendado.*',
   'list.unranked[].agendado.*',
   'list.ranked[].valor',

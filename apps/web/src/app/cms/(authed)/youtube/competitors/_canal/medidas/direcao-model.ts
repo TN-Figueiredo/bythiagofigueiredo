@@ -8,7 +8,7 @@ import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import type { Medida } from '@/lib/youtube/observatorio/medidas/tipos'
 import { direcaoExibida, posicaoNaRegua, type SimboloDeDirecao } from '@/lib/youtube/observatorio/medidas-telas/direcao-exibida'
 import { mesmaIdadeExisteEm, quedaExisteEm } from '@/lib/youtube/observatorio/medidas-telas/calendario'
-import { FRASES, classeDoMotivo } from '@/lib/youtube/observatorio/medidas-telas/frases'
+import { FRASES, classeDoMotivo, comMinimo, fraseDoRecuo } from '@/lib/youtube/observatorio/medidas-telas/frases'
 import { progresso } from '@/lib/youtube/observatorio/medidas-telas/progresso'
 import { celulaDeDirecao } from '../../_canais/direcao-model'
 import type { EstadoDaPagina } from './estado-model'
@@ -102,11 +102,11 @@ function linhaDoCanal(e: EntradaDaDirecao): LinhaDeDirecao {
   const c = celulaDeDirecao(m3a, null)
   if (c.tipo === 'nao_carregou') return { estado: 'nao_carregou', ...base, motivo: 'a leitura da direção do canal falhou' }
   if (c.tipo === 'medido') {
-    const aviso = c.avisoDeContagem ? `a janela ainda cruza a mudança de contagem de ${dm(MEASURE_RULES.countChange)}; fica limpa em ${dmy(c.avisoDeContagem.ate)}` : null
+    const aviso = c.avisoDeContagem ? `a janela ainda cruza a mudança de contagem de ${dm(MEASURE_RULES.countChange)}; fica limpa em ${dmy(c.avisoDeContagem.ate)}` : c.recuo ? fraseDoRecuo(c.recuo) : null
     return {
       estado: 'medido', ...base, pct: c.pct, simbolo: c.simbolo, texto: c.texto, foraDaEscala: c.foraDaEscala,
       exato: (c.ganhoRecente - c.ganhoAnterior) / c.ganhoAnterior,
-      base: { tipo: 'views', recente: e.F.num(c.ganhoRecente), anterior: e.F.num(c.ganhoAnterior) }, aviso, dica: null,
+      base: { tipo: 'views', recente: comMinimo(e.F.num(c.ganhoRecente), c.recuo?.recente), anterior: comMinimo(e.F.num(c.ganhoAnterior), c.recuo?.anterior) }, aviso, dica: null,
     }
   }
   if (c.tipo !== 'nao_medido') return { estado: 'hachura', ...base, motivo: 'a direção não se aplica' }

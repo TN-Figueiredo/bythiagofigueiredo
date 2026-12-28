@@ -45,8 +45,14 @@ function bordas(retratos: readonly RetratoDoCanal[]): Bordas | null {
 
 type Falha = { motivo: 'sem_registro_recente' | 'pouco_registro' | 'sem_registro_na_borda'; desde?: string; n?: number; fechaEm?: string }
 
-/** Acha os `k + 1` retratos D, D−28, ..., D−28k, ou diz por que não dá. */
-function pontos(retratos: readonly RetratoDoCanal[], hojeSP: string, k: number): { d: string; v: number[] } | Falha {
+/** O ganho de uma janela: a soma dos dias em que o total subiu, e quantos registros recuaram. */
+interface GanhoDaJanela { ganho: number; recuos: number }
+
+/**
+ * O ganho das `k` janelas de 28 dias, da mais recente à mais antiga, ou diz por que não dá. Soma registro a registro, só as altas: subtrair
+ * o total das bordas contava como queda as views de vídeo que saiu do ar (Nômade Raiz, 12/2026: 9 vídeos, −86% em vez de −15%).
+ */
+function ganhosPorJanela(retratos: readonly RetratoDoCanal[], hojeSP: string, k: number): { d: string; g: GanhoDaJanela[] } | Falha {
   const b = bordas(retratos)
   if (!b || b.d < somaDias(hojeSP, -MEASURE_RULES.direction.staleDays)) return { motivo: 'sem_registro_recente' }
   const passo = MEASURE_RULES.direction.windowDays
@@ -56,28 +62,39 @@ function pontos(retratos: readonly RetratoDoCanal[], hojeSP: string, k: number):
     const n = Math.round((Date.parse(b.d) - Date.parse(b.primeiro)) / 86_400_000)
     return { motivo: 'pouco_registro', n, fechaEm: somaDias(b.primeiro, passo * k) }
   }
-  const v: number[] = []
-  for (let j = 0; j <= k; j++) {
-    const dia = somaDias(b.d, -passo * j)
-    const x = b.views.get(dia)
-    if (x === undefined) return { motivo: 'sem_registro_na_borda', desde: dia }
-    v.push(x)
-  }
-  return { d: b.d, v }
+  const bordasDasJanelas = Array.from({ length: k + 1 }, (_, j) => somaDias(b.d, -passo * j))
+  const semBorda = bordasDasJanelas.find(dia => !b.views.has(dia))
+  if (semBorda !== undefined) return { motivo: 'sem_registro_na_borda', desde: semBorda }
+  const dias = [...b.views].sort(([x], [y]) => (x < y ? -1 : 1))
+  const g = bordasDasJanelas.slice(0, -1).map((ate, j) => {
+    const de = bordasDasJanelas[j + 1]!
+    const soma: GanhoDaJanela = { ganho: 0, recuos: 0 }
+    dias.forEach(([dia, views], i) => {
+      if (dia <= de || dia > ate) return
+      const delta = views - dias[i - 1]![1]
+      if (delta < 0) soma.recuos++
+      else soma.ganho += delta
+    })
+    return soma
+  })
+  return { d: b.d, g }
 }
 
-const ehFalha = (x: { d: string; v: number[] } | Falha): x is Falha => 'motivo' in x
+const ehFalha = (x: { d: string; g: GanhoDaJanela[] } | Falha): x is Falha => 'motivo' in x
+/** Só recuos na janela: não sobrou alta nenhuma para medir. */
+const soRecuou = (g: GanhoDaJanela): boolean => g.recuos > 0 && g.ganho === 0
 
 export function direcaoDoCanalInteiro(retratos: readonly RetratoDoCanal[], hojeSP: string): Medida<ValorDirecaoCanal> {
-  const p = pontos(retratos, hojeSP, 2)
+  const p = ganhosPorJanela(retratos, hojeSP, 2)
   if (ehFalha(p)) return naoMedido(p.motivo, { ...(p.desde ? { desde: p.desde } : {}), ...(p.n != null ? { n: p.n } : {}), ...(p.fechaEm ? { fechaEm: p.fechaEm } : {}) })
-  const [v0, v1, v2] = p.v as [number, number, number]
-  const ganhoRecente = v0 - v1, ganhoAnterior = v1 - v2
-  if (ganhoRecente < 0 || ganhoAnterior < 0) return naoMedido('contagem_recuou')
+  const [recente, anterior] = p.g as [GanhoDaJanela, GanhoDaJanela]
+  if (soRecuou(recente) || soRecuou(anterior)) return naoMedido('contagem_recuou')
+  const ganhoRecente = recente.ganho, ganhoAnterior = anterior.ganho
   if (ganhoAnterior === 0) return naoMedido('base_zero')
   const de = somaDias(p.d, -2 * MEASURE_RULES.direction.windowDays)
   const variacao = ganhoRecente / ganhoAnterior - 1
   const notas: Nota[] = cruzaMudancaDeContagem(de, p.d) ? [{ tipo: 'mudanca_de_contagem' }] : []
+  if (recente.recuos + anterior.recuos > 0) notas.push({ tipo: 'total_do_canal_recuou', recente: recente.recuos, anterior: anterior.recuos })
   return medido({ variacao, direcao: direcaoDe(variacao), ganhoRecente, ganhoAnterior }, 3, { de, ate: p.d, dias: 2 * MEASURE_RULES.direction.windowDays }, notas)
 }
 
@@ -85,12 +102,13 @@ export function direcaoDoCanalInteiro(retratos: readonly RetratoDoCanal[], hojeS
 export function variacoesDoCanal(retratos: readonly RetratoDoCanal[], hojeSP: string, janelas: number): Medida<{ variacoes: number[] }> {
   const passo = MEASURE_RULES.direction.windowDays
   const k = janelas + 1
-  const p = pontos(retratos, hojeSP, k)
+  const p = ganhosPorJanela(retratos, hojeSP, k)
   if (ehFalha(p)) return naoMedido(p.motivo, { ...(p.desde ? { desde: p.desde } : {}), ...(p.n != null ? { n: p.n } : {}), ...(p.fechaEm ? { fechaEm: p.fechaEm } : {}) })
   const de = somaDias(p.d, -passo * k)
   if (cruzaMudancaDeContagem(de, p.d)) return naoMedido('janela_cruza_mudanca_de_contagem')
-  const ganhos = p.v.slice(0, -1).map((x, j) => x - p.v[j + 1]!)
-  if (ganhos.some(g => g < 0)) return naoMedido('contagem_recuou')
+  // Com recuo o ganho é um mínimo: não basta para afirmar que o canal está em queda.
+  if (p.g.some(g => g.recuos > 0)) return naoMedido('contagem_recuou')
+  const ganhos = p.g.map(g => g.ganho)
   const variacoes: number[] = []
   for (let j = 0; j < janelas; j++) {
     if (ganhos[j + 1] === 0) return naoMedido('base_zero')

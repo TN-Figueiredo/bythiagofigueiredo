@@ -5,6 +5,7 @@ import { ReguaDirecao } from '../_chrome/medidas/regua-direcao'
 import { EstadoDoCanal } from '../_chrome/medidas/estado-canal'
 import { NaoMedido } from '../_chrome/medidas/marcas'
 import { PastilhaAusencia } from '../_chrome/ausencia/pastilhas'
+import { comMinimo } from '@/lib/youtube/observatorio/medidas-telas/frases'
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 const JANELA = MEASURE_RULES.direction.windowDays
 
@@ -20,8 +21,8 @@ export function DirecaoCell({ r, cartao = false }: { r: CanaisRow; cartao?: bool
       <ReguaDirecao limite={50} pct={d.pct} foraDaEscala={d.foraDaEscala} exato={exato} />
       {n ? (
         <span className="obs-cn-dir-n num">
-          <span aria-hidden="true">{n.recente} × {n.anterior}</span>
-          <span className="obs-md-sr">{n.recente} views nos últimos {JANELA} dias, contra {n.anterior} nos {JANELA} anteriores ({PALAVRA_DA_DIRECAO[d.simbolo]})</span>
+          <span aria-hidden="true">{d.recuo?.recente ? '≥ ' : ''}{n.recente} × {d.recuo?.anterior ? '≥ ' : ''}{n.anterior}</span>
+          <span className="obs-md-sr">{comMinimo(n.recente, d.recuo?.recente)} views nos últimos {JANELA} dias, contra {comMinimo(n.anterior, d.recuo?.anterior)} nos {JANELA} anteriores ({PALAVRA_DA_DIRECAO[d.simbolo]})</span>
         </span>
       ) : null}
     </div>

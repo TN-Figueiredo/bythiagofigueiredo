@@ -60,6 +60,23 @@ describe('M3 a: direção do canal inteiro', () => {
     const rs = [{ dia: somaDias(HOJE, -56), views: 1000 }, { dia: somaDias(HOJE, -28), views: 900 }, { dia: HOJE, views: 2000 }]
     expect(direcaoDoCanalInteiro(rs, HOJE)).toMatchObject({ motivo: 'contagem_recuou' })
   })
+  it('vídeo que sai do ar no meio da janela não vira queda: só as altas somam, e a nota diz os dias', () => {
+    // 1.000 por dia nos 56 dias; no dia D−10 o total perde 500.000 (vídeos fora do ar)
+    const rs = retratos(HOJE, 57, i => 2_000_000 - i * 1000 - (i <= 10 ? 500_000 : 0))
+    const r = direcaoDoCanalInteiro(rs, HOJE)
+    expect(r).toMatchObject({ estado: 'medido', valor: { ganhoRecente: 27_000, ganhoAnterior: 28_000, direcao: 'igual' } })
+    expect(r.notas).toContainEqual({ tipo: 'total_do_canal_recuou', recente: 1, anterior: 0 })
+  })
+  it('perda na janela anterior também sai da conta; sem perda não há nota', () => {
+    const r = direcaoDoCanalInteiro(retratos(HOJE, 57, i => 2_000_000 - i * 1000 - (i <= 40 ? 20_000 : 0)), HOJE)
+    expect(r).toMatchObject({ estado: 'medido', valor: { ganhoRecente: 28_000, ganhoAnterior: 27_000 } })
+    expect(r.notas).toContainEqual({ tipo: 'total_do_canal_recuou', recente: 0, anterior: 1 })
+    expect(direcaoDoCanalInteiro(retratos(HOJE, 57, i => 2_000_000 - i * 1000), HOJE).notas.some(n => n.tipo === 'total_do_canal_recuou')).toBe(false)
+  })
+  it('perda maior que o ganho da janela: mede as altas em vez de desistir', () => {
+    const r = direcaoDoCanalInteiro(retratos(HOJE, 57, i => 2_000_000 - i * 1000 - (i <= 3 ? 900_000 : 0)), HOJE)
+    expect(r).toMatchObject({ estado: 'medido', valor: { ganhoRecente: 27_000 } })
+  })
   it('último retrato de anteontem: sem_registro_recente; de ontem mede', () => {
     const base = (fim: string) => [{ dia: somaDias(fim, -56), views: 1000 }, { dia: somaDias(fim, -28), views: 1100 }, { dia: fim, views: 1230 }]
     expect(direcaoDoCanalInteiro(base(somaDias(HOJE, -2)), HOJE)).toMatchObject({ motivo: 'sem_registro_recente' })
@@ -182,6 +199,11 @@ describe('M8: estado do canal', () => {
     const antiga = quedaDe(FIM, [729_000, 810_000, -900_000, 1_000_000])
     expect(antiga.queda).toMatchObject({ estado: 'nao_medido', motivo: 'contagem_recuou' })
     expect(antiga.estado).toBe('ativo')
+  })
+  it('queda: um recuo no meio de uma janela já impede de afirmar em_queda, mesmo com saldo positivo', () => {
+    const rs = retratos(FIM, 113, i => 9_000_000 - i * 1000 - (i <= 5 ? 10_000 : 0))
+    const r = estadoDoCanal({ ...base, retratos: rs, hojeSP: somaDias(FIM, 1) })
+    expect(r.queda).toMatchObject({ estado: 'nao_medido', motivo: 'contagem_recuou' })
   })
   it('queda: ganho zero na janela anterior é base_zero, nunca Infinity nem NaN', () => {
     for (const g of [[729_000, 810_000, 900_000, 0], [729_000, 810_000, 0, 1_000_000], [729_000, 0, 900_000, 1_000_000]]) {

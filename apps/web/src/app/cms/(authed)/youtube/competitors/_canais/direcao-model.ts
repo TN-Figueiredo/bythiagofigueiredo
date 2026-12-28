@@ -11,6 +11,8 @@ export type CelulaDeDirecao =
   | {
     tipo: 'medido'; pct: number; simbolo: SimboloDeDirecao; texto: string; ganhoRecente: number; ganhoAnterior: number
     foraDaEscala: 'acima' | 'abaixo' | null; fracao: number; avisoDeContagem: { ate: string } | null
+    /** Registros em que o total do canal diminuiu, por janela: os ganhos são mínimos. Ausente = nenhum. */
+    recuo?: { recente: number; anterior: number }
   }
   | { tipo: 'nao_medido'; motivo: MotivoNaoMedido; curta: string; longa: string; fechaEm?: string; n?: number }
   | { tipo: 'nao_carregou'; motivo: MotivoNaoMedido }
@@ -46,9 +48,11 @@ export function celulaDeDirecao(
   if (pct === null) return { tipo: 'nao_medido', motivo: 'base_zero', curta: FRASE_SEM_VIEWS, longa: FRASES.base_zero({}).longa }
   const x = direcaoExibida(pct / 100)
   const reg = posicaoNaRegua(pct, 50, (ganhoRecente - ganhoAnterior) / ganhoAnterior)
+  const recuo = m3a.notas.find(n => n.tipo === 'total_do_canal_recuou')
   return {
     tipo: 'medido', pct, simbolo: x.simbolo, texto: x.texto, ganhoRecente, ganhoAnterior,
     foraDaEscala: reg.foraDaEscala, fracao: reg.fracao, avisoDeContagem: avisoDeContagem(m3a.janela),
+    ...(recuo ? { recuo: { recente: recuo.recente, anterior: recuo.anterior } } : {}),
   }
 }
 

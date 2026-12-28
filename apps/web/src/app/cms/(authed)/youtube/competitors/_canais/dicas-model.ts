@@ -1,6 +1,7 @@
 // A5 2ª leva: os textos das dicas por célula (REVISAO-LOGAN-R3.md, mockup 17). Puro.
 import type { GrowthCell } from './view-model'
 import type { CelulaDeDirecao } from './direcao-model'
+import { comMinimo, fraseDoRecuo } from '@/lib/youtube/observatorio/medidas-telas/frases'
 
 export interface Escrita {
   num: (n: number) => string
@@ -93,9 +94,10 @@ export function dicaDirecao(d: CelulaDeDirecao, numeros: { recente: string; ante
     return d.longa
   }
   if (!numeros) return null
-  const base = `Últimos ${JANELA_DIRECAO} dias: ${numeros.recente} views. ${JANELA_DIRECAO} dias anteriores: ${numeros.anterior}.`
-  const p = Math.abs(d.pct)
-  if (d.simbolo === 'sobe') return `${base} Subiu ${p}%.`
-  if (d.simbolo === 'desce') return `${base} Caiu ${p}%.`
-  return `${base} Variou ${sinal(d.pct)}${p}%. Até 10% para cima ou para baixo conta como sem mudança.`
+  const base = `Últimos ${JANELA_DIRECAO} dias: ${comMinimo(numeros.recente, d.recuo?.recente)} views. ${JANELA_DIRECAO} dias anteriores: ${comMinimo(numeros.anterior, d.recuo?.anterior)}.`
+  const p = `${d.recuo ? 'cerca de ' : ''}${d.simbolo === 'sobe' || d.simbolo === 'desce' ? '' : sinal(d.pct)}${Math.abs(d.pct)}%`
+  const fim = d.recuo ? ` ${fraseDoRecuo(d.recuo)}` : ''
+  if (d.simbolo === 'sobe') return `${base} Subiu ${p}.${fim}`
+  if (d.simbolo === 'desce') return `${base} Caiu ${p}.${fim}`
+  return `${base} Variou ${p}. Até 10% para cima ou para baixo conta como sem mudança.${fim}`
 }

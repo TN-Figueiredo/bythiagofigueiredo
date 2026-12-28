@@ -66,6 +66,10 @@ describe('dicas à letra', () => {
   it('Direção', () => {
     const med = { tipo: 'medido', pct: 18, simbolo: 'sobe', texto: '', ganhoRecente: 0, ganhoAnterior: 0, foraDaEscala: null, fracao: 0, avisoDeContagem: null } as const
     expect(dicaDirecao(med as never, { recente: '118 mil', anterior: '100 mil' }, e)).toBe('Últimos 28 dias: 118 mil views. 28 dias anteriores: 100 mil. Subiu 18%.')
+    expect(dicaDirecao({ ...med, pct: -15, simbolo: 'desce', recuo: { recente: 3, anterior: 0 } } as never, { recente: '13,1 mi', anterior: '15,3 mi' }, e))
+      .toBe('Últimos 28 dias: pelo menos 13,1 mi views. 28 dias anteriores: 15,3 mi. Caiu cerca de 15%. O total do canal diminuiu em 3 dias, em geral por vídeo que saiu do ar; esses dias ficam fora da conta.')
+    expect(dicaDirecao({ ...med, recuo: { recente: 0, anterior: 1 } } as never, { recente: '118 mil', anterior: '100 mil' }, e))
+      .toBe('Últimos 28 dias: 118 mil views. 28 dias anteriores: pelo menos 100 mil. Subiu cerca de 18%. O total do canal diminuiu em 1 dia, em geral por vídeo que saiu do ar; esse dia fica fora da conta.')
     expect(dicaDirecao({ tipo: 'canal_proprio', curta: '', longa: '' }, null, e)).toBe('Esta coluna não mede a Direção do seu canal. Sem data prevista.')
     // sem mudança (Logan 6): o literal de `simbolo` é o de `SimboloDeDirecao` para "estável" (ler direcao-model.ts); `pct` dentro de ±10
     expect(dicaDirecao({ ...med, pct: -4, simbolo: 'estavel' } as never, { recente: '96 mil', anterior: '100 mil' }, e)).toBe('Últimos 28 dias: 96 mil views. 28 dias anteriores: 100 mil. Variou −4%. Até 10% para cima ou para baixo conta como sem mudança.')
