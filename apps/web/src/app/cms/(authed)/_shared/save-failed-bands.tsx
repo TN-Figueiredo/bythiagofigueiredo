@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { patchSaveFailure, useSaveFailures, type SaveFailure } from './save-failed'
 import './save-failed.css'
@@ -44,6 +44,17 @@ export function SaveFailedBands({ layout = false, reload = reloadPage }: Props) 
 
 function Band({ failure, reload }: { failure: SaveFailure; reload: () => void }) {
   const [asking, setAsking] = useState(false)
+  const reloadRef = useRef<HTMLButtonElement>(null)
+  const closeQuestion = () => { setAsking(false); reloadRef.current?.focus() }
+
+  function onQuestionKey(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape') { e.stopPropagation(); closeQuestion() }
+    if (e.key !== 'Tab') return
+    e.preventDefault()
+    // Dois botões: Tab e Shift+Tab vão ao outro.
+    const other = [...e.currentTarget.querySelectorAll('button')].find((b) => b !== document.activeElement)
+    other?.focus()
+  }
   const { id, retry, movedText, detail, busy, copied, retried } = failure
   const moved = movedText !== undefined
 
@@ -79,7 +90,7 @@ function Band({ failure, reload }: { failure: SaveFailure; reload: () => void })
         {moved ? (
           <>
             {movedText && <button type="button" className="save-failed-btn go" onClick={() => { void copy() }}>{copied ? 'Copiado' : 'Copiar texto'}</button>}
-            <button type="button" className="save-failed-btn" onClick={() => (copied ? reload() : setAsking(true))}>Recarregar</button>
+            <button ref={reloadRef} type="button" className="save-failed-btn" onClick={() => (copied ? reload() : setAsking(true))}>Recarregar</button>
           </>
         ) : retry && (
           <button type="button" className="save-failed-btn go" disabled={busy} onClick={() => { void tryAgain() }}>Tentar de novo</button>
@@ -87,10 +98,10 @@ function Band({ failure, reload }: { failure: SaveFailure; reload: () => void })
       </span>
       {asking && (
         <div className="save-failed-veil">
-          <div className="save-failed-dialog" role="alertdialog" aria-label="Recarregar apaga o que está só nesta tela.">
+          <div className="save-failed-dialog" role="alertdialog" aria-modal="true" onKeyDown={onQuestionKey} aria-label="Recarregar apaga o que está só nesta tela.">
             <p>Recarregar apaga o que está só nesta tela.</p>
             <span className="save-failed-actions">
-              <button type="button" autoFocus className="save-failed-btn go" onClick={() => setAsking(false)}>Cancelar</button>
+              <button type="button" autoFocus className="save-failed-btn go" onClick={closeQuestion}>Cancelar</button>
               <button type="button" className="save-failed-btn" onClick={reload}>Recarregar</button>
             </span>
           </div>

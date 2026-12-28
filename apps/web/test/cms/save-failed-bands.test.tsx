@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Failed saves stay at the top of the screen until the text is saved. */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, renderHook, screen, act, cleanup, fireEvent } from '@testing-library/react'
+import { render, renderHook, screen, within, act, cleanup, fireEvent } from '@testing-library/react'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
-import { saveFailed, clearSaveFailed, resetSaveFailures, orphanSaveFailure, useHoldSaveIds } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, resetSaveFailures, orphanSaveFailure, toCopyText, useHoldSaveIds } from '@/app/cms/(authed)/_shared/save-failed'
 
 const MSG = 'Não salvou. Não feche a página.'
 const retryBtn = () => screen.getByRole('button', { name: 'Tentar de novo' }) as HTMLButtonElement
@@ -61,6 +61,29 @@ describe('save failed bands', () => {
     expect(screen.getByText('Texto copiado. Agora pode recarregar.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Recarregar' }))
     expect(reload).toHaveBeenCalled()
+  })
+
+  it('the reload question holds the keyboard, closes with Esc and gives the focus back', () => {
+    render(<><SaveFailedBands /><button type="button">atrás</button></>)
+    act(() => saveFailed('a', { movedText: 'x' }))
+    const reloadBtn = screen.getByRole('button', { name: 'Recarregar' })
+    reloadBtn.focus()
+    fireEvent.click(reloadBtn)
+    const box = screen.getByRole('alertdialog')
+    const [cancel, confirm] = within(box).getAllByRole('button') as [HTMLElement, HTMLElement]
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(confirm)
+    fireEvent.keyDown(confirm, { key: 'Tab' })
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.keyDown(cancel, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(reloadBtn)
+  })
+
+  it('copies typed angle brackets as they are, and drops real markup', () => {
+    expect(toCopyText('a <meu> "x" < b')).toBe('a <meu> "x" < b')
+    expect(toCopyText('<p>um</p><p>dois</p>')).toBe('um\n\ndois')
   })
 
   const MOVED = 'Não salvou: mudou em outro lugar. Copie antes de recarregar.'

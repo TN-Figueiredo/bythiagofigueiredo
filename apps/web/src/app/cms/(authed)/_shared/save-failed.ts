@@ -73,7 +73,8 @@ export function htmlToPlainText(html: string): string {
 
 /** O mesmo para um valor qualquer: texto, lista ou o conteúdo estruturado de uma seção. */
 export function toCopyText(value: unknown): string {
-  if (typeof value === 'string') return /<\/?[a-z][^>]*>/i.test(value) ? htmlToPlainText(value) : value
+  // Só o que o editor gera conta como marcação: `<meu>` digitado fica como está.
+  if (typeof value === 'string') return /<\/(p|h[1-6]|ul|ol|li|blockquote|pre|div|table)>|<br\s*\/?>/i.test(value) ? htmlToPlainText(value) : value
   if (typeof value === 'number') return String(value)
   if (!value || typeof value !== 'object') return ''
   // `id` e `type` são estrutura, não texto de ninguém.

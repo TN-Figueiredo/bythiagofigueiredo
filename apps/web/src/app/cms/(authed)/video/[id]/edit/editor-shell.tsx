@@ -1,6 +1,5 @@
 'use client'
 
-import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { toast } from 'sonner'
@@ -333,7 +332,6 @@ export function EditorShell() {
             <CheckCircle size={15} /> <span><b>Publicado · no ar.</b> Edições limitadas — para mudar algo, peça ao <b>Cowork</b> ou despublique.</span>
           </div>
         )}
-        <SaveFailedBands />
       </div>
       <div role="main" style={{ flex: 1, minHeight: 0 }}>
         <StageBody />

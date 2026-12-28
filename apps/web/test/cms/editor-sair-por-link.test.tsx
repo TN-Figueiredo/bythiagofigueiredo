@@ -388,14 +388,14 @@ describe('video: sair por link', () => {
   async function openVideo(edit = true) {
     const ideia = { title: 'Antigo', direction: '', siblings: [], logline: '', angles: '', framework: '' }
     const view = render(
-      <VideoEditorClient
+      <><SaveFailedBands layout /><VideoEditorClient
         initialState={{
           itemId: 'vid-1', code: 'V-A07', siteId: 's1', stage: 'idea', version: 1, primaryLang: 'pt',
           activeLang: 'pt', activeStage: 'ideia', focus: false, notes: false,
           recordingOpen: false, handoffOpen: false, coworkOpen: false,
         }}
         initial={{ ideia: { pt: ideia, en: ideia }, roteiro: { pt: null, en: null }, pillar: undefined, durationRange: undefined } as never}
-      />,
+      /></>,
     )
     await settle()
     if (edit) await act(async () => { fireEvent.click(screen.getByTitle(/clique para editar/)) })
@@ -703,14 +703,14 @@ describe('video: faixa do título', () => {
   async function openVideo() {
     const ideia = { title: 'Antigo', direction: '', siblings: [], logline: '', angles: '', framework: '' }
     const view = render(
-      <VideoEditorClient
+      <><SaveFailedBands layout /><VideoEditorClient
         initialState={{
           itemId: 'vid-1', code: 'V-A07', siteId: 's1', stage: 'idea', version: 1, primaryLang: 'pt',
           activeLang: 'pt', activeStage: 'ideia', focus: false, notes: false,
           recordingOpen: false, handoffOpen: false, coworkOpen: false,
         }}
         initial={{ ideia: { pt: ideia, en: ideia }, roteiro: { pt: null, en: null }, pillar: undefined, durationRange: undefined } as never}
-      />,
+      /></>,
     )
     await settle()
     await act(async () => { fireEvent.click(screen.getByTitle(/clique para editar/)) })
