@@ -62,7 +62,7 @@ export async function HomePage({ locale, siteId, action }: Props) {
 
   const blogPosts = selectBlogPosts(latest, featured)
   const ytVideos = selectYouTubeVideos(videos, pick)
-  const igPosts = selectInstagramPosts(instagram.posts, new Date())
+  const igPosts = selectInstagramPosts(instagram.posts)
 
   const form = (variant: 'hero' | 'close') => (
     <HomeSubscribeForm
@@ -80,9 +80,9 @@ export async function HomePage({ locale, siteId, action }: Props) {
     <main id="main-content" className="hm-page">
       <HomeHero locale={locale} t={t} newsletter={primary} letter={letter} form={form('hero')} />
       <HomeFeatured post={featured} video={pick} channel={channel} locale={locale} t={t} />
+      <HomeInstagram posts={igPosts} profileUrl={instagram.profileUrl} locale={locale} t={t} />
       <HomeBlog posts={blogPosts} locale={locale} t={t} />
       <HomeYouTube videos={ytVideos} channel={channel} locale={locale} t={t} />
-      <HomeInstagram posts={igPosts} profileUrl={instagram.profileUrl} locale={locale} t={t} />
       {status !== 'paused' ? <HomeClose t={t} form={form('close')} /> : null}
     </main>
   )

@@ -30,6 +30,8 @@ export function HomeInstagram({ posts, profileUrl, locale, t }: Props) {
         <div className="hm-ig-polas">
           {shown.map((p, i) => {
             const date = formatHomeDate(p.igTimestamp, locale)
+            // As legendas são em português: no site em inglês ficam só a foto e a data.
+            const caption = locale === 'pt-BR' ? p.caption : null
             return (
               <a
                 key={p.id}
@@ -42,7 +44,7 @@ export function HomeInstagram({ posts, profileUrl, locale, t }: Props) {
                 <span className="hm-ig-ph">
                   <CoverImage src={p.cachedImageUrl} sizes="(min-width: 761px) 186px, 45vw" loading="lazy" />
                 </span>
-                {p.caption && <p className="hm-ig-cap" lang="pt-BR">{p.caption}</p>}
+                {caption ? <p className="hm-ig-cap">{caption}</p> : <span className="hm-sr">{t['home.v2.ig.title']} </span>}
                 {date && <time className="hm-ig-date" dateTime={p.igTimestamp}>{date}</time>}
               </a>
             )

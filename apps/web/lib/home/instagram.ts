@@ -21,7 +21,7 @@ export function profileUrlFromHandle(handle: string): string | null {
   return 'https://instagram.com/' + encodeURIComponent(username)
 }
 
-/** 50 = teto de posts que o leitor lê: a regra dos 60 dias olha o post mais novo do banco. */
+/** 50 = teto de posts que o leitor lê: a home escolhe os mais recentes com foto entre todos. */
 export async function getHomeInstagram(
   siteId: string,
   locale: string,

@@ -25,10 +25,15 @@ describe('HomeInstagram', () => {
     expect(cards[3]!.classList.contains('hm-ig-pola--extra')).toBe(false)
     expect(cards[0]!.getAttribute('href')).toBe('https://instagram.com/p/1')
   })
-  it('legenda com lang="pt-BR" e sem "…" digitado', () => {
+  it('EN: sem a legenda em português; o link ainda tem nome e data', () => {
     const { container } = render(<HomeInstagram posts={five} profileUrl={null} locale="en" t={t} />)
+    expect(container.querySelector('.hm-ig-cap')).toBeNull()
+    expect(container.querySelector('.hm-ig-pola')!.textContent).toBe('On Instagram Nov 20, 2026')
+  })
+  it('PT: legenda sem "…" digitado', () => {
+    const { container } = render(<HomeInstagram posts={five} profileUrl={null} locale="pt-BR" t={t} />)
     const p = container.querySelector('.hm-ig-cap')!
-    expect(p.getAttribute('lang')).toBe('pt-BR')
+    expect(p.textContent).toBe('legenda 1')
     expect(container.textContent).not.toContain('…')
   })
   it('perfil: link com o CTA; sem perfil, sem link', () => {

@@ -73,22 +73,22 @@ describe('HomePage', () => {
     expect(await render()).toMatch(/<main[^>]*id="main-content"/)
   })
 
-  it('ordem: topo, destaque, blog, YouTube, Instagram, fecho', async () => {
+  it('ordem: topo, destaque, Instagram, blog, YouTube, fecho', async () => {
     const html = await render()
-    const idx = ['hm-hero"', 'id="destaque"', 'id="posts"', 'id="youtube"', 'id="instagram"', 'hm-close"'].map((s) => html.indexOf(s))
+    const idx = ['hm-hero"', 'id="destaque"', 'id="instagram"', 'id="posts"', 'id="youtube"', 'hm-close"'].map((s) => html.indexOf(s))
     expect(idx.every((i) => i >= 0), JSON.stringify(idx)).toBe(true)
     expect([...idx].sort((a, b) => a - b)).toEqual(idx)
   })
 
   it('a faixa do YouTube mostra 3 cartões (4 lidos, o pick sai)', async () => {
     const html = await render()
-    const sec = html.slice(html.indexOf('id="youtube"'), html.indexOf('id="instagram"'))
+    const sec = html.slice(html.indexOf('id="youtube"'), html.indexOf('hm-close"'))
     expect(sec.match(/class="hm-yt-card/g)?.length ?? 0).toBe(3)
     expect(m.getHomeVideos).toHaveBeenCalledWith('s1', 'pt-BR', 4)
     expect(sec).not.toContain('Video 1<')
   })
 
-  it('EN de produção (1 post, 0 vídeo, Instagram de 92 dias): só topo, destaque e fecho', async () => {
+  it('EN de produção (1 post, 0 vídeo, Instagram de 92 dias): topo, destaque, Instagram e fecho', async () => {
     m.getFeaturedPost.mockResolvedValue(post(0))
     m.getLatestPosts.mockResolvedValue([post(0)])
     m.getWeeklyPick.mockResolvedValue(null)
@@ -100,8 +100,8 @@ describe('HomePage', () => {
     expect(html).toContain('hm-close"')
     expect(html).not.toContain('id="posts"')
     expect(html).not.toContain('id="youtube"')
-    expect(html).not.toContain('id="instagram"')
-    expect(h2s(html)).toHaveLength(2) // destaque + fecho
+    expect(html).toContain('id="instagram"')
+    expect(h2s(html)).toHaveLength(3) // destaque + Instagram + fecho
   })
 
   it('leitor de posts que falha (guard → []) não derruba a página', async () => {
