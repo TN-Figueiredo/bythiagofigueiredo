@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { PipelineItemDetail } from '@/app/cms/(authed)/pipeline/_components/pipeline-item-detail'
 import { PipelineBodyEditor } from '@/app/cms/(authed)/pipeline/_components/pipeline-body-editor'
 import { useItemWriter } from '@/app/cms/(authed)/pipeline/_components/use-item-writer'
+import { useSaveFailures, resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 import { useSection } from '@/app/cms/(authed)/pipeline/_components/detail/use-section'
 
 const h = vi.hoisted(() => ({ update: vi.fn(), get: vi.fn(), checklist: vi.fn(), advance: vi.fn(), retreat: vi.fn(), archive: vi.fn(), restore: vi.fn(), push: vi.fn() }))
@@ -45,8 +46,14 @@ const body = () => render(<PipelineBodyEditor itemId="a" version={1} initialCont
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
-const errorIds = () => vi.mocked(toast.error).mock.calls.map((c) => (c[1] as { id?: string } | undefined)?.id)
-const messages = () => vi.mocked(toast.error).mock.calls.map((c) => String(c[0]))
+// Texto não salvo fica na loja da faixa (sai quando salva); as ações do item seguem em toast.
+const unsaved = () => renderHook(() => useSaveFailures()).result.current
+const unsavedIds = () => unsaved().map((f) => f.id)
+const errorIds = () => [...unsavedIds(), ...vi.mocked(toast.error).mock.calls.map((c) => (c[1] as { id?: string } | undefined)?.id)]
+const messages = () => [
+  ...vi.mocked(toast.error).mock.calls.map((c) => String(c[0])),
+  ...unsaved().map((f) => (f.movedText === undefined ? 'Não salvou' : 'mudou em outro lugar')),
+]
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
@@ -63,6 +70,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup()
   await act(() => vi.runOnlyPendingTimersAsync())
+  act(() => resetSaveFailures())
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -77,7 +85,7 @@ describe('1. exceção ao gravar avisa e a próxima funciona', () => {
     type('Hook do conteudo', 'ab')
     await wait(600)
     expect(h.update).toHaveBeenLastCalledWith('a', 1, { hook: 'ab' })
-    expect(toast.dismiss).toHaveBeenCalledWith('save-failed:item:a:hook')
+    expect(unsavedIds()).toEqual([])
   })
 
   it('idioma e checklist', async () => {
@@ -101,7 +109,7 @@ describe('1. exceção ao gravar avisa e a próxima funciona', () => {
     expect(errorIds()).toContain('save-failed:body:a')
     type('Body content editor', 'xy')
     await wait(2100)
-    expect(toast.dismiss).toHaveBeenCalledWith('save-failed:body:a')
+    expect(unsavedIds()).toEqual([])
   })
 
   it('seção', async () => {
@@ -123,7 +131,7 @@ describe('2. conflito de versão', () => {
     await wait(600)
     expect(h.update.mock.calls).toEqual([['a', 1, { hook: 'novo' }], ['a', 5, { hook: 'novo' }]])
     expect(field('Sinopse').value).toBe('de fora')
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(messages()).toEqual([])
   })
 
   it('campo mudou lá fora: não sobrescreve, avisa e o texto fica; digitar mais também não', async () => {
@@ -307,7 +315,7 @@ describe('revisão: I1 a I5', () => {
     await click(/Avancar/)
     await click(/Avancar/)
     expect(h.advance.mock.calls).toEqual([['a', 1], ['a', 2]])
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(messages()).toEqual([])
   })
 
   it('I4: restaurar traz o item e a versão novos', async () => {
@@ -326,7 +334,7 @@ describe('revisão: I1 a I5', () => {
     type('Hook do conteudo', '')
     await wait(600)
     expect(h.update).toHaveBeenCalledWith('a', 1, { hook: '' })
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(messages()).toEqual([])
   })
 })
 
@@ -416,7 +424,7 @@ describe('clique repetido nos botões de etapa', () => {
     detail()
     await together(/Avancar/, /Avancar/)
     expect(h.advance.mock.calls).toEqual([['a', 1]])
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(messages()).toEqual([])
   })
 
   it.each([[[/Avancar/, /Recuar/]], [[/Recuar/, /Avancar/]]])('avançar e recuar no mesmo tick = um envio (%s)', async (names) => {

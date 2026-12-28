@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-/** A failed save stays 10 s, one per item, and leaves when that item saves. */
+/** A failed text save stays on screen, one per item, and leaves only when that item saves. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, cleanup, fireEvent } from '@testing-library/react'
 import { readdirSync, readFileSync } from 'fs'
 import path from 'path'
 import { toast } from 'sonner'
 import { CmsToaster } from '@/app/cms/(authed)/_shared/cms-toaster'
+import { resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 import { PipelineBodyEditor } from '@/app/cms/(authed)/pipeline/_components/pipeline-body-editor'
 
 const save = vi.hoisted(() => vi.fn())
@@ -15,8 +16,8 @@ vi.mock('@/app/cms/(authed)/pipeline/actions', () => ({
   getPipelineItem: async () => ({ ok: true, data: { id: 'a', version: 2, body_content: 'de fora' } }),
 }))
 
-const FAILED = 'Não salvou. O texto continua na tela: toque em Salvar antes de sair.'
-const CONFLICT = 'Não salvou: este item mudou em outro lugar. Copie seu texto e recarregue a página.'
+const FAILED = 'Não salvou. Não feche a página.'
+const CONFLICT = 'Não salvou: mudou em outro lugar. Copie antes de recarregar.'
 const ok = { ok: true, data: { version: 2 } }
 const fail = { ok: false, error: 'net' }
 
@@ -27,27 +28,36 @@ async function pressSave() {
   await wait(100)
 }
 
-describe('failed save toast', () => {
+describe('failed save of the body text', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     save.mockReset()
   })
   afterEach(async () => {
-    act(() => { toast.dismiss() })
+    act(() => { toast.dismiss(); resetSaveFailures() })
     await wait(1000)
     cleanup()
     vi.useRealTimers()
   })
 
-  it('shows the text for 10 s, with a close button', async () => {
+  it('stays on screen, outside the toasts, with no close button', async () => {
     save.mockResolvedValue(fail)
     render(<><CmsToaster />{editor('a')}</>)
     await pressSave()
+    await wait(60_000)
     expect(screen.getByText(FAILED)).toBeTruthy()
-    expect(document.querySelector('[data-sonner-toast] [data-close-button]')).toBeTruthy()
-    await wait(9000)
-    expect(screen.queryByText(FAILED)).toBeTruthy()
-    await wait(1500)
+    expect(document.querySelector('[data-sonner-toast]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /fechar|close/i })).toBeNull()
+  })
+
+  it('"Tentar de novo" sends the text again and the band leaves', async () => {
+    save.mockResolvedValue(fail)
+    render(<><CmsToaster />{editor('a')}</>)
+    await pressSave()
+    save.mockResolvedValue(ok)
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await wait(100)
+    expect(save).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(FAILED)).toBeNull()
   })
 

@@ -551,7 +551,7 @@ describe('PlaylistCanvas: the badge and the warning say what happened', () => {
     fireEvent.click(screen.getByText('pick type'))
     await flush()
   }
-  const connectWarning = ["Couldn't connect these items. Try again.", { id: 'connect-failed' }]
+  const connectWarning = ["Não conectou os itens. Tente de novo.", { id: 'connect-failed' }]
 
   it.each([['before', true], ['after', false]])(
     'undo of a removal the server confirmed %s the refused position leaves no error',
@@ -649,7 +649,7 @@ describe('PlaylistCanvas: the badge and the warning say what happened', () => {
     await flush()
     fireEvent.click(screen.getByText('remove'))
     await flush()
-    expect(warn.mock.calls).toEqual([["Couldn't remove this item. Try again.", { id: 'remove-failed' }]])
+    expect(warn.mock.calls).toEqual([["Não removeu o item. Tente de novo.", { id: 'remove-failed' }]])
     expect(nodes()).toBe(2)
     expect(state()).toBe('saved')
   })

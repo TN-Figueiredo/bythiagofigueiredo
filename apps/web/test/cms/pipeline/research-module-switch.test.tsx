@@ -2,6 +2,7 @@
 /** Switching between research documents: the answers arrive late, the text stays in its own. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
+import { resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 import { ResearchModule } from '@/app/cms/(authed)/pipeline/research/_components/research-module'
 
 const getFull = vi.hoisted(() => vi.fn())
@@ -58,7 +59,7 @@ beforeEach(() => {
   toastError.mockReset()
   render(<ResearchModule items={[]} stats={{ total: 0, fresca: 0, analise: 0, aplicada: 0, arquivada: 0 }} focos={[]} decisions={[]} themes={[]} nowMs={0} />)
 })
-afterEach(() => { cleanup(); window.history.replaceState(null, '', '#foco'); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); resetSaveFailures(); window.history.replaceState(null, '', '#foco'); vi.unstubAllGlobals() })
 
 /** "Nova pesquisa" em voo, clique no documento A, e a criação (doc-b) volta antes da leitura de A. */
 const askAThenB = async () => {
@@ -112,9 +113,13 @@ describe('ResearchModule: switching documents', () => {
     save.mockResolvedValue({ ok: false, error: 'net' })
     await typeInAThenSwitch()
     expect(savedIds()).toEqual(['doc-a'])
-    expect(toastError).toHaveBeenCalledWith('As últimas mudanças no texto não foram salvas. Abra o documento e confira o final.', {
-      description: 'titulo doc-a', id: 'save-failed:research-content:doc-a', duration: 10_000, closeButton: true,
-    })
+    expect(screen.getByRole('alert').textContent).toBe('Não salvou. Não feche a página.')
+    expect(screen.getByRole('alert').parentElement?.textContent).toContain('titulo doc-a')
+    expect(toastError).not.toHaveBeenCalled()
+    save.mockResolvedValue({ ok: true, data: { version: 2 } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' })) })
+    expect(savedIds()).toEqual(['doc-a', 'doc-a'])
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(shown()).toBe('titulo doc-b')
   })
 })
