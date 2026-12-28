@@ -855,7 +855,6 @@ export function PostEditionEditor({
         }
         return null
       }
-      clearSaveFailed('create-failed:post')
       slugSuffixRef.current = result.slug.match(/-\d{13}$/)?.[0] ?? ''
       // O título de agora, não o enviado: pode ter mudado durante a criação.
       const base = generateTagSlug(fieldsRef.current.title)
@@ -865,18 +864,41 @@ export function PostEditionEditor({
         setSlug(next)
       }
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
-      if (!mountedRef.current && fieldsRef.current.title.trim()) {
-        // Recusa ou exceção: o texto fica na cópia local.
-        const data = getSavePayload()
-        void savePost(result.postId, locale, toSaveInput(data))
-          .then((r) => { if (!r.ok) writeDraft(result.postId, data) })
-          .catch(() => writeDraft(result.postId, data))
-      }
+      if (!mountedRef.current && hasTypedText()) await saveAfterClose(result.postId, result.slug)
+      else clearSaveFailed('create-failed:post')
       setPostId(result.postId)
       return result.postId
     })()
 
     return creationPromiseRef.current
+  }
+
+  function hasTypedText() {
+    const f = fieldsRef.current
+    return [f.title, f.excerpt, f.metaTitle, f.metaDescription, f.pullQuote, f.colophon, ...f.keyPoints, ...f.notes]
+      .some((v) => v.trim() !== '') || hasHtmlText(f.contentHtml)
+  }
+
+  // A faixa de criação só sai com o texto gravado; recusado, vira a do post, com cópia local.
+  async function saveAfterClose(id: string, createdSlug: string) {
+    const payload = getSavePayload()
+    // Sem título o servidor recusa: vai o padrão que o createPost grava.
+    const data = payload.title.trim()
+      ? payload
+      : { ...payload, title: locale === 'pt-BR' ? 'Sem título' : 'Untitled', slug: payload.slug || createdSlug }
+    const text = [
+      fieldsRef.current.title, data.excerpt, data.content_html, data.meta_title, data.meta_description,
+      ...data.key_points, data.pull_quote, ...data.notes, data.colophon,
+    ].filter(Boolean).join('\n\n')
+    const failureId = `save-failed:blog:${id}`
+    async function send() {
+      const saved = await savePost(id, locale, toSaveInput(data)).catch(() => null)
+      if (!saved?.ok) writeDraft(id, data)
+      clearSaveFailed('create-failed:post')
+      if (saved?.ok) clearSaveFailed(failureId)
+      else if (!gaveUpRef.current) saveFailed(failureId, { retry: send, text, dead: true })
+    }
+    await send()
   }
 
   // ── Cover image upload ────────────────────────────────────────────────────

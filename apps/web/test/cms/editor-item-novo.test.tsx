@@ -73,6 +73,7 @@ vi.mock('@/app/cms/(authed)/blog/_shared/pipeline-search-input', () => ({
 }))
 vi.mock('@/app/cms/(authed)/blog/_shared/series-fields', () => ({ SeriesFields: () => null }))
 
+import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import { resetSaveFailures } from '@/app/cms/(authed)/_shared/save-failed'
 import { EditionEditor } from '@/app/cms/(authed)/newsletters/[id]/edit/edition-editor'
 import { PostEditionEditor } from '@/app/cms/(authed)/blog/new/post-edition-editor'
@@ -660,6 +661,64 @@ describe('item novo: gravação direta recusada deixa cópia local', () => {
     await act(async () => { creation.resolve({ ok: true, postId: 'p40', slug: 'titulo-1700000000000' }) })
     await tick()
     expect(localStorage.getItem('editor-draft-p40')).toContain('não pode sumir')
+  })
+})
+
+describe('item novo: tentar de novo depois de a tela fechar', () => {
+  const MSG = 'Não salvou. Não feche a página.'
+  const refusals = [
+    ['ok:false', () => Promise.resolve({ ok: false, error: 'db' })],
+    ['exceção', () => Promise.reject(new Error('rede'))],
+  ] as const
+  const screens = [
+    ['blog', postNew, () => title(), blog.createPost, blog.savePost, { ok: true, postId: 'p80', slug: 'sem-titulo-1700000000000' }, 'editor-draft-p80'],
+    ['newsletter', () => newsletter(null), () => subject(), nl.createEdition, nl.saveEdition, { ok: true, editionId: 'n80' }, 'editor-draft-n80'],
+  ] as const
+
+  /** Criação recusada, corpo escrito, título apagado ou não, tela fechada. */
+  async function failAndLeave(view: () => React.ReactElement, field: () => Element, keepTitle: boolean) {
+    const screenView = render(view())
+    change(field(), 'Título')
+    fireEvent.blur(field())
+    await tick()
+    change(body(), 'não pode sumir')
+    if (!keepTitle) change(field(), '')
+    screenView.unmount()
+    render(<SaveFailedBands layout />)
+  }
+
+  describe.each(screens)('%s', (_n, view, field, create, save, answer, draftKey) => {
+    it.each(refusals)('gravação %s: a faixa fica, com cópia local, até gravar', async (_r, refuse) => {
+      create.mockRejectedValueOnce(new Error('rede'))
+      create.mockResolvedValue(answer)
+      save.mockImplementationOnce(refuse)
+      await failAndLeave(view, field, true)
+      await click('Tentar de novo')
+      await tick()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(screen.getAllByText(MSG)).toHaveLength(1)
+      expect(localStorage.getItem(draftKey)).toContain('não pode sumir')
+      await click('Tentar de novo')
+      await tick()
+      expect(create).toHaveBeenCalledTimes(2)
+      expect(save).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(MSG)).toBeNull()
+    })
+
+    it('sem título o corpo vai ao servidor', async () => {
+      create.mockRejectedValueOnce(new Error('rede'))
+      create.mockResolvedValue(answer)
+      await failAndLeave(view, field, false)
+      await click('Tentar de novo')
+      await tick()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(save.mock.calls[0])).toContain('não pode sumir')
+      if (save === blog.savePost) {
+        expect(lastPost().title).toBe('Sem título')
+        expect(lastPost().slug).toBe('sem-titulo-1700000000000')
+      }
+      expect(screen.queryByText(MSG)).toBeNull()
+    })
   })
 })
 

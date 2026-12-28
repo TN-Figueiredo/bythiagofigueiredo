@@ -265,7 +265,6 @@ export function EditionEditor({
     // Exceção (rede, sessão, deploy) vale como recusa: a próxima tentativa cria de novo.
     const result = await createEdition(payload).catch(() => null)
     if (result?.ok && result.editionId) {
-      clearSaveFailed('create-failed:newsletter')
       const typeNow = selectedTypeRef.current
       if (typeNow !== payload.newsletter_type_id) {
         changedTypeRef.current = typeNow
@@ -273,14 +272,8 @@ export function EditionEditor({
         if (!saved?.ok) toast.error('Não salvou o tipo da newsletter. Confira antes de enviar.')
       }
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
-      if (!mountedRef.current) {
-        // Recusa ou exceção: o texto fica na cópia local.
-        const data = getSavePayload()
-        const id = result.editionId
-        void saveEdition(id, data)
-          .then((r) => { if (!r.ok) writeDraft(id, data) })
-          .catch(() => writeDraft(id, data))
-      }
+      if (!mountedRef.current) await saveAfterClose(result.editionId)
+      else clearSaveFailed('create-failed:newsletter')
       setEditionId(result.editionId)
     } else {
       if (!gaveUpRef.current) saveFailed('create-failed:newsletter', { retry: () => createRef.current?.() })
@@ -288,6 +281,21 @@ export function EditionEditor({
     }
   }, [isEphemeral, selectedTypeId])
   createRef.current = handleFirstEdit
+
+  // A faixa de criação só sai com o texto gravado; recusado, vira a da edição, com cópia local.
+  async function saveAfterClose(id: string) {
+    const data = getSavePayload()
+    const text = [data.subject, data.preheader, data.content_html, data.notes].filter(Boolean).join('\n\n')
+    const failureId = `save-failed:newsletter:${id}`
+    async function send() {
+      const saved = await saveEdition(id, data).catch(() => null)
+      if (!saved?.ok) writeDraft(id, data)
+      clearSaveFailed('create-failed:newsletter')
+      if (saved?.ok) clearSaveFailed(failureId)
+      else if (!gaveUpRef.current) saveFailed(failureId, { retry: send, text, dead: true })
+    }
+    await send()
+  }
 
   function maybeCreateEphemeral() {
     if (isEphemeral && fieldsRef.current.subject.trim().length > 0) {
