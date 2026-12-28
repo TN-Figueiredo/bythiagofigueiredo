@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, patchSaveFailure, orphanSaveFailure, useHoldSaveIds, htmlToPlainText } from '@/app/cms/(authed)/_shared/save-failed'
 import { editorReducer } from './reducer'
 import { AUTO_SAVE_STATUSES } from './types'
 import type { EditorState, EditorAction, VersionContent } from './types'
@@ -71,6 +71,14 @@ export function buildSavePayload(snap: ReturnType<typeof buildSnapshot>): Record
     continues_in_next: snap.continuesInNext,
     hashtag_ids: snap.hashtags.map(h => h.id),
   }
+}
+
+/** O que está pendente, para copiar quando a faixa ficar sem tela. */
+function pendingText(snap: ReturnType<typeof buildSnapshot>): string {
+  return [
+    snap.title, snap.excerpt, htmlToPlainText(snap.contentHtml || ''), snap.metaTitle, snap.metaDescription,
+    ...snap.keyPoints, snap.pullQuote, ...snap.notes, snap.colophon,
+  ].filter(Boolean).join('\n\n')
 }
 
 /* ------------------------------------------------------------------ */
@@ -259,10 +267,18 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
   const retrySave = useCallback(async () => {
     if (mountedRef.current) return saveNowRef.current()
     const result = await effectiveSaveFnRef.current(buildSavePayload(fieldsRef.current))
-    if (result.ok) clearSaveFailed(`save-failed:blog:${postIdRef.current}`)
+    if (result.ok) clearSaveFailed(`save-failed:blog:${postIdRef.current}`, retrySave)
   }, [])
   const effectiveSaveFnRef = useRef(effectiveSaveFn)
   effectiveSaveFnRef.current = effectiveSaveFn
+
+  useHoldSaveIds(state.postId ? [`save-failed:blog:${state.postId}`] : [])
+  useEffect(() => () => {
+    const id = `save-failed:blog:${postIdRef.current}`
+    patchSaveFailure(id, { text: pendingText(fieldsRef.current) })
+    // Tela fechada não grava em post no ar (seria sem a confirmação): só copiar.
+    if (stateRef.current.shared.status === 'published') orphanSaveFailure(id)
+  }, [])
 
   const prevSaveStateRef = useRef(autosave.state)
   useEffect(() => {
@@ -274,7 +290,7 @@ export function EditorProvider({ initialState, saveFn, saveAction, removeLocaleA
     if (prev !== 'error' && autosave.state === 'error') {
       const code = saveErrorRef.current
       if (isLocaleError(code)) toast.error(LOCALE_ERROR_MESSAGES[code], { id: code })
-      else saveFailed(`save-failed:blog:${state.postId}`, { retry: retrySave })
+      else saveFailed(`save-failed:blog:${state.postId}`, { retry: retrySave, text: pendingText(fieldsRef.current) })
     }
   }, [autosave.state])
 

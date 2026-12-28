@@ -7,7 +7,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed, newSaveFailureId } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, newSaveFailureId, patchSaveFailure, useHoldSaveIds, htmlToPlainText } from '@/app/cms/(authed)/_shared/save-failed'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import type { JSONContent } from '@tiptap/core'
 import {
@@ -586,6 +586,8 @@ export function PostEditionEditor({
 
   // Um por instância: dois rascunhos recusados não dividem a faixa.
   const [createFailId] = useState(() => newSaveFailureId('create-failed:post'))
+  // Post já criado e aberto de novo: o texto que ficou de antes não é regravado por cima.
+  useHoldSaveIds(postId ? [`save-failed:blog:${postId}`] : [])
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -889,7 +891,7 @@ export function PostEditionEditor({
       ? payload
       : { ...payload, title: locale === 'pt-BR' ? 'Sem título' : 'Untitled', slug: payload.slug || createdSlug }
     const text = [
-      fieldsRef.current.title, data.excerpt, data.content_html, data.meta_title, data.meta_description,
+      fieldsRef.current.title, data.excerpt, htmlToPlainText(data.content_html ?? ''), data.meta_title, data.meta_description,
       ...data.key_points, data.pull_quote, ...data.notes, data.colophon,
     ].filter(Boolean).join('\n\n')
     const failureId = `save-failed:blog:${id}`
@@ -897,7 +899,7 @@ export function PostEditionEditor({
       const saved = await savePost(id, locale, toSaveInput(data)).catch(() => null)
       if (!saved?.ok) writeDraft(id, data)
       clearSaveFailed(createFailId)
-      if (saved?.ok) clearSaveFailed(failureId)
+      if (saved?.ok) clearSaveFailed(failureId, send)
       else if (!gaveUpRef.current) saveFailed(failureId, { retry: send, text, dead: true })
     }
     await send()

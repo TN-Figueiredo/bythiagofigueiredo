@@ -58,8 +58,16 @@ export function saveFailed(id: string, info: Info = {}) {
   else set([...failures, { id, ...next }])
 }
 
-export function clearSaveFailed(id: string) {
-  if (failures.some((f) => f.id === id)) set(failures.filter((f) => f.id !== id))
+/** `retry`: só tira a faixa se ela ainda for desta tentativa (tela que já fechou). */
+export function clearSaveFailed(id: string, retry?: SaveFailure['retry']) {
+  if (failures.some((f) => f.id === id && (!retry || f.retry === retry))) set(failures.filter((f) => f.id !== id))
+}
+
+/** Para copiar e colar: sem marcação, com um respiro entre os parágrafos. */
+export function htmlToPlainText(html: string): string {
+  const spaced = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h[1-6]|li|blockquote|pre|tr)>/gi, '$&\n\n')
+  const body = new DOMParser().parseFromString(spaced, 'text/html').body
+  return (body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 export function resetSaveFailures() {
@@ -68,7 +76,7 @@ export function resetSaveFailures() {
 }
 
 /** A faixa de antes passa a outro id, só com o texto: gravar na tela viva não a apaga. */
-function orphan(id: string) {
+export function orphanSaveFailure(id: string) {
   set(failures.map((f) => {
     const pending = f.movedText ?? f.text
     return f.id === id && pending !== undefined
@@ -85,7 +93,7 @@ export function useHoldSaveIds(ids: readonly string[]) {
     const list = JSON.parse(key) as string[]
     for (const id of list) {
       // `mine`: o efeito que roda de novo não torna órfã a faixa da própria tela.
-      if (!held.has(id) && !mine.current.has(id)) orphan(id)
+      if (!held.has(id) && !mine.current.has(id)) orphanSaveFailure(id)
       mine.current.add(id)
       held.set(id, (held.get(id) ?? 0) + 1)
     }

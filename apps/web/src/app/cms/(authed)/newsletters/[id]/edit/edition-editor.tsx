@@ -5,7 +5,7 @@ import { useHubHref } from '../../../_shared/hub-query'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { saveFailed, clearSaveFailed, newSaveFailureId } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, newSaveFailureId, patchSaveFailure, useHoldSaveIds, htmlToPlainText } from '@/app/cms/(authed)/_shared/save-failed'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
 import type { JSONContent } from '@tiptap/core'
 import { ArrowLeft, Calendar, Eye, BarChart3, RotateCcw, Command } from 'lucide-react'
@@ -184,8 +184,18 @@ export function EditionEditor({
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
-    return () => { mountedRef.current = false }
-  }, [])
+    return () => {
+      mountedRef.current = false
+      // Sem assunto o servidor recusa criar: com a tela fechada, só dá para copiar.
+      if (!fieldsRef.current.subject.trim()) patchSaveFailure(createFailId, { movedText: pendingText(), retry: undefined })
+    }
+  }, [createFailId])
+  useHoldSaveIds(editionId ? [`save-failed:newsletter:${editionId}`] : [])
+
+  function pendingText() {
+    const f = fieldsRef.current
+    return [f.subject, f.preheader, htmlToPlainText(f.contentHtml), f.notes].filter(Boolean).join('\n\n')
+  }
 
   // ── Autosave ──────────────────────────────────────────────────────────────
   const saveFn = useCallback(async (data: Record<string, unknown>) => {
@@ -278,7 +288,9 @@ export function EditionEditor({
       else clearSaveFailed(createFailId)
       setEditionId(result.editionId)
     } else {
-      if (!gaveUpRef.current) saveFailed(createFailId, { retry: () => createRef.current?.() })
+      // Tentado de novo já sem a tela e sem assunto: repetir nunca daria certo.
+      const hopeless = !mountedRef.current && !fieldsRef.current.subject.trim()
+      if (!gaveUpRef.current) saveFailed(createFailId, hopeless ? { movedText: pendingText() } : { retry: () => createRef.current?.() })
       isCreatingRef.current = false
     }
   }, [isEphemeral, selectedTypeId, createFailId])
@@ -287,13 +299,13 @@ export function EditionEditor({
   // A faixa de criação só sai com o texto gravado; recusado, vira a da edição, com cópia local.
   async function saveAfterClose(id: string) {
     const data = getSavePayload()
-    const text = [data.subject, data.preheader, data.content_html, data.notes].filter(Boolean).join('\n\n')
+    const text = pendingText()
     const failureId = `save-failed:newsletter:${id}`
     async function send() {
       const saved = await saveEdition(id, data).catch(() => null)
       if (!saved?.ok) writeDraft(id, data)
       clearSaveFailed(createFailId)
-      if (saved?.ok) clearSaveFailed(failureId)
+      if (saved?.ok) clearSaveFailed(failureId, send)
       else if (!gaveUpRef.current) saveFailed(failureId, { retry: send, text, dead: true })
     }
     await send()

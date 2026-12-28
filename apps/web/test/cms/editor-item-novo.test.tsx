@@ -713,7 +713,37 @@ describe('item novo: tentar de novo depois de a tela fechar', () => {
       expect(screen.queryByText(MSG)).toBeNull()
     })
 
-    it('sem título o corpo vai ao servidor', async () => {
+    it('gravação recusada e item reaberto: a faixa antiga só oferece copiar, em texto simples', async () => {
+      create.mockRejectedValueOnce(new Error('rede'))
+      create.mockResolvedValue(answer)
+      save.mockImplementation(() => Promise.resolve({ ok: false, error: 'db' }))
+      await failAndLeave(view, field, true)
+      await click('Tentar de novo')
+      await tick()
+      cleanup()
+      render(_n === 'blog'
+        ? <PostEditionEditor locale="pt-BR" tagId={null} defaultLocale="pt-BR" tags={[]} supportedLocales={['pt-BR']} siteId="s1" existingPostId="p80" initialStatus="draft" initialTitle="Título" />
+        : newsletter({ id: 'n80', subject: 'Título', preheader: null, content_json: null, content_html: null, status: 'draft', notes: null, newsletter_type_id: null, newsletter_types: null, segment: 'all', web_archive_enabled: true }))
+      render(<SaveFailedBands layout />)
+      await tick()
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      await click('Copiar texto')
+      expect(writeText.mock.calls[0]![0]).toContain('não pode sumir')
+      expect(writeText.mock.calls[0]![0]).not.toContain('<p>')
+    })
+
+    it.runIf(_n === 'newsletter')('sem assunto: tentar de novo vira "Copiar texto"', async () => {
+      // Como o servidor: sem assunto ele recusa a criação.
+      create.mockImplementation((d: { subject: string }) => d.subject.trim()
+        ? Promise.reject(new Error('rede')) : Promise.resolve({ ok: false, error: 'subject_required' }))
+      await failAndLeave(view, field, false)
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Copiar texto' })).toBeTruthy()
+    })
+
+    it.runIf(_n === 'blog')('sem título o corpo vai ao servidor', async () => {
       create.mockRejectedValueOnce(new Error('rede'))
       create.mockResolvedValue(answer)
       await failAndLeave(view, field, false)
