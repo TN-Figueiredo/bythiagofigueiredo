@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, renderHook, screen, act, cleanup, fireEvent } from '@testing-library/react'
 import { SaveFailedBands } from '@/app/cms/(authed)/_shared/save-failed-bands'
-import { saveFailed, clearSaveFailed, resetSaveFailures, useHoldSaveIds } from '@/app/cms/(authed)/_shared/save-failed'
+import { saveFailed, clearSaveFailed, resetSaveFailures, orphanSaveFailure, useHoldSaveIds } from '@/app/cms/(authed)/_shared/save-failed'
 
 const MSG = 'Não salvou. Não feche a página.'
 const retryBtn = () => screen.getByRole('button', { name: 'Tentar de novo' }) as HTMLButtonElement
@@ -84,6 +84,38 @@ describe('save failed bands', () => {
     act(() => clearSaveFailed('a'))
     expect(screen.queryByText(MSG)).toBeNull()
     expect(await copy()).toBe('antigo')
+  })
+
+  it('an emptied field has nothing to copy: the band keeps its retry', () => {
+    render(<SaveFailedBands />)
+    act(() => saveFailed('a', { text: '', retry: vi.fn() }))
+    renderHook(() => useHoldSaveIds(['a']))
+    expect(retryBtn()).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Copiar texto' })).toBeNull()
+  })
+
+  it('a late empty failure of a closed screen leaves the live band alone', () => {
+    render(<SaveFailedBands />)
+    renderHook(() => useHoldSaveIds(['a']))
+    const live = vi.fn()
+    act(() => saveFailed('a', { text: 'novo', retry: live }))
+    act(() => saveFailed('a', { text: '', retry: vi.fn(), dead: true }))
+    fireEvent.click(retryBtn())
+    expect(live).toHaveBeenCalledTimes(1)
+  })
+
+  it('a screen that may not write again never leaves a retry behind', () => {
+    render(<SaveFailedBands />)
+    act(() => saveFailed('a', { text: '', retry: vi.fn() }))
+    act(() => orphanSaveFailure('a'))
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('a conflict with nothing typed does not wipe the clipboard', () => {
+    render(<SaveFailedBands />)
+    act(() => saveFailed('a', { movedText: '' }))
+    expect(screen.queryByRole('button', { name: 'Copiar texto' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Recarregar' })).toBeTruthy()
   })
 
   it('a late failure of a closed screen does not take the place of the live one', async () => {

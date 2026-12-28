@@ -50,8 +50,9 @@ export function patchSaveFailure(id: string, patch: Partial<SaveFailure>) {
 export function saveFailed(id: string, info: Info = {}) {
   const pending = info.movedText ?? info.text
   if (info.dead && held.has(id) && pending !== undefined) {
-    set([...failures, { id: orphanId(id), movedText: pending, detail: info.detail, copied: false }])
-    return
+    // Campo apagado: nada para copiar, e a faixa da tela viva fica como está.
+    if (pending) set([...failures, { id: orphanId(id), movedText: pending, detail: info.detail, copied: false }])
+    if (pending || failures.some((f) => f.id === id)) return
   }
   const next = { retry: info.retry, movedText: info.movedText, text: info.text, detail: info.detail, copied: false }
   if (failures.some((f) => f.id === id)) patchSaveFailure(id, next)
@@ -87,11 +88,11 @@ export function resetSaveFailures() {
 
 /** A faixa de antes passa a outro id, só com o texto: gravar na tela viva não a apaga. */
 export function orphanSaveFailure(id: string) {
-  set(failures.map((f) => {
+  set(failures.flatMap((f) => {
     const pending = f.movedText ?? f.text
-    return f.id === id && pending !== undefined
-      ? { id: orphanId(id), movedText: pending, detail: f.detail, copied: false }
-      : f
+    if (f.id !== id || pending === undefined) return [f]
+    // Sem texto não há o que copiar.
+    return pending ? [{ id: orphanId(id), movedText: pending, detail: f.detail, copied: false }] : []
   }))
 }
 
@@ -103,7 +104,9 @@ export function useHoldSaveIds(ids: readonly string[]) {
     const list = JSON.parse(key) as string[]
     for (const id of list) {
       // `mine`: o efeito que roda de novo não torna órfã a faixa da própria tela.
-      if (!held.has(id) && !mine.current.has(id)) orphanSaveFailure(id)
+      // Campo apagado (sem texto) segue com "Tentar de novo".
+      const old = failures.find((f) => f.id === id)
+      if (!held.has(id) && !mine.current.has(id) && (old?.movedText || old?.text)) orphanSaveFailure(id)
       mine.current.add(id)
       held.set(id, (held.get(id) ?? 0) + 1)
     }

@@ -157,6 +157,24 @@ describe('ResearchModule: switching documents', () => {
     expect(await copied()).toBe('texto de A')
   })
 
+  it('discarding while the text is being sent leaves no band', async () => {
+    let fail!: () => void
+    save.mockImplementation(() => new Promise((_, no) => { fail = () => no(new Error('net')) }))
+    await click('abrir doc-a')
+    await answer('doc-a')
+    type('texto de A')
+    const link = document.body.appendChild(Object.assign(document.createElement('a'), { href: '/cms/outra' }))
+    link.addEventListener('click', (e) => e.preventDefault())
+    fireEvent.click(link)
+    const discard = await screen.findByRole('button', { name: /Descartar|Discard/ }, { timeout: 8000 }) // a saída espera o envio por 4 s
+    expect(save).toHaveBeenCalledTimes(1)
+    await act(async () => { fireEvent.click(discard) })
+    await act(async () => { fail() })
+    await flush()
+    link.remove()
+    expect(screen.queryByText('Não salvou. Não feche a página.')).toBeNull()
+  }, 12_000)
+
   it('a failed save with the doc open also raises the band', async () => {
     save.mockResolvedValue({ ok: false, error: 'net' })
     await click('abrir doc-a')

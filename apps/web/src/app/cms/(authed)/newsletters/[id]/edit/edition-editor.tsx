@@ -284,7 +284,7 @@ export function EditionEditor({
         if (!saved?.ok) toast.error('Não salvou o tipo da newsletter. Confira antes de enviar.')
       }
       // Tela já fechada: não há autosave nem cópia local, então grava daqui.
-      if (!mountedRef.current) await saveAfterClose(result.editionId)
+      if (!mountedRef.current && pendingText()) await saveAfterClose(result.editionId)
       else clearSaveFailed(createFailId)
       setEditionId(result.editionId)
     } else {

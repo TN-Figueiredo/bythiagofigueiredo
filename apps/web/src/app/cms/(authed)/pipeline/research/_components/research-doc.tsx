@@ -250,6 +250,7 @@ export function ResearchDoc({
     const gen = discardGenRef.current
     // Falhou: o texto volta a esperar envio, sem passar por cima de um mais novo.
     const keepUnsent = (error = '') => {
+      if (gen !== discardGenRef.current) return // descartado durante o envio
       contentFailedRef.current = true
       if (seq === sendSeqRef.current) pendingHtml.current ??= html
       if (mountedRef.current) setContentError('Erro ao salvar conteudo')

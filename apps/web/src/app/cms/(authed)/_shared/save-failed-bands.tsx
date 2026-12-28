@@ -78,7 +78,7 @@ function Band({ failure, reload }: { failure: SaveFailure; reload: () => void })
       <span className="save-failed-actions">
         {moved ? (
           <>
-            <button type="button" className="save-failed-btn go" onClick={() => { void copy() }}>{copied ? 'Copiado' : 'Copiar texto'}</button>
+            {movedText && <button type="button" className="save-failed-btn go" onClick={() => { void copy() }}>{copied ? 'Copiado' : 'Copiar texto'}</button>}
             <button type="button" className="save-failed-btn" onClick={() => (copied ? reload() : setAsking(true))}>Recarregar</button>
           </>
         ) : retry && (

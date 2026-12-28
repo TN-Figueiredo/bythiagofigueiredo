@@ -110,9 +110,10 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
     let retried = false
 
-    const unsent = () => saveFailed(bandId, { retry: retrySave, text: toCopyText(contentRef.current), dead: !mountedRef.current })
+    // Descartado durante o envio: não há mais texto a avisar.
+    const unsent = () => droppedRef.current || saveFailed(bandId, { retry: retrySave, text: toCopyText(contentRef.current), dead: !mountedRef.current })
     // Tela fechada: não há quem resolva o conflito, resta o texto para copiar.
-    const movedElsewhere = () => saveFailed(bandId, { movedText: toCopyText(contentRef.current), dead: true })
+    const movedElsewhere = () => droppedRef.current || saveFailed(bandId, { movedText: toCopyText(contentRef.current), dead: true })
 
     try {
       // Trailing-save loop. Each PATCH persists a SNAPSHOT of the content taken when it
@@ -203,10 +204,10 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
 
   const discard = useCallback(() => {
     droppedRef.current = true
-    clearSaveFailed(`save-failed:section:${itemId}:${sectionKey}`)
+    clearSaveFailed(bandId)
     dirtyRef.current = false
     setIsDirty(false)
-  }, [])
+  }, [bandId])
 
   const acceptRemote = useCallback(() => {
     if (!conflict) return
@@ -221,7 +222,8 @@ export function useSection({ itemId, sectionKey, initialData, itemVersion, onSav
     dirtyRef.current = false
     setIsDirty(false)
     setConflict(null)
-  }, [conflict])
+    clearSaveFailed(bandId)
+  }, [conflict, bandId])
 
   const keepLocal = useCallback(async () => {
     if (!conflict) return

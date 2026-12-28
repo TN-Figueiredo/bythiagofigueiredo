@@ -487,6 +487,35 @@ describe('faixa e tela que fecha ou reabre', () => {
     expect(moved()).toEqual(['um\n\ndois\n\ntrês'])
   })
 
+  it('seção: descartar com envio em andamento não deixa faixa', async () => {
+    let fail!: () => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((_, no) => { fail = () => no(new Error('net')) })))
+    const { result } = sectionHook()
+    act(() => { result.current.setContent({ t: 'x' }) })
+    let saving!: Promise<void>
+    act(() => { saving = result.current.save() })
+    act(() => { result.current.discard() })
+    await act(async () => { fail(); await saving })
+    expect(unsavedIds()).toEqual([])
+  })
+
+  it('seção: usar a versão remota tira a faixa', async () => {
+    const answers = [
+      () => Promise.reject(new Error('net')),
+      async () => ({ ok: false, status: 409, json: async () => ({}) }),
+      async () => ({ ok: true, status: 200, json: async () => ({ data: { content: { t: 'fora' }, rev: 9, source: 'user', edited: true, updated_at: '' }, meta: { item_version: 9 } }) }),
+    ]
+    vi.stubGlobal('fetch', vi.fn(() => answers.shift()!()))
+    const { result } = sectionHook()
+    act(() => { result.current.setContent({ t: 'x' }) })
+    await act(async () => { await result.current.save() })
+    expect(unsavedIds()).toEqual(['save-failed:section:a:ideia_pt'])
+    await act(async () => { await result.current.save() })
+    act(() => { result.current.acceptRemote() })
+    expect(result.current.content).toEqual({ t: 'fora' })
+    expect(unsavedIds()).toEqual([])
+  })
+
   it('seção reaberta: o texto antigo fica para copiar e a gravação nova não o apaga', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('net')).mockResolvedValue(ok))
     const first = sectionHook()
