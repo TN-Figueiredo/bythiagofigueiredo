@@ -570,3 +570,78 @@ describe('anular (runAnularIdentidade)', () => {
     expect(sentryTudo()).not.toContain('SENTINELA')
   })
 })
+
+// ───── L90 C: perda isolada vira aviso ─────
+describe('L90: perda isolada', () => {
+  /** `n` perdas novas (48 h) com o mapa dado; `em7` = total dos 7 dias (todo fora do aceito, no mesmo primeiro motivo). */
+  const perda = (mapa: Record<string, number>, o: { n?: number; em7?: number } = {}): ProvaComentarios => {
+    const n = o.n ?? Object.values(mapa).reduce((a, b) => a + b, 0)
+    const em7 = o.em7 ?? n
+    const primeiro = Object.keys(mapa)[0] ?? 'lote_ilegivel'
+    const seteDias = { ...mapa, [primeiro]: (mapa[primeiro] ?? 0) + (em7 - n) }
+    return com({ retratos_perdidos_7d: em7, perdidos_por_motivo: seteDias, retratos_perdidos_novos: n, perdidos_novos_por_motivo: mapa })
+  }
+  const r = (p: ProvaComentarios) => veredito(p, FILA_ZERADA)
+
+  it('1 e 2 perdas isoladas viram aviso, sem retratos_perdidos; 3 é vermelho', () => {
+    for (const m of ['lista_vazia_com_contagem', 'lote_ilegivel', 'lote_pequeno_ilegivel', 'contagem_ausente', 'video_nao_encontrado']) {
+      for (const n of [1, 2]) {
+        const v = r(perda({ [m]: n }))
+        expect(v.vermelhos, m).toEqual([])
+        expect(v.numeros.perdidos_novos_aviso, m).toBe(n)
+        expect(v.numeros.perdidos_novos_fora_do_aceito, m).toBe(n)
+      }
+    }
+    const tres = r(perda({ lote_ilegivel: 3 }))
+    expect(tres.vermelhos).toEqual([{ codigo: 'retratos_perdidos', n: 3 }])
+    expect(tres.numeros.perdidos_novos_aviso).toBe(0)
+  })
+
+  it('falha nossa, sem_retrato, código fora do catálogo e mistura seguem vermelhos', () => {
+    for (const mapa of [{ sem_retrato: 1 }, { http_400: 1 }, { rede: 1 }, { codigo_novo_xyz: 1 }, { lote_ilegivel: 1, http_400: 1 }] as Array<Record<string, number>>) {
+      const v = r(perda(mapa))
+      expect(v.vermelhos.map((x) => x.codigo), JSON.stringify(mapa)).toContain('retratos_perdidos')
+      expect(v.numeros.perdidos_novos_aviso, JSON.stringify(mapa)).toBe(0)
+    }
+  })
+
+  it('mapa que não explica o total é vermelho; mapa maior que o total continua isolada', () => {
+    const falta = r(perda({ lote_ilegivel: 1 }, { n: 2 }))
+    expect(falta.vermelhos).toEqual([{ codigo: 'retratos_perdidos', n: 2 }])
+    expect(falta.numeros.perdidos_novos_aviso).toBe(0)
+    const sobra = r(com({ retratos_perdidos_7d: 0, perdidos_por_motivo: { proibido: 1 }, retratos_perdidos_novos: 0, perdidos_novos_por_motivo: { lote_ilegivel: 1 } }))
+    expect(sobra.vermelhos).toEqual([])
+    expect(sobra.numeros.perdidos_aceitos_7d).toBe(0)
+  })
+
+  it('1 nova com 3 nos 7 dias é aviso; com 4 é vermelho', () => {
+    expect(r(perda({ lote_ilegivel: 1 }, { em7: 3 })).numeros.perdidos_novos_aviso).toBe(1)
+    const quatro = r(perda({ lote_ilegivel: 1 }, { em7: 4 }))
+    expect(quatro.vermelhos).toEqual([{ codigo: 'retratos_perdidos', n: 1 }])
+    expect(quatro.numeros.perdidos_novos_aviso).toBe(0)
+  })
+
+  it('perda aceita ao lado da isolada não conta no N; só perda aceita dá aviso 0 e conta nos aceitos', () => {
+    const misto = r(com({ retratos_perdidos_7d: 3, perdidos_por_motivo: { proibido: 2, lote_ilegivel: 1 }, retratos_perdidos_novos: 3, perdidos_novos_por_motivo: { proibido: 2, lote_ilegivel: 1 } }))
+    expect(misto.vermelhos).toEqual([])
+    expect(misto.numeros.perdidos_novos_aviso).toBe(1)
+    expect(misto.numeros.perdidos_aceitos_7d).toBe(2)
+    const aceita = r(perda({ proibido: 2 }))
+    expect(aceita.vermelhos).toEqual([])
+    expect(aceita.numeros.perdidos_novos_aviso).toBe(0)
+    expect(aceita.numeros.perdidos_aceitos_7d).toBe(2)
+    expect(r(ZERO).numeros).toMatchObject({ perdidos_novos_aviso: 0, perdidos_aceitos_7d: 0 })
+  })
+
+  it('contagem baixa: 4 presos não acendem, 5 acendem', () => {
+    const m = 'lista_vazia_contagem_baixa'
+    expect(codigos(com({ erros_por_motivo: { [m]: 4 } }))).toEqual([])
+    expect(codigos(com({ erros_por_motivo: { [m]: 5 } }))).toEqual(['erros_presos'])
+  })
+
+  it("com so: 'identidade' as duas chaves novas não existem", () => {
+    const { numeros } = veredito(perda({ lote_ilegivel: 1 }), { filaZerada: true, so: 'identidade' })
+    expect('perdidos_novos_aviso' in numeros).toBe(false)
+    expect('perdidos_aceitos_7d' in numeros).toBe(false)
+  })
+})

@@ -228,6 +228,14 @@ export async function fecharDisparo(e: EntradaFecho): Promise<Fechamento> {
     for (const siteId of sites) avisos.push({ siteId, chave: 'tarefa_esgotada', tarefa: def.rotulo, frase: def.rotulo + ' esgotou as ' + def.tetoTentativas + ' tentativas do período' })
   }
 
+  // L90 C: a perda isolada não esgota a tarefa, então o e-mail sai daqui, uma vez por site e por dia
+  for (const t of resumo.tarefas) {
+    const perdidos = t.detalhe?.perdidos_novos_aviso
+    if (typeof perdidos !== 'number' || !(perdidos > 0) || !sites) continue
+    const frase = plural(perdidos, 'registro de comentários perdido', 'registros de comentários perdidos') + ' nas últimas 48 horas'
+    for (const siteId of sites) avisos.push({ siteId, chave: 'retratos_perdidos', tarefa: rotulo(t.tarefa, t.tarefa), frase })
+  }
+
   const semanal = final('serie_semanal')
   const errosSemanal = semanal?.detalhe?.erros
   const tarefasProblemas = [

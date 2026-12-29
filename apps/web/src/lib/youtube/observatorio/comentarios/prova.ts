@@ -3,7 +3,7 @@
 //
 // Regra de ouro (este sistema falha em VERDE): prova ausente, nula, fora da forma ou com número impossível é VERMELHO
 // (`prova_ilegivel`), nunca "tudo zero". Nenhum texto sai daqui: só código de catálogo e número.
-import { CODIGOS_EXECUCAO, COMMENT_RULES, MOTIVOS, MOTIVOS_PASSAGEIROS, MOTIVOS_PERDA_ACEITA } from './regras'
+import { CODIGOS_EXECUCAO, COMMENT_RULES, MOTIVOS, MOTIVOS_PASSAGEIROS, MOTIVOS_PERDA_ACEITA, MOTIVOS_PERDA_ISOLADA } from './regras'
 import type { CodigoExecucao, ProvaComentarios } from './tipos'
 
 export interface Vermelho { codigo: CodigoExecucao; n: number }
@@ -65,6 +65,17 @@ function perdidosForaDoAceito(total: number, mapa: Record<string, number>): numb
   return fora + naoExplicado
 }
 
+/**
+ * Isolada = poucas perdas novas, poucas nos 7 dias, e o mapa das novas explica o total só com motivos aceitos ou isolados.
+ * Falha nossa, `sem_retrato`, código fora do catálogo ou mapa incompleto não passam.
+ */
+function perdaIsolada(novos: number, fora7d: number, p: ProvaComentarios): boolean {
+  if (novos < 1 || novos > COMMENT_RULES.isolatedLossMax || fora7d > COMMENT_RULES.isolatedLoss7dMax) return false
+  const conhecidos: readonly string[] = [...MOTIVOS_PERDA_ACEITA, ...MOTIVOS_PERDA_ISOLADA]
+  const mapa = Object.entries(p.perdidos_novos_por_motivo).filter(([, n]) => n > 0)
+  return mapa.every(([m]) => conhecidos.includes(m)) && mapa.reduce((a, [, n]) => a + n, 0) >= p.retratos_perdidos_novos
+}
+
 /** O maior grupo preso num motivo que não é passageiro, com o limite do motivo ou mais (`stuckSameReasonRed`; contagem baixa: `stuckLowCountRed`). Empate: o motivo que vem antes em MOTIVOS. */
 function erroPreso(p: ProvaComentarios): { n: number; motivo: string } | null {
   const passageiros: readonly string[] = MOTIVOS_PASSAGEIROS
@@ -120,7 +131,11 @@ export function veredito(p: ProvaComentarios | null, ctx: ContextoVeredito): Ver
     numeros.perdidos_fora_do_aceito = perdidosForaDoAceito(p.retratos_perdidos_7d, p.perdidos_por_motivo)
     const novos = perdidosForaDoAceito(p.retratos_perdidos_novos, p.perdidos_novos_por_motivo)
     numeros.perdidos_novos_fora_do_aceito = novos
-    if (novos > 0) vermelhos.push({ codigo: 'retratos_perdidos', n: novos })
+    // L90 C: perda isolada e consumada vira aviso (tentar de novo não recupera). As duas chaves são sempre gravadas: o fim sobrepõe o começo.
+    const isolada = perdaIsolada(novos, numeros.perdidos_fora_do_aceito, p)
+    numeros.perdidos_novos_aviso = isolada ? novos : 0
+    numeros.perdidos_aceitos_7d = Math.max(0, p.retratos_perdidos_7d - numeros.perdidos_fora_do_aceito)
+    if (novos > 0 && !isolada) vermelhos.push({ codigo: 'retratos_perdidos', n: novos })
 
     const preso = erroPreso(p)
     numeros.erros_presos_max = preso === null ? 0 : preso.n

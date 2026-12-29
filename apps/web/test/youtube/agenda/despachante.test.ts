@@ -415,6 +415,22 @@ describe('despachante: o que a tarefa devolve', () => {
     }
   })
 
+  it('L90: perda isolada é um problema no disparo, mesmo em ok; o disparo seguinte sem ela não tem', async () => {
+    const t0 = sp(14, 40)
+    let aviso = 2
+    const cat = [sempre('leitura_horaria', 1, { rodar: async (): Promise<ResultadoTarefa> => ({ estado: 'ok', feitas: 1, deixadas: 0, detalhe: { perdidos_novos_aviso: aviso } }) })]
+    expect((await montar({ catalogo: cat, t0 }).rodar()).problemas).toEqual(['leitura horaria: 2 retratos perdidos nas últimas 48 horas (aviso)'])
+    aviso = 0
+    expect((await montar({ catalogo: cat, t0 }).rodar()).problemas).toEqual([])
+  })
+
+  it('L90: erro por falhas_passageiras com aviso traz as duas frases', async () => {
+    const cat = [sempre('leitura_horaria', 1, { rodar: async (): Promise<ResultadoTarefa> => ({ estado: 'erro', feitas: 0, deixadas: null, motivo: 'falhas_passageiras', detalhe: { perdidos_novos_aviso: 1 } }) })]
+    const r = await montar({ catalogo: cat, t0: sp(14, 40) }).rodar()
+    expect(r.problemas).toHaveLength(2)
+    expect(r.problemas[0]).toBe('leitura horaria: 1 retratos perdidos nas últimas 48 horas (aviso)')
+  })
+
   it('tarefa que estoura para e as seguintes rodam (item 152)', async () => {
     const t0 = sp(13, 0)
     const a = tarefa('a_leve', 1, { rodar: async () => ({ estado: 'parcial', feitas: 2, deixadas: 7, motivo: 'sobrou' }) })

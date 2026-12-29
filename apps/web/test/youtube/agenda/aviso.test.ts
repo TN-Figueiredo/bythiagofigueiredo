@@ -289,3 +289,21 @@ describe('avisarDono: leitura_watch_vermelha (A5 S4, T13)', () => {
     expect(m).not.toContain('&amp;')
   })
 })
+
+describe('avisarDono: retratos_perdidos (L90)', () => {
+  const perda = (): Aviso => aviso({ chave: 'retratos_perdidos', tarefa: 'retratos', frase: '1 registro de comentários perdido nas últimas 48 horas' })
+
+  it('título e mensagem próprios, não os de tarefa esgotada', async () => {
+    await avisarDono(banco().sb, [perda()], O)
+    const arg = createNotification.mock.calls[0]![0]
+    expect(arg.title).toBe('Faltou registro de comentários no Observatório')
+    expect(arg.message).toBe('1 registro de comentários perdido nas últimas 48 horas. O prazo fechou sem a leitura, e esse registro não se recupera. A coleta segue normal. Confira o Observatório no CMS, em ' + link.canais() + '.')
+    expect(arg.dedup_key).toBe(`obs-agenda-retratos_perdidos-retratos-${S1}-2026-01-15`)
+  })
+
+  it('o segundo disparo do dia é suprimido pela dedup_key', async () => {
+    const r = await avisarDono(banco([`obs-agenda-retratos_perdidos-retratos-${S1}-2026-01-15`]).sb, [perda()], O)
+    expect(createNotification).not.toHaveBeenCalled()
+    expect(r.suprimidos).toBe(1)
+  })
+})

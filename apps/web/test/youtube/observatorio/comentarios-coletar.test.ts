@@ -1342,3 +1342,34 @@ describe('23. HTTP de verdade dentro do SDK: as quatro rotas, nenhum envelope co
     }
   })
 })
+
+describe('L90: perda isolada vira aviso', () => {
+  const PERDA = { ...PROVA, retratos_perdidos_7d: 1, perdidos_por_motivo: { lote_ilegivel: 1 }, retratos_perdidos_novos: 1, perdidos_novos_por_motivo: { lote_ilegivel: 1 } }
+
+  it('perda isolada: ok, com aviso 1', async () => {
+    mundo.linhas = lista(1)
+    mundo.provas = [PROVA, PERDA]
+    const s = await rodar()
+    expect(s.status).toBe('ok')
+    expect(s.numeros.perdidos_novos_aviso).toBe(1)
+  })
+
+  it('perda isolada com falha passageira: erro, com aviso 1', async () => {
+    mundo.linhas = lista(1)
+    mundo.provas = [PROVA, PERDA]
+    roteiro = ({ rota }) => (rota === 'commentThreads'
+      ? erroApi(500, 'backendError')
+      : padrao({ rota, params: new URLSearchParams(), n: 0 }))
+    const s = await rodar()
+    expect(s.status).toBe('erro')
+    expect(s.motivo).toBe('falhas_passageiras')
+    expect(s.numeros.perdidos_novos_aviso).toBe(1)
+  })
+
+  it('prova do começo com 1 e do fim com 0: aviso 0 (o fim sobrepõe)', async () => {
+    mundo.linhas = lista(1)
+    mundo.provas = [PERDA, PROVA]
+    const s = await rodar()
+    expect(s.numeros.perdidos_novos_aviso).toBe(0)
+  })
+})

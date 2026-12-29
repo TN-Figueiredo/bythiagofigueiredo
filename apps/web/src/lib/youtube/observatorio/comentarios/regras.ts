@@ -26,6 +26,9 @@ export const COMMENT_RULES = {
   emptyListLowCountMax: 2,
   // limite de presos só para `lista_vazia_contagem_baixa` (os demais motivos usam `stuckSameReasonRed`)
   stuckLowCountRed: 5,
+  // perda isolada: até tantas perdas novas (48 h) e tantas fora do aceito em 7 dias vira aviso, não vermelho
+  isolatedLossMax: 2,
+  isolatedLoss7dMax: 3,
 } as const
 
 /** O pior retrato: as chamadas e as idas ao banco, cada uma no seu teto. Derivado dos campos acima (40.000). */
@@ -57,6 +60,12 @@ export const MOTIVOS_PASSAGEIROS = ['rede', 'tempo_esgotado', 'http_5xx', 'respo
  * Muitos presos no mesmo motivo ficam (stuckSameReasonRed; stuckLowCountRed para a contagem baixa).
  */
 export const MOTIVOS_PERDA_ACEITA = ['proibido', 'lista_vazia_contagem_baixa'] as const
+
+/**
+ * Perda consumada que não é falha nossa: se for isolada (`COMMENT_RULES.isolatedLossMax` e `isolatedLoss7dMax`), avisa o dono em vez
+ * de deixar a tarefa vermelha gastando as tentativas. Não cruza com `MOTIVOS_PERDA_ACEITA`.
+ */
+export const MOTIVOS_PERDA_ISOLADA = ['lista_vazia_com_contagem', 'lote_ilegivel', 'lote_pequeno_ilegivel', 'contagem_ausente', 'video_nao_encontrado'] as const
 
 /** O que a tarefa devolve em `motivo` e o que vai para competitor_agenda_runs.reason: código, nunca texto. Em ordem de gravidade. */
 export const CODIGOS_EXECUCAO = ['schema_ausente', 'prova_ilegivel', 'inicio_nao_decidido', 'identidade_vencida', 'identidade_invariante',

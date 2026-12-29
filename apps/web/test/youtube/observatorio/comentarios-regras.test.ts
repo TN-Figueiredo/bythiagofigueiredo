@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   COMMENT_RULES, COMMENT_SINCE, WORST_SNAP_MS, WORST_END_FROM_T0_MS, MOTIVOS, MOTIVOS_PASSAGEIROS,
-  MOTIVOS_PERDA_ACEITA, CODIGOS_EXECUCAO, SIZE_BANDS, RATIO_BANDS, ruleParams,
+  MOTIVOS_PERDA_ACEITA, MOTIVOS_PERDA_ISOLADA, CODIGOS_EXECUCAO, SIZE_BANDS, RATIO_BANDS, ruleParams,
 } from '@/lib/youtube/observatorio/comentarios/regras'
 import { ComentariosErro, codigoDe } from '@/lib/youtube/observatorio/comentarios/erro'
 import { ordenar } from '@/lib/youtube/observatorio/comentarios/ordem'
@@ -48,6 +48,18 @@ describe('regras dos comentários', () => {
     const aceitos: readonly string[] = MOTIVOS_PERDA_ACEITA
     expect(passageiros).not.toContain('lote_pequeno_ilegivel')
     expect(aceitos).not.toContain('lote_pequeno_ilegivel')
+  })
+
+  it('L90: perda isolada não cruza com a aceita, só tem motivo do catálogo, e os limites são 2 (48 h) e 3 (7 dias)', () => {
+    const aceitos: readonly string[] = MOTIVOS_PERDA_ACEITA
+    const todos: readonly string[] = MOTIVOS
+    expect(MOTIVOS_PERDA_ISOLADA).toEqual(['lista_vazia_com_contagem', 'lote_ilegivel', 'lote_pequeno_ilegivel', 'contagem_ausente', 'video_nao_encontrado'])
+    for (const x of MOTIVOS_PERDA_ISOLADA) {
+      expect(aceitos).not.toContain(x)
+      expect(todos).toContain(x)
+    }
+    expect(COMMENT_RULES.isolatedLossMax).toBe(2)
+    expect(COMMENT_RULES.isolatedLoss7dMax).toBe(3)
   })
 
   it('identityDays é 28', () => {
