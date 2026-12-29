@@ -274,6 +274,17 @@ describe.skipIf(skipIfNoLocalDb())('A5 E14 (MG8): comentários de destaque, SQL 
     expect(await contagem(b.video.id)).toEqual({ snaps: 0, comentarios: 0, leituras: 0, identidades: 0 })
   })
 
+  it('L90: o banco aceita os dois motivos novos (lista vazia de contagem baixa e lote pequeno ilegível)', async () => {
+    for (const motivo of ['lista_vazia_contagem_baixa', 'lote_pequeno_ilegivel'] as const) {
+      expect(MOTIVOS).toContain(motivo)
+      const b = await base()
+      const r = await grava(pg, b.video.id, 1, snapDe(1, b.taken, { status: 'erro', error_reason: motivo, pool_size: null, pool_complete: null, selected_count: null }))
+      expect(r).toMatchObject({ status: 'gravado', retrato: 'erro' })
+      expect((await q(pg, 'select status, error_reason from public.competitor_video_comment_snaps where video_id = $1', [b.video.id]))[0])
+        .toMatchObject({ status: 'erro', error_reason: motivo })
+    }
+  })
+
   it('escrita: vídeo inexistente devolve video_ausente', async () => {
     const r = await grava(pg, randomUUID(), 1, snapDe(1, NOW - 2 * MIN), [topo('c6a')])
     expect(r).toEqual({ status: 'video_ausente' })
