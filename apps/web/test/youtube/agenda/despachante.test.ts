@@ -428,7 +428,7 @@ describe('despachante: o que a tarefa devolve', () => {
     const cat = [sempre('leitura_horaria', 1, { rodar: async (): Promise<ResultadoTarefa> => ({ estado: 'erro', feitas: 0, deixadas: null, motivo: 'falhas_passageiras', detalhe: { perdidos_novos_aviso: 1 } }) })]
     const r = await montar({ catalogo: cat, t0: sp(14, 40) }).rodar()
     expect(r.problemas).toHaveLength(2)
-    expect(r.problemas[0]).toBe('leitura horaria: 1 retratos perdidos nas últimas 48 horas (aviso)')
+    expect(r.problemas[0]).toBe('leitura horaria: 1 retrato perdido nas últimas 48 horas (aviso)')
   })
 
   it('tarefa que estoura para e as seguintes rodam (item 152)', async () => {

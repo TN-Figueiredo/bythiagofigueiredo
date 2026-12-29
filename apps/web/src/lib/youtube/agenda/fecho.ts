@@ -232,7 +232,7 @@ export async function fecharDisparo(e: EntradaFecho): Promise<Fechamento> {
   for (const t of resumo.tarefas) {
     const perdidos = t.detalhe?.perdidos_novos_aviso
     if (typeof perdidos !== 'number' || !(perdidos > 0) || !sites) continue
-    const frase = plural(perdidos, 'registro de comentários perdido', 'registros de comentários perdidos') + ' nas últimas 48 horas'
+    const frase = plural(perdidos, 'registro de comentários não foi feito', 'registros de comentários não foram feitos') + ' no prazo, que venceu nas últimas 48 horas'
     for (const siteId of sites) avisos.push({ siteId, chave: 'retratos_perdidos', tarefa: rotulo(t.tarefa, t.tarefa), frase })
   }
 

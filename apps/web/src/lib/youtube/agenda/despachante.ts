@@ -205,7 +205,7 @@ export async function despachar(d: EntradaDespacho): Promise<ResumoDisparo> {
 
     // L90 C: perda isolada de retrato não segura a tarefa em erro, mas deixa ESTE disparo vermelho
     const perdidosAviso = detalhe?.perdidos_novos_aviso
-    if (typeof perdidosAviso === 'number' && perdidosAviso > 0) problemas.push(`${t.rotulo}: ${perdidosAviso} retratos perdidos nas últimas 48 horas (aviso)`)
+    if (typeof perdidosAviso === 'number' && perdidosAviso > 0) problemas.push(`${t.rotulo}: ${perdidosAviso} ${perdidosAviso === 1 ? 'retrato perdido' : 'retratos perdidos'} nas últimas 48 horas (aviso)`)
 
     // X3 (P-1): canal que nunca fecha a volta há mais de 14 dias é problema do disparo, qualquer que seja o estado
     const semVolta = detalhe?.canais_sem_volta_14d

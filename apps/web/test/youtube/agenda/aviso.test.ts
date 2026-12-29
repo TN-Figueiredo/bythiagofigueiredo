@@ -291,13 +291,13 @@ describe('avisarDono: leitura_watch_vermelha (A5 S4, T13)', () => {
 })
 
 describe('avisarDono: retratos_perdidos (L90)', () => {
-  const perda = (): Aviso => aviso({ chave: 'retratos_perdidos', tarefa: 'retratos', frase: '1 registro de comentários perdido nas últimas 48 horas' })
+  const perda = (): Aviso => aviso({ chave: 'retratos_perdidos', tarefa: 'retratos', frase: '1 registro de comentários não foi feito no prazo, que venceu nas últimas 48 horas' })
 
   it('título e mensagem próprios, não os de tarefa esgotada', async () => {
     await avisarDono(banco().sb, [perda()], O)
     const arg = createNotification.mock.calls[0]![0]
-    expect(arg.title).toBe('Faltou registro de comentários no Observatório')
-    expect(arg.message).toBe('1 registro de comentários perdido nas últimas 48 horas. O prazo fechou sem a leitura, e esse registro não se recupera. A coleta segue normal. Confira o Observatório no CMS, em ' + link.canais() + '.')
+    expect(arg.title).toBe('Observatório: comentários não registrados (nada a fazer)')
+    expect(arg.message).toBe('1 registro de comentários não foi feito no prazo, que venceu nas últimas 48 horas. Um registro é a cópia dos comentários de um vídeo que o Observatório acompanha, feita em datas marcadas. O que faltou não pode ser recuperado. Você não precisa fazer nada. Este aviso pode se repetir nos próximos dias sobre o mesmo caso.')
     expect(arg.dedup_key).toBe(`obs-agenda-retratos_perdidos-retratos-${S1}-2026-01-15`)
   })
 

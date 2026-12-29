@@ -68,8 +68,8 @@ function textoDe(a: Aviso, onde: string): { title: string; message: string } {
       }
     case 'retratos_perdidos':
       return {
-        title: 'Faltou registro de comentários no Observatório',
-        message: frase + '. O prazo fechou sem a leitura, e esse registro não se recupera. A coleta segue normal. Confira o Observatório no CMS, em ' + onde + '.',
+        title: 'Observatório: comentários não registrados (nada a fazer)',
+        message: frase + '. Um registro é a cópia dos comentários de um vídeo que o Observatório acompanha, feita em datas marcadas. O que faltou não pode ser recuperado. Você não precisa fazer nada. Este aviso pode se repetir nos próximos dias sobre o mesmo caso.',
       }
     case 'banco_no_limite':
       return {

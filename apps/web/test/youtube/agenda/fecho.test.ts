@@ -340,11 +340,11 @@ describe('fecharDisparo', () => {
     const com = (detalhe?: Record<string, number>) => entrada({ tarefas: [final('leitura_horaria', 'ok', detalhe ? { detalhe } : {}), final('sincronizar_canais', 'nao_devida'), final('serie_semanal', 'nao_devida')] })
     const um = await fecharDisparo(com({ perdidos_novos_aviso: 1 }))
     expect(um.avisos.filter(a => a.chave === 'retratos_perdidos').map(a => [a.siteId, a.tarefa, a.frase])).toEqual([
-      ['s1', 'leitura horária', '1 registro de comentários perdido nas últimas 48 horas'],
-      ['s2', 'leitura horária', '1 registro de comentários perdido nas últimas 48 horas'],
+      ['s1', 'leitura horária', '1 registro de comentários não foi feito no prazo, que venceu nas últimas 48 horas'],
+      ['s2', 'leitura horária', '1 registro de comentários não foi feito no prazo, que venceu nas últimas 48 horas'],
     ])
     const dois = await fecharDisparo(com({ perdidos_novos_aviso: 2 }))
-    expect(dois.avisos.find(a => a.chave === 'retratos_perdidos')?.frase).toBe('2 registros de comentários perdidos nas últimas 48 horas')
+    expect(dois.avisos.find(a => a.chave === 'retratos_perdidos')?.frase).toBe('2 registros de comentários não foram feitos no prazo, que venceu nas últimas 48 horas')
     for (const d of [{ perdidos_novos_aviso: 0 }, undefined]) {
       expect((await fecharDisparo(com(d))).avisos.filter(a => a.chave === 'retratos_perdidos')).toEqual([])
     }

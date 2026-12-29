@@ -40,6 +40,11 @@ describe('failure-note', () => {
     expect(joinNotes(['x'.repeat(900), 'b'], prefix)).toBe(`${prefix} — …and 2 more`)
   })
 
+  it('joinNotes: a fronteira é 40 caracteres de espaço', () => {
+    expect(joinNotes(['x'.repeat(900), 'b'], 'p'.repeat(445))).toContain('x…')
+    expect(joinNotes(['x'.repeat(900), 'b'], 'p'.repeat(446))).toBe(`${'p'.repeat(446)} — …and 2 more`)
+  })
+
   it('leitura da conexão: a nota traz o código do erro quando existe', () => {
     const com = new Error('Could not read the youtube connection for site s-1 [57014]: statement timeout')
     expect(describeCronCause(com)).toBe('database error reading the connection (57014)')
