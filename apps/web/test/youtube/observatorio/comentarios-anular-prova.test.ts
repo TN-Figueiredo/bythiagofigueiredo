@@ -206,6 +206,18 @@ describe('veredito', () => {
     expect('motivo_preso' in limpo.numeros).toBe(false)
   })
 
+  it('L90: lista_vazia_contagem_baixa é perda aceita e só fica presa com stuckLowCountRed (5); os demais seguem em 3', () => {
+    const m = 'lista_vazia_contagem_baixa'
+    expect(codigos(com({ retratos_perdidos_7d: 4, perdidos_por_motivo: { [m]: 4 }, retratos_perdidos_novos: 4, perdidos_novos_por_motivo: { [m]: 4 } }))).toEqual([])
+    expect(codigos(com({ retratos_em_erro: 4, erros_por_motivo: { [m]: 4 } }))).toEqual([])
+    expect(codigos(com({ retratos_em_erro: 5, erros_por_motivo: { [m]: 5 } }))).toEqual(['erros_presos'])
+    expect(codigos(com({ retratos_em_erro: 3, erros_por_motivo: { lista_vazia_com_contagem: 3 } }))).toEqual(['erros_presos'])
+    // um grupo de contagem baixa abaixo do limite não esconde outro preso
+    const r = veredito(com({ erros_por_motivo: { [m]: 4, http_400: 3 } }), FILA_ZERADA)
+    expect(r.vermelhos).toEqual([{ codigo: 'erros_presos', n: 3 }])
+    expect(r.numeros.motivo_preso).toBe(MOTIVOS.indexOf('http_400'))
+  })
+
   it('retratos_total 0 com tudo zero não é vermelho (primeiro dia sem vídeo); so: identidade ignora atrasados, perdidos e presos', () => {
     expect(codigos(com({ retratos_total: 0, retratos_na_janela: 0 }))).toEqual([])
     const ruidoso = com({

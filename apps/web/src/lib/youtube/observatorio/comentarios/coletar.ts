@@ -204,6 +204,7 @@ export async function runRetratosComentarios(ctx: TarefaCtx): Promise<TarefaSaid
     const achados: PorId = new Map()
     const ausentes: string[] = []
     let conferenciaFalhou = false
+    let contagemLida: number | undefined
 
     const falhaDoVideo = (codigo: string, fallback: Motivo): void => {
       sit.estado = 'erro'
@@ -234,7 +235,10 @@ export async function runRetratosComentarios(ctx: TarefaCtx): Promise<TarefaSaid
           } else if (cont.v === 0) {
             sit.estado = 'sem_comentarios'
           } else {
-            falhaDoVideo('lista_vazia_com_contagem', 'lista_vazia_com_contagem')
+            contagemLida = cont.v
+            const baixa = cont.v <= r.emptyListLowCountMax && d.storedN === 0
+            const motivo = baixa ? 'lista_vazia_contagem_baixa' : 'lista_vazia_com_contagem'
+            falhaDoVideo(motivo, motivo)
           }
         } else {
           sit.estado = 'ok'
@@ -345,6 +349,7 @@ export async function runRetratosComentarios(ctx: TarefaCtx): Promise<TarefaSaid
     const pacote = montarPacote({
       devido: d, tiradoEm: new Date(tirado).toISOString(), estado: sit.estado,
       ...(sit.motivo !== undefined ? { motivo: sit.motivo } : {}),
+      ...(contagemLida !== undefined ? { contagemLida } : {}),
       ...(lote !== undefined ? { lote } : {}),
       ...(escolhidos !== undefined ? { escolhidos } : {}),
       ...(guardados !== undefined ? { guardados } : {}),

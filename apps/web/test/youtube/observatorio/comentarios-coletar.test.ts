@@ -506,6 +506,48 @@ describe('o retrato do marco 1', () => {
   })
 })
 
+// ───── L90 A: lista vazia de contagem baixa ─────
+const semConversa = (contagem: unknown): Roteiro => ({ rota }) => {
+  if (rota === 'commentThreads') return okApi(corpoDeConversas([]))
+  if (rota === 'videos') return okApi({ items: [{ id: 'x', statistics: contagem }] })
+  return padrao({ rota, params: new URLSearchParams(), n: 0 })
+}
+const snapGravado = (): Record<string, unknown> => snapDe(sbDe('apply_competitor_comment_snap')[0] as ChamadaSb)
+
+describe('L90: lista vazia de contagem baixa', () => {
+  it.each([
+    ['0', 0, 'sem_comentarios', null],
+    ['1', 0, 'erro', 'lista_vazia_contagem_baixa'],
+    ['2', 0, 'erro', 'lista_vazia_contagem_baixa'],
+    ['3', 0, 'erro', 'lista_vazia_com_contagem'],
+    ['2', 5, 'erro', 'lista_vazia_com_contagem'],
+  ])('contagem lida %s com %i guardados → %s %s', async (lida, storedN, status, motivo) => {
+    mundo.linhas = lista(1, () => ({ stored_n: storedN }))
+    roteiro = semConversa({ commentCount: lida })
+    const s = await rodar()
+    expect(snapGravado().status).toBe(status)
+    expect(snapGravado().error_reason).toBe(motivo)
+    expect(snapGravado().video_comment_count).toBe(Number(lida))
+    expect(s.status).toBe('ok')
+  })
+
+  it('a contagem lida agora vai no pacote (guardada 1, lida 2)', async () => {
+    mundo.linhas = lista(1, () => ({ video_comment_count: 1 }))
+    roteiro = semConversa({ commentCount: '2' })
+    await rodar()
+    expect(snapGravado().video_comment_count).toBe(2)
+  })
+
+  it('sem leitura de contagem (lote ilegível), o pacote leva a guardada', async () => {
+    mundo.linhas = lista(1, () => ({ video_comment_count: 500 }))
+    roteiro = ({ rota }) => (rota === 'commentThreads'
+      ? okApi(corpoDeConversas([conversa(1, { texto: null })]))
+      : padrao({ rota, params: new URLSearchParams(), n: 0 }))
+    await rodar()
+    expect(snapGravado().video_comment_count).toBe(500)
+  })
+})
+
 // ───── 11 a 13: a conferência por id ─────
 describe('marcos 7 e 30: a conferência dos guardados', () => {
   let seq = 0

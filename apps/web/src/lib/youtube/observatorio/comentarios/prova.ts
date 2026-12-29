@@ -65,12 +65,13 @@ function perdidosForaDoAceito(total: number, mapa: Record<string, number>): numb
   return fora + naoExplicado
 }
 
-/** O maior grupo preso num motivo que não é passageiro, com `stuckSameReasonRed` ou mais. Empate: o motivo que vem antes em MOTIVOS. */
+/** O maior grupo preso num motivo que não é passageiro, com o limite do motivo ou mais (`stuckSameReasonRed`; contagem baixa: `stuckLowCountRed`). Empate: o motivo que vem antes em MOTIVOS. */
 function erroPreso(p: ProvaComentarios): { n: number; motivo: string } | null {
   const passageiros: readonly string[] = MOTIVOS_PASSAGEIROS
   let melhor: { n: number; motivo: string } | null = null
   for (const [motivo, n] of Object.entries(p.erros_por_motivo)) {
-    if (passageiros.includes(motivo) || n < COMMENT_RULES.stuckSameReasonRed) continue
+    const limite = motivo === 'lista_vazia_contagem_baixa' ? COMMENT_RULES.stuckLowCountRed : COMMENT_RULES.stuckSameReasonRed
+    if (passageiros.includes(motivo) || n < limite) continue
     if (melhor === null || n > melhor.n || (n === melhor.n && indiceDe(motivo) < indiceDe(melhor.motivo))) melhor = { n, motivo }
   }
   return melhor

@@ -367,6 +367,11 @@ describe('lerComentariosDeDestaque: o estado de cada marco (E5a C1)', () => {
     const d = await so(t)
     expect(d.marcos[1]).toEqual({ estado: 'nao_coletado', porque: { causa: 'lista_vazia', tomadoEmMs: T0 + 27 * H, ateMs: T0 + 72 * H, encerrada: true, totalDoDia: 57 } })
   })
+  it('L90: erro + lista_vazia_contagem_baixa também é lista_vazia', async () => {
+    const t = base()
+    t.competitor_video_comment_snaps = [snap(1, { status: 'erro', error_reason: 'lista_vazia_contagem_baixa', selected_count: null, video_comment_count: 2 })]
+    expect((await so(t)).marcos[1]).toMatchObject({ estado: 'nao_coletado', porque: { causa: 'lista_vazia', totalDoDia: 2 } })
+  })
   it('erro + lista_vazia_com_contagem com a contagem nula: lista_vazia com total nulo (nunca afirma contagem)', async () => {
     const t = base()
     t.competitor_video_comment_snaps = [snap(1, { status: 'erro', error_reason: 'lista_vazia_com_contagem', selected_count: null, video_comment_count: null })]

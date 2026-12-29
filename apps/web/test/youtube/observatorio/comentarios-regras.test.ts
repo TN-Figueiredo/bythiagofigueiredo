@@ -37,6 +37,15 @@ describe('regras dos comentários', () => {
     for (const x of [...MOTIVOS, ...CODIGOS_EXECUCAO]) expect(x).toMatch(/^[a-z0-9_]{1,40}$/)
   })
 
+  it('L90: os 13 códigos antigos seguem nos mesmos índices; os novos entram no fim', () => {
+    expect(MOTIVOS.slice(0, 13)).toEqual(['resposta_sem_lista', 'resposta_ilegivel', 'lote_ilegivel', 'lista_vazia_com_contagem', 'contagem_ausente',
+      'contagem_nao_lida', 'video_nao_encontrado', 'proibido', 'http_400', 'http_4xx', 'http_5xx', 'rede', 'tempo_esgotado'])
+    expect(MOTIVOS.indexOf('lista_vazia_contagem_baixa')).toBe(13)
+    const passageiros: readonly string[] = MOTIVOS_PASSAGEIROS
+    expect(passageiros).not.toContain('lista_vazia_contagem_baixa')
+    expect(MOTIVOS_PERDA_ACEITA).toContain('lista_vazia_contagem_baixa')
+  })
+
   it('identityDays é 28', () => {
     expect(COMMENT_RULES.identityDays).toBe(28)
   })

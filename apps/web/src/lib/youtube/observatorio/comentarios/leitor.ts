@@ -164,9 +164,9 @@ function estadoDoMarco(
     const listaVazia = (): EstadoDoMarco => ({
       estado: 'nao_coletado', porque: { causa: 'lista_vazia', tomadoEmMs: snap.tomadoEmMs, ateMs: untilMs, encerrada, totalDoDia: snap.totalDoDia },
     })
-    // A coleta grava a lista vazia com contagem positiva como `erro` + `lista_vazia_com_contagem` (coletar.ts); `ok` com 0 escolhidos é só defesa.
+    // A coleta grava a lista vazia com contagem positiva como `erro` + `lista_vazia_com_contagem` ou `lista_vazia_contagem_baixa` (coletar.ts); `ok` com 0 escolhidos é só defesa.
     if (snap.status === 'erro') {
-      if (snap.motivo === 'lista_vazia_com_contagem') return listaVazia()
+      if (snap.motivo === 'lista_vazia_com_contagem' || snap.motivo === 'lista_vazia_contagem_baixa') return listaVazia()
       return {
         estado: 'nao_coletado',
         porque: { causa: 'erro', tentouEmMs: snap.tomadoEmMs, ateMs: untilMs, encerrada, codigo: snap.motivo ?? 'sem_codigo', totalDoDia: snap.totalDoDia },

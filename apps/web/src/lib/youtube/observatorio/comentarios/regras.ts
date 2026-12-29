@@ -22,6 +22,10 @@ export const COMMENT_RULES = {
   dbAfterLoopMax: 3, // cota (todos os sites em paralelo, uma espera) + prova do fim + 1 de folga
   retryAfterHours: 20, retryFastMinutes: 15, breakerAfter: 3, graceHours: 30, dueLimit: 200,
   stuckSameReasonRed: 3,
+  // lista vazia com contagem lida até este número (e nada guardado) é comentário que a API não lista, não perda nossa
+  emptyListLowCountMax: 2,
+  // limite de presos só para `lista_vazia_contagem_baixa` (os demais motivos usam `stuckSameReasonRed`)
+  stuckLowCountRed: 5,
 } as const
 
 /** O pior retrato: as chamadas e as idas ao banco, cada uma no seu teto. Derivado dos campos acima (40.000). */
@@ -42,13 +46,16 @@ export const RATIO_BANDS = [['10x_100x', 10], ['100x_1000x', 100], ['1000x_mais'
 
 /** O que pode ir a competitor_video_comment_snaps.error_reason. O banco só aceita ^[a-z0-9_]{1,40}$. */
 export const MOTIVOS = ['resposta_sem_lista', 'resposta_ilegivel', 'lote_ilegivel', 'lista_vazia_com_contagem', 'contagem_ausente',
-  'contagem_nao_lida', 'video_nao_encontrado', 'proibido', 'http_400', 'http_4xx', 'http_5xx', 'rede', 'tempo_esgotado'] as const
+  'contagem_nao_lida', 'video_nao_encontrado', 'proibido', 'http_400', 'http_4xx', 'http_5xx', 'rede', 'tempo_esgotado', 'lista_vazia_contagem_baixa'] as const
 
 /** Falha que não é do vídeo: volta a ser devida em 15 minutos e deixa a execução vermelha. */
 export const MOTIVOS_PASSAGEIROS = ['rede', 'tempo_esgotado', 'http_5xx', 'resposta_ilegivel', 'resposta_sem_lista', 'lote_ilegivel', 'contagem_nao_lida'] as const
 
-/** Retrato perdido com este motivo não fica vermelho sozinho (vídeo só para membros). Três presos no mesmo motivo ficam (stuckSameReasonRed). */
-export const MOTIVOS_PERDA_ACEITA = ['proibido'] as const
+/**
+ * Retrato perdido com este motivo não fica vermelho sozinho (vídeo só para membros; 1 ou 2 comentários que a API não lista).
+ * Muitos presos no mesmo motivo ficam (stuckSameReasonRed; stuckLowCountRed para a contagem baixa).
+ */
+export const MOTIVOS_PERDA_ACEITA = ['proibido', 'lista_vazia_contagem_baixa'] as const
 
 /** O que a tarefa devolve em `motivo` e o que vai para competitor_agenda_runs.reason: código, nunca texto. Em ordem de gravidade. */
 export const CODIGOS_EXECUCAO = ['schema_ausente', 'prova_ilegivel', 'inicio_nao_decidido', 'identidade_vencida', 'identidade_invariante',

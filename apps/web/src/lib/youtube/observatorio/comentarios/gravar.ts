@@ -256,6 +256,8 @@ export interface EntradaPacote {
   tiradoEm: string
   estado: EstadoRetrato
   motivo?: Motivo
+  /** Contagem de comentários lida agora (só na lista vazia); sem ela vai a guardada. */
+  contagemLida?: number
   lote?: { conversas: Conversa[]; descartadas: number; completo: boolean }
   escolhidos?: Escolhido[]
   guardados?: Guardado[]
@@ -316,7 +318,7 @@ export function montarPacote(p: EntradaPacote): Pacote {
     error_reason: erroMotivo,
     pool_size: comLote ? p.lote?.conversas.length ?? null : null,
     pool_complete: comLote ? p.lote?.completo ?? null : null,
-    video_comment_count: p.estado === 'sem_comentarios' ? 0 : p.devido.videoCommentCount,
+    video_comment_count: p.estado === 'sem_comentarios' ? 0 : p.contagemLida ?? p.devido.videoCommentCount,
     selected_count: ok ? escolhidos.length : null,
     featured_lookup_n: p.consulta.n,
     featured_unknown_n: p.consulta.desconhecidos,

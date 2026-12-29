@@ -93,7 +93,8 @@ export type CausaNaoColetado =
   /** `codigo` é o `error_reason` gravado pela coleta (escolhe a frase, nunca é mostrado); `encerrada`: a janela do marco já fechou. */
   | { causa: 'erro'; tentouEmMs: number; ateMs: number; encerrada: boolean; codigo: string; totalDoDia: number | null }
   | { causa: 'tarde' }
-  /** A coleta grava a lista vazia com contagem positiva como `erro` + `lista_vazia_com_contagem`; `totalDoDia` é a contagem guardada (pode ser nula). */
+  /** A coleta grava a lista vazia com contagem positiva como `erro` + `lista_vazia_com_contagem` ou `lista_vazia_contagem_baixa`; `totalDoDia` é a
+   *  contagem lida na hora (nos retratos antigos, a guardada, que pode ser nula). */
   | { causa: 'lista_vazia'; tomadoEmMs: number; ateMs: number; encerrada: boolean; totalDoDia: number | null }
   | { causa: 'janela_perdida' }
 
