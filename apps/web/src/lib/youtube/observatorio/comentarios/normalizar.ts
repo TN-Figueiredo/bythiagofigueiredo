@@ -122,20 +122,40 @@ export function conversaDe(item: unknown, posicao: number, canalDoVideo: string)
   }
 }
 
+export type CausaDescarte = 'sem_forma' | 'sem_id' | 'sem_curtidas' | 'sem_data' | 'sem_texto' | 'repetido'
+export type Descartes = Record<CausaDescarte, number>
+
+/** Por que `conversaDe` recusou o item: a primeira causa, na ordem de `CausaDescarte`. Só o código, nunca o conteúdo. */
+function causaDoDescarte(item: unknown): CausaDescarte {
+  const snippet = obj(obj(item)?.snippet)
+  const topo = obj(snippet?.topLevelComment)
+  const sn = obj(topo?.snippet)
+  if (!topo || !sn) return 'sem_forma'
+  if (str(topo.id) === null) return 'sem_id'
+  if (contagem(sn.likeCount) === null) return 'sem_curtidas'
+  if (dataValida(sn.publishedAt) === null) return 'sem_data'
+  return 'sem_texto'
+}
+
 /** Nulo quando `items` não é lista (nunca "lista vazia" no lugar de resposta ilegível). */
-export function loteDe(body: unknown, canalDoVideo: string): { conversas: Conversa[]; descartadas: number; completo: boolean } | null {
+export function loteDe(body: unknown, canalDoVideo: string): { conversas: Conversa[]; descartadas: number; descartes: Descartes; completo: boolean } | null {
   const b = obj(body)
   if (!b || !Array.isArray(b.items)) return null
   const conversas: Conversa[] = []
   const ids = new Set<string>()
   let descartadas = 0
+  const descartes: Descartes = { sem_forma: 0, sem_id: 0, sem_curtidas: 0, sem_data: 0, sem_texto: 0, repetido: 0 }
   b.items.forEach((item, posicao) => {
     const c = conversaDe(item, posicao, canalDoVideo)
-    if (c === null || ids.has(c.id)) { descartadas += 1; return }
+    if (c === null || ids.has(c.id)) {
+      descartadas += 1
+      descartes[c === null ? causaDoDescarte(item) : 'repetido'] += 1
+      return
+    }
     ids.add(c.id)
     conversas.push(c)
   })
-  return { conversas, descartadas, completo: str(b.nextPageToken) === null }
+  return { conversas, descartadas, descartes, completo: str(b.nextPageToken) === null }
 }
 
 /**

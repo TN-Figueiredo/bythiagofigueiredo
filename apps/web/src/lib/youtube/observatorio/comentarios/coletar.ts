@@ -6,7 +6,7 @@
 import { recordQuota } from '@/lib/youtube/competitor-quota'
 import { criarApi, type ApiComentarios } from './api'
 import { ComentariosErro, codigoDe } from './erro'
-import { agregadosDoLote, loteDe, porIdDe } from './normalizar'
+import { agregadosDoLote, loteDe, porIdDe, type CausaDescarte } from './normalizar'
 import { desconhecidos, destaqueDe, inscritosDe, quemConsultar } from './destaque'
 import { gravarRetrato, lerCadastro, lerDevidos, lerGuardados, lerProva, montarPacote, type Guardado } from './gravar'
 import { numerarEspectadores } from './espectadores'
@@ -34,6 +34,8 @@ interface Placar {
   ja_existe: number; video_ausente: number; falhas_passageiras: number; ms: number; vermelhos: number
   terceiros_novos: number; terceiros_apagados: number; terceiros_fora_do_teto: number; terceiros_sem_fio: number
   terceiros_sem_numeracao: number
+  descarte_sem_forma: number; descarte_sem_id: number; descarte_sem_curtidas: number; descarte_sem_data: number
+  descarte_sem_texto: number; descarte_repetido: number
 }
 
 function novoPlacar(): Placar {
@@ -43,6 +45,7 @@ function novoPlacar(): Placar {
     fora_da_tolerancia: 0, erros_de_gravacao: 0, inesperados: 0, unidades: 0, ja_existe: 0, video_ausente: 0,
     falhas_passageiras: 0, ms: 0, vermelhos: 0, terceiros_novos: 0, terceiros_apagados: 0, terceiros_fora_do_teto: 0,
     terceiros_sem_fio: 0, terceiros_sem_numeracao: 0,
+    descarte_sem_forma: 0, descarte_sem_id: 0, descarte_sem_curtidas: 0, descarte_sem_data: 0, descarte_sem_texto: 0, descarte_repetido: 0,
   }
 }
 
@@ -222,8 +225,13 @@ export async function runRetratosComentarios(ctx: TarefaCtx): Promise<TarefaSaid
         falhaDoVideo('resposta_sem_lista', 'resposta_sem_lista')
       } else {
         p.descartados += lote.descartadas
+        for (const [causa, n] of Object.entries(lote.descartes) as Array<[CausaDescarte, number]>) p[`descarte_${causa}`] += n
         if (lote.conversas.length === 0 && lote.descartadas > 0) {
-          falhaDoVideo('lote_ilegivel', 'lote_ilegivel')
+          // vídeo de 1 ou 2 comentários, nada guardado e todos ilegíveis: tenta de novo em 20 h, sem vermelho de falha passageira
+          const n = d.videoCommentCount
+          const pequeno = lote.descartadas <= r.emptyListLowCountMax && n !== null && n >= 1 && n <= r.emptyListLowCountMax && d.storedN === 0
+          const motivo = pequeno ? 'lote_pequeno_ilegivel' : 'lote_ilegivel'
+          falhaDoVideo(motivo, motivo)
         } else if (lote.conversas.length === 0) {
           // lista vazia: a contagem de agora decide (nunca a guardada); so a contagem lida 0 vira sem_comentarios
           const cont = await tentar(() => api.contagem(d.youtubeVideoId))

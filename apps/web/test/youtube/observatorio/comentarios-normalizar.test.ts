@@ -197,7 +197,10 @@ describe('loteDe', () => {
     expect(loteDe([], CANAL_DO_VIDEO)).toBeNull()
   })
   it('12. items [] é lista vazia e completa', () => {
-    expect(loteDe(corpoDeConversas([]), CANAL_DO_VIDEO)).toEqual({ conversas: [], descartadas: 0, completo: true })
+    expect(loteDe(corpoDeConversas([]), CANAL_DO_VIDEO)).toEqual({
+      conversas: [], descartadas: 0, completo: true,
+      descartes: { sem_forma: 0, sem_id: 0, sem_curtidas: 0, sem_data: 0, sem_texto: 0, repetido: 0 },
+    })
   })
   it('13. completo é falso com nextPageToken', () => {
     const l = loteDe(corpoDeConversas([conversa(1)], { nextPageToken: 'token-inventado' }), CANAL_DO_VIDEO)
@@ -209,6 +212,20 @@ describe('loteDe', () => {
     const l = loteDe(corpoDeConversas([conversa(1), conversa(2, { id: null }), conversa(3)]), CANAL_DO_VIDEO)!
     expect(l.conversas.map(c => c.posicao)).toEqual([0, 2])
     expect(l.descartadas).toBe(1)
+  })
+  it('L90: um item por causa de descarte; vale a primeira causa e a soma bate com descartadas', () => {
+    const itens = [
+      conversa(1),
+      conversa(2, { semSnippet: true }),
+      conversa(3, { id: null, curtidas: 'sem-chave' }),
+      conversa(4, { curtidas: 'abc', publicadoEm: 'sem-chave' }),
+      conversa(5, { publicadoEm: 'ontem', texto: null }),
+      conversa(6, { texto: null }),
+      conversa(7, { id: 'Ugx-sintetico-01' }),
+    ]
+    const l = loteDe(corpoDeConversas(itens), CANAL_DO_VIDEO)!
+    expect(l.descartes).toEqual({ sem_forma: 1, sem_id: 1, sem_curtidas: 1, sem_data: 1, sem_texto: 1, repetido: 1 })
+    expect(Object.values(l.descartes).reduce((a, b) => a + b, 0)).toBe(l.descartadas)
   })
   it('16. duas conversas com o mesmo id: uma (a primeira) e descartadas 1', () => {
     const l = loteDe(corpoDeConversas([conversa(1, { id: 'igual', curtidas: 5 }), conversa(2, { id: 'igual', curtidas: 9 })]), CANAL_DO_VIDEO)!

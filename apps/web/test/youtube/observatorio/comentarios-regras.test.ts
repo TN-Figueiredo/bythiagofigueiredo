@@ -44,6 +44,10 @@ describe('regras dos comentários', () => {
     const passageiros: readonly string[] = MOTIVOS_PASSAGEIROS
     expect(passageiros).not.toContain('lista_vazia_contagem_baixa')
     expect(MOTIVOS_PERDA_ACEITA).toContain('lista_vazia_contagem_baixa')
+    expect(MOTIVOS.indexOf('lote_pequeno_ilegivel')).toBe(14)
+    const aceitos: readonly string[] = MOTIVOS_PERDA_ACEITA
+    expect(passageiros).not.toContain('lote_pequeno_ilegivel')
+    expect(aceitos).not.toContain('lote_pequeno_ilegivel')
   })
 
   it('identityDays é 28', () => {

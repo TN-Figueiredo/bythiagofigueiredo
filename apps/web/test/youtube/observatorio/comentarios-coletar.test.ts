@@ -548,6 +548,41 @@ describe('L90: lista vazia de contagem baixa', () => {
   })
 })
 
+describe('L90: lote pequeno ilegível', () => {
+  const ilegiveis = (n: number): Roteiro => ({ rota }) => (rota === 'commentThreads'
+    ? okApi(corpoDeConversas(Array.from({ length: n }, (_, i) => conversa(i + 1, { texto: null }))))
+    : padrao({ rota, params: new URLSearchParams(), n: 0 }))
+
+  it.each([
+    [1, 1, 0, 'lote_pequeno_ilegivel'],
+    [1, 2, 0, 'lote_pequeno_ilegivel'],
+    [2, 2, 0, 'lote_pequeno_ilegivel'],
+    [1, 0, 0, 'lote_ilegivel'],
+    [1, 500, 0, 'lote_ilegivel'],
+    [1, null, 0, 'lote_ilegivel'],
+    [1, 1, 5, 'lote_ilegivel'],
+    [3, 2, 0, 'lote_ilegivel'],
+  ])('%i descartadas, contagem guardada %s, %i guardados → %s', async (n, guardada, storedN, motivo) => {
+    mundo.linhas = lista(1, () => ({ video_comment_count: guardada, stored_n: storedN }))
+    roteiro = ilegiveis(n)
+    const s = await rodar()
+    expect(snapGravado().error_reason).toBe(motivo)
+    expect(s.status).toBe(motivo === 'lote_ilegivel' ? 'erro' : 'ok')
+  })
+
+  it('os descartes por causa somam em numeros.descarte_<causa>, sempre gravadas', async () => {
+    mundo.linhas = lista(1)
+    let s = await rodar()
+    const causas = ['sem_forma', 'sem_id', 'sem_curtidas', 'sem_data', 'sem_texto', 'repetido']
+    for (const c of causas) expect(s.numeros[`descarte_${c}`], c).toBe(0)
+    mundo.linhas = lista(2)
+    roteiro = ilegiveis(2)
+    s = await rodar()
+    expect(s.numeros.descarte_sem_texto).toBe(4)
+    expect(s.numeros.descartados).toBe(4)
+  })
+})
+
 // ───── 11 a 13: a conferência por id ─────
 describe('marcos 7 e 30: a conferência dos guardados', () => {
   let seq = 0

@@ -372,6 +372,11 @@ describe('lerComentariosDeDestaque: o estado de cada marco (E5a C1)', () => {
     t.competitor_video_comment_snaps = [snap(1, { status: 'erro', error_reason: 'lista_vazia_contagem_baixa', selected_count: null, video_comment_count: 2 })]
     expect((await so(t)).marcos[1]).toMatchObject({ estado: 'nao_coletado', porque: { causa: 'lista_vazia', totalDoDia: 2 } })
   })
+  it('L90: lote_pequeno_ilegivel segue causa erro', async () => {
+    const t = base()
+    t.competitor_video_comment_snaps = [snap(1, { status: 'erro', error_reason: 'lote_pequeno_ilegivel', selected_count: null, video_comment_count: 1 })]
+    expect((await so(t)).marcos[1]).toMatchObject({ estado: 'nao_coletado', porque: { causa: 'erro', codigo: 'lote_pequeno_ilegivel' } })
+  })
   it('erro + lista_vazia_com_contagem com a contagem nula: lista_vazia com total nulo (nunca afirma contagem)', async () => {
     const t = base()
     t.competitor_video_comment_snaps = [snap(1, { status: 'erro', error_reason: 'lista_vazia_com_contagem', selected_count: null, video_comment_count: null })]
