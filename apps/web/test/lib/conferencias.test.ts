@@ -422,13 +422,13 @@ describe('conferências de E14 (comentários de destaque, relativas ao dia do en
 })
 
 describe('conferência fixa da E4 (e4-dia31, fora de E4_DEPLOY)', () => {
-  it('existe na lista publicada em 03/11/2026, do agente, ainda não feita, apontando a Tarefa 12 do plano', () => {
+  it('existe na lista publicada em 03/11/2026, do agente, feita em 25/12, apontando a Tarefa 12 do plano', () => {
     const x = CONFERENCIAS.find(y => y.id === 'e4-dia31')
     expect(x).toBeDefined()
     expect(x!.data).toBe('2026-11-03')
     expect(x!.etapa).toBe('E4')
     expect(x!.responsavel).toBe('agente')
-    expect(x!.feitaEm).toBeNull()
+    expect(x!.feitaEm).toBe('2026-12-25')
     expect(x!.onde).toMatch(/Tarefa 12[\s\S]*30 a 32 dias[\s\S]*13 h/)
   })
 })
@@ -1033,22 +1033,40 @@ describe('X3: conferências com data (A5 X3)', () => {
   })
 })
 
-// e10-ensaio adiada (dono, 02/11): não feita, a data do plano não muda e o vermelho só vem depois de 8/12.
+// Cinco adiadas para 31/01/2027 (dono, 29/12): não feitas, a data do plano não muda e o vermelho só vem em 08/02.
 describe('ADIADAS', () => {
+  const CINCO = ['e12-d31', 'e15-tamanho-d30', 'e10-d28', 'e10-miniaturas', 'e10-ensaio']
   const ensaio = CONFERENCIAS.find(c => c.id === 'e10-ensaio')!
+  const ids = (lista: Conferencia[]): string[] => lista.map(c => c.id).filter(id => CINCO.includes(id)).sort()
 
-  it('e10-ensaio segue sem feitaEm, com a data do plano, e vence em 01/12', () => {
-    expect(ensaio.feitaEm).toBeNull()
-    expect(ensaio.data).toBe('2026-10-28')
-    expect(ensaio.reabertaEm).toBe(ADIADAS['e10-ensaio'])
-    expect(conferenciasVencidas('2026-12-01').map(c => c.id)).not.toContain('e10-ensaio')
-    expect(conferenciasVencidas('2026-12-02').map(c => c.id)).toContain('e10-ensaio')
+  it('são as cinco, todas em 31/01/2027', () => {
+    expect(ADIADAS).toEqual(Object.fromEntries(CINCO.map(id => [id, '2027-01-31'])))
   })
 
-  it('fica fora do vermelho em 05/11 e entra nele em 09/12', () => {
-    expect(conferenciasEmFalha('2026-11-05').map(c => c.id)).not.toContain('e10-ensaio')
-    expect(conferenciasEmFalha('2026-12-08').map(c => c.id)).not.toContain('e10-ensaio')
-    expect(conferenciasEmFalha('2026-12-09').map(c => c.id)).toContain('e10-ensaio')
+  it('e10-ensaio segue sem feitaEm, com a data do plano', () => {
+    expect(ensaio.feitaEm).toBeNull()
+    expect(ensaio.data).toBe('2026-10-28')
+  })
+
+  it('não vencidas em 31/01, vencidas em 01/02', () => {
+    expect(ids(conferenciasVencidas('2027-01-31'))).toEqual([])
+    expect(ids(conferenciasVencidas('2027-02-01'))).toEqual([...CINCO].sort())
+  })
+
+  it('fora do vermelho em 07/02 e dentro em 08/02', () => {
+    expect(ids(conferenciasEmFalha('2027-02-07'))).toEqual([])
+    expect(ids(conferenciasEmFalha('2027-02-08'))).toEqual([...CINCO].sort())
+  })
+
+  it('lote feitaEm de 25/12 e 29/12: as 18 têm a data certa', () => {
+    const de25 = 'e12-item95-a e12-item95-b e20-tamanho-30d e4-dia31 x3-v2-07-11 x3-d30 e15-bruto-d60 e14-d29 e14-d31 e17d2-a0 e17d2-a0-1 e17d2-a0-7 e17d2-a0-30 c1-poda-clientes-d9 c1-poda-tokens-d32 e11-relatorio-refeito e9-d30'.split(' ')
+    const esperado = { ...Object.fromEntries(de25.map(id => [id, '2026-12-25'])), 'e5a-comentarios-identidade-vencida': '2026-12-29' }
+    expect(Object.keys(esperado)).toHaveLength(18)
+    expect(Object.fromEntries(Object.keys(esperado).map(id => [id, CONFERENCIAS.find(c => c.id === id)?.feitaEm]))).toEqual(esperado)
+  })
+
+  it('em 29/12 só as três sem tela deixam o cron vermelho', () => {
+    expect(conferenciasEmFalha('2026-12-29').map(c => c.id).sort()).toEqual(['e5a-comentarios-retrato-30-dias', 'e5a-em-queda', 'e5a-ri-d28'])
   })
 
   it('todo id adiado existe, segue sem feitaEm e ADIADAS vence REABERTAS', () => {

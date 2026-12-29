@@ -43,17 +43,25 @@ export function channelNote(label: string, cause: string): string {
 
 export const MAX_NOTE_LENGTH = 500
 
-/** Junta notas (únicas, em ordem) em UMA linha ≤ 500 chars: as que cabem + "…and K more". */
+/** Espaço mínimo para a primeira nota valer a pena cortada; abaixo disso, só a contagem. */
+const MIN_TRUNCATED_NOTE = 40
+
+/** Junta notas (únicas, em ordem) em UMA linha ≤ 500 chars: as que cabem + "…and K more".
+ *  Se nem a primeira cabe, ela entra cortada com "…". */
 export function joinNotes(notes: readonly string[], prefix = ''): string {
   const unique = [...new Set(notes)]
   const head = prefix ? `${prefix} — ` : ''
   let out = head
   let used = 0
   for (const n of unique) {
-    const piece = (used === 0 ? '' : '; ') + n
+    let piece = (used === 0 ? '' : '; ') + n
     const remaining = unique.length - used - 1
     const reserve = remaining > 0 ? ` …and ${remaining} more`.length : 0
-    if (out.length + piece.length + reserve > MAX_NOTE_LENGTH) break
+    if (out.length + piece.length + reserve > MAX_NOTE_LENGTH) {
+      const space = MAX_NOTE_LENGTH - head.length - reserve
+      if (used > 0 || space < MIN_TRUNCATED_NOTE) break
+      piece = `${n.slice(0, space - 1)}…`
+    }
     out += piece
     used++
   }

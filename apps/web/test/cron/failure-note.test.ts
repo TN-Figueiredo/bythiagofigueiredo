@@ -21,6 +21,25 @@ describe('failure-note', () => {
     expect(joinNotes(['a: x', 'a: x', 'b: y'], 'P')).toBe('P — a: x; b: y')
   })
 
+  it.each([['com prefixo', '3 cycle(s) failed'], ['sem prefixo', '']])('joinNotes: uma nota de 900 caracteres entra cortada (%s)', (_, prefix) => {
+    const out = joinNotes(['inicio ' + 'x'.repeat(900)], prefix)
+    expect(out.length).toBe(MAX_NOTE_LENGTH)
+    expect(out.startsWith(prefix ? `${prefix} — inicio x` : 'inicio x')).toBe(true)
+    expect(out.endsWith('x…')).toBe(true)
+  })
+
+  it.each([['com prefixo', '3 cycle(s) failed'], ['sem prefixo', '']])('joinNotes: nota longa seguida de curta mantém o começo da longa (%s)', (_, prefix) => {
+    const out = joinNotes(['inicio ' + 'x'.repeat(900), 'b: curta'], prefix)
+    expect(out.length).toBeLessThanOrEqual(MAX_NOTE_LENGTH)
+    expect(out.startsWith(prefix ? `${prefix} — inicio x` : 'inicio x')).toBe(true)
+    expect(out.endsWith('x…; b: curta')).toBe(true) // a curta cabe na reserva do "…and 1 more"
+  })
+
+  it('joinNotes: com menos de 40 caracteres de espaço, só a contagem', () => {
+    const prefix = 'p'.repeat(470)
+    expect(joinNotes(['x'.repeat(900), 'b'], prefix)).toBe(`${prefix} — …and 2 more`)
+  })
+
   it('leitura da conexão: a nota traz o código do erro quando existe', () => {
     const com = new Error('Could not read the youtube connection for site s-1 [57014]: statement timeout')
     expect(describeCronCause(com)).toBe('database error reading the connection (57014)')

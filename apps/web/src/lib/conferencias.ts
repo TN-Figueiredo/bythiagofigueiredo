@@ -732,6 +732,25 @@ const FEITAS: Readonly<Record<string, string>> = {
   'e5a-ri-d1-sete-dias': '2026-11-02', // CP-RI4: mediana 0,709 em 13 vídeos, faixa 0,5 a 0,9
   'e11-d5': '2026-11-02', // C1 0; C2 0 e 0; C3 0 de 7 vídeos com view
   'e17d2-d0': '2026-11-02', // K1 0; K6 forja (fila) usada há 9 min, user_id e expires_at nulos; env ausente na Vercel; curl 401 em 27/10
+  // lote feitaEm 25/12 e 29/12: .superpowers/sdd/onda-2312/L89*-conferencias.md
+  'e12-item95-a': '2026-12-25',
+  'e12-item95-b': '2026-12-25',
+  'e20-tamanho-30d': '2026-12-25',
+  'e4-dia31': '2026-12-25',
+  'x3-v2-07-11': '2026-12-25',
+  'x3-d30': '2026-12-25',
+  'e15-bruto-d60': '2026-12-25',
+  'e14-d29': '2026-12-25',
+  'e14-d31': '2026-12-25',
+  'e17d2-a0': '2026-12-25',
+  'e17d2-a0-1': '2026-12-25',
+  'e17d2-a0-7': '2026-12-25',
+  'e17d2-a0-30': '2026-12-25',
+  'c1-poda-clientes-d9': '2026-12-25',
+  'c1-poda-tokens-d32': '2026-12-25',
+  'e11-relatorio-refeito': '2026-12-25',
+  'e9-d30': '2026-12-25',
+  'e5a-comentarios-identidade-vencida': '2026-12-29',
 }
 
 const TODAS: readonly Conferencia[] = [...BASE, ...conferenciasE1E2(E1_E2_DEPLOY), ...conferenciasE6P2(E6_P2_DEPLOY), ...conferenciasE6P3(E6_P3_APLICADA), ...conferenciasE18P2Cobertura(E18P2_COBERTURA_DEPLOY), ...conferenciasE6P4(E6_P4_APLICADA), ...conferenciasE18P2(E18P2_APLICADA), ...conferenciasE8Coleta(E8_COLETA_DEPLOY), ...conferenciasE14(E14_DEPLOY), ...conferenciasE10(E10_DEPLOY), ...conferenciasE5A(E5A_DEPLOY), ...conferenciasE5ARi(E5A_RI_DEPLOY), ...conferenciasE5AComentarios(E5A_COMENTARIOS_DEPLOY, E5A_COMENTARIOS_COLETA_LIGADA), ...conferenciasE16E15(E16_E15_DEPLOY), ...conferenciasE18(E18_DEPLOY), ...conferenciasE17D2(E17_D2_DEPLOY), ...conferenciasE17D2Abertura(E17_D2_ABERTURA), ...conferenciasE17D2Poda(E17_D2_PODA_DEPLOY), ...conferenciasC1(C1_DEPLOY, C1_PRIMEIRO_TOKEN, C1_CHATGPT_CONEXAO), ...conferenciasE17D1(E17_D1_DEPLOY), ...conferenciasE17D1Nucleo(E17_D1_NUCLEO_DEPLOY), ...conferenciasX3(X3_LIGADA), ...X3_LOTE_27_10, ...conferenciasE11(E11_DEPLOY), ...conferenciasE9(E9_DEPLOY)].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0))
@@ -782,13 +801,15 @@ export const REABERTAS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Adiamento por id, decisão do dono: o vencimento conta da data daqui e `feitaEm` segue nulo, porque a conferência não foi feita.
- * e10-ensaio (dono, 02/11): o único canal de teste está reservado à M9b até a selagem de 28/11; o ensaio entra na etapa E10 do
- * passo 19 da M9b. Se a selagem escorregar, fica vermelha a partir de 09/12, de propósito.
+ * Adiamento por id, decisão do dono: o vencimento conta da data daqui e `feitaEm` segue nulo, porque a conferência não passou ou
+ * não foi feita. As cinco abaixo (dono, 29/12) vencem depois de 31/01/2027 e ficam vermelhas a partir de 08/02, de propósito.
  */
 export const ADIADAS: Readonly<Record<string, string>> = {
-  'e10-ensaio': '2026-12-01',
-  'e10-miniaturas': '2026-12-01', // critério: sem remoção, anotar e adiar; 0 lotes em obs_archive_batches em 02/11
+  'e12-d31': '2027-01-31', // dono, 29/12: ms por relatório 1,6 a 4,3 s contra 0,9 s, sem perda de dado
+  'e15-tamanho-d30': '2027-01-31', // dono, 29/12: projeção de 12 meses acima do teto de 500 MB
+  'e10-d28': '2027-01-31', // dono, 29/12: falta refazer a tabela OP-9
+  'e10-miniaturas': '2027-01-31', // dono, 29/12: nenhuma remoção ainda
+  'e10-ensaio': '2027-01-31', // dono, 29/12: ensaio do dono por fazer
 }
 
 export const CONFERENCIAS: readonly Conferencia[] = TODAS.map(c => {
