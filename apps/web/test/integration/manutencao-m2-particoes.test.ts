@@ -10,10 +10,13 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { criarSite, criarCanal, criarVideo, escalar, tenta, q1 } from '../helpers/mg6'
 import { aplicarM2, aplicarM2SoFuncoes, criarBrinquedo, apagarBrinquedo } from '../helpers/m2'
 import { apagarSites } from '../helpers/limpa-cena'
+import { PASTA_DAS_MIGRATIONS } from '../helpers/migrations'
 
 const PG_URL = dbUrlDoTeste()
 
@@ -390,5 +393,48 @@ describe.skipIf(skipIfNoLocalDb())('M2: as três séries, o ensure, os meses à 
       if (!r.ok) expect(r.message).toMatch(/obs_archive_rehearsal_synthetic/)
       await pg.query('rollback to savepoint s')
     })
+  })
+})
+
+describe.skipIf(skipIfNoLocalDb())('M2, sétimo dia: a remoção das antigas', () => {
+  let pg: Client
+  beforeAll(async () => { pg = new Client({ connectionString: PG_URL }); await pg.connect() })
+  afterAll(async () => { await pg.end() })
+  const SQL = (): string => {
+    const f = readdirSync(PASTA_DAS_MIGRATIONS).find(n => n.endsWith('_manutencao_m2_remove_antigas.sql'))
+    if (!f) throw new Error('migration de remoção ausente')
+    return readFileSync(join(PASTA_DAS_MIGRATIONS, f), 'utf8')
+  }
+  it('recusa com linhas e menos de 7 dias; recusa se a antiga ganhou linha; remove com 7; antiga vazia sai já; sem antiga não faz nada', async () => {
+    await pg.query('begin')
+    try {
+      await aplicarM2(pg)
+      // cenário próprio: uma _antiga com 1 linha e o registro dela
+      await pg.query(`drop table if exists public.competitor_video_daily_antiga`)
+      await pg.query(`create table public.competitor_video_daily_antiga (like public.competitor_video_daily)`)
+      const { site } = await criarSite(pg)
+      const video = await criarVideo(pg, await criarCanal(pg, site), 3)
+      await pg.query(`insert into public.competitor_video_daily_antiga (video_id, snap_date, views, taken_at) values ($1, current_date, 1, now())`, [video])
+      await pg.query(`insert into public.obs_partition_conversions (table_name, old_table, partition_column, converted_at, rows_copied, views_sum)
+        values ('public.competitor_video_daily', 'public.competitor_video_daily_antiga', 'snap_date', now() - interval '6 days', 1, 1)
+        on conflict (table_name) do update set old_table = excluded.old_table, converted_at = excluded.converted_at, rows_copied = 1, views_sum = 1`)
+      await pg.query(`delete from public.obs_partition_conversions where table_name <> 'public.competitor_video_daily'`)
+      await pg.query('savepoint s')
+      const r = await tenta(pg, SQL()); expect(r.ok).toBe(false); if (!r.ok) expect(r.message).toMatch(/M2:antes_do_setimo_dia/)
+      await pg.query('rollback to savepoint s')
+      await pg.query(`update public.obs_partition_conversions set converted_at = now() - interval '7 days 1 minute'`)
+      await pg.query(`insert into public.competitor_video_daily_antiga (video_id, snap_date, views, taken_at) values ($1, current_date - 1, 2, now())`, [video])
+      await pg.query('savepoint s2')
+      const r2 = await tenta(pg, SQL()); expect(r2.ok).toBe(false); if (!r2.ok) expect(r2.message).toMatch(/M2:antiga_mudou/)
+      await pg.query('rollback to savepoint s2')
+      await pg.query(SQL())
+      expect(await escalar<string | null>(pg, `select to_regclass('public.competitor_video_daily_antiga')::text`)).toBeNull()
+      await pg.query(SQL()) // sem antiga: nada
+      // antiga vazia com menos de 7 dias sai já (é o caso de todo banco novo: CI e db reset)
+      await pg.query(`create table public.competitor_video_daily_antiga (like public.competitor_video_daily)`)
+      await pg.query(`update public.obs_partition_conversions set converted_at = now(), rows_copied = 0, views_sum = 0`)
+      await pg.query(SQL())
+      expect(await escalar<string | null>(pg, `select to_regclass('public.competitor_video_daily_antiga')::text`)).toBeNull()
+    } finally { await pg.query('rollback') }
   })
 })

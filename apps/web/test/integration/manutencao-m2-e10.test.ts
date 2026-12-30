@@ -38,6 +38,8 @@ describe.skipIf(skipIfNoLocalDb())('M2 e a E10: uncovered vazio e tamanho somand
     await emTx(async () => {
       expect(await escalar<boolean>(pg, `select prosrc ~ 'relispartition' from pg_proc where oid = 'public.obs_archive_uncovered()'::regprocedure`)).toBe(true)
       expect(await escalar<boolean>(pg, `select prosrc ~ 'relispartition' from pg_proc where oid = 'public.obs_db_size_record(timestamp with time zone)'::regprocedure`)).toBe(true)
+      // a remoção do sétimo dia já passou num banco novo: a _antiga é recriada aqui, dentro da transação
+      await pg.query(`create table if not exists public.competitor_video_daily_antiga (like public.competitor_video_daily)`)
       expect(await escalar<string[]>(pg, `select public.obs_archive_uncovered()`)).toEqual([])
       // uma tabela destacada como a M3b fará: detach, sem FK, sufixo _saida
       const nome = await escalar<string>(pg, `select obs_part.nome_da_particao('competitor_video_hourly', (obs_part.mes_corrente_sp() + interval '12 months')::date)`)

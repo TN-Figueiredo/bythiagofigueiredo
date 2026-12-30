@@ -4031,33 +4031,6 @@ export type Database = {
           },
         ]
       }
-      competitor_video_daily_antiga: {
-        Row: {
-          comments: number | null
-          likes: number | null
-          snap_date: string
-          taken_at: string
-          video_id: string
-          views: number
-        }
-        Insert: {
-          comments?: number | null
-          likes?: number | null
-          snap_date: string
-          taken_at: string
-          video_id: string
-          views: number
-        }
-        Update: {
-          comments?: number | null
-          likes?: number | null
-          snap_date?: string
-          taken_at?: string
-          video_id?: string
-          views?: number
-        }
-        Relationships: []
-      }
       competitor_video_early: {
         Row: {
           comments: number | null
@@ -4099,33 +4072,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      competitor_video_early_antiga: {
-        Row: {
-          comments: number | null
-          likes: number | null
-          site_id: string
-          taken_at: string
-          video_id: string
-          views: number
-        }
-        Insert: {
-          comments?: number | null
-          likes?: number | null
-          site_id: string
-          taken_at: string
-          video_id: string
-          views: number
-        }
-        Update: {
-          comments?: number | null
-          likes?: number | null
-          site_id?: string
-          taken_at?: string
-          video_id?: string
-          views?: number
-        }
-        Relationships: []
       }
       competitor_video_hourly: {
         Row: {
@@ -4171,36 +4117,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      competitor_video_hourly_antiga: {
-        Row: {
-          comments: number | null
-          hour_slot: string
-          likes: number | null
-          site_id: string
-          taken_at: string
-          video_id: string
-          views: number
-        }
-        Insert: {
-          comments?: number | null
-          hour_slot: string
-          likes?: number | null
-          site_id: string
-          taken_at: string
-          video_id: string
-          views: number
-        }
-        Update: {
-          comments?: number | null
-          hour_slot?: string
-          likes?: number | null
-          site_id?: string
-          taken_at?: string
-          video_id?: string
-          views?: number
-        }
-        Relationships: []
       }
       competitor_video_mark_misses: {
         Row: {
@@ -15184,75 +15100,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      yt_own_video_daily_zeros_bkp: {
-        Row: {
-          avg_view_duration_seconds: number | null
-          avg_view_percentage: number | null
-          card_click_rate: number | null
-          card_impressions: number | null
-          channel_id: string
-          collected_at: string
-          comments: number | null
-          day_pt: string
-          engaged_views: number | null
-          likes: number | null
-          metric_version: string
-          shares: number | null
-          site_id: string
-          source: string
-          subscribers_gained: number | null
-          subscribers_lost: number | null
-          video_id: string | null
-          views: number | null
-          watch_time_minutes: number | null
-          youtube_video_id: string
-        }
-        Insert: {
-          avg_view_duration_seconds?: number | null
-          avg_view_percentage?: number | null
-          card_click_rate?: number | null
-          card_impressions?: number | null
-          channel_id: string
-          collected_at: string
-          comments?: number | null
-          day_pt: string
-          engaged_views?: number | null
-          likes?: number | null
-          metric_version: string
-          shares?: number | null
-          site_id: string
-          source: string
-          subscribers_gained?: number | null
-          subscribers_lost?: number | null
-          video_id?: string | null
-          views?: number | null
-          watch_time_minutes?: number | null
-          youtube_video_id: string
-        }
-        Update: {
-          avg_view_duration_seconds?: number | null
-          avg_view_percentage?: number | null
-          card_click_rate?: number | null
-          card_impressions?: number | null
-          channel_id?: string
-          collected_at?: string
-          comments?: number | null
-          day_pt?: string
-          engaged_views?: number | null
-          likes?: number | null
-          metric_version?: string
-          shares?: number | null
-          site_id?: string
-          source?: string
-          subscribers_gained?: number | null
-          subscribers_lost?: number | null
-          video_id?: string | null
-          views?: number | null
-          watch_time_minutes?: number | null
-          youtube_video_id?: string
-        }
-        Relationships: []
       }
       yt_own_video_dim_daily: {
         Row: {

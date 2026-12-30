@@ -33,7 +33,8 @@ describe.skipIf(skipIfNoLocalDb())('M10a: forma do SQL e TRAVA M10a-1', () => {
     const todos = readdirSync(dir)
     const m10a = todos.filter(f => f.includes('_observatorio_m10a_'))
     expect(m10a.length).toBe(1)
-    const m2 = todos.filter(f => f.includes('_manutencao_m2_'))
+    // a remoção das antigas (sétimo dia) não converte nada e é posterior à M10a de propósito: fica fora da trava
+    const m2 = todos.filter(f => f.includes('_manutencao_m2_') && !f.endsWith('_manutencao_m2_remove_antigas.sql'))
     expect(m2.length, 'a M2 ainda não está aplicada').toBeGreaterThan(0)
     for (const f of m2) expect(m10a[0] > f, f).toBe(true)
   })
