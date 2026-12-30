@@ -751,6 +751,10 @@ const FEITAS: Readonly<Record<string, string>> = {
   'e11-relatorio-refeito': '2026-12-25',
   'e9-d30': '2026-12-25',
   'e5a-comentarios-identidade-vencida': '2026-12-29',
+  // as três últimas telas, 29 e 30/12
+  'e5a-em-queda': '2026-12-29', // tela do dono: "1 em queda (medido em 3 de 37 canais)"
+  'e5a-ri-d28': '2026-12-29', // Gio, onda-2312/L99-gio.md: duas linhas "dentro do arredondamento", nenhuma "menos de 28 dias"
+  'e5a-comentarios-retrato-30-dias': '2026-12-30', // Gio, L99-gio.md (vídeo com aba de 30 dias) e L99-gio-2.md (canal sem "coleta parada")
 }
 
 const TODAS: readonly Conferencia[] = [...BASE, ...conferenciasE1E2(E1_E2_DEPLOY), ...conferenciasE6P2(E6_P2_DEPLOY), ...conferenciasE6P3(E6_P3_APLICADA), ...conferenciasE18P2Cobertura(E18P2_COBERTURA_DEPLOY), ...conferenciasE6P4(E6_P4_APLICADA), ...conferenciasE18P2(E18P2_APLICADA), ...conferenciasE8Coleta(E8_COLETA_DEPLOY), ...conferenciasE14(E14_DEPLOY), ...conferenciasE10(E10_DEPLOY), ...conferenciasE5A(E5A_DEPLOY), ...conferenciasE5ARi(E5A_RI_DEPLOY), ...conferenciasE5AComentarios(E5A_COMENTARIOS_DEPLOY, E5A_COMENTARIOS_COLETA_LIGADA), ...conferenciasE16E15(E16_E15_DEPLOY), ...conferenciasE18(E18_DEPLOY), ...conferenciasE17D2(E17_D2_DEPLOY), ...conferenciasE17D2Abertura(E17_D2_ABERTURA), ...conferenciasE17D2Poda(E17_D2_PODA_DEPLOY), ...conferenciasC1(C1_DEPLOY, C1_PRIMEIRO_TOKEN, C1_CHATGPT_CONEXAO), ...conferenciasE17D1(E17_D1_DEPLOY), ...conferenciasE17D1Nucleo(E17_D1_NUCLEO_DEPLOY), ...conferenciasX3(X3_LIGADA), ...X3_LOTE_27_10, ...conferenciasE11(E11_DEPLOY), ...conferenciasE9(E9_DEPLOY)].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0))

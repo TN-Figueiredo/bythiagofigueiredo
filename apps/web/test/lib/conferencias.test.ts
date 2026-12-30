@@ -1065,8 +1065,10 @@ describe('ADIADAS', () => {
     expect(Object.fromEntries(Object.keys(esperado).map(id => [id, CONFERENCIAS.find(c => c.id === id)?.feitaEm]))).toEqual(esperado)
   })
 
-  it('em 29/12 só as três sem tela deixam o cron vermelho', () => {
-    expect(conferenciasEmFalha('2026-12-29').map(c => c.id).sort()).toEqual(['e5a-comentarios-retrato-30-dias', 'e5a-em-queda', 'e5a-ri-d28'])
+  it('lote feitaEm de 29/12 e 30/12: as três últimas telas têm a data da prova e nada fica vermelho em 30/12', () => {
+    const esperado = { 'e5a-em-queda': '2026-12-29', 'e5a-ri-d28': '2026-12-29', 'e5a-comentarios-retrato-30-dias': '2026-12-30' }
+    expect(Object.fromEntries(Object.keys(esperado).map(id => [id, CONFERENCIAS.find(c => c.id === id)?.feitaEm]))).toEqual(esperado)
+    expect(conferenciasEmFalha('2026-12-30').map(c => c.id)).toEqual([])
   })
 
   it('todo id adiado existe, segue sem feitaEm e ADIADAS vence REABERTAS', () => {
