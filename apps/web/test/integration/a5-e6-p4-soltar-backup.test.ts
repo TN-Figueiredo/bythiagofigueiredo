@@ -203,6 +203,10 @@ describe.skipIf(skipIfNoLocalDb())('A5 E6 P4, MG16: soltar o backup do diário (
     await pg.query(`comment on table public.yt_own_video_daily is 'P3 armada em 2026-03-10'`)
     await pg.query(MG15_FUNCOES)
     await pg.query(MG15_BLOCO)
+    // como a MG15 faz no fim: nada que cita o backup fica no banco (senão a guarda 1 recusa antes de todas as outras)
+    await pg.query(`drop function if exists public.yt_own_daily_diet_p3(uuid, timestamptz);
+      drop function if exists public.yt_own_daily_diet_p3_contas(uuid);
+      drop function if exists public.yt_own_daily_linha_vazia(public.yt_own_video_daily);`)
     expect(await backupN()).toBe(30 * quais.length)
     await pg.query(`update public.yt_own_video_coverage set covered_to = $1, collected_at = $2 where site_id = any($3::uuid[])`,
       [mais(HOJE, -1), horas(AGORA, 3), quais])

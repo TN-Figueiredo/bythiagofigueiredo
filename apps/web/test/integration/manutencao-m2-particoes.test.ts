@@ -427,6 +427,7 @@ describe.skipIf(skipIfNoLocalDb())('M2, sétimo dia: a remoção das antigas', (
       await pg.query('savepoint s2')
       const r2 = await tenta(pg, SQL()); expect(r2.ok).toBe(false); if (!r2.ok) expect(r2.message).toMatch(/M2:antiga_mudou/)
       await pg.query('rollback to savepoint s2')
+      await pg.query(`delete from public.competitor_video_daily_antiga where snap_date = current_date - 1`) // volta às linhas copiadas
       await pg.query(SQL())
       expect(await escalar<string | null>(pg, `select to_regclass('public.competitor_video_daily_antiga')::text`)).toBeNull()
       await pg.query(SQL()) // sem antiga: nada
