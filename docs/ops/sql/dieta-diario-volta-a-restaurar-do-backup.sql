@@ -1,3 +1,4 @@
+-- SEM EFEITO depois da MG16 (20261225000008): a tabela de backup deixa de existir. Usar a volta B ou o CSV em arquivo-observatorio/dieta-diario.
 -- Volta A da dieta do diário (P3): devolve ao diário as linhas que a MG15 apagou. Vale até a MG16 soltar o backup.
 -- Uma instrução. Roda duas vezes sem erro. Não passa por cima de dia que ganhou linha depois.
 -- video_id de vídeo que não existe mais volta nulo (a chave do diário é "on delete set null").
