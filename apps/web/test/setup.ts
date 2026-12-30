@@ -1,11 +1,18 @@
 import '@testing-library/jest-dom'
-import { expect, vi } from 'vitest'
+import { afterEach, expect, vi } from 'vitest'
 import { exigeBancoLocalNoAmbiente } from './helpers/db-skip'
 
 // The observatório suites evaluate the whole mockup oracle (dados.cjs, ~200 KB) inside a vm. That costs ~0.4 s on a
 // laptop and 3–5 s on the CI runner, right at the default 5 s per-test limit: four different tests timed out there on
 // 2026-10-03 (5031–5330 ms) while passing locally. One limit for that directory instead of chasing each test.
-if (expect.getState().testPath?.includes('/test/youtube/observatorio/')) vi.setConfig({ testTimeout: 20_000 })
+const naPastaDoObservatorio = expect.getState().testPath?.includes('/test/youtube/observatorio/') ?? false
+if (naPastaDoObservatorio) vi.setConfig({ testTimeout: 20_000 })
+
+// Testes síncronos em sequência não deixam o laço de eventos girar, e o aviso `onTaskUpdate` do processo de teste ao
+// Vitest expira em 60 s: a CI 52812753491 (máquina ~1,65x mais lenta) caiu assim, com 0 testes falhos. A pausa entre
+// os testes entrega a resposta. O setImmediate é capturado aqui porque há testes com vi.useFakeTimers().
+const setImmediateReal = globalThis.setImmediate
+if (naPastaDoObservatorio) afterEach(() => new Promise<void>((resolve) => void setImmediateReal(resolve)))
 
 // DB-gated integration runs (HAS_LOCAL_DB=1): app code under test resolves
 // Supabase via process.env (e.g. lib/supabase/service.ts). Default the vars to
