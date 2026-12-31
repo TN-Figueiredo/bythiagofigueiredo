@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { EstadoDoMes } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import {
-  FRASE_NAO_LEU_O_MES, TEXTO_PARTICAO_AUSENTE, ddmmaaaa, estadoDaLinha, fraseDaFalha, fraseDaFalta, fraseDaLinhaDescartada, fraseDaLinhaDestacada, fraseDaSimulacao,
+  FRASE_NAO_LEU_O_MES, TEXTO_PARTICAO_AUSENTE, ddmmaaaa, estadoDaLinha, faltaParaApagar, faltasDeApagar, fraseDaFalha, fraseDaFalta, fraseDaLinhaDescartada, fraseDaLinhaDestacada, fraseDaSimulacao,
   fraseDoRetornoDaAcao, nomeDoMes, type Operacao, type RetornoDaAcao,
 } from '@/lib/youtube/observatorio/arquivo-mensal/frases-saida'
 import { InfoDica } from '../../_components/info-dica'
@@ -28,6 +28,8 @@ type Props = {
   acoes: AcoesDaSaida
   /** L103: o ensaio de restauração do mês não bateu; apagar fica desligado. */
   travado?: boolean
+  /** L103: a trava vem da cópia sem conferência válida (só muda o texto do que destrava). */
+  travadoPelaCopia?: boolean
   /** Só o bloco de ação, sem a frase da linha (a M5 já a escreve; Tarefa 12b). */
   soBloco?: boolean
   /** Quantas simulações a classe exige antes do automático (a peça 4 as conta). Nulo: a frase não cita o número. */
@@ -83,7 +85,20 @@ function Acao({ rotulo, efeito, off = false, pesado = false, onClick, info, refB
   )
 }
 
-export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null, travado = false }: Props): ReactElement {
+function Faltas({ faltas, mes, apagar = false }: { faltas: EstadoDoMes['faltam']; mes: string; apagar?: boolean }): ReactElement {
+  return (
+    <ul className="arq-cond">
+      {faltas.map((f, i) => (
+        <li key={`${f.codigo}-${i}`}>
+          <b aria-hidden="true">{f.codigo === 'ainda_na_janela' ? '●' : '▲'}</b>
+          <span>{fraseDaFalta(f, { mes, janelaMeses: 6, apagar })}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null, travado = false, travadoPelaCopia = false }: Props): ReactElement {
   const [fase, setFase] = useState<Fase | null>(null)
   const [dialogo, setDialogo] = useState<'tirar' | 'liberar' | null>(null)
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -133,16 +148,19 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
 
   if (e.estado === 'destacado') {
     const s = estadoDaLinha(e, hojeSP)
-    const pode = s !== 'T7' && !travado
+    const pendente = faltaParaApagar(e, mes) !== null   // L103: a mesma decisão da linha e do resumo
+    const bloqueado = travado || pendente
+    const pode = s !== 'T7' && !bloqueado
     const data = ddmmaaaa(e.liberar_a_partir)
     // dentro da espera, o teste não dispensa a data
-    const depois = travado ? `quando o teste de recuperação passar${s === 'T7' && data ? ` e a partir de ${data}` : ''}` : null
+    const depois = bloqueado ? `quando ${!travado ? 'o que está acima for resolvido' : travadoPelaCopia ? 'a cópia for conferida' : 'o teste de recuperação passar'}${s === 'T7' && data ? ` e a partir de ${data}` : ''}` : null
     const desde = ddmmaaaa(e.destacado_em)
     return moldura(true, (
       <>
         {soBloco ? null : <p>{fraseDaLinhaDestacada(e, hojeSP, pctDoBanco)}</p>}
-        <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: travado ? 'triangulo' : 'pontilhado' }]} />
+        <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: bloqueado ? 'triangulo' : 'pontilhado' }]} />
         <p className="arq-aviso"><b aria-hidden="true">▲</b><span><b>Escondido, ainda não apagado{desde ? ` (desde ${desde})` : ''}.</b> Enquanto não apagar do banco, {TRAVA}</span></p>
+        {pendente ? <Faltas faltas={faltasDeApagar(e.faltam)} mes={mes} apagar /> : null}
         <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
         {ehAdmin ? (
           <div className="arq-ac2">
@@ -185,16 +203,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
     : <>Nada sai do banco agora. Quando você apagar: {nCanais.toLocaleString('pt-BR')} {nCanais === 1 ? 'canal' : 'canais'} e {nRegistros.toLocaleString('pt-BR')} {nRegistros === 1 ? 'registro' : 'registros'} de {mesNome}, conferidos contra o NAS e o B2.</>
   return moldura(false, (
     <>
-      {faltas.length > 0 ? (
-        <ul className="arq-cond">
-          {faltas.map((f, i) => (
-            <li key={`${f.codigo}-${i}`}>
-              <b aria-hidden="true">{f.codigo === 'ainda_na_janela' ? '●' : '▲'}</b>
-              <span>{fraseDaFalta(f, { mes, janelaMeses: 6 })}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="arq-fr"><b aria-hidden="true">✓</b><span>Pode sair agora.<small>Cópia no NAS e no B2 conferida hoje.</small></span></p>}
+      {faltas.length > 0 ? <Faltas faltas={faltas} mes={mes} /> : <p className="arq-fr"><b aria-hidden="true">✓</b><span>Pode sair agora.<small>Cópia no NAS e no B2 conferida hoje.</small></span></p>}
       {e.dois_passos ? <p className="arq-passo"><b>Passo 1 de 2:</b> esconder das telas. <b>Passo 2 de 2,</b> depois do prazo: apagar do banco.</p> : null}
       {ehAdmin ? (
         <div className="arq-ac2">

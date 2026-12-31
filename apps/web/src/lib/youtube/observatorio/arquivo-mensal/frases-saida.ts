@@ -57,13 +57,22 @@ export function fraseDaFalha(causa: CausaDaFalha, op: Operacao, restantes?: numb
 export const TEXTO_SAIDA_FORA_DE_ORDEM = (mes: string, antes: string): string =>
   `Antes de ${nomeDoMes(mes)}, ${nomeDoMes(antes)} ainda não foi escondido das telas. Esconda os meses do mais antigo para o mais novo.`   // proposta; Logan revisa (Passo 6)
 
-export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
+/** `apagar`: a falta é lida num mês já escondido, onde o passo recusado é apagar do banco, não esconder. */
+export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number; apagar?: boolean }): string {
+  const frase = fraseDaFaltaAoEsconder(f, ctx)
+  if (!ctx.apagar) return frase
+  return frase.replace('antes de esconder', 'antes de continuar').replace(/(nada foi) escondido/i, '$1 apagado')
+    .replace('recusou esconder', 'recusou apagar')
+}
+function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
   switch (f.codigo) {
     case 'ainda_na_janela': { const d = ddmmaaaa(typeof f.pode_sair_em === 'string' ? f.pode_sair_em : null); return d === null ? `Ainda dentro dos ${ctx.janelaMeses} meses; a data em que pode sair não foi medida.` : `Ainda dentro dos ${ctx.janelaMeses} meses: pode sair em ${d}.` }
     case 'nas_sem_atestacao': return n(f.horas) === null
       ? 'A cópia na casa ainda não foi verificada. Nada se perde: o mês só sai quando a casa confirmar.'
       : `Cópia sem verificação há ${n(f.horas)} horas: a casa não respondeu. Nada se perde: o mês só sai quando a casa voltar. Veja o que fazer no aviso do banco.`
     case 'b2_sem_atestacao':
+      // conferido há menos de 7 dias e mesmo assim recusado: a conferência é de outro manifesto (`floor` no banco, por isso < 7)
+      if (f.motivo !== 'retirada' && n(f.dias_forja) !== null && n(f.dias_forja)! < 7) return 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'
       if (f.motivo === 'retirada') return `A última conferência do B2 falhou${emData(typeof f.em === 'string' ? f.em : null)}: nada foi escondido. A forja confere de novo amanhã; se quiser adiantar, rode a conferência no seu Mac.`
       if (n(f.dias_forja) !== null) return `A forja não confere o B2 há ${n(f.dias_forja)} dias.`
       return n(f.dias_dono) !== null ? `Falta conferir o B2 (última conferência há ${n(f.dias_dono)} dias).` : 'Falta conferir o B2.'
@@ -89,6 +98,18 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }
     case 'saida_fora_de_ordem': return TEXTO_SAIDA_FORA_DE_ORDEM(ctx.mes, String(f.antes))
     default: return comCodigo(`O banco recusou esconder este mês por um motivo que esta tela não conhece; ${AVISE}.`, String(f.codigo))
   }
+}
+
+/** `sem_direito` não é o que falta ao mês: o bloco já diz quem pode (e quem não administra não tem os botões). */
+export const faltasDeApagar = (faltam: Falta[]): Falta[] => faltam.filter(f => f.codigo !== 'sem_direito')
+
+/** L103: o único lugar que decide se o banco deixa apagar um mês já escondido, para a linha, o resumo e o botão. Nulo = não lista nada faltando.
+ *  Leitura que não veio (nula ou com erro) nunca é "pronto". */
+export function faltaParaApagar(e: { estado: string; faltam: Falta[] } | null | undefined, mes: string): string | null {
+  if (e?.estado !== 'destacado') return FRASE_NAO_LEU_O_MES
+  const faltam = faltasDeApagar(e.faltam)
+  if (faltam.length === 0) return null
+  return [...new Set(faltam.map(f => fraseDaFalta(f, { mes, janelaMeses: 6, apagar: true })))].join(' ')
 }
 
 /** Plural certo (mockup 19 B r4): "1 canal", "1 registro". */

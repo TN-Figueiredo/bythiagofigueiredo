@@ -181,6 +181,34 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     expect(voltar.getAttribute('aria-disabled')).toBeNull()
     expect(screen.getByRole('img', { name: /Apagado do banco/ }).querySelector('[data-forma="triangulo"]') !== null).toBe(travado)
   })
+  it('L103 T2l: travado pela cópia diz que espera a conferência, não o teste', () => {
+    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={DEST} travado travadoPelaCopia acoes={acoes()} />)
+    const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
+    expect(apagar.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('apagar do banco, quando a cópia for conferida.')
+    expect(efeitoDe(apagar)).not.toContain('teste de recuperação')
+  })
+  it('L103 T2l: escondido, o que o banco diz faltar desliga o apagar e diz o motivo', () => {
+    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={{ ...DEST, faltam: [{ codigo: 'expurgo_pendente' }, { codigo: 'restauracao_vencida' }] }} acoes={acoes()} />)
+    const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
+    expect(apagar.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText('Há vídeo apagado deste mês esperando sair do arquivo. O mês sai depois disso.')).toBeTruthy()
+    expect(screen.getByText(/Refaça o teste antes de continuar\./)).toBeTruthy()
+    expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('apagar do banco, quando o que está acima for resolvido.')
+    expect(efeitoDe(apagar)).toContain('Disponível quando o que está acima for resolvido.')
+    expect(screen.getByRole('button', { name: 'Mostrar de novo' }).getAttribute('aria-disabled')).toBeNull()
+  })
+  it.each([['b2_sem_atestacao', 'nada foi apagado'], ['conteudo_mudou', 'nada foi apagado'], ['codigo_novo', 'recusou apagar']])('L103 T2l: no apagar, a falta %s não fala em esconder', (codigo, trecho) => {
+    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={{ ...DEST, faltam: [{ codigo, motivo: 'retirada' }] }} acoes={acoes()} />)
+    const item = screen.getByRole('listitem').textContent
+    expect(item).toContain(trecho); expect(item).not.toMatch(/esconde|escondido/)
+  })
+  it('L103 T2l: sem_direito não entra na lista do que falta para apagar', () => {
+    render(<PecaTirarMes {...props} ehAdmin={false} hojeSP="2028-05-12" estado={{ ...DEST, faltam: [{ codigo: 'sem_direito' }] }} acoes={acoes()} />)
+    expect(screen.queryByRole('listitem')).toBeNull()
+    expect(screen.getByText('Quem administra o site esconde e apaga um mês.')).toBeTruthy()
+    expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('já disponível')
+  })
   it('L103: travado dentro da espera mantém a data no passo e no efeito', () => {
     render(<PecaTirarMes {...props} estado={DEST} travado acoes={acoes()} />)
     const frase = /quando o teste de recuperação passar e a partir de \d{2}\/\d{2}\/\d{4}\./

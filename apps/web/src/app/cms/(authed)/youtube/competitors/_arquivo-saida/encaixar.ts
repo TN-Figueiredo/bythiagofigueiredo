@@ -1,7 +1,7 @@
 import 'server-only'
 import { Fragment, createElement } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NOME_DA_TABELA, nomearComoOPortao, type CartaoDoTipo, type LinhaDoMes, type ModeloPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+import { NOME_DA_TABELA, nomearComoOPortao, type CartaoDoTipo, type LinhaDoMes, type ModeloPagina, type RespostaDoBanco } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { TABELAS_DA_SAIDA, lerEstadoDoMes, lerInterruptor, type EstadoDoMes, type TabelaDaSaida } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import { PecaTirarMes } from './peca-tirar-mes'
 import { SIMULACOES_PARA_LIGAR } from '@/lib/youtube/observatorio/arquivo-mensal/interruptor'
@@ -9,7 +9,9 @@ import { PecaInterruptor } from './peca-interruptor'
 import { simularSaida, tirarMes, liberarEspaco, trazerDeVolta } from './acoes'
 
 const ACOES = { simular: simularSaida, tirar: tirarMes, liberar: liberarEspaco, trazer: trazerDeVolta }
-export interface CtxEncaixe { sb: SupabaseClient; site: string; por: string; ehAdmin: boolean }
+export interface CtxEncaixe { sb: SupabaseClient; site: string; por: string; ehAdmin: boolean
+  /** L103: monta a página de novo, agora com o que o banco respondeu (linha e resumo seguem o botão). */
+  remontar?: (banco: RespostaDoBanco) => ModeloPagina }
 type Fora = 'online' | 'destacado' | 'descartado'
 type Saida = { tabela: TabelaDaSaida; fora: Fora }
 const ehTabelaDaSaida = (t: string): t is TabelaDaSaida => Object.prototype.hasOwnProperty.call(TABELAS_DA_SAIDA, t)
@@ -44,6 +46,7 @@ export async function encaixarSaida(modelo: ModeloPagina, c: CtxEncaixe): Promis
   if (hojeSP === undefined) return modelo   // M5 sem o relógio do banco: a página fica como a M5 a entrega
   const todas = [...modelo.tipos.flatMap(t => t.linhas), ...(modelo.teste?.linhas ?? [])]
   const [estados, serie, horaria] = await Promise.all([lerEstados(todas, c), lerInterruptor(c.sb, c.site, 'serie'), lerInterruptor(c.sb, c.site, 'horaria')])
+  const base = c.remontar ? c.remontar((t, m) => estados.get(chaveDoEstado(t, m))) : modelo
   // o mês que o portão nomeou no teste que não bateu, por tabela da linha (o mesmo que o bloco mostra)
   const doPortao = (l: LinhaDoMes) => saidasDe(l).flatMap(s => (estados.get(chaveDoEstado(s.tabela, l.mes!))?.faltam ?? [])
     .filter(f => f.codigo === 'restauracao_falhou').map(f => ({ tabela: s.tabela, mes: typeof f.mes === 'string' ? f.mes : null })))
@@ -54,7 +57,7 @@ export async function encaixarSaida(modelo: ModeloPagina, c: CtxEncaixe): Promis
     // descartado: sem bloco; online que não é o mais antigo da SUA tabela: sem botão (nunca bloco vazio)
     const com = saidasDe(l).filter(s => s.fora === 'destacado' || (s.fora === 'online' && estados.has(chaveDoEstado(s.tabela, l.mes!))))
     if (com.length === 0) return l
-    const peca = (s: Saida, nome?: string) => createElement(PecaTirarMes, { key: s.tabela, ...(nome ? { nome } : {}), simulacoesExigidas: SIMULACOES_PARA_LIGAR, tabela: s.tabela, mes: l.mes!, estado: estados.get(chaveDoEstado(s.tabela, l.mes!)) ?? null, hojeSP, pctDoBanco: null, ehAdmin: c.ehAdmin, esperaDias: l.esperaDias ?? null, contado: null, travado: l.travaApagar, acoes: ACOES, soBloco: true })
+    const peca = (s: Saida, nome?: string) => createElement(PecaTirarMes, { key: s.tabela, ...(nome ? { nome } : {}), simulacoesExigidas: SIMULACOES_PARA_LIGAR, tabela: s.tabela, mes: l.mes!, estado: estados.get(chaveDoEstado(s.tabela, l.mes!)) ?? null, hojeSP, pctDoBanco: null, ehAdmin: c.ehAdmin, esperaDias: l.esperaDias ?? null, contado: null, travado: l.travaApagar, travadoPelaCopia: l.travaCopia, acoes: ACOES, soBloco: true })
     // uma tabela só (horária, ensaio, M5 antiga): a peça direta. A série tem duas: cada bloco leva o nome e o código da sua tabela (decisão do dono, 28/10)
     if (!l.saidas || l.saidas.length < 2) return { ...l, acoes: peca(com[0]!) }
     return { ...l, acoes: createElement(Fragment, null, ...com.map(s => peca(s, NOME_DA_TABELA[s.tabela]))) }
@@ -68,5 +71,5 @@ export async function encaixarSaida(modelo: ModeloPagina, c: CtxEncaixe): Promis
       acoes: createElement(PecaInterruptor, { classe: t.tipo, estado: t.tipo === 'serie' ? serie : horaria, envOn: true, hojeSP, ehAdmin: c.ehAdmin }),
     }
   }
-  return { ...modelo, tipos: modelo.tipos.map(cartao), teste: modelo.teste && { ...modelo.teste, linhas: modelo.teste.linhas.map(l => linhaComAcao(l, [])) } }
+  return { ...base, tipos: base.tipos.map(cartao), teste: base.teste && { ...base.teste, linhas: base.teste.linhas.map(l => linhaComAcao(l, [])) } }
 }
