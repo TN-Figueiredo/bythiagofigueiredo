@@ -195,7 +195,7 @@ export function fraseAgendadoIa(desdeIso: string): string {
 export function pedidoAoAgente(nome: string, email: string | null): string {
   return [
     'Peço que rode, no repositório bythiagofigueiredo:',
-    `\`npx tsx scripts/obs-arquivo.ts pedidos --por ${email ?? '<seu e-mail>'}\``,
+    `\`npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts pedidos --por ${email ?? '<seu e-mail>'}\``,
     `Ele leva a remoção de ${nome} ao próximo passo (exportar, conferir, copiar para o NAS e remover). Avise quando ${nome} sair da lista de Canais (a lista pode levar até 15 minutos para atualizar).`,
   ].join('\n')
 }

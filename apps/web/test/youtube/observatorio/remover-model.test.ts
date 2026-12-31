@@ -84,7 +84,7 @@ describe('idadeDoAgendado (M3.5)', () => {
 describe('pedidoAoAgente (M3.6)', () => {
   it('texto exato', () => {
     expect(pedidoAoAgente('Ryan Otis', 'a@b.co')).toBe(
-      'Peço que rode, no repositório bythiagofigueiredo:\n`npx tsx scripts/obs-arquivo.ts pedidos --por a@b.co`\nEle leva a remoção de Ryan Otis ao próximo passo (exportar, conferir, copiar para o NAS e remover). Avise quando Ryan Otis sair da lista de Canais (a lista pode levar até 15 minutos para atualizar).',
+      'Peço que rode, no repositório bythiagofigueiredo:\n`npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts pedidos --por a@b.co`\nEle leva a remoção de Ryan Otis ao próximo passo (exportar, conferir, copiar para o NAS e remover). Avise quando Ryan Otis sair da lista de Canais (a lista pode levar até 15 minutos para atualizar).',
     )
   })
   it('sem e-mail', () => {

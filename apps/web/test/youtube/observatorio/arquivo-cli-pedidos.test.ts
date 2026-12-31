@@ -182,7 +182,7 @@ describe('pedidos', () => {
     exportarCanal.mockResolvedValue({ ok: false, codigo: 'pasta_nao_vazia', frase: 'A pasta da exportação já existe e não está vazia. Use --refazer para exportar de novo.' })
     const r = await rodar(cmd('pedidos --por d@e.co'), deps(banco(base([pedido()], null)).sql))
     expect(r.codigo).toBe(1)
-    expect(txt(r)).toContain(`rode: npx tsx scripts/obs-arquivo.ts exportar --canal ${CANAL} --pasta /home/dono/Workspace/arquivo-observatorio --refazer`)
+    expect(txt(r)).toContain(`rode: npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts exportar --canal ${CANAL} --pasta /home/dono/Workspace/arquivo-observatorio --refazer`)
     expect(conferirLote).not.toHaveBeenCalled()
   })
 

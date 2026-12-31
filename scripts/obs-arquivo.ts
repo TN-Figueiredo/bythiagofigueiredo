@@ -14,8 +14,12 @@ import { escreverTudo } from '../apps/web/src/lib/youtube/observatorio/arquivo/e
 import { pendencias } from '../apps/web/src/lib/youtube/observatorio/arquivo/pendencias-main'
 import { scriptDeFalha } from '../apps/web/src/lib/youtube/observatorio/arquivo/pendencias-script'
 import type { ClienteSql } from '../apps/web/src/lib/youtube/observatorio/arquivo/sessao'
+import { perguntarNoTerminal, rodarEnsaio, type LigacaoB2 } from '../apps/web/src/lib/youtube/observatorio/arquivo/ensaio/cli'
+import { lerSqlDoEnsaio } from '../apps/web/src/lib/youtube/observatorio/arquivo/ensaio/policy'
 
 const VERSAO = 'obs-arquivo 1.0.0'
+// O único ponto de ligação do B2 no ensaio (ensaio/b2.ts); nulo = o subcomando recusa.
+const B2 = null as LigacaoB2 | null
 
 const existe = (p: string): Promise<boolean> => access(p).then(() => true, () => false)
 
@@ -58,6 +62,13 @@ async function main(): Promise<number> {
   }
   if (comando.nome === 'pendencias' || comando.nome === 'expurgar') return pendencias(VERSAO, comando)
   const url = process.env.OBS_ARQUIVO_DB_URL
+  if (comando.nome === 'ensaiar-restauracao') {
+    return imprimirSaida(await rodarEnsaio(comando, {
+      url, ehTerminal: process.stdin.isTTY === true && process.stdout.isTTY === true, b2: B2,
+      perguntar: p => perguntarNoTerminal(p, false), perguntarOculto: p => perguntarNoTerminal(p, true),
+      criarCliente: config => new Client(config), lerSql: () => lerSqlDoEnsaio(join(__dirname, '..')),
+    }), { out: l => console.log(l), err: l => console.error(l) })
+  }
   let cliente: Client | null = null
   let sql: ClienteSql | null = null
   if (deveConectar(comando.nome, url)) {

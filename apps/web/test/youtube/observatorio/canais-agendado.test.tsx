@@ -157,7 +157,7 @@ describe('Canais · canal agendado', () => {
     fireEvent.click(within(tr(agendadoId)).getByRole('button', { name: 'Copiar pedido ao agente' }))
     await act(async () => {})
     expect(screen.getByText('Não deu para copiar')).toBeTruthy()
-    expect(document.body.textContent).toContain('npx tsx scripts/obs-arquivo.ts pedidos --por dono@exemplo.com')
+    expect(document.body.textContent).toContain('npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts pedidos --por dono@exemplo.com')
   })
 
   async function abrirRemover(user: ReturnType<typeof userEvent.setup>) {

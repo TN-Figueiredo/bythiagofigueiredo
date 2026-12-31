@@ -157,6 +157,46 @@ A regra geral manda policy e `can_view_site`/`can_edit_site`. Estas **sete** fun
 
 Código novo que as chame sem passar pela guarda de edição está errado. Função nova de leitura desta fase: ou entra nesta lista, ou segue a regra geral.
 
+## C3. Ensaio de restauração (`ensaiar-restauracao`, L103)
+
+Baixa do B2 a cópia de um mês (`horaria` ou `serie`), recarrega num banco descartável no próprio Mac, compara com o registro e grava o resultado. A única escrita em produção é a atestação e o registro do ensaio. Enquanto o download do B2 não estiver ligado nesta versão, o comando responde `esta versão ainda não baixa do B2` e sai 1.
+
+**Em qual pasta:** na raiz de uma cópia do repositório **atualizada com a main**. A cópia principal do Mac (`~/Workspace/bythiagofigueiredo`) está milhares de commits atrás: não rode dela. Para criar uma cópia limpa, a partir da principal: `git fetch origin && git worktree add --detach ~/Workspace/bythiago-wt-ensaio origin/main`.
+
+Uma vez, no Terminal do Mac, na raiz dessa cópia (numa cópia já criada antes, comece por `git fetch origin && git checkout --detach origin/main`):
+
+| Linha | Esperado |
+|---|---|
+| `npm ci` | termina sem erro |
+| `read -s B2_CHAVE` | nada aparece; colar do cofre e Enter |
+| `read -s ARQ_SENHA` | idem |
+| `read -s ARQ_SAL` | idem |
+| `rclone config create b2arq b2 account=<id da chave de leitura> key="$B2_CHAVE" hard_delete=false --obscure >/dev/null` | nada |
+| `rclone config create arq crypt remote=b2arq:<bucket>/<pasta> filename_encryption=off directory_name_encryption=false password="$ARQ_SENHA" password2="$ARQ_SAL" --obscure >/dev/null` | nada |
+| `unset B2_CHAVE ARQ_SENHA ARQ_SAL` | nada |
+| `rclone lsf arq: --max-depth 1` | `numerico/` e `texto/` |
+
+A cada ensaio, primeiro sem gravar, depois valendo. O comando pergunta o endereço do banco (pooler em modo sessão, porta 5432; está no chaveiro) sem mostrá-lo na tela, e pede que se digite `a chave veio do cofre`. Se preferir colar o endereço uma vez só: `read -s OBS_ARQUIVO_DB_URL && export OBS_ARQUIVO_DB_URL`, e `unset OBS_ARQUIVO_DB_URL` no fim.
+
+| Linha | Esperado |
+|---|---|
+| `npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe horaria --mes 2026-10 --por <seu e-mail> --sem-gravar` | 1 linha `conferido: competitor_video_hourly 2026-10 <n> unidades, <n> linhas, 0 diferença` e `nada gravado` |
+| `npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe serie --mes 2026-10 --por <seu e-mail> --sem-gravar` | o mesmo, 2 linhas (`daily` e `early`) |
+| `npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe horaria --mes 2026-10 --por <seu e-mail>` | a linha termina em `gravado` |
+| `npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe serie --mes 2026-10 --por <seu e-mail>` | as 2 linhas terminam em `gravado` |
+
+**Quando não dá verde (sai 1 ou 2):**
+
+| Na tela | O que quer dizer | O que fazer |
+|---|---|---|
+| `nada gravado` com uma frase (ex.: `falha de acesso`, `o formato mudou desde a cópia`, `a cópia ainda não chegou ao B2`) | recusa: nenhuma escrita | seguir a frase e rodar de novo |
+| `falhou` e `nada gravado` (com `--sem-gravar`) | a cópia não bateu; nada registrado | não apagar nada; avisar o Claude |
+| `falhou, registrado` | o vermelho está no banco e trava o "Apagar do banco" | não apagar nada; avisar o Claude |
+| `não sei se gravou` | a conexão caiu no `commit` | rodar o `select` que a tela mostra antes de repetir |
+| `pulada: <tabela> sem o que ensaiar` | nada a comparar nela; nada é registrado para ela | conferir se era esperado |
+
+A pasta com os arquivos decifrados é temporária e o comando a apaga na saída.
+
 ## D. Lista de funções e tabelas desta fase
 
 Tabelas (15): `obs_archive_b2_files`, `obs_archive_b2_runs`, `obs_archive_canaries`, `obs_archive_channel_removals`, `obs_archive_heartbeat`, `obs_archive_months`, `obs_archive_prechecks`, `obs_archive_purges`, `obs_archive_restores`, `obs_archive_summaries`, `obs_archive_sweeps`, `obs_archive_switch`, `obs_archive_unit_attachments`, `obs_archive_unit_parts`, `obs_archive_units`.

@@ -140,7 +140,7 @@ describe('banco descartável: o texto de cada valor volta igual', { timeout: 120
 const WEB = resolve(__dirname, '../../..')
 const RAIZ = resolve(WEB, '../..')
 const ENSAIO = join(WEB, 'src/lib/youtube/observatorio/arquivo/ensaio')
-const CLI = join(WEB, 'src/lib/youtube/observatorio/arquivo/cli.ts')
+const SCRIPT = join(RAIZ, 'scripts/obs-arquivo.ts')
 
 describe('o tsx da raiz roda o banco descartável', () => {
   it('um script fora do web importa banco.ts e resolve o PGlite instalado', { timeout: 120_000 }, () => {
@@ -191,10 +191,10 @@ describe('cerca: o ensaio e o PGlite não chegam ao site', () => {
     expect(importaOEnsaio(de, `import x from './csv'`)).toBe(false)
   })
 
-  it('fora de arquivo/cli.ts e da própria pasta, ninguém em src ou scripts importa o ensaio nem o PGlite', () => {
+  it('fora de scripts/obs-arquivo.ts e da própria pasta, ninguém em src ou scripts importa o ensaio nem o PGlite', () => {
     const todos = [join(WEB, 'src'), join(WEB, 'lib'), join(WEB, 'scripts'), join(RAIZ, 'scripts')].flatMap(arquivosDe)
-    expect(todos).toContain(CLI)
-    const fora = todos.filter(f => f !== CLI && !f.startsWith(ENSAIO + '/'))
+    expect(todos).toContain(SCRIPT)
+    const fora = todos.filter(f => f !== SCRIPT && !f.startsWith(ENSAIO + '/'))
     expect(fora.filter(f => importaOEnsaio(f, readFileSync(f, 'utf8'))).map(f => relative(RAIZ, f))).toEqual([])
     expect(todos.filter(f => !f.startsWith(ENSAIO + '/') && readFileSync(f, 'utf8').includes('@electric-sql/pglite'))).toEqual([])
   })

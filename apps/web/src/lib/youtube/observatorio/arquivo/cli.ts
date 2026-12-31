@@ -34,11 +34,12 @@ export type Comando =
   | { nome: 'remover'; canal: string; por: string; site: string | null; pasta: string }
   | { nome: 'comandos-recarga'; lote: string; pasta: string; site: string | null }
   | { nome: 'pedidos'; por: string; site: string | null; pasta: string; destino: string | null }
+  | { nome: 'ensaiar-restauracao'; classe: 'horaria' | 'serie'; mes: string; por: string; remoto: string; semGravar: boolean }
   | { nome: 'pendencias' }
   | { nome: 'expurgar'; item: string; apagarAntigas: boolean }
 
 export const USO = [
-  'uso: npx tsx scripts/obs-arquivo.ts <comando> [opções]',
+  'uso: npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts <comando> [opções]',
   '  estado           [--site <uuid>]',
   '  pausar           --canal <uuid> --por <e-mail> [--site <uuid>]',
   '  despausar        --canal <uuid> --por <e-mail> [--site <uuid>]',
@@ -48,6 +49,7 @@ export const USO = [
   '  confirmar-nas    --canal <uuid> --lote <nome> --por <e-mail> [--site <uuid>]',
   '  remover          --canal <uuid> --por <e-mail> [--site <uuid>]',
   '  pedidos          --por <e-mail> [--site <uuid>] [--pasta <raiz>] [--destino <usuario@host:/caminho>]   (remoções pedidas no CMS)',
+  '  ensaiar-restauracao --classe horaria|serie --mes AAAA-MM --por <e-mail> [--remoto arq:] [--sem-gravar]   (sem OBS_ARQUIVO_DB_URL, pergunta o endereço)',
   '  pendencias       (sem opção; chave em ~/.config/obs-arquivo/chave; imprime o script da forja: npm run -s obs:arquivo | ssh forja \'bash -s\')',
   '  expurgar         --item <n> [--apagar-antigas]     (prepara a cópia do item e imprime o script: npm run -s obs:expurgar -- --item <n> | ssh forja "bash -s"; expurgar --canal não existe: a limpeza de canal é pelo obs:arquivo)',
   '  comandos-recarga --lote <nome> [--pasta <raiz>] [--site <uuid>]                    (consulta o banco: recusa canal com arquivo apagado; imprime os \\copy)',
@@ -55,11 +57,11 @@ export const USO = [
 ]
 
 /** Os subcomandos que falam com o banco; só `comandos-nas` apenas imprime (M9b T3: `comandos-recarga` consulta se o canal teve o arquivo apagado). */
-const COM_BANCO = new Set(['estado', 'pausar', 'despausar', 'exportar', 'conferir', 'confirmar-nas', 'remover', 'pedidos', 'comandos-recarga'])
+const COM_BANCO = new Set(['estado', 'pausar', 'despausar', 'exportar', 'conferir', 'confirmar-nas', 'remover', 'pedidos', 'comandos-recarga', 'ensaiar-restauracao'])
 /** Pura: o subcomando precisa de conexão ao banco? Derivada de `COM_BANCO` (o script usa esta mesma função para decidir se conecta). */
 export const precisaDeBanco = (nome: string): boolean => COM_BANCO.has(nome)
-/** O script conecta ao banco só se há URL e o comando usa banco (ex.: `comandos-recarga` conecta). */
-export const deveConectar = (nome: string, url: string | undefined): boolean => Boolean(url) && precisaDeBanco(nome)
+/** O script conecta ao banco só se há URL e o comando usa banco (ex.: `comandos-recarga` conecta). O ensaio abre as próprias conexões. */
+export const deveConectar = (nome: string, url: string | undefined): boolean => Boolean(url) && precisaDeBanco(nome) && nome !== 'ensaiar-restauracao'
 /** `saida` vai ao stdout e `erros` (avisos como sem_destino, resumo do banco restaurado) ao stderr; devolve o código. */
 export function imprimirSaida(r: Saida, io: { out: (l: string) => void; err: (l: string) => void }): number {
   for (const l of r.saida) io.out(l)
@@ -77,6 +79,7 @@ const OPCOES: Record<string, { valor: string[]; bandeira: string[]; obrigatorias
   remover: { valor: ['canal', 'por', 'site', 'pasta'], bandeira: [], obrigatorias: ['canal', 'por'] },
   pedidos: { valor: ['por', 'site', 'pasta', 'destino'], bandeira: [], obrigatorias: ['por'] },
   'comandos-recarga': { valor: ['lote', 'pasta', 'site'], bandeira: [], obrigatorias: ['lote'] },
+  'ensaiar-restauracao': { valor: ['classe', 'mes', 'por', 'remoto'], bandeira: ['sem-gravar'], obrigatorias: ['classe', 'mes', 'por'] },
   pendencias: { valor: [], bandeira: [], obrigatorias: [] },
   expurgar: { valor: ['item', 'canal'], bandeira: ['apagar-antigas'], obrigatorias: [] },
 }
@@ -105,7 +108,8 @@ export function interpretar(argv: string[], env: NodeJS.ProcessEnv): Comando | {
     i++
   }
   for (const o of regra.obrigatorias) if (!valores.has(o)) return { erro: `falta --${o}` }
-  if (precisaDeBanco(sub) && (typeof env.OBS_ARQUIVO_DB_URL !== 'string' || env.OBS_ARQUIVO_DB_URL.trim() === '')) {
+  // o ensaio pergunta o endereço no terminal quando falta a variável (ensaio/cli.ts)
+  if (precisaDeBanco(sub) && sub !== 'ensaiar-restauracao' && (typeof env.OBS_ARQUIVO_DB_URL !== 'string' || env.OBS_ARQUIVO_DB_URL.trim() === '')) {
     return { erro: 'OBS_ARQUIVO_DB_URL não está definida. Ela é a conexão direta ao banco e não vem do .env.local.' }
   }
   if (sub === 'expurgar') {
@@ -130,6 +134,13 @@ export function interpretar(argv: string[], env: NodeJS.ProcessEnv): Comando | {
 
   switch (sub) {
     case 'pendencias': return { nome: 'pendencias' }
+    case 'ensaiar-restauracao': {
+      const classe = valores.get('classe')
+      if (classe !== 'horaria' && classe !== 'serie') return { erro: '--classe é horaria ou serie' }
+      const mes = valores.get('mes')!
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return { erro: '--mes é AAAA-MM' }
+      return { nome: 'ensaiar-restauracao', classe, mes, por: por!, remoto: valores.get('remoto') ?? 'arq:', semGravar: bandeiras.has('sem-gravar') }
+    }
     case 'estado': return { nome: 'estado', site, pasta: pasta! }
     case 'pausar': case 'despausar': return { nome: sub, canal: canal!, por: por!, site }
     case 'exportar': return { nome: 'exportar', canal: canal!, lote: lote ?? null, pasta: pasta!, refazer: bandeiras.has('refazer'), aceitarMiniaturasAusentes: bandeiras.has('aceitar-miniaturas-ausentes'), site }
@@ -195,6 +206,8 @@ export async function rodar(c: Comando, d: DepsDoComando): Promise<Saida> {
   if (c.nome === 'expurgar') return await pendencias(d, { itemId: `item:${c.item}`, apagarAntigas: c.apagarAntigas })
   try {
     if (c.nome === 'comandos-nas') return comandosNas(c)
+    // o script despacha o ensaio antes: ele tem terminal e conexões próprias
+    if (c.nome === 'ensaiar-restauracao') return invalido('o ensaio roda por ensaio/cli.ts')
     if (d.sql === null) return invalido('este subcomando precisa do banco (OBS_ARQUIVO_DB_URL)')
     const sql = d.sql
     // a recarga usa o site do manifesto (m.valor.site), nunca o site único do banco: despacha antes de resolverSite
@@ -622,7 +635,7 @@ async function umPedido(c: Extract<Comando, { nome: 'pedidos' }>, d: DepsDoComan
       if (e.codigo !== 0) {
         // (Yannis I-1) o pedido não fica preso: o dono recebe o comando pronto. `--refazer` nunca é ligado sozinho (a pasta pode ser de um lote já apagado)
         const opcao = e.codigoDoExport === 'pasta_nao_vazia' ? ' --refazer' : e.codigoDoExport === 'miniaturas_ausentes' ? ' --aceitar-miniaturas-ausentes' : ''
-        return recusado(...e.saida, `rode: npx tsx scripts/obs-arquivo.ts exportar --canal ${canal} --pasta ${aspasDoDono(c.pasta)}${opcao}`)
+        return recusado(...e.saida, `rode: npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts exportar --canal ${canal} --pasta ${aspasDoDono(c.pasta)}${opcao}`)
       }
       const v = await conferir({ nome: 'conferir', canal, lote, pasta: c.pasta, site }, d, sql, site)
       if (v.codigo !== 0) return recusado(...e.saida.slice(0, 1), ...v.saida)
