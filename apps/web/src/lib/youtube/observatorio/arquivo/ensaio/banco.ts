@@ -15,6 +15,9 @@ export type LinhaDeTexto = ReadonlyArray<string | null>
 
 export interface Conferencia { linhas: string; soma: string | null; hash: string; schemaFp: string }
 
+/** A carga recusou pelo conteúdo das linhas (não por falha do motor). */
+export class LinhaRecusada extends Error {}
+
 export interface BancoDescartavel {
   carregar(unidade: UnidadeCarregada, linhas: ReadonlyArray<LinhaDeTexto>): Promise<void>
   /**
@@ -78,7 +81,7 @@ export async function abrirDescartavel(e: AberturaDoDescartavel): Promise<BancoD
       async carregar(unidade, linhas) {
         for (const linha of linhas) {
           if (linha.length !== e.colunas.length) {
-            throw new Error(`linha com ${linha.length} campos; a tabela tem ${e.colunas.length}`)
+            throw new LinhaRecusada(`linha com ${linha.length} campos; a tabela tem ${e.colunas.length}`)
           }
         }
         await db.transaction(async tx => {
@@ -94,7 +97,7 @@ export async function abrirDescartavel(e: AberturaDoDescartavel): Promise<BancoD
               `select count(*)::int as n from jsonb_array_elements($1::text::jsonb) r
                  join public.competitor_videos v on v.id = (r ->> ${iVideo})::uuid
                 where v.competitor_channel_id <> $2::uuid`, [bloco, unidade.canal])
-            if (alheios.rows[0]!.n > 0) throw new Error('video_id já carregado em outro canal')
+            if (alheios.rows[0]!.n > 0) throw new LinhaRecusada('video_id já carregado em outro canal')
             await tx.query(`insert into ${tabela} (${nomes}) select ${valores} from jsonb_array_elements($1::text::jsonb) r`, [bloco])
           }
         })

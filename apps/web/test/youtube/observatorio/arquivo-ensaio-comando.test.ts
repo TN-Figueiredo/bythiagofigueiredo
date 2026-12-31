@@ -1,0 +1,384 @@
+// @vitest-environment node
+/**
+ * L103 T6: o núcleo do ensaio. O dublê de SQL é um PGlite com as tabelas e funções REAIS recortadas da M3b (as consultas do
+ * comando rodam de verdade); o do rclone é um download que escreve os arquivos na pasta. O descartável é o PGlite real.
+ */
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { PGlite } from '@electric-sql/pglite'
+import { linhaCsv } from '@/lib/youtube/observatorio/arquivo/csv'
+import { abrirDescartavel } from '@/lib/youtube/observatorio/arquivo/ensaio/banco'
+import { ensaiarLote, type DependenciasDoEnsaio, type ResultadoDoEnsaio } from '@/lib/youtube/observatorio/arquivo/ensaio/comando'
+import type { ArquivoRemoto, Baixados } from '@/lib/youtube/observatorio/arquivo/ensaio/tipos'
+import { hashSql, policySql } from '../../helpers/ensaio'
+import { M3B_SQL } from '../../helpers/m3b'
+
+const SITE = '00000000-0000-4000-8000-000000000001'
+const CANAL = '00000000-0000-4000-8000-00000000000a'
+const OUTRO = '00000000-0000-4000-8000-00000000000b'
+const V1 = '10000000-0000-4000-8000-000000000001'
+const V2 = '20000000-0000-4000-8000-000000000002'
+const MES = '2026-10'
+const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
+const MANIFESTO = sha('manifesto.json')
+
+type Linha = Array<string | null>
+const COLUNAS = {
+  competitor_video_daily: ['video_id', 'snap_date', 'views'],
+  competitor_video_early: ['video_id', 'taken_at', 'views'],
+} as const
+type Tabela = keyof typeof COLUNAS
+
+const trecho = (re: RegExp): string => {
+  const m = M3B_SQL().match(re)
+  if (!m) throw new Error(`não achei na M3b: ${re}`)
+  return m[0]
+}
+const tabelaDaM3b = (n: string) => trecho(new RegExp(`create table if not exists public\\.${n} \\([\\s\\S]*?\\n\\);`))
+const funcaoDaM3b = (n: string) => trecho(new RegExp(`create or replace function public\\.${n}\\([\\s\\S]*?\\$\\$;|create or replace function public\\.${n}\\([\\s\\S]*?end \\$\\$;`))
+
+let prod: PGlite
+let destino: string
+/** caminho no remoto -> bytes */
+let b2: Map<string, Buffer>
+
+beforeAll(async () => {
+  prod = new PGlite()
+  await prod.exec(`
+    create table public.competitor_channels (id uuid primary key, site_id uuid not null);
+    create table public.competitor_video_daily (video_id uuid not null, snap_date date not null, views bigint not null, primary key (video_id, snap_date));
+    create table public.competitor_video_early (video_id uuid not null, taken_at timestamptz not null, views bigint not null, primary key (video_id, taken_at));
+  `)
+  for (const t of ['units', 'unit_parts', 'months', 'summaries', 'b2_files', 'channel_removals']) await prod.exec(tabelaDaM3b(`obs_archive_${t}`))
+  for (const f of ['policy', 'schema_fp', 'agora', 'current_units', 'month_files', 'b2_file_info', 'channel_is_removed']) {
+    await prod.exec(funcaoDaM3b(`obs_archive_${f}`))
+  }
+}, 120_000)
+afterAll(async () => { await prod.close() })
+beforeEach(async () => {
+  destino = mkdtempSync(join(tmpdir(), 'ensaio-cmd-'))
+  b2 = new Map()
+  await prod.exec(`truncate public.competitor_channels, public.obs_archive_units, public.obs_archive_unit_parts, public.obs_archive_months,
+    public.obs_archive_summaries, public.obs_archive_b2_files, public.obs_archive_channel_removals`)
+})
+afterEach(() => { rmSync(destino, { recursive: true, force: true }) })
+
+const csv = (colunas: readonly string[], linhas: Linha[]) => gzipSync([colunas as Linha, ...linhas].map(linhaCsv).join('\n') + '\n')
+const hashDe = (linhas: Linha[]) => sha(linhas.map(l => '[' + l.map(v => (v === null ? 'null' : JSON.stringify(v))).join(', ') + ']').join('\n'))
+const linhaDe = (t: Tabela, video: string, views: string, dia = '05'): Linha =>
+  [video, t === 'competitor_video_daily' ? `2026-10-${dia}` : `2026-10-${dia} 13:00:00+00`, views]
+const fpDe = async (t: string) => (await prod.query<{ fp: string }>(`select public.obs_archive_schema_fp($1::text::regclass) as fp`, [`public.${t}`])).rows[0]!.fp
+
+interface Unidade { id: string; caminho: string; canal: string; tabela: Tabela }
+/** Grava a unidade no registro e no B2. `registro` são as linhas que a produção hasheou; `arquivo`, as que foram para o B2. */
+async function unidade(tabela: Tabela, o: { canal?: string; registro?: Linha[]; arquivo?: Linha[]; fp?: string; cabecalho?: string[] } = {}): Promise<Unidade> {
+  const canal = o.canal ?? CANAL
+  const registro = o.registro ?? [linhaDe(tabela, canal === CANAL ? V1 : V2, '10')]
+  const bytes = csv(o.cabecalho ?? COLUNAS[tabela], o.arquivo ?? registro)
+  const id = randomUUID()
+  await prod.query(`insert into public.competitor_channels (id, site_id) values ($1, $2) on conflict do nothing`, [canal, SITE])
+  await prod.query(
+    `insert into public.obs_archive_units (id, site_id, class, table_name, channel_ref, month, version, row_count, control_sum, hash_conteudo, schema_fp, sha256_bytes, received_at)
+     values ($1, $2, 'serie', $3, $4, '2026-10-01', 1, $5, $6, $7, $8, $9, now() - interval '72 hours')`,
+    [id, SITE, tabela, canal, registro.length, String(registro.reduce((n, l) => n + Number(l[2]), 0)), hashDe(registro), o.fp ?? await fpDe(tabela), sha(bytes)])
+  const caminho = `serie/canais/${canal}/${tabela}/${MES}.v1.csv.gz`
+  b2.set(caminho, bytes)
+  return { id: `u:${id}`, caminho, canal, tabela }
+}
+
+/** Os meses selados, o resumo do canal e o manifesto. */
+async function selar(): Promise<{ resumo: string[]; manifesto: string[] }> {
+  for (const t of Object.keys(COLUNAS)) {
+    await prod.query(
+      `insert into public.obs_archive_months (site_id, class, table_name, month, rows_total, manifest_version, manifest_sha256, manifest_list_sha256, manifest_received_at, sealed_at)
+       values ($1, 'serie', $2, '2026-10-01', 1, 1, $3, $4, now() - interval '72 hours', now())`,
+      [SITE, t, MANIFESTO, sha('manifesto.sha256')])
+  }
+  const sid = randomUUID()
+  await prod.query(
+    `insert into public.obs_archive_summaries (id, site_id, class, channel_ref, month, version, empty, canal_sha256, video_sha256, unit_hashes, received_at)
+     values ($1, $2, 'serie', $3, '2026-10-01', 1, false, $4, $5, '{}', now() - interval '72 hours')`,
+    [sid, SITE, CANAL, sha('canal'), sha('video')])
+  b2.set(`serie/canais/${CANAL}/resumo/${MES}.v1.canal.csv.gz`, Buffer.from('canal'))
+  b2.set(`serie/canais/${CANAL}/resumo/${MES}.v1.video.csv.gz`, Buffer.from('video'))
+  b2.set(`serie/manifestos/${MES}.v1.json`, Buffer.from('manifesto.json'))
+  b2.set(`serie/manifestos/${MES}.v1.sha256`, Buffer.from('manifesto.sha256'))
+  return {
+    resumo: [`s:${sid}:canal`, `s:${sid}:video`],
+    manifesto: [`m:serie:${MES}:v1:json`, `m:serie:${MES}:v1:sha256`],
+  }
+}
+
+async function cenario(o: Partial<Record<Tabela, Parameters<typeof unidade>[1]>> = {}) {
+  const daily = await unidade('competitor_video_daily', o.competitor_video_daily)
+  const early = await unidade('competitor_video_early', o.competitor_video_early)
+  return { daily, early, ...await selar() }
+}
+
+type Destino = 'ausentes' | 'estragados' | 'naoAutentica'
+interface Opcoes { falhar?: (a: ArquivoRemoto) => Destino | null; deps?: Partial<DependenciasDoEnsaio>; semGravar?: boolean; classe?: string }
+
+let ordem: string[]
+let pedidos: ArquivoRemoto[]
+async function rodar(o: Opcoes = {}): Promise<ResultadoDoEnsaio> {
+  ordem = []
+  pedidos = []
+  const deps: DependenciasDoEnsaio = {
+    conectar: async () => ({
+      query: (t, v) => prod.query<Record<string, unknown>>(t, v),
+      end: async () => { ordem.push('fim-sql'); await prod.query('rollback') },
+    }),
+    rclone: { executar: async () => { throw new Error('o núcleo não chama o rclone direto') } },
+    remoto: 'arq:',
+    conferirRemoto: async () => ({ ok: true }),
+    baixar: async (_r, _n, arquivos, pasta): Promise<Baixados> => {
+      ordem.push('baixar')
+      pedidos = arquivos
+      const r = { ok: [] as string[], ausentes: [] as string[], estragados: [] as string[], naoAutentica: [] as string[] }
+      for (const a of arquivos) {
+        const falha = o.falhar?.(a) ?? (b2.has(a.caminho) ? null : 'ausentes')
+        if (falha) { r[falha].push(a.id); continue }
+        const local = join(pasta, a.filho, a.caminho)
+        mkdirSync(dirname(local), { recursive: true })
+        writeFileSync(local, b2.get(a.caminho)!)
+        r.ok.push(a.id)
+      }
+      return r
+    },
+    destino,
+    policySql: policySql(),
+    hashSql: hashSql(),
+    ...o.deps,
+  }
+  return ensaiarLote(deps, { site: SITE, classe: o.classe ?? 'serie', mes: MES, semGravar: o.semGravar })
+}
+
+function veredito(r: ResultadoDoEnsaio) {
+  if (r.tipo !== 'veredito') throw new Error(`recusou: ${r.frase}`)
+  return r
+}
+const frase = (r: ResultadoDoEnsaio) => (r.tipo === 'recusa' ? r.frase : 'deu veredito')
+const item = (r: ResultadoDoEnsaio, id: string) => veredito(r).itens.find(i => i.arquivo_id === id)?.resultado
+const diffs = (r: ResultadoDoEnsaio) => veredito(r).tabelas.map(t => t.diff)
+
+describe('ensaio: o lote que bate', { timeout: 120_000 }, () => {
+  it('serie com 2 tabelas, resumo e manifesto: os itens cobrem tudo e nada diverge', async () => {
+    const c = await cenario()
+    const r = veredito(await rodar())
+    expect(r.itens.map(i => i.arquivo_id).sort()).toEqual([c.daily.id, c.early.id, ...c.resumo, ...c.manifesto].sort())
+    expect(r.itens.every(i => i.resultado === 'ok')).toBe(true)
+    expect(r.tabelas).toEqual([
+      { tabela: 'competitor_video_daily', units: 1, rows: 1, diff: 0, schemaFp: await fpDe('competitor_video_daily') },
+      { tabela: 'competitor_video_early', units: 1, rows: 1, diff: 0, schemaFp: await fpDe('competitor_video_early') },
+    ])
+    expect([r.chaveNaoAutentica, r.manifestSha, r.puladas, r.problemas]).toEqual([false, MANIFESTO, [], []])
+    // a conexão fecha antes do download
+    expect(ordem).toEqual(['fim-sql', 'baixar'])
+  })
+
+  it('unidade em duas partes: confere junta; com uma parte a menos no registro é ausente', async () => {
+    const linhas = [linhaDe('competitor_video_daily', V1, '1', '05'), linhaDe('competitor_video_daily', V1, '2', '06')]
+    const c = await cenario({ competitor_video_daily: { registro: linhas } })
+    const uid = c.daily.id.slice(2)
+    await prod.query(`update public.obs_archive_units set parts = 2 where id = $1`, [uid])
+    for (const [i, l] of linhas.entries()) {
+      const bytes = csv(COLUNAS.competitor_video_daily, [l])
+      await prod.query(
+        `insert into public.obs_archive_unit_parts (unit_id, part, sha256_bytes, csv_sha256, file_bytes, row_count, row_offset, received_at)
+         values ($1, $2, $3, $3, 1, 1, $4, now() - interval '72 hours')`, [uid, i + 1, sha(bytes), i])
+      b2.set(`serie/canais/${CANAL}/competitor_video_daily/${MES}.v1.p0${i + 1}.csv.gz`, bytes)
+    }
+    expect(diffs(await rodar())).toEqual([0, 0])
+    await prod.query(`delete from public.obs_archive_unit_parts where unit_id = $1 and part = 2`, [uid])
+    const r = await rodar()
+    expect(item(r, `p:${uid}:01`)).toBe('ausente')
+    expect(diffs(r)).toEqual([2, 1])
+  })
+})
+
+describe('ensaio: diferença vira vermelho', { timeout: 120_000 }, () => {
+  async function esperaDivergente(o: Parameters<typeof cenario>[0]) {
+    const c = await cenario(o)
+    const r = await rodar()
+    expect(item(r, c.daily.id)).toBe('divergente')
+    expect(item(r, c.early.id)).toBe('ok')
+    expect(veredito(r).problemas).toEqual([`não bate com o registro: competitor_video_daily, canal ${CANAL}`])
+    // qualquer item ruim pinta todas as tabelas, no mínimo 1
+    expect(diffs(r)).toEqual([1, 1])
+  }
+  const base = linhaDe('competitor_video_daily', V1, '10')
+
+  it('linha a mais de outro mês (o hash e a contagem do mês batem)', async () => {
+    await esperaDivergente({ competitor_video_daily: { arquivo: [base, [V1, '2026-11-05', '99']] } })
+  })
+  it('conteúdo trocado, com sha igual ao registro', async () => {
+    await esperaDivergente({ competitor_video_daily: { arquivo: [linhaDe('competitor_video_daily', V1, '11')] } })
+  })
+  it('cabeçalho diferente do catálogo', async () => {
+    await esperaDivergente({ competitor_video_daily: { cabecalho: ['video_id', 'snap_date', 'likes'] } })
+  })
+  it('valor que não cabe no tipo', async () => {
+    await esperaDivergente({ competitor_video_daily: { arquivo: [[V1, '2026-10-05', 'muitas']] } })
+  })
+  it('chave repetida', async () => {
+    await esperaDivergente({ competitor_video_daily: { arquivo: [base, base] } })
+  })
+
+  it('vídeo em outro canal: só a unidade recusada diverge e a seguinte é conferida', async () => {
+    const a = await unidade('competitor_video_daily')
+    const b = await unidade('competitor_video_daily', { canal: OUTRO, registro: [linhaDe('competitor_video_daily', V1, '7', '06')] })
+    const early = await unidade('competitor_video_early')
+    await selar()
+    const r = await rodar()
+    expect([item(r, a.id), item(r, b.id), item(r, early.id)]).toEqual(['ok', 'divergente', 'ok'])
+    expect(diffs(r)).toEqual([1, 1])
+  })
+
+  it('erro do motor na carga aborta sem veredito', async () => {
+    await cenario()
+    const abrir: typeof abrirDescartavel = async e => {
+      const b = await abrirDescartavel(e)
+      return { ...b, carregar: async () => { throw Object.assign(new Error('relation does not exist'), { code: '42P01' }) } }
+    }
+    await expect(rodar({ deps: { abrir } })).rejects.toThrow('relation does not exist')
+  })
+
+  it('sha de um resumo trocado', async () => {
+    const c = await cenario()
+    b2.set(`serie/canais/${CANAL}/resumo/${MES}.v1.video.csv.gz`, Buffer.from('outro'))
+    const r = await rodar()
+    expect(item(r, c.resumo[1]!)).toBe('divergente')
+    expect(item(r, c.daily.id)).toBe('ok')
+    expect(diffs(r)).toEqual([1, 1])
+  })
+
+  it('arquivo ausente recebido há 72 h é `ausente`', async () => {
+    const c = await cenario()
+    b2.delete(c.early.caminho)
+    const r = await rodar()
+    expect(item(r, c.early.id)).toBe('ausente')
+    expect(veredito(r).problemas).toEqual([`arquivo ausente: ${c.early.caminho}`])
+    expect(diffs(r)).toEqual([1, 1])
+  })
+
+  it('arquivo estragado, ou só parte sem autenticar, é `divergente`', async () => {
+    const c = await cenario()
+    for (const falha of ['estragados', 'naoAutentica'] as const) {
+      const r = await rodar({ falhar: a => (a.id === c.daily.id ? falha : null) })
+      expect(item(r, c.daily.id), falha).toBe('divergente')
+      expect(veredito(r).chaveNaoAutentica).toBe(false)
+    }
+  })
+
+  it('nenhum arquivo autentica: sem itens, vermelho com as linhas do mês e o schema_fp presente', async () => {
+    const linhas = [linhaDe('competitor_video_daily', V1, '1', '05'), linhaDe('competitor_video_daily', V1, '2', '06')]
+    await cenario({ competitor_video_daily: { registro: linhas } })
+    const r = veredito(await rodar({ falhar: () => 'naoAutentica' }))
+    expect(r.chaveNaoAutentica).toBe(true)
+    expect(r.itens).toEqual([])
+    expect(r.tabelas.map(t => [t.diff, t.schemaFp.length])).toEqual([[2, 64], [1, 64]])
+  })
+
+  it('todos ausentes: vermelho em tudo, com item `ausente` por arquivo', async () => {
+    await cenario()
+    const r = veredito(await rodar({ falhar: () => 'ausentes' }))
+    expect(r.itens.map(i => i.resultado)).toEqual(Array(6).fill('ausente'))
+    expect(diffs(r)).toEqual([1, 1])
+  })
+
+  it('arquivo dado como baixado e que não está na pasta aborta; nunca vira `ausente`', async () => {
+    await cenario()
+    const baixar: DependenciasDoEnsaio['baixar'] = async (_r, _n, arquivos) =>
+      ({ ok: arquivos.map(a => a.id), ausentes: [], estragados: [], naoAutentica: [] })
+    await expect(rodar({ deps: { baixar } })).rejects.toThrow(/ENOENT/)
+  })
+
+  it('arquivo que o download não classificou aborta', async () => {
+    await cenario()
+    const baixar: DependenciasDoEnsaio['baixar'] = async () => ({ ok: [], ausentes: [], estragados: [], naoAutentica: [] })
+    await expect(rodar({ deps: { baixar } })).rejects.toThrow(/classificou/)
+  })
+})
+
+describe('ensaio: o que falta vira recusa', { timeout: 120_000 }, () => {
+  const semDownload = async (esperada: RegExp | string, o: Opcoes = {}) => {
+    expect(frase(await rodar(o))).toMatch(esperada)
+    expect(ordem).not.toContain('baixar')
+  }
+  const mudar = (sql: string) => prod.exec(sql)
+
+  it('classe sem ensaio', async () => { await semDownload(/não tem ensaio/, { classe: 'texto' }) })
+  it('mês sem registro', async () => { await semDownload(/não tem registro/) })
+  it.each([
+    ['não selado', `sealed_at = null`, /não está selado/],
+    ['reaberto', `unsealed_at = now()`, /reaberto/],
+    ['sem linhas', `rows_total = 0`, /não tem linhas/],
+    ['sem manifesto', `manifest_sha256 = null`, /meio de uma mudança/],
+    ['manifesto sem recibo', `manifest_received_at = null`, /não registrou o recebimento de serie\/manifestos\//],
+  ])('mês %s', async (_n, set, esperada) => {
+    await cenario()
+    await mudar(`update public.obs_archive_months set ${set}`)
+    await semDownload(esperada)
+  })
+
+  it('unidade com schema_fp antigo: o formato mudou desde a cópia', async () => {
+    await cenario({ competitor_video_early: { fp: sha('antigo') } })
+    await semDownload('o formato mudou desde a cópia')
+  })
+
+  it('versão corrente diferente da listada', async () => {
+    await cenario()
+    await mudar(`insert into public.obs_archive_units (site_id, class, table_name, channel_ref, month, version, row_count, hash_conteudo, schema_fp, sha256_bytes)
+      select site_id, class, table_name, channel_ref, month, 2, row_count, hash_conteudo, schema_fp, sha256_bytes
+        from public.obs_archive_units where table_name = 'competitor_video_daily'`)
+    await semDownload(/meio de uma mudança/)
+  })
+
+  it('exp_sha ausente', async () => {
+    await cenario()
+    await mudar(`update public.obs_archive_summaries set video_sha256 = null; update public.obs_archive_months set manifest_list_sha256 = null`)
+    await semDownload(/meio de uma mudança/)
+  })
+
+  it('conjunto esperado vazio: diz quantas e por quê', async () => {
+    await cenario()
+    await mudar(`delete from public.competitor_channels`)
+    await semDownload(/2 unidade\(s\) de canal removido, 0 expurgada\(s\), 0 perdida\(s\)/)
+  })
+
+  it('canal removido numa tabela: pulada, só o sha conferido, e a tabela sai com units 0', async () => {
+    const c = await cenario({ competitor_video_early: { canal: OUTRO, arquivo: [linhaDe('competitor_video_early', V2, '999')] } })
+    await prod.query(`delete from public.competitor_channels where id = $1`, [OUTRO])
+    const r = veredito(await rodar())
+    expect(item(r, c.early.id)).toBe('ok')
+    expect(r.puladas).toEqual([{ tabela: 'competitor_video_early', canal: OUTRO, motivo: 'canal_removido' }])
+    expect(r.tabelas.map(t => [t.units, t.rows, t.diff])).toEqual([[1, 1, 0], [0, 0, 0]])
+  })
+
+  it('remoto que não é o B2: recusa; com semGravar segue; sem configuração recusa mesmo assim', async () => {
+    await cenario()
+    const conferirRemoto = (motivo: 'nao_e_b2' | 'sem_config') => ({ conferirRemoto: async () => ({ ok: false as const, motivo }) })
+    await semDownload('este remoto não é o B2', { deps: conferirRemoto('nao_e_b2') })
+    expect(veredito(await rodar({ deps: conferirRemoto('nao_e_b2'), semGravar: true })).tipo).toBe('veredito')
+    await semDownload('falha de acesso', { deps: conferirRemoto('sem_config'), semGravar: true })
+  })
+
+  it('falha de acesso no download', async () => {
+    await cenario()
+    expect(frase(await rodar({ deps: { baixar: async () => ({ falha: 'sem_acesso' }) } }))).toBe('falha de acesso')
+  })
+
+  it('arquivo fora do B2 recebido há 1 h: recusa o mês inteiro; há 49 h já é `ausente`', async () => {
+    const c = await cenario()
+    b2.delete(c.daily.caminho)
+    await mudar(`update public.obs_archive_units set received_at = now() - interval '1 hour' where table_name = 'competitor_video_daily'`)
+    expect(frase(await rodar())).toMatch(/ainda não chegou ao B2; rode depois de \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)
+    expect(pedidos).toHaveLength(6)
+    await mudar(`update public.obs_archive_units set received_at = now() - interval '49 hours' where table_name = 'competitor_video_daily'`)
+    expect(item(await rodar(), c.daily.id)).toBe('ausente')
+  })
+})
