@@ -7,13 +7,13 @@ import type { PontoDaCurva } from '@/lib/youtube/observatorio/medidas/curva'
 import type { Medida } from '@/lib/youtube/observatorio/medidas/tipos'
 import type { PontoDoVideo } from '@/lib/youtube/observatorio/medidas-telas/pontos-por-idade'
 import { razaoEscrita } from '@/lib/youtube/observatorio/medidas-telas/faixa-do-normal'
-import { estadoDaIdade, frasePeca1, IDADES_DE_MARCA, type EstadoPeca1 } from '@/lib/youtube/observatorio/arquivo-mensal/peca1'
+import { estadoDaIdade, frasePeca1, type EstadoPeca1 } from '@/lib/youtube/observatorio/arquivo-mensal/peca1'
 import { abrev, dm, dmy, idadeTxt, larguraDaBarra, milhar } from './formatos'
 
 /** Os dez pontos do eixo por categoria (1, 2, 3, 5, 7, 14, 21, 30, 60, 90 dias). */
 export const IDADES_DO_EIXO: readonly number[] = MEASURE_RULES.curve.ages
 /** Os três pares de barras ao lado da curva. */
-export const IDADES_DOS_PARES: readonly number[] = MEASURE_RULES.ages
+export const IDADES_DOS_PARES: readonly number[] = MEASURE_RULES.screenAges
 const MINIMO_DO_NORMAL = RULES.weakBase
 
 export interface EntradaDeIdade {
@@ -105,7 +105,7 @@ function videoNaIdade(p: PontoDoVideo, e: EntradaDeIdade): VideoNaIdade {
       // peça 1: com o mês fora do banco, o ponto não é "publicado antes da contagem": o dado existiu e está no arquivo (ou não se sabe desde quando há dado online)
       const a = e.arquivo
       if (a) {
-        const est = estadoDaIdade({ pub: a.baseMs, idadeDias: p.idadeDias, deMarca: IDADES_DE_MARCA.includes(p.idadeDias), onlineDesde: a.onlineDesde, lido: a.lido, coleta: a.coleta, now: a.agoraMs })
+        const est = estadoDaIdade({ pub: a.baseMs, idadeDias: p.idadeDias, deMarca: IDADES_DOS_PARES.includes(p.idadeDias) || p.temMarca === true, onlineDesde: a.onlineDesde, lido: a.lido, coleta: a.coleta, now: a.agoraMs })
         if (est.k === 'no_arquivo' || est.k === 'nao_medido') {
           const f = frasePeca1(est, 'edita')
           if (f.forma === 'arquivo' || f.forma === 'hachura') return { tipo: 'nao_medido', classe: 'nao_medido', motivo: m.motivo, curto: f.texto, longo: f.texto, peca1: { estado: est, forma: f.forma } }

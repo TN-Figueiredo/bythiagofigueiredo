@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DAY, spDateOf, spDateStart } from '../time'
 import type { OnlineDesde } from '../arquivo-mensal/online-desde'
+import { MEASURE_RULES } from './regras'
 import { FALTAS_DE_MARCA, type FaltaDeMarca } from './tipos'
 import type { FaltaLida, IdadeDeMarca, Leitura, MarcaLida } from './m1'
 import type { RetratoDoCanal } from './direcao'
@@ -167,7 +168,7 @@ export interface MarcasDoCanal {
   faltas: Map<string, Partial<Record<IdadeDeMarca, FaltaLida>>>
 }
 
-const idadeDe = (v: unknown): IdadeDeMarca | null => (v === 1 || v === 7 || v === 30 ? v : null)
+const idadeDe = (v: unknown): IdadeDeMarca | null => MEASURE_RULES.ages.find((i) => i === v) ?? null
 
 export async function lerMarcasDoCanal(sb: SupabaseClient, o: Escopo & { videoIds: readonly string[] }): Promise<Parte<MarcasDoCanal>> {
   return comCanal(sb, o, async () => {
@@ -177,7 +178,7 @@ export async function lerMarcasDoCanal(sb: SupabaseClient, o: Escopo & { videoId
     for (const bloco of blocos(o.videoIds)) {
       const m = await paginar((de, ate) => sb.from('competitor_video_marks')
         .select('video_id, age_days, views, likes, comments, likes_hidden, read_before_at, read_after_at, age_base_at')
-        .eq('site_id', o.siteId).in('video_id', bloco).order('video_id').range(de, ate), max)
+        .eq('site_id', o.siteId).in('video_id', bloco).order('video_id').order('age_days').range(de, ate), max)
       if (!m.ok) return naoLido(m.causa)
       for (const x of m.linhas) {
         const idade = idadeDe(x.age_days)
@@ -189,7 +190,7 @@ export async function lerMarcasDoCanal(sb: SupabaseClient, o: Escopo & { videoId
       }
       const f = await paginar((de, ate) => sb.from('competitor_video_mark_misses')
         .select('video_id, age_days, reason, since_at, age_base_at')
-        .eq('site_id', o.siteId).in('video_id', bloco).order('video_id').range(de, ate), max)
+        .eq('site_id', o.siteId).in('video_id', bloco).order('video_id').order('age_days').range(de, ate), max)
       if (!f.ok) return naoLido(f.causa)
       for (const x of f.linhas) {
         const idade = idadeDe(x.age_days)

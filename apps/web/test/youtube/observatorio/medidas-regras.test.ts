@@ -12,7 +12,7 @@ describe('medidas: regras', () => {
   it('RULES.measures é o MEASURE_RULES, valor por valor', () => {
     expect(RULES.measures).toBe(MEASURE_RULES)
     expect(MEASURE_RULES).toEqual({
-      ruleVersion: 1, ages: [1, 7, 30], maxGapHours: 36, maxGapHoursDay1: 8, weeklyGapHours: 192, lateReadingHours: 1, batch: 1500,
+      ruleVersion: 1, ages: [1, 2, 3, 5, 7, 14, 21, 30, 60, 90], screenAges: [1, 7, 30], maxGapHours: 36, maxGapHoursDay1: 8, weeklyGapHours: 192, lateReadingHours: 1, batch: 500,
       discoveredLateHours: 24, equalPct: 0.10, channelWindowDays: 90,
       curve: { ages: [1, 2, 3, 5, 7, 14, 21, 30, 60, 90], windowDays: 180, weeklyFromAge: 60 },
       direction: { windowDays: 28, staleDays: 1 }, decline: { windows: 3 }, hit: { minAgeDays: 7, miss: 0.5, pctFromN: 10 },

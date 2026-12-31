@@ -80,12 +80,13 @@ async function ida(sb: SupabaseClient, fn: string, args: Record<string, unknown>
 
 interface Lido { pendente: PendenteDeMarca; leiturasIgnoradas: number }
 
-/** Forma de um item de `competitor_marks_pending`; `null` quando fora da forma. */
-function lerItem(x: unknown): Lido | null {
+/** Forma de um item de `competitor_marks_pending`; `null` quando fora da forma. Idade que este código não conhece é só ignorada. */
+function lerItem(x: unknown): Lido | 'idade_desconhecida' | null {
   if (!ehObj(x)) return null
   if (typeof x.video_id !== 'string' || typeof x.site_id !== 'string') return null
   const idade = x.age_days
-  if (!ehNum(idade) || !IDADES.includes(idade)) return null
+  if (!ehNum(idade)) return null
+  if (!IDADES.includes(idade)) return 'idade_desconhecida'
   if (typeof x.base_at !== 'string' || typeof x.target_at !== 'string') return null
   const baseAt = Date.parse(x.base_at), alvoAt = Date.parse(x.target_at)
   if (Number.isNaN(baseAt) || Number.isNaN(alvoAt)) return null
@@ -118,7 +119,7 @@ function lerItem(x: unknown): Lido | null {
       discoveredAt: msOuNulo(x.discovered_at), missingSince: msOuNulo(x.missing_since),
       viewsHidden: boolOuNulo(x.views_hidden), likesHidden: boolOuNulo(x.likes_hidden), commentsDisabled: boolOuNulo(x.comments_disabled),
       primeiraLeituraAt: msOuNulo(x.first_reading_at), ultimaLeituraAt: msOuNulo(x.last_reading_at),
-      cruzouPausa: x.gap_crossed_pause, leituras,
+      cruzouPausa: x.gap_crossed_pause, pausaPertoDoAlvo: x.pause_near_target === true, leituras,
     },
   }
 }
@@ -151,9 +152,11 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
     const d = l.data
     if (!ehObj(d) || !Array.isArray(d.itens) || !ehNum(d.total_pendentes) || !ehNum(d.pares_em_pausa)) return erro('resposta_invalida')
     const lidos: Lido[] = []
+    let idadeDesconhecida = 0
     for (const x of d.itens) {
       const li = lerItem(x)
       if (li === null) return erro('resposta_invalida')
+      if (li === 'idade_desconhecida') { idadeDesconhecida++; continue }
       lidos.push(li)
     }
 
@@ -178,7 +181,7 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
       if (marcaPerdida(p, dec.reason)) {
         if (p.idadeDias === 1) n.perdidas_1++
         else if (p.idadeDias === 7) n.perdidas_7++
-        else n.perdidas_30++
+        else if (p.idadeDias === 30) n.perdidas_30++
         if (perdaAvisa(p)) alarmam++
         else if (p.idadeDias === 30) n.perdidas_30_semanal++
       } else if (p.cruzouPausa && marcaPerdida({ ...p, cruzouPausa: false }, dec.reason)) {
@@ -216,7 +219,8 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
     const gravadasFaltas = a.faltas as number
 
     const feitos = gravadas + gravadasFaltas
-    const ficaram = Math.max(0, d.total_pendentes - feitos - n.aguardando)
+    // Com `total_decidiveis`, o que ficou é só o que já podia ser decidido; sem o campo (banco antigo), o total menos o que aguarda.
+    const ficaram = Math.max(0, ehNum(d.total_decidiveis) ? d.total_decidiveis - feitos : d.total_pendentes - feitos - n.aguardando)
     const numeros: Record<string, number> = {
       pendentes: d.total_pendentes, marcas: gravadas, faltas: gravadasFaltas, aguardando: n.aguardando,
       recusadas: a.marcas_recusadas as number, faltas_recusadas: a.faltas_recusadas as number,
@@ -228,6 +232,7 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
       pares_em_pausa: d.pares_em_pausa, pausadas: n.pausadas,
       faltas_sem_leitura: n.faltas_sem_leitura, faltas_views_ocultas: n.faltas_views_ocultas, faltas_comecou_depois: n.faltas_comecou_depois,
       faltas_descoberto_tarde: n.faltas_descoberto_tarde, faltas_parou_antes: n.faltas_parou_antes, faltas_distantes: n.faltas_distantes,
+      ...(idadeDesconhecida > 0 ? { idade_desconhecida: idadeDesconhecida } : {}),
     }
 
     // 5. O veredito, na precedência de 6.1.

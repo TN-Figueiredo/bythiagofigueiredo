@@ -3,11 +3,16 @@
 import { DAY, spDateOf } from '../time'
 import { MEASURE_RULES } from '../medidas/regras'
 import { medido, naoMedido, type Medida, type MotivoNaoMedido } from '../medidas/tipos'
-import { m1DoVideo, viewsNaIdade, type FaltaLida, type IdadeDeMarca, type Leitura, type MarcaLida } from '../medidas/m1'
+import { m1DoVideo, viewsNaIdade, type FaltaLida, type IdadeDeMarca, type IdadeDeTela, type Leitura, type MarcaLida } from '../medidas/m1'
 
-export interface PontoDoVideo { idadeDias: number; ponto: Medida<number> }
+export interface PontoDoVideo {
+  idadeDias: number
+  ponto: Medida<number>
+  /** O ponto tem marca ou falta gravada que vale (mesma base): o dado está online, nunca "no arquivo". */
+  temMarca?: true
+}
 
-const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.ages
+const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.screenAges
 const MOTIVO_DA_FALTA = {
   sem_vizinha_antes: 'leitura_comecou_depois',
   sem_vizinha_depois: 'leitura_parou_antes',
@@ -20,11 +25,17 @@ export function pontosDoVideo(
   marcas: { marcas: Partial<Record<IdadeDeMarca, MarcaLida>>; faltas: Partial<Record<IdadeDeMarca, FaltaLida>> },
   agoraMs: number,
 ): PontoDoVideo[] {
+  const temMarca = (i: IdadeDeMarca): boolean => marcas.marcas[i]?.ageBaseAt === video.baseMs || marcas.faltas[i]?.ageBaseAt === video.baseMs
   return MEASURE_RULES.curve.ages.map((idade): PontoDoVideo => {
+    const p = pontoDaIdade(idade)
+    return temMarca(idade) ? { ...p, temMarca: true } : p
+  })
+
+  function pontoDaIdade(idade: IdadeDeMarca): PontoDoVideo {
     const base = video.baseMs
     if (base === null) return { idadeDias: idade, ponto: naoMedido('sem_publicacao') }
     if (IDADES_DE_MARCA.includes(idade)) {
-      const i = idade as IdadeDeMarca
+      const i = idade as IdadeDeTela
       const m = m1DoVideo({ idadeDias: i, baseMs: base, agendadoOuNoAr: false, agoraMs, marca: marcas.marcas[i] ?? null, falta: marcas.faltas[i] ?? null, leituras })
       if (m.estado === 'medido') return { idadeDias: idade, ponto: medido(m.valor.views, 1, m.janela) }
       return { idadeDias: idade, ponto: naoMedido(m.motivo, { desde: m.desde, fechaEm: m.fechaEm }) }
@@ -36,7 +47,7 @@ export function pontosDoVideo(
     const r = viewsNaIdade(leituras, base, idade, { maxGapHoras: gap })
     if (!('medido' in r)) return { idadeDias: idade, ponto: naoMedido(MOTIVO_DA_FALTA[r.falta]) }
     return { idadeDias: idade, ponto: medido(r.medido.views, 1, { de: spDateOf(base), ate: spDateOf(alvo), dias: idade }) }
-  })
+  }
 }
 
 /**
@@ -46,14 +57,14 @@ export function pontosDoVideo(
 export function pontosDoVideoDeM1(
   video: { baseMs: number | null },
   leituras: Leitura[] | undefined,
-  m1: Record<IdadeDeMarca, Medida<{ views: number }>>,
+  m1: Record<IdadeDeTela, Medida<{ views: number }>>,
   agoraMs: number,
 ): PontoDoVideo[] {
   return MEASURE_RULES.curve.ages.map((idade): PontoDoVideo => {
     const base = video.baseMs
     if (base === null) return { idadeDias: idade, ponto: naoMedido('sem_publicacao') }
     if (IDADES_DE_MARCA.includes(idade)) {
-      const m = m1[idade as IdadeDeMarca]
+      const m = m1[idade as IdadeDeTela]
       if (m.estado === 'medido') return { idadeDias: idade, ponto: medido(m.valor.views, 1, m.janela) }
       return { idadeDias: idade, ponto: naoMedido(m.motivo, { desde: m.desde, fechaEm: m.fechaEm }) }
     }

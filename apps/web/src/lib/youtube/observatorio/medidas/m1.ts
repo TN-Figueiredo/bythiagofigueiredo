@@ -5,7 +5,7 @@ import { MEASURE_RULES } from './regras'
 import { medido, naoMedido, type FaltaDeMarca, type Formato, type Medida, type Nota } from './tipos'
 
 /**
- * M1: views de um vídeo numa idade fixa (1, 7 ou 30 dias). Puro: nada de banco, rede nem relógio.
+ * M1: views de um vídeo numa idade fixa (as telas usam 1, 7 e 30 dias; as marcas são gravadas nas dez idades). Puro: nada de banco, rede nem relógio.
  * Não existe ponto virtual de 0 views na publicação (plano 4.2); o cálculo do múltiplo das telas continua em `multiplier.ts`.
  */
 export interface Leitura {
@@ -14,7 +14,8 @@ export interface Leitura {
   porHora?: true
 }
 
-export type IdadeDeMarca = 1 | 7 | 30
+export type IdadeDeMarca = (typeof MEASURE_RULES.ages)[number]
+export type IdadeDeTela = (typeof MEASURE_RULES.screenAges)[number]
 
 export function baseDaIdade(v: { publishedAt: string | null; liveActualStartAt: string | null }): number | null {
   if (!v.publishedAt) return null
@@ -95,6 +96,8 @@ export interface PendenteDeMarca {
   ultimaLeituraAt: number | null
   /** `gap_crossed_pause` de `competitor_marks_pending`: o buraco cruza uma pausa de coleta feita de propósito. */
   cruzouPausa: boolean
+  /** `pause_near_target`: houve pausa do canal perto do alvo. Falso com o banco que não devolve o campo. */
+  pausaPertoDoAlvo: boolean
   leituras: Leitura[]
 }
 
@@ -116,7 +119,11 @@ export type DecisaoDeMarca =
   | { tipo: 'falta'; reason: FaltaDeMarca; sinceAt: number | null }
   | { tipo: 'aguardar' }
 
-const limiteDe = (idade: IdadeDeMarca): number => (idade === 1 ? MEASURE_RULES.maxGapHoursDay1 : MEASURE_RULES.maxGapHours)
+/** Vão máximo entre as vizinhas do alvo: a idade 1 pede leitura por hora; de 60 dias em diante a série é semanal. */
+const limiteDe = (idade: IdadeDeMarca): number =>
+  idade === 1 ? MEASURE_RULES.maxGapHoursDay1
+    : idade >= MEASURE_RULES.curve.weeklyFromAge ? MEASURE_RULES.weeklyGapHours
+      : MEASURE_RULES.maxGapHours
 /** Janela em que o sinalizador "oculto" ainda vale como explicação do número nulo. */
 const SINALIZADOR_HORAS = 72
 
@@ -145,10 +152,14 @@ export function decidirMarca(p: PendenteDeMarca, agoraMs: number): DecisaoDeMarc
   // Antes do prazo, qualquer leitura nova ainda pode virar a vizinha: nada é gravado e o par volta na execução seguinte.
   if (agoraMs < p.alvoAt + (limiteH + MEASURE_RULES.lateReadingHours) * H) return { tipo: 'aguardar' }
 
+  // O vídeo já era conhecido no alvo e há pausa de propósito em volta dele: a leitura que falta não é coleta que começou tarde.
+  const faltaPorPausa = p.discoveredAt !== null && p.discoveredAt <= p.alvoAt && (p.cruzouPausa || p.pausaPertoDoAlvo)
   if (p.primeiraLeituraAt === null) {
-    return { tipo: 'falta', reason: p.viewsHidden === true ? 'views_ocultas' : 'sem_leitura', sinceAt: null }
+    if (p.viewsHidden === true) return { tipo: 'falta', reason: 'views_ocultas', sinceAt: null }
+    return { tipo: 'falta', reason: faltaPorPausa ? 'leituras_distantes' : 'sem_leitura', sinceAt: null }
   }
   if (p.primeiraLeituraAt > p.alvoAt) {
+    if (faltaPorPausa) return { tipo: 'falta', reason: 'leituras_distantes', sinceAt: null }
     const tarde = p.discoveredAt !== null && p.discoveredAt - p.baseAt > MEASURE_RULES.discoveredLateHours * H
     return { tipo: 'falta', reason: tarde ? 'descoberto_tarde' : 'leitura_comecou_depois', sinceAt: p.primeiraLeituraAt }
   }
@@ -220,7 +231,7 @@ export interface VideoComM1 {
   m1: Medida<ValorM1>
 }
 
-export function m1DoCanal(videos: readonly VideoComM1[], o: { formato: Formato; idadeDias: IdadeDeMarca; agoraMs: number }): Medida<number> {
+export function m1DoCanal(videos: readonly VideoComM1[], o: { formato: Formato; idadeDias: IdadeDeTela; agoraMs: number }): Medida<number> {
   const janelaMs = MEASURE_RULES.channelWindowDays * DAY
   const dentro = videos.filter(v => o.agoraMs - v.publicadoEm <= janelaMs && o.agoraMs - v.publicadoEm >= 0)
   const semFormato = dentro.filter(v => v.formato === null).length

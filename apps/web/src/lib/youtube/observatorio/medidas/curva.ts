@@ -21,7 +21,7 @@ export interface VideoComSerie {
 
 export interface PontoDaCurva { idadeDias: number; ponto: Medida<number>; relativoAV30: Medida<number> }
 
-const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.ages
+const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.screenAges
 
 interface ViewsDoPonto { views: number | null; semanal: boolean; pedida: boolean }
 

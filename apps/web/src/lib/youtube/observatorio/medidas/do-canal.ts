@@ -4,7 +4,7 @@ import { MEASURE_RULES } from './regras'
 import { medido, naoMedido, type Formato, type Medida } from './tipos'
 import {
   baseDaIdade, m1DoCanal, m1DoVideo,
-  type FaltaLida, type IdadeDeMarca, type Leitura, type MarcaLida, type ValorM1, type VideoComM1,
+  type FaltaLida, type IdadeDeMarca, type IdadeDeTela, type Leitura, type MarcaLida, type ValorM1, type VideoComM1,
 } from './m1'
 import { curvaDoCanal, type PontoDaCurva, type VideoComSerie } from './curva'
 import { caudaDoVideo } from './cauda'
@@ -60,9 +60,9 @@ export interface Insumos {
 
 // ───── o resultado ─────
 
-export type M1PorIdade = Record<IdadeDeMarca, Medida<ValorM1>>
+export type M1PorIdade = Record<IdadeDeTela, Medida<ValorM1>>
 export interface PorFormato {
-  m1: Record<IdadeDeMarca, Medida<number>>
+  m1: Record<IdadeDeTela, Medida<number>>
   m2: Medida<PontoDaCurva[]>
   m4: Medida<ValorAcerto>
   m6: Medida<ValorRitmo>
@@ -98,7 +98,7 @@ export interface MedidasDoCanal {
 // ───── ajudantes ─────
 
 const falhou = (): Medida<never> => naoMedido('leitura_falhou')
-const porIdade = <T>(f: (i: IdadeDeMarca) => T): Record<IdadeDeMarca, T> => ({ 1: f(1), 7: f(7), 30: f(30) })
+const porIdade = <T>(f: (i: IdadeDeTela) => T): Record<IdadeDeTela, T> => ({ 1: f(1), 7: f(7), 30: f(30) })
 const por7e30 = <T>(f: (m: 7 | 30) => T): Record<7 | 30, T> => ({ 7: f(7), 30: f(30) })
 const formatoDe = (v: VideoLido): Formato | null => (v.isShort === true ? 'short' : v.isShort === false ? 'long' : null)
 const msDe = (s: string | null): number | null => {
@@ -282,7 +282,7 @@ export function medidasDoCanal(i: Insumos, o: { agoraMs: number }): MedidasDoCan
     const f = faltaComentarios()
     if (f) return f
     if (marcasLidas === null) return falhou()
-    const idade: IdadeDeMarca = marco
+    const idade: IdadeDeTela = marco
     const marca = marcaValida(p, idade)
     const falta = faltaValida(p, idade)
     const ins = insumoDe(p)
@@ -354,7 +354,7 @@ export function medidasDoCanal(i: Insumos, o: { agoraMs: number }): MedidasDoCan
     if (videosLidos === null) {
       return { m1: porIdade(falhou), m2: falhou(), m4: falhou(), m6: falhou(), m7: falhou(), m11: falhou(), m12: por7e30(falhou) }
     }
-    const comM1 = (idade: IdadeDeMarca): VideoComM1[] => comData.map((p) => ({
+    const comM1 = (idade: IdadeDeTela): VideoComM1[] => comData.map((p) => ({
       formato: p.formato, publicadoEm: p.publicadoEm, wasLive: p.v.wasLive, missingSince: msDe(p.v.missingSince), m1: p.m1[idade],
     }))
     const m1 = porIdade((idade) => marcasLidas === null ? falhou() : seguro(c, 'm1_canal', () => m1DoCanal(comM1(idade), { formato: f, idadeDias: idade, agoraMs })))

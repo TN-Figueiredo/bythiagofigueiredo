@@ -46,6 +46,10 @@ describe('E5a T14b: pontos por idade', () => {
     const p = pontosDoVideo({ baseMs: base }, so, marcas, agoraMs).find((q) => q.idadeDias === 21)!.ponto
     expect(p).toMatchObject({ estado: 'nao_medido', motivo: 'leitura_parou_antes' })
   })
+  it('temMarca: marca ou falta gravada da mesma base, também fora de 1, 7 e 30; de outra base não', () => {
+    const com = { marcas: { 60: marca(60, 6050), 90: { ...marca(90, 9050), ageBaseAt: base + 1 } }, faltas: { 14: { reason: 'sem_leitura' as const, sinceAt: null, ageBaseAt: base } } }
+    expect(pontosDoVideo({ baseMs: base }, leituras(), com, agoraMs).filter((p) => p.temMarca).map((p) => p.idadeDias)).toEqual([14, 60])
+  })
   it('sem data de publicação: sem_publicacao', () => {
     expect(pontosDoVideo({ baseMs: null }, leituras(), marcas, agoraMs)[0]!.ponto).toMatchObject({ motivo: 'sem_publicacao' })
   })

@@ -301,7 +301,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     expect(Number(m?.comments)).toBe(7) // 7 + 1 × 0,3 = 7,3 → 7
   })
 
-  it('tempo: 1.500 vídeos com 49 dias de série, três execuções, cada uma abaixo de 5 s', async () => {
+  it('tempo: 1.500 vídeos com 49 dias de série, execuções até 4.500 pares, cada uma abaixo de 5 s', async () => {
     const { site, canal } = await novoSite()
     const base = agora() - 49 * D
     await pg.query(
@@ -316,17 +316,20 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
       `insert into public.competitor_video_early (video_id, taken_at, site_id, views)
        select v.id, v.published_at + h * interval '1 hour', $2, 1000 + h from public.competitor_videos v cross join (values (20), (28)) t(h) where v.competitor_channel_id = $1`, [canal, site])
     const duracoes: number[] = []
-    for (let i = 0; i < 3; i++) {
+    const ids = (await rows('select id from public.competitor_videos where competitor_channel_id = $1', [canal])).map((x) => x.id as string)
+    expect(ids).toHaveLength(1500)
+    const paresDecididos = async (): Promise<number> => {
+      const m = await escalar(pg, `select count(*)::int from public.competitor_video_marks where video_id = any($1::uuid[])`, [ids])
+      const f = await escalar(pg, `select count(*)::int from public.competitor_video_mark_misses where video_id = any($1::uuid[])`, [ids])
+      return m + f
+    }
+    for (let i = 0; i < 20 && (await paresDecididos()) < 4500; i++) {
       const t0 = Date.now()
       await rodar()
       duracoes.push(Date.now() - t0)
     }
-    console.info('E4 T16 tempo das três execuções (ms):', duracoes.join(', '))
+    console.info('E4 T16 tempo das execuções (ms):', duracoes.join(', '))
     for (const d of duracoes) expect(d).toBeLessThan(5_000)
-    const ids = (await rows('select id from public.competitor_videos where competitor_channel_id = $1', [canal])).map((x) => x.id as string)
-    expect(ids).toHaveLength(1500)
-    const m = await escalar(pg, `select count(*)::int from public.competitor_video_marks where video_id = any($1::uuid[])`, [ids])
-    const f = await escalar(pg, `select count(*)::int from public.competitor_video_mark_misses where video_id = any($1::uuid[])`, [ids])
-    expect(m + f).toBe(4500) // 3 idades × 1.500 vídeos, nenhum par ficou
+    expect(await paresDecididos()).toBe(4500) // 3 idades × 1.500 vídeos, nenhum par ficou
   })
 })

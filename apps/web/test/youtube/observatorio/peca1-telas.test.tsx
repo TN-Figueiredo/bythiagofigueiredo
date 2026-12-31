@@ -38,6 +38,17 @@ describe('peça 1 na curva por idade', () => {
     expect(p14.fala).not.toContain('não medido: 01/10')
     for (const i of [1, 7, 30]) expect(b.pontos.find((p) => p.idade === i)!.video.tipo).toBe('medido')
   })
+  it('idade 60 sem marca nem falta, base anterior ao online desde: "no arquivo"; com marca ou falta gravada, não', () => {
+    const em60 = (ps: typeof pontos) => {
+      const b = blocoDeIdade({ ...ent, pontos: ps, arquivo: arq() })
+      if (b.tipo !== 'ok') throw new Error(b.tipo)
+      return b.pontos.find((p) => p.idade === 60)!.video
+    }
+    expect(em60(pontos)).toMatchObject({ tipo: 'nao_medido', peca1: { forma: 'arquivo' } })
+    const comMarca = em60(pontos.map((p) => (p.idadeDias === 60 ? { ...p, temMarca: true as const } : p)))
+    expect(comMarca.tipo).toBe('nao_medido')
+    expect(comMarca).not.toHaveProperty('peca1')
+  })
   it('a tela desenha a caixa de arquivo e o trecho com o rótulo, e a legenda ganha "no arquivo"', () => {
     const s = html(<CurvaPorIdade bloco={blocoDeIdade({ ...ent, arquivo: arq() })} />)
     expect(s).toContain('obs-ea-ponto')
