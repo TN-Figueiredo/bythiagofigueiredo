@@ -96,7 +96,7 @@ begin
     -- L103: o ensaio que falha anula o verde. Vermelho = diff_rows <> 0 ou nada restaurado; no empate de done_at o vermelho vence.
     -- Primeiro o mês pedido: vermelho dele sem verde posterior do MESMO mês (verde de outro mês não apaga).
     select r.done_at into v_rst from public.obs_archive_restores r
-     where r.site_id = p_site and r.class = p_class and r.table_name = p_table and r.units_checked > 0 and r.diff_rows <> 0 and r.month = p_month
+     where r.site_id = p_site and r.class = p_class and r.table_name = p_table and r.units_checked > 0 and (r.diff_rows <> 0 or r.rows_restored <= 0) and r.month = p_month
        and not exists (select 1 from public.obs_archive_restores g
                         where g.site_id = p_site and g.class = p_class and g.table_name = p_table and g.month = p_month
                           and g.units_checked > 0 and g.rows_restored > 0 and g.diff_rows = 0 and g.done_at > r.done_at)

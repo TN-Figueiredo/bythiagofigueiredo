@@ -103,6 +103,40 @@ describe.skipIf(skipIfNoLocalDb())('L103 T2: ensaio que falha bloqueia', () => {
     })
   })
 
+  it('ensaio de outubro sem linha, depois verde de novembro: outubro recusa', async () => {
+    await comOutubroVerde(async site => {
+      await ensaio(site, OUT, 0, 5, 0)
+      await ensaio(site, NOV, 0, 3)
+      expect(await portao(site)).toEqual([falhou(OUT)])
+    })
+  })
+
+  it('verde de outra tabela ou sem linha restaurada não apaga o vermelho do mês', async () => {
+    await comOutubroVerde(async site => {
+      await ensaio(site, OUT, 3, 5)
+      await c.query(`insert into public.obs_archive_restores (site_id, class, table_name, schema_fp, origem, chave, units_checked, rows_restored, diff_rows, done_by, month, done_at)
+                     values ($1, 'serie', 'competitor_video_early', public.obs_archive_schema_fp('public.competitor_video_early'::regclass), 'b2', 'cofre', 1, 5, 0, 'd', $2,
+                             public.obs_archive_agora() - interval '1 day')`, [site, OUT])
+      await ensaio(site, NOV, 0, 0)
+      expect(await portao(site)).toEqual([falhou(OUT)])
+    })
+    await comOutubroVerde(async site => {
+      await ensaio(site, OUT, 3, 5)
+      await ensaio(site, OUT, 0, 4, 0)
+      await ensaio(site, NOV, 0, 1)
+      expect(await portao(site)).toEqual([falhou(OUT)])
+    })
+  })
+
+  it('ensaio sem unidade conferida não conta como ensaio', async () => {
+    await comOutubroVerde(async site => {
+      await c.query('delete from public.obs_archive_restores where site_id = $1', [site])
+      await c.query(`insert into public.obs_archive_restores (site_id, class, table_name, schema_fp, origem, chave, units_checked, rows_restored, diff_rows, done_by)
+                     values ($1, 'serie', $2, public.obs_archive_schema_fp('public.competitor_video_daily'::regclass), 'b2', 'cofre', 0, 10, 0, 'd')`, [site, D])
+      expect(await portao(site)).toEqual([expect.objectContaining({ codigo: 'restauracao_vencida', ultima: null })])
+    })
+  })
+
   it('o cabeçalho da função continua o mesmo', async () => {
     const p = await c.query(`select prosecdef, provolatile, proconfig from pg_proc
                               where oid = 'public.obs_archive_gate(uuid,text,text,date,uuid,text,regclass,integer[],boolean)'::regprocedure`)
