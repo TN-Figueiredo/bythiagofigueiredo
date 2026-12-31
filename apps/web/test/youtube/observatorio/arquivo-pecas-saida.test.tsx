@@ -33,7 +33,7 @@ describe('peça 3', () => {
     const sb = { rpc: () => ({ abortSignal: async () => ({ data: resposta, error: null }) }) }
     const estado = await lerEstadoDoMes(sb as never, 's', 'competitor_video_daily', '2027-10-01', 'u')
     render(<PecaTirarMes tabela="competitor_video_daily" mes="2027-10-01" estado={estado} hojeSP="2028-05-02" pctDoBanco={4} ehAdmin acoes={acoes()} />)
-    expect(screen.getByText('Ainda há vídeo deste mês sem as views por idade guardadas. 3 deles são de canal com a coleta parada para guardar no NAS: peça ao agente para concluir, ou religue o canal.')).toBeTruthy()
+    expect(screen.getByText('Ainda há vídeo deste mês sem as views por idade guardadas. 3 deles são de canais com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar os canais. Nos agendados para sair, você pode usar Desfazer em Canais.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Esconder das telas' }).getAttribute('aria-disabled')).toBe('true')
   })
   it('estado não lido: diz que não leu, sem botão (nunca "pode sair")', () => {

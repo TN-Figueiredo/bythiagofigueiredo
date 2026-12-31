@@ -57,6 +57,11 @@ export function fraseDaFalha(causa: CausaDaFalha, op: Operacao, restantes?: numb
 export const TEXTO_SAIDA_FORA_DE_ORDEM = (mes: string, antes: string): string =>
   `Antes de ${nomeDoMes(mes)}, ${nomeDoMes(antes)} ainda não foi escondido das telas. Esconda os meses do mais antigo para o mais novo.`   // proposta; Logan revisa (Passo 6)
 
+/** O fim da frase dos parados, o mesmo para todos presos ou só parte: o que o dono faz. */
+const finalDosParados = (um: boolean): string => um
+  ? 'de canal com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar o canal. Se ele está agendado para sair, você pode usar Desfazer em Canais.'
+  : 'de canais com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar os canais. Nos agendados para sair, você pode usar Desfazer em Canais.'
+
 /**
  * `parados` (ausente no banco antigo = 0): vídeos de canal com a coleta parada para guardar no NAS (remoção agendada ou exportação aberta), que
  * não ganham marca enquanto isso. Se são todos, não se manda esperar. "Desfazer" só existe para o canal agendado (lista de Canais).
@@ -65,12 +70,8 @@ function fraseDaMarcaPendente(videos: number | null, parados: number): string {
   const falta = 'Ainda há vídeo deste mês sem as views por idade guardadas.'
   if (parados <= 0) return `${falta} O mês sai depois disso.`
   const um = parados === 1
-  if (videos !== null && parados >= videos) {
-    return um
-      ? '1 vídeo é de canal com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar o canal. Se ele está agendado para sair, você pode usar Desfazer em Canais.'
-      : `${milhar(parados)} vídeos são de canais com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar os canais. Nos agendados para sair, você pode usar Desfazer em Canais.`
-  }
-  return `${falta} ${um ? '1 deles é' : `${milhar(parados)} deles são`} de canal com a coleta parada para guardar no NAS: peça ao agente para concluir, ou religue o canal.`
+  if (videos !== null && parados >= videos) return `${um ? '1 vídeo é' : `${milhar(parados)} vídeos são`} ${finalDosParados(um)}`
+  return `${falta} ${um ? '1 deles é' : `${milhar(parados)} deles são`} ${finalDosParados(um)}`
 }
 
 export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
