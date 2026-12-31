@@ -11,6 +11,17 @@ beforeEach(() => vi.mocked(Sentry.captureMessage).mockClear())
 
 describe('leitor da página', () => {
   it('a fixture de página vazia passa no esquema', () => { expect(lerPaginaBruta(paginaVazia({}))).toMatchObject({ ok: true }) })
+  it('recuperacao.meses_vermelhos: com o campo aceita e lê; sem o campo dá []', () => {
+    const p = paginaVazia({})
+    const ler = (recuperacao: unknown[]) => {
+      const lida = lerPaginaBruta({ ...p, recuperacao })
+      if (!lida.ok) throw new Error(lida.porque)
+      return lida.pagina.recuperacao.map(r => r.meses_vermelhos)
+    }
+    expect(p.recuperacao.length).toBeGreaterThan(0)
+    expect(ler(p.recuperacao.map(r => ({ ...r, meses_vermelhos: ['2025-03-01'] })))).toEqual(p.recuperacao.map(() => ['2025-03-01']))
+    expect(ler(p.recuperacao.map(({ meses_vermelhos: _, ...r }) => r))).toEqual(p.recuperacao.map(() => []))
+  })
   it('chave a mais na raiz: fora do esquema', () => { expect(lerPaginaBruta({ ...paginaVazia({}), nova: 1 })).toEqual({ ok: false, porque: 'fora_do_esquema' }) })
   it('classe fora das três (video_antigo): fora do esquema', () => {
     const p = paginaVazia({}) as { classes: unknown[] }

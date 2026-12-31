@@ -125,7 +125,7 @@ export function conferenciasE6P2(deploy: string | null): Conferencia[] {
 /** Dia de São Paulo (AAAA-MM-DD) em que o código da cobertura de metadados foi promovido a `main` (a MG17a já estava aplicada). `null` = ainda não. */
 export const E18P2_COBERTURA_DEPLOY: string | null = '2026-10-16'
 /** Dia de São Paulo (AAAA-MM-DD) em que o dono aplicou a MG16 (soltar o backup do diário). `null` = ainda não aplicada. */
-export const E6_P4_APLICADA: string | null = null
+export const E6_P4_APLICADA: string | null = '2026-12-30'
 /** Dia de São Paulo (AAAA-MM-DD) em que o dono aplicou a MG17 (a dieta de yt_own_video_meta_daily). `null` = ainda não aplicada. */
 export const E18P2_APLICADA: string | null = '2026-11-07'
 
@@ -154,9 +154,9 @@ export function conferenciasE6P4(aplicada: string | null): Conferencia[] {
   if (!dataReal(aplicada)) {
     return [{ id: 'e6-p4-aplicada-invalida', etapa: 'E6', data: '1970-01-01', responsavel: 'agente', onde: `E6_P4_APLICADA (apps/web/src/lib/conferencias.ts) está malformada: "${aplicada}". Corrigir para AAAA-MM-DD (dia de São Paulo em que o dono aplicou a MG16) ou null`, feitaEm: null }]
   }
-  const e = (id: string, mais: number, onde: string): Conferencia => ({ id: `e6-p4-${id}`, etapa: 'E6', data: somaDias(aplicada, mais), responsavel: 'agente', onde: `${PLANO_P4} (seção 7 e seção 11); anotar o resultado em .superpowers/sdd/a5-e6-p4/progress.md: ${onde}`, feitaEm: null })
+  const e = (id: string, mais: number, onde: string, feitaEm: string | null = null): Conferencia => ({ id: `e6-p4-${id}`, etapa: 'E6', data: somaDias(aplicada, mais), responsavel: 'agente', onde: `${PLANO_P4} (seção 7 e seção 11); anotar o resultado em .superpowers/sdd/a5-e6-p4/progress.md: ${onde}`, feitaEm: aplicada === '2026-12-30' ? feitaEm : null })
   return [
-    e('d0', 0, 'D: AP e VP1 a VP4 no ledger; o CSV do backup com `sha256`'),
+    e('d0', 0, 'D: AP e VP1 a VP4 no ledger; o CSV do backup com `sha256`', '2026-12-30'),
     e('d1', 1, 'D + 1: o cron rodou sem nota do diário; V6 do plano P3 (K4, K5, K8)'),
     e('d7', 7, 'D + 7: diário menor que 2 MB; o teste do item 191 verde na CI'),
   ]
