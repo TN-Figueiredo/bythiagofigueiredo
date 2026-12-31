@@ -117,14 +117,17 @@ async function lerRegistro(sql: ClienteSql, site: string, classe: string, mes: s
     if (!atual || u.fp !== atual) recusar('o formato mudou desde a cópia')
   }
 
-  const arquivos: Arquivo[] = []
-  for (const f of listados) {
-    const shas = await linhas<{ sha: string | null }>(
-      `select distinct i.exp_sha as sha from public.obs_archive_b2_file_info($1::uuid, $2) i`, [site, f.id])
-    const sha = shas.length === 1 ? shas[0]!.sha : null
-    if (!sha) recusar(MUDANDO)
-    arquivos.push({ ...f, sha: sha! })
-  }
+  const esperados = await linhas<{ id: string; sha: string | null }>(
+    `select distinct f.id, i.exp_sha as sha from unnest($2::text[]) f(id)
+      cross join lateral public.obs_archive_b2_file_info($1::uuid, f.id) i`, [site, listados.map(f => f.id)])
+  const shas = new Map<string, Array<string | null>>()
+  for (const e of esperados) shas.set(e.id, [...(shas.get(e.id) ?? []), e.sha])
+  // o arquivo que a consulta não devolveu é recusa, como o de sha nulo ou ambíguo: nunca sai da lista
+  const arquivos: Arquivo[] = listados.map(f => {
+    const dele = shas.get(f.id)
+    const sha = dele?.length === 1 ? dele[0] : null
+    return sha ? { ...f, sha } : recusar(MUDANDO)
+  })
 
   const tabelas: Tabela[] = []
   for (const { tabela } of politica) {
@@ -303,6 +306,7 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
     chaveNaoAutentica,
     manifestSha,
     puladas,
-    problemas: chaveNaoAutentica ? ['nenhum arquivo autentica: confira a senha e o sal do cofre'] : problemas,
+    // os ausentes não dependem da senha: a frase da chave vem na frente, sem apagar a lista
+    problemas: chaveNaoAutentica ? ['nenhum arquivo autentica: confira a senha e o sal do cofre', ...problemas] : problemas,
   }
 }

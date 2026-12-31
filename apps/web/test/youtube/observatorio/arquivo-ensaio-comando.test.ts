@@ -124,12 +124,14 @@ interface Opcoes { falhar?: (a: ArquivoRemoto) => Destino | null; deps?: Partial
 
 let ordem: string[]
 let pedidos: ArquivoRemoto[]
+let consultas: string[]
 async function rodar(o: Opcoes = {}): Promise<ResultadoDoEnsaio> {
   ordem = []
   pedidos = []
+  consultas = []
   const deps: DependenciasDoEnsaio = {
     conectar: async () => ({
-      query: (t, v) => prod.query<Record<string, unknown>>(t, v),
+      query: (t, v) => { consultas.push(t); return prod.query<Record<string, unknown>>(t, v) },
       end: async () => { ordem.push('fim-sql'); await prod.query('rollback') },
     }),
     rclone: { executar: async () => { throw new Error('o núcleo não chama o rclone direto') } },
@@ -178,6 +180,10 @@ describe('ensaio: o lote que bate', { timeout: 120_000 }, () => {
     expect([r.chaveNaoAutentica, r.manifestSha, r.puladas, r.problemas]).toEqual([false, MANIFESTO, [], []])
     // a conexão fecha antes do download
     expect(ordem).toEqual(['fim-sql', 'baixar'])
+    // a produção só é lida dentro de uma transação `read only`
+    expect(consultas[0]).toMatch(/^begin\b.*\bread only\b/i)
+    // o sha de todos os arquivos vem numa ida só
+    expect(consultas.filter(q => q.includes('obs_archive_b2_file_info'))).toHaveLength(1)
   })
 
   it('unidade em duas partes: confere junta; com uma parte a menos no registro é ausente', async () => {
@@ -283,6 +289,25 @@ describe('ensaio: diferença vira vermelho', { timeout: 120_000 }, () => {
     expect(r.tabelas.map(t => [t.diff, t.schemaFp.length])).toEqual([[2, 64], [1, 64]])
   })
 
+  it('chave errada com ausentes: sem itens, e os ausentes continuam nomeados depois da frase da chave', async () => {
+    const c = await cenario()
+    b2.delete(c.early.caminho)
+    const r = veredito(await rodar({ falhar: a => (a.id === c.early.id ? null : 'naoAutentica') }))
+    expect(r.chaveNaoAutentica).toBe(true)
+    expect(r.itens).toEqual([])
+    expect(r.problemas[0]).toBe('nenhum arquivo autentica: confira a senha e o sal do cofre')
+    expect(r.problemas).toContain(`arquivo ausente: ${c.early.caminho}`)
+    expect(r.problemas).toContain(`arquivo estragado: ${c.daily.caminho}`)
+    expect(r.problemas).toHaveLength(7)
+  })
+
+  it('sem `ok`, mas com um estragado: não é a chave; os itens saem', async () => {
+    const c = await cenario()
+    const r = veredito(await rodar({ falhar: a => (a.id === c.daily.id ? 'estragados' : 'naoAutentica') }))
+    expect(r.chaveNaoAutentica).toBe(false)
+    expect(r.itens.map(i => i.resultado)).toEqual(Array(6).fill('divergente'))
+  })
+
   it('todos ausentes: vermelho em tudo, com item `ausente` por arquivo', async () => {
     await cenario()
     const r = veredito(await rodar({ falhar: () => 'ausentes' }))
@@ -357,6 +382,32 @@ describe('ensaio: o que falta vira recusa', { timeout: 120_000 }, () => {
     expect(item(r, c.early.id)).toBe('ok')
     expect(r.puladas).toEqual([{ tabela: 'competitor_video_early', canal: OUTRO, motivo: 'canal_removido' }])
     expect(r.tabelas.map(t => [t.units, t.rows, t.diff])).toEqual([[1, 1, 0], [0, 0, 0]])
+  })
+
+  it.each([
+    ['perdida', `lost_at = now(), lost_by = 'teste', lost_reason = 'ausente_nas_e_b2'`],
+    ['expurgada', `purged_at = now(), purged_by = gen_random_uuid(), purge_ref = 'teste'`],
+  ])('unidade %s: pulada, e a tabela sai com units 0', async (motivo, set) => {
+    await cenario()
+    await mudar(`update public.obs_archive_units set ${set} where table_name = 'competitor_video_early'`)
+    const r = veredito(await rodar())
+    expect(r.puladas).toEqual([{ tabela: 'competitor_video_early', canal: CANAL, motivo }])
+    expect(r.tabelas.map(t => [t.units, t.rows, t.diff])).toEqual([[1, 1, 0], [0, 0, 0]])
+  })
+
+  it.each([
+    ['não devolve', () => []],
+    ['devolve com dois valores', (l: Record<string, unknown>) => [l, { ...l, sha: sha('outro') }]],
+  ])('arquivo que a consulta do sha %s: recusa, não some do lote', async (_n, trocar) => {
+    const c = await cenario()
+    const conectar: DependenciasDoEnsaio['conectar'] = async () => ({
+      query: async (t, v) => {
+        const r = await prod.query<Record<string, unknown>>(t, v)
+        return t.includes('obs_archive_b2_file_info') ? { ...r, rows: r.rows.flatMap(l => (l.id === c.daily.id ? trocar(l) : [l])) } : r
+      },
+      end: async () => { await prod.query('rollback') },
+    })
+    await semDownload(/meio de uma mudança/, { deps: { conectar } })
   })
 
   it('remoto que não é o B2: recusa; com semGravar segue; sem configuração recusa mesmo assim', async () => {
