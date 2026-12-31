@@ -172,6 +172,26 @@ describe('resumo do cartão da série: simétrico (mockup 19 B r4)', () => {
   })
 })
 
+describe('L103 T2k: resumo de quem já pode apagar do banco', () => {
+  const sd = (d: boolean | null, e: boolean | null, trava = false) => [
+    { mes: '2028-02-01', saidas: [{ tabela: 'competitor_video_daily', fora: d === null ? 'online' as const : 'destacado' as const }], ...(d ? { pronto: true } : {}), ...(trava ? { travaApagar: true } : {}) },
+    { mes: '2028-01-01', saidas: [{ tabela: 'competitor_video_early', fora: e === null ? 'online' as const : 'destacado' as const }], ...(e ? { pronto: true } : {}) },
+  ]
+  const DIA = 'Views por dia: fevereiro de 2028 está escondido das telas'
+  const HORAS = 'Primeiras horas: janeiro de 2028 está escondido das telas'
+  it('os dois prontos, um só, e um de cada', () => {
+    expect(fraseDosEscondidos(sd(true, true))).toBe(' Os dois estão escondidos das telas e já dá para apagar do banco: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).')
+    expect(fraseDosEscondidos(sd(true, null))).toBe(` ${DIA} e já dá para apagar do banco. Primeiras horas segue online.`)
+    expect(fraseDosEscondidos(sd(null, true))).toBe(` ${HORAS} e já dá para apagar do banco. Views por dia segue online.`)
+    expect(fraseDosEscondidos(sd(true, false))).toBe(` ${DIA} e já dá para apagar do banco. ${HORAS} e espera o prazo para apagar do banco.`)
+    expect(fraseDosEscondidos(sd(false, true))).toBe(` ${DIA} e espera o prazo para apagar do banco. ${HORAS} e já dá para apagar do banco.`)
+  })
+  it('travado vence o pronto', () => {
+    expect(fraseDosEscondidos(sd(true, true, true))).toContain('não dá para apagar do banco até o teste de recuperação passar')
+    expect(fraseDosEscondidos(sd(true, true, true))).not.toContain('já dá')
+  })
+})
+
 describe('L103: com 2 ou mais meses vermelhos, a linha nomeia o mês que o bloco nomeia', () => {
   // o mês da linha é verde; a linha mais recente (diff_rows) é a de dezembro, e é o que o portão devolve
   const VERMELHOS = ['2024-11-01', '2024-12-01']
