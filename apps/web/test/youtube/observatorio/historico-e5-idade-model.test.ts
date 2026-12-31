@@ -79,3 +79,19 @@ describe('E5a T20, bloco de idade, fronteira', () => {
     }
   })
 })
+
+describe('L105: a frase de leituras distantes diz o limite da idade', () => {
+  const falta = { estado: 'nao_medido' as const, motivo: 'leituras_distantes' as const, notas: [] }
+  const casos: Array<[number, string]> = [[1, '8 h'], [2, '36 h'], [14, '36 h'], [30, '36 h'], [60, '8 dias'], [90, '8 dias']]
+  it.each(casos)('idade %i: %s, no texto curto e no longo', (idade, limite) => {
+    const b = blocoDeIdade({
+      hojeSP: '2026-12-31', inicioDaContagem: '2026-10-03', publicadoEm: '2026-10-10', aoVivo: false, saiuDoYoutube: false, horasAteEntrar: 1,
+      pontos: [{ idadeDias: idade, ponto: falta }], normal: null,
+    })
+    if (b.tipo === 'nao_carregou') throw new Error(b.tipo)
+    const v = b.pontos.find((p) => p.idade === idade)!.video
+    if (v?.tipo !== 'nao_medido') throw new Error(String(v?.tipo))
+    expect(v.curto).toBe(`leituras a mais de ${limite}`)
+    expect(v.longo).toBe(`as leituras vizinhas estão a mais de ${limite.replace(' h', ' horas')} uma da outra`)
+  })
+})

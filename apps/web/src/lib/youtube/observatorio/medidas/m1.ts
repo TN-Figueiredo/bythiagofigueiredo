@@ -120,7 +120,7 @@ export type DecisaoDeMarca =
   | { tipo: 'aguardar' }
 
 /** Vão máximo entre as vizinhas do alvo: a idade 1 pede leitura por hora; de 60 dias em diante a série é semanal. */
-const limiteDe = (idade: IdadeDeMarca): number =>
+export const limiteDe = (idade: IdadeDeMarca): number =>
   idade === 1 ? MEASURE_RULES.maxGapHoursDay1
     : idade >= MEASURE_RULES.curve.weeklyFromAge ? MEASURE_RULES.weeklyGapHours
       : MEASURE_RULES.maxGapHours

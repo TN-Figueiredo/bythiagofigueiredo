@@ -4,6 +4,7 @@
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { RULES } from '@/lib/youtube/observatorio/rules'
 import type { PontoDaCurva } from '@/lib/youtube/observatorio/medidas/curva'
+import { limiteDe, type IdadeDeMarca } from '@/lib/youtube/observatorio/medidas/m1'
 import type { Medida } from '@/lib/youtube/observatorio/medidas/tipos'
 import type { PontoDoVideo } from '@/lib/youtube/observatorio/medidas-telas/pontos-por-idade'
 import { razaoEscrita } from '@/lib/youtube/observatorio/medidas-telas/faixa-do-normal'
@@ -120,7 +121,11 @@ function videoNaIdade(p: PontoDoVideo, e: EntradaDeIdade): VideoNaIdade {
     }
     case 'leituras_distantes': {
       const falta = m.desde ? ` (falta a de ${dm(m.desde)})` : ''
-      return nao('nao_medido', `leituras a mais de ${MEASURE_RULES.maxGapHours} h`, `as leituras vizinhas estão a mais de ${MEASURE_RULES.maxGapHours} horas uma da outra${falta}`)
+      // o mesmo limite que decidiu a falta (8 h no dia 1, 36 h, e 192 h de 60 dias em diante); dias inteiros são escritos em dias
+      const h = limiteDe(p.idadeDias as IdadeDeMarca)
+      const emDias = h % 24 === 0
+      const n = emDias ? h / 24 : h
+      return nao('nao_medido', `leituras a mais de ${n} ${emDias ? 'dias' : 'h'}`, `as leituras vizinhas estão a mais de ${n} ${emDias ? 'dias' : 'horas'} uma da outra${falta}`)
     }
     case 'leitura_parou_antes':
       return e.saiuDoYoutube
