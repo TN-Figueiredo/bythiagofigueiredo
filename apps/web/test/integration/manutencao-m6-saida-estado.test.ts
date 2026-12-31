@@ -6,7 +6,7 @@ import { Client } from 'pg'
 import { readFileSync } from 'node:fs'
 import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, tenta, semearCanal, semearDiaria, M3B_SQL_CAMINHO } from '../helpers/m3b'
-import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe, M6_SQL_CAMINHO } from '../helpers/m6'
+import { prepararM6, marcarTodas, relogio, liberarClasses, novoAdmin, selarMes, particaoDe, M6_SQL_CAMINHO } from '../helpers/m6'
 import { resolve } from 'node:path'
 const M6_PRE_MIGRATION_CAMINHO = resolve(__dirname, '../../../../supabase/rascunhos/m6-pre-migration.sql')
 
@@ -29,8 +29,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 6 [M6a]: contadores, trânsito e ve
     const s = await semearCanal(c, { videos: 2 })
     await semearDiaria(c, s.videos, MES, 31)
     await selarMes(c, { site: s.site, classe: 'serie', tabela: D, mes: MES })
-    await c.query(`insert into public.competitor_video_marks (video_id, age_days, site_id, views, gap_hours, age_base_at, read_before_at, read_after_at)
-                   select v, 30, $2, 1, 1, now(), now(), now() from unnest($1::uuid[]) v on conflict do nothing`, [s.videos, s.site])
+    await marcarTodas(c, s.site, s.videos)
     const admin = await novoAdmin(c, s.site)
     const r = await escalar<{ status: string }>(c, `select public.obs_archive_detach_month($1, $2, $3, $4, 'clique', false)`, [s.site, D, MES, admin])
     expect(r.status).toBe('ok')
@@ -45,8 +44,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 6 [M6a]: contadores, trânsito e ve
     const s = await semearCanal(c, { videos: 2 })
     await semearDiaria(c, s.videos, MES, 31)
     await selarMes(c, { site: s.site, classe: 'serie', tabela: D, mes: MES })
-    await c.query(`insert into public.competitor_video_marks (video_id, age_days, site_id, views, gap_hours, age_base_at, read_before_at, read_after_at)
-                   select v, 30, $2, 1, 1, now(), now(), now() from unnest($1::uuid[]) v on conflict do nothing`, [s.videos, s.site])
+    await marcarTodas(c, s.site, s.videos)
     return { site: s.site, admin: await novoAdmin(c, s.site), canal: s.canal }
   }
   const sobe = async (sql: string, args: unknown[]): Promise<string> => {
