@@ -11,7 +11,8 @@ export type EstadoPeca1 =
   | { k: 'sem_registro'; conferidoEm: number }
   | { k: 'nao_medido' }
 
-/** 1, 7 e 30 dias vêm de `competitor_video_marks`: ficam online, nunca "no arquivo". */
+/** As dez idades têm marca gravada em `competitor_video_marks`. A tela só presume a marca (`deMarca`) nas `screenAges` (1, 7 e 30);
+ *  nas outras sete exige o ponto com marca ou falta (`temMarca`), senão um vídeo sem marca nunca mostraria "no arquivo". */
 export const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.ages
 
 const dm = (ms: number): string => { const d = spDateOf(ms); return d.slice(8, 10) + '/' + d.slice(5, 7) }

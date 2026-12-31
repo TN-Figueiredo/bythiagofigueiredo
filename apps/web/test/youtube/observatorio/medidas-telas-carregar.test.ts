@@ -18,8 +18,9 @@ vi.mock('next/cache', () => ({
 const sentry = vi.hoisted(() => ({ captureMessage: vi.fn() }))
 vi.mock('@sentry/nextjs', () => sentry)
 
-import { carregarMedidasDoSite, type IObservatorioDeMedidas } from '@/lib/youtube/observatorio/medidas-telas/carregar-do-site'
+import { carregarMedidasDoSite, ORCAMENTO_DA_ENTRADA, type IObservatorioDeMedidas } from '@/lib/youtube/observatorio/medidas-telas/carregar-do-site'
 import { aplanar } from '@/lib/youtube/observatorio/medidas-telas/insumos-planos'
+import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { multiplosDoCanal as daqui } from '@/lib/youtube/observatorio/medidas-telas/multiplos'
 import { multiplosDoCanal as doMotor } from '@/lib/youtube/observatorio/medidas-multiplos'
 import { falsoPostgrest, insumosCheios, type Linha } from './medidas-fixture'
@@ -311,6 +312,33 @@ describe('E5a T2: fronteira e provas por mutação', () => {
   })
   it('o tamanho em JSON do maior canal da fixture fica abaixo de 1 MB', () => {
     expect(JSON.stringify(aplanar(insumosCheios())).length).toBeLessThan(1_000_000)
+  })
+  it('L105: canal grande (600 vídeos em 180 dias, 10 marcas cada) e o tamanho da entrada do cache', () => {
+    const uuid = (k: number) => `00000000-0000-4000-8000-${String(k).padStart(12, '0')}`
+    const iso = (ms: number) => new Date(ms).toISOString()
+    const ids = Array.from({ length: 600 }, (_, k) => uuid(k))
+    const pub = (k: number) => T0 - Math.floor((k * 180) / 600) * 864e5
+    const videos = ids.map((id, k) => ({
+      id, videoId: 'dQw4w9WgXcQ', publishedAt: iso(pub(k)), liveActualStartAt: null, liveBroadcastContent: 'none', wasLive: false, isShort: false,
+      durationSeconds: 1234, viewCount: 12_345_678, likeCount: 234_567, commentCount: 12_345, likesHidden: false, commentsDisabled: false,
+      viewsHidden: false, discoveredAt: iso(pub(k) + 3_600_000), missingSince: null, seriesTier: 'semanal' as const, lastCheckedAt: iso(T0),
+    }))
+    const marcas = new Map(ids.map((id, k) => [id, Object.fromEntries(MEASURE_RULES.ages.map((i) => [i, {
+      views: 12_345_678, likes: 234_567, comments: 12_345, likesHidden: false,
+      readBeforeAt: pub(k) + i * 864e5 - 3_600_000, readAfterAt: pub(k) + i * 864e5 + 3_600_000, ageBaseAt: pub(k),
+    }]))]))
+    const i = insumosCheios()
+    const bytes = (m: typeof marcas) => JSON.stringify(aplanar({
+      ...i, videos: { lido: true, dados: videos }, marcas: { lido: true, dados: { marcas: m, faltas: new Map() } },
+      retratos: { lido: true, dados: Array.from({ length: 120 }, (_, k) => ({ dia: iso(T0 - k * 864e5).slice(0, 10), views: 123_456_789 })) },
+      series: 'nao_pedida', mudancas: 'nao_pedida', multiplos: 'nao_pedido', comentarios: 'nao_pedido',
+    }))
+    const texto = bytes(marcas)
+    // o que o Next mede: o resultado vira string em `data.body` e o registro é serializado de novo (aspas escapadas)
+    const noNext = JSON.stringify(texto).length
+    expect(texto.length).toBeLessThan(ORCAMENTO_DA_ENTRADA)
+    expect(noNext).toBeLessThan(2 * 1024 * 1024)
+    console.log('L105 entrada', texto.length, 'no Next', noNext, 'sem marcas', bytes(new Map()).length)
   })
   it('multiplos.ts só reexporta; nem ele nem carregar-do-site.ts derivam múltiplo', () => {
     expect(daqui).toBe(doMotor)

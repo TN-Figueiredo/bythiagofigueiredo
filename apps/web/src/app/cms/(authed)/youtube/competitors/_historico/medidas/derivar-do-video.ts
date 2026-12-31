@@ -5,6 +5,7 @@ import type { CanalInteiro } from '@/lib/youtube/observatorio/medidas-telas/carr
 import type { VideoLido, MudancaLida } from '@/lib/youtube/observatorio/medidas/ler'
 import { baseDaIdade, type Leitura } from '@/lib/youtube/observatorio/medidas/m1'
 import type { VideoComSerie } from '@/lib/youtube/observatorio/medidas/curva'
+import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import type { Formato } from '@/lib/youtube/observatorio/medidas/tipos'
 import type { Medida } from '@/lib/youtube/observatorio/medidas/tipos'
 import type { Subida } from '@/lib/youtube/observatorio/medidas/subida'
@@ -119,7 +120,7 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
 
   // ───── Views por idade ─────
   const m1 = medidas?.porVideo.get(video.id)?.m1 ?? null
-  const pontos = leituras !== null && m1 !== null ? pontosDoVideoDeM1({ baseMs: lido ? baseMs : pub }, leituras, m1, agoraMs) : null
+  const pontos = leituras !== null && m1 !== null ? pontosDoVideoDeM1({ baseMs: lido ? baseMs : pub }, leituras, m1, { marcas: marcas?.marcas.get(video.id) ?? {}, faltas: marcas?.faltas.get(video.id) ?? {} }, agoraMs) : null
   let normal: ReturnType<typeof normalSem> | null = null
   if (videos !== null && marcas !== null && serie !== null) {
     const comSerie = videos.map((v): VideoComSerie & { id: string } => {
@@ -129,7 +130,7 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
       const fl = marcas.faltas.get(v.id) ?? {}
       const marcasV: VideoComSerie['marcas'] = {}
       const faltasV: VideoComSerie['faltas'] = {}
-      for (const i of [1, 7, 30] as const) {
+      for (const i of MEASURE_RULES.ages) {
         const a = valida(mc[i]); if (a) marcasV[i] = a
         const f = valida(fl[i]); if (f) faltasV[i] = f
       }

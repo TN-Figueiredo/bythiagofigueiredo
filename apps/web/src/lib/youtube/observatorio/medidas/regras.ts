@@ -3,19 +3,24 @@
  * em `RULES.measures`. Este arquivo NÃO importa `rules.ts` (ciclo): os limiares que já existem lá (`outlierMin`, `weakBase`,
  * `medianMinN`, `habit.weeks`, `series.weeklyMaxGapDays`, `series.dailyGraceDays`) não são duplicados, as medidas os leem de `RULES`.
  */
+/** As dez idades: as das marcas gravadas e as da curva. */
+const IDADES = [1, 2, 3, 5, 7, 14, 21, 30, 60, 90] as const
+
 export const MEASURE_RULES = {
   ruleVersion: 1,
-  ages: [1, 7, 30],
+  ages: IDADES,
+  /** As idades que as telas mostram como número próprio (M1). */
+  screenAges: [1, 7, 30],
   maxGapHours: 36,
   maxGapHoursDay1: 8,
   weeklyGapHours: 192,
   /** Folga depois do limite antes de um motivo virar definitivo; é a mesma folga de 1 hora da função de gravação de marcas (MG4). */
   lateReadingHours: 1,
-  batch: 1500,
+  batch: 500,
   discoveredLateHours: 24,
   equalPct: 0.10,
   channelWindowDays: 90,
-  curve: { ages: [1, 2, 3, 5, 7, 14, 21, 30, 60, 90], windowDays: 180, weeklyFromAge: 60 },
+  curve: { ages: IDADES, windowDays: 180, weeklyFromAge: 60 },
   direction: { windowDays: 28, staleDays: 1 },
   decline: { windows: 3 },
   hit: { minAgeDays: 7, miss: 0.5, pctFromN: 10 },
