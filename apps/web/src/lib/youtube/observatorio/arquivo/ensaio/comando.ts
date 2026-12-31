@@ -65,7 +65,7 @@ interface Registro { manifestSha: string; tabelas: Tabela[]; unidades: Unidade[]
 
 /** Passo 2: tudo o que se lê da produção, num só retrato. Toda falta aqui é recusa. */
 async function lerRegistro(sql: ClienteSql, site: string, classe: string, mes: string): Promise<Registro> {
-  const linhas = async <T>(texto: string, valores: unknown[]): Promise<T[]> => (await sql.query(texto, valores)).rows as unknown as T[]
+  const linhas = async <T>(texto: string, valores: unknown[]): Promise<T[]> => (await sql.query(texto, valores)).rows as T[]
   const chave = [site, classe, mes]
 
   const meses = await linhas<{ selado: boolean; reaberto: boolean; linhas: string | null; manifesto: string | null }>(
