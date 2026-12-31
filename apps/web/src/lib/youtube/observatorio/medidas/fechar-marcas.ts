@@ -164,7 +164,7 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
     const marcas: MarcaParaGravar[] = []
     const faltas: FaltaParaGravar[] = []
     const n = {
-      aguardando: 0, leituras_ignoradas: 0, perdidas_1: 0, perdidas_7: 0, perdidas_30: 0, perdidas_ja_avisadas: 0, perdidas_30_semanal: 0, pausadas: 0,
+      aguardando: 0, leituras_ignoradas: 0, perdidas_1: 0, perdidas_7: 0, perdidas_30: 0, perdidas_outras: 0, perdidas_ja_avisadas: 0, perdidas_30_semanal: 0, pausadas: 0,
       faltas_sem_leitura: 0, faltas_views_ocultas: 0, faltas_comecou_depois: 0, faltas_descoberto_tarde: 0, faltas_parou_antes: 0, faltas_distantes: 0,
     }
     let alarmam = 0
@@ -182,6 +182,7 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
         if (p.idadeDias === 1) n.perdidas_1++
         else if (p.idadeDias === 7) n.perdidas_7++
         else if (p.idadeDias === 30) n.perdidas_30++
+        else n.perdidas_outras++
         if (perdaAvisa(p)) alarmam++
         else if (p.idadeDias === 30) n.perdidas_30_semanal++
       } else if (p.cruzouPausa && marcaPerdida({ ...p, cruzouPausa: false }, dec.reason)) {
@@ -227,7 +228,7 @@ export async function runFecharMarcas(o: { sb: SupabaseClient; now: () => number
       refeitas_por_base: a.refeitas_por_base as number, leituras_ignoradas: n.leituras_ignoradas,
       atrasadas: saude.atrasadas, em_duas_tabelas: saude.em_duas_tabelas, site_divergente: saude.site_divergente,
       base_divergente: saude.base_divergente, perdidas,
-      perdidas_1: n.perdidas_1, perdidas_7: n.perdidas_7, perdidas_30: n.perdidas_30,
+      perdidas_1: n.perdidas_1, perdidas_7: n.perdidas_7, perdidas_30: n.perdidas_30, perdidas_outras: n.perdidas_outras,
       perdidas_ja_avisadas: n.perdidas_ja_avisadas, perdidas_30_semanal: n.perdidas_30_semanal,
       pares_em_pausa: d.pares_em_pausa, pausadas: n.pausadas,
       faltas_sem_leitura: n.faltas_sem_leitura, faltas_views_ocultas: n.faltas_views_ocultas, faltas_comecou_depois: n.faltas_comecou_depois,
