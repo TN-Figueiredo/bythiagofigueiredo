@@ -82,7 +82,7 @@ export interface MotivoAgrupado { grupo: GrupoDeMotivo; n: number; texto: string
 
 const plural = (n: number, um: string, varios: string): string => (n === 1 ? um : varios)
 
-/** Motivos dos não medidos, com contagem e data, na ordem do NOTAS: antes de 03/10, fecham em, descoberto tarde, leituras distantes, outros. */
+/** Motivos dos não medidos, com contagem e data, na ordem do NOTAS: antes de 03/10, fecham em, descoberto tarde, sem leitura por perto, outros. */
 export function motivosAgrupados(celulas: readonly Celula[]): MotivoAgrupado[] {
   const naoMedidos = celulas.filter((c): c is Extract<Celula, { estado: 'nao_medido' }> => c.estado === 'nao_medido')
   const out: MotivoAgrupado[] = []
@@ -99,7 +99,7 @@ export function motivosAgrupados(celulas: readonly Celula[]): MotivoAgrupado[] {
   const tarde = naoMedidos.filter(c => c.grupo === 'tarde').length
   if (tarde) out.push({ grupo: 'tarde', n: tarde, texto: `${tarde} ${plural(tarde, 'descoberto', 'descobertos')} tarde` })
   const dist = naoMedidos.filter(c => c.grupo === 'distantes').length
-  if (dist) out.push({ grupo: 'distantes', n: dist, texto: `${dist} com ${plural(dist, 'leitura distante', 'leituras distantes')}` })
+  if (dist) out.push({ grupo: 'distantes', n: dist, texto: `${dist} sem leitura por perto` })
   const outros = naoMedidos.filter(c => c.grupo === 'outros').length
   if (outros) out.push({ grupo: 'outros', n: outros, texto: `${outros} ${plural(outros, 'sem a medida por outro motivo', 'sem a medida por outros motivos')}` })
   return out
