@@ -91,7 +91,17 @@ describe('L105: a frase de leituras distantes diz o limite da idade', () => {
     if (b.tipo === 'nao_carregou') throw new Error(b.tipo)
     const v = b.pontos.find((p) => p.idade === idade)!.video
     if (v?.tipo !== 'nao_medido') throw new Error(String(v?.tipo))
-    expect(v.curto).toBe(`leituras a mais de ${limite}`)
-    expect(v.longo).toBe(`as leituras vizinhas estão a mais de ${limite.replace(' h', ' horas')} uma da outra`)
+    expect(v.curto).toBe('sem leitura por perto')
+    expect(v.longo).toBe(`não há leituras a menos de ${limite.replace(' h', ' horas')} uma da outra em volta desta idade`)
+  })
+  it('com o dia da leitura que falta, o sufixo fica', () => {
+    const b = blocoDeIdade({
+      hojeSP: '2026-12-31', inicioDaContagem: '2026-10-03', publicadoEm: '2026-10-10', aoVivo: false, saiuDoYoutube: false, horasAteEntrar: 1,
+      pontos: [{ idadeDias: 7, ponto: { ...falta, desde: '2026-10-17' } }], normal: null,
+    })
+    if (b.tipo === 'nao_carregou') throw new Error(b.tipo)
+    const v = b.pontos.find((p) => p.idade === 7)!.video
+    if (v.tipo !== 'nao_medido') throw new Error(v.tipo)
+    expect(v.longo).toBe('não há leituras a menos de 36 horas uma da outra em volta desta idade (falta a de 17/10)')
   })
 })

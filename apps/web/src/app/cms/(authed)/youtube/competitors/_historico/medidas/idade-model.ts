@@ -125,7 +125,8 @@ function videoNaIdade(p: PontoDoVideo, e: EntradaDeIdade): VideoNaIdade {
       const h = limiteDe(p.idadeDias as IdadeDeMarca)
       const emDias = h % 24 === 0
       const n = emDias ? h / 24 : h
-      return nao('nao_medido', `leituras a mais de ${n} ${emDias ? 'dias' : 'h'}`, `as leituras vizinhas estão a mais de ${n} ${emDias ? 'dias' : 'horas'} uma da outra${falta}`)
+      // o mesmo motivo vale para pausa do canal sem leitura nenhuma: o texto não afirma que há duas leituras
+      return nao('nao_medido', 'sem leitura por perto', `não há leituras a menos de ${n} ${emDias ? 'dias' : 'horas'} uma da outra em volta desta idade${falta}`)
     }
     case 'leitura_parou_antes':
       return e.saiuDoYoutube
