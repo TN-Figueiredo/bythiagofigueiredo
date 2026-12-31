@@ -76,7 +76,7 @@ describe('peça 2: o caminho de cada mês (item 39)', () => {
 })
 
 const NOME = (m: string) => `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`
-const RESTO = 'Rode de novo no Terminal do seu Mac (ver o comando). Se falhar outra vez, não apague nada; avise quem cuida do site.'
+const RESTO = 'Rode o teste de novo no Terminal do seu Mac, na pasta do site (ver o comando). Se falhar outra vez, não apague nada; avise quem cuida do site.'
 const falhou = (mes: string) => `O teste de recuperação de ${NOME(mes)} não bateu. ${RESTO}`
 const SEM_MES = `O último teste de recuperação deste tipo de dado não bateu. ${RESTO}`
 
@@ -117,6 +117,7 @@ describe('L103: ensaio de recuperação que não bateu', () => {
     expect(linha(true).comando).toBe(`npx tsx scripts/obs-arquivo.ts ensaiar-restauracao --classe serie --mes ${MES.slice(0, 7)} --por a@b.co`)
     expect(linha(false).comando).toBeUndefined()
     expect(linha(false).frase).not.toContain('ver o comando')
+    expect(linha(false).frase).toContain('no Terminal do seu Mac, na pasta do site. Se')
   })
   it('campo ausente (migration ainda não subiu): lê como lista vazia e a linha fica como hoje', () => {
     const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] })
@@ -129,7 +130,7 @@ describe('L103: ensaio de recuperação que não bateu', () => {
 })
 
 describe('L103: mês fora das telas com ensaio que não bateu', () => {
-  const DEPOIS = ' Enquanto o mês estiver escondido, não dá para remover canal nem apagar vídeo. Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.'
+  const DEPOIS = ' Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.'
   type Muda = { meses_vermelhos?: string[]; diff_rows?: number }
   const linha = (destacadoHa: number, muda: (mes: string) => Muda = () => ({})) => {
     const mes = mesCom({ destacadoHa })

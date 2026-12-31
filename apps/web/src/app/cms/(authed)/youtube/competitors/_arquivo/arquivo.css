@@ -197,4 +197,8 @@
 .arq-cmdt .arq-tk{display:inline-block;max-width:100%}
 .arq-cmdt summary{cursor:pointer;min-height:36px;display:flex;align-items:center;text-decoration:underline}
 @media (pointer:coarse),(max-width:600px){.arq-cmdt summary{min-height:44px}}
+.arq-cmdt summary::before{content:'▸';content:'▸' / '';width:1.2em}
+.arq-cmdt[open] summary::before{content:'▾';content:'▾' / ''}
+.arq-cmdt .btn{justify-content:center}
+.arq-cmdt .arq-lacuna{display:block;margin:6px 0 0}
 .arq-cmdt .p7-sh pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}

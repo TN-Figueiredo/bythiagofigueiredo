@@ -1,7 +1,7 @@
 import 'server-only'
 import { Fragment, createElement } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NOME_DA_TABELA, type CartaoDoTipo, type LinhaDoMes, type ModeloPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+import { NOME_DA_TABELA, nomearComoOPortao, type CartaoDoTipo, type LinhaDoMes, type ModeloPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { TABELAS_DA_SAIDA, lerEstadoDoMes, lerInterruptor, type EstadoDoMes, type TabelaDaSaida } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import { PecaTirarMes } from './peca-tirar-mes'
 import { SIMULACOES_PARA_LIGAR } from '@/lib/youtube/observatorio/arquivo-mensal/interruptor'
@@ -44,7 +44,11 @@ export async function encaixarSaida(modelo: ModeloPagina, c: CtxEncaixe): Promis
   if (hojeSP === undefined) return modelo   // M5 sem o relógio do banco: a página fica como a M5 a entrega
   const todas = [...modelo.tipos.flatMap(t => t.linhas), ...(modelo.teste?.linhas ?? [])]
   const [estados, serie, horaria] = await Promise.all([lerEstados(todas, c), lerInterruptor(c.sb, c.site, 'serie'), lerInterruptor(c.sb, c.site, 'horaria')])
-  const linhaComAcao = (l: LinhaDoMes): LinhaDoMes => {
+  // o mês que o portão nomeou no teste que não bateu, por tabela da linha (o mesmo que o bloco mostra)
+  const doPortao = (l: LinhaDoMes) => saidasDe(l).flatMap(s => (estados.get(chaveDoEstado(s.tabela, l.mes!))?.faltam ?? [])
+    .filter(f => f.codigo === 'restauracao_falhou').map(f => (typeof f.mes === 'string' ? f.mes : null)))
+  const linhaComAcao = (linha: LinhaDoMes): LinhaDoMes => {
+    const l = nomearComoOPortao(linha, doPortao(linha))
     // descartado: sem bloco; online que não é o mais antigo da SUA tabela: sem botão (nunca bloco vazio)
     const com = saidasDe(l).filter(s => s.fora === 'destacado' || (s.fora === 'online' && estados.has(chaveDoEstado(s.tabela, l.mes!))))
     if (com.length === 0) return l

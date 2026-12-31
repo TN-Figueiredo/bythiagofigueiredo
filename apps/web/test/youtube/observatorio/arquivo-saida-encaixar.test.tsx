@@ -4,6 +4,8 @@ import type { ModeloPagina, LinhaDoMes } from '@/lib/youtube/observatorio/arquiv
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/app/cms/(authed)/youtube/competitors/_arquivo-saida/acoes', () => ({ simularSaida: vi.fn(), tirarMes: vi.fn(), liberarEspaco: vi.fn(), trazerDeVolta: vi.fn() }))
+import { montarPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+import { paginaVazia, mesCom } from './fixtures/arquivo-pagina'
 import { encaixarSaida } from '@/app/cms/(authed)/youtube/competitors/_arquivo-saida/encaixar'
 import * as acoesMock from '@/app/cms/(authed)/youtube/competitors/_arquivo-saida/acoes'
 
@@ -167,5 +169,45 @@ describe('resumo do cartão da série: simétrico (mockup 19 B r4)', () => {
     for (const i of [0, 1]) expect(fraseDosEscondidos(trava(sd('destacado', 'destacado'), i))).toBe(` Os dois estão escondidos das telas e ${sem}: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).`)
     // trava num mês que o resumo não cita: nada muda
     expect(fraseDosEscondidos(trava(sd('destacado', 'online'), 1))).toContain('espera o prazo')
+  })
+})
+
+describe('L103: com 2 ou mais meses vermelhos, a linha nomeia o mês que o bloco nomeia', () => {
+  // o mês da linha é verde; a linha mais recente (diff_rows) é a de dezembro, e é o que o portão devolve
+  const VERMELHOS = ['2024-11-01', '2024-12-01']
+  const pagina = () => {
+    const mes = mesCom({ recuperacaoHa: 10 })
+    const p = paginaVazia({ meses: [mes, { linha: { ...mes.linha, table_name: 'competitor_video_early' } }] })
+    p.recuperacao = p.recuperacao.map(r => (r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1, meses_vermelhos: VERMELHOS } : r))
+    return { m: montarPagina(p, { arquivoLigado: true, quem: { administra: true, email: 'a@b.co' } }), mes: mes.linha.month }
+  }
+  const linhaCom = async (faltam: (tabela: string) => unknown[]) => {
+    // a leitura do estado encerra a chamada com `.abortSignal`: sem ele o estado vem nulo
+    const rpc = vi.fn((fn: string, a: { p_table?: string }) => ({ abortSignal: async () => (fn === 'obs_archive_exit_check'
+      ? { data: { estado: 'online', faltam: faltam(a.p_table!), descartes: 0, dois_passos: true }, error: null }
+      : { data: { descartes: 1, simulacoes: 0 }, error: null }) }))
+    const { m } = pagina()
+    const out = await encaixarSaida(m, { sb: { rpc } as never, site: 's', por: 'u', ehAdmin: true })
+    return out.tipos.find(t => t.tipo === 'serie')!.linhas[0]!
+  }
+  const falhou = (mes: string | null) => (t: string) => (t === 'competitor_video_early' ? [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes }] : [])
+  it('antes do bloco: o mais antigo', () => { expect(pagina().m.tipos.find(t => t.tipo === 'serie')!.linhas[0]!.frase).toContain('de novembro de 2024 não bateu') })
+  it('o portão devolve dezembro: frase e comando seguem', async () => {
+    const l = await linhaCom(falhou('2024-12-01'))
+    expect(l.frase).toContain('de dezembro de 2024 não bateu'); expect(l.frase).not.toContain('novembro')
+    expect(l.comando).toContain('--mes 2024-12 ')
+  })
+  it('o mês da própria linha, devolvido por uma das tabelas, vence', async () => {
+    const { mes } = pagina()
+    const l = await linhaCom(t => [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes: t === 'competitor_video_early' ? mes : '2024-12-01' }])
+    expect(l.comando).toContain(`--mes ${mes.slice(0, 7)} `)
+  })
+  it('o portão não nomeia mês: a linha também não', async () => {
+    const l = await linhaCom(falhou(null))
+    expect(l.frase).toContain('O último teste de recuperação deste tipo de dado não bateu')
+    expect(l.comando).toContain('--mes <AAAA-MM do mês que falhou> ')
+  })
+  it('sem a falta no bloco: a linha fica como a página montou', async () => {
+    expect((await linhaCom(() => [])).comando).toContain('--mes 2024-11 ')
   })
 })

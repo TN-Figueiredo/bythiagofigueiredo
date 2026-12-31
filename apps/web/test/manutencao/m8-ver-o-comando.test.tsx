@@ -2,7 +2,7 @@
 // L103 T2g: "Ver o comando" numa linha própria, e o ponto antes da frase dos escondidos.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { render } from '@testing-library/react'
+import { render, fireEvent, waitFor } from '@testing-library/react'
 import { CartaoDoTipoView } from '@/app/cms/(authed)/youtube/competitors/_arquivo/cartao-do-tipo'
 import { montarPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { paginaVazia, mesCom, type MesSemeado, type OpcoesMes } from '../youtube/observatorio/fixtures/arquivo-pagina'
@@ -13,10 +13,10 @@ const mes = (o: OpcoesMes): MesSemeado[] => {
   const m = mesCom({ recuperacaoHa: 10, ...o })
   return [m, { linha: { ...m.linha, table_name: 'competitor_video_early' } }]
 }
-const serie = (meses: MesSemeado[], vermelhos: string[] = []) => {
+const serie = (meses: MesSemeado[], vermelhos: string[] = [], email: string | null = 'a@b.co') => {
   const p = paginaVazia({ meses })
   p.recuperacao = p.recuperacao.map(r => (r.class === 'serie' ? { ...r, meses_vermelhos: vermelhos } : r))
-  return montarPagina(p, { arquivoLigado: true, quem: { administra: true, email: 'a@b.co' } }).tipos.find(t => t.tipo === 'serie')!
+  return montarPagina(p, { arquivoLigado: true, quem: { administra: true, email } }).tipos.find(t => t.tipo === 'serie')!
 }
 
 describe('item 1: o comando ocupa uma linha própria', () => {
@@ -59,5 +59,31 @@ describe('item 4: ponto antes da frase dos escondidos', () => {
     expect(r).toMatch(/pode sair (agora|em [\d/]+)\. \S/)
     expect(r).not.toContain('..')
     expect(r).toContain('escondid')
+  })
+})
+
+describe('T2h: comando com lacuna e anúncio do Copiar', () => {
+  const OUT = mesCom({}).linha.month
+  const NOTA = 'Troque o que está entre < e > antes de rodar.'
+  it.each([['e-mail desconhecido', () => serie(mes({}), [OUT], null)], ['mês desconhecido', () => {
+    const p = paginaVazia({ meses: mes({}) })
+    p.recuperacao = p.recuperacao.map(r => (r.class === 'serie' ? { ...r, diff_rows: 1 } : r))
+    return montarPagina(p, { arquivoLigado: true, quem: { administra: true, email: 'a@b.co' } }).tipos.find(t => t.tipo === 'serie')!
+  }]])('%s: sem Copiar e com a nota', (_, cartao) => {
+    const { container } = render(<CartaoDoTipoView cartao={cartao()} />)
+    const d = container.querySelector('.arq-cmdt')!
+    expect(d.querySelector('code')!.textContent).toContain('<')
+    expect(d.querySelector('button')).toBeNull()
+    expect(d.textContent).toContain(NOTA)
+  })
+  it('comando completo: Copiar, sem nota, e o resultado é anunciado', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } })
+    const { container } = render(<CartaoDoTipoView cartao={serie(mes({}), [OUT])} />)
+    const d = container.querySelector('.arq-cmdt')!
+    expect(d.textContent).not.toContain(NOTA)
+    const status = d.querySelector('[role="status"]')!
+    expect(status.textContent).toBe('')
+    fireEvent.click(d.querySelector('button')!)
+    await waitFor(() => expect(status.textContent).toBe('Copiado'))
   })
 })

@@ -30,10 +30,12 @@ export function LinhaDeMes({ linha, teste = false }: { linha: LinhaDoMes; teste?
 
 /** Irmão da frase na grade, com a linha toda para ele. Cada palavra é um bloco: a quebra cai entre palavras (nunca depois de um hífen) e só parte uma que não couber sozinha. */
 function VerComando({ comando }: { comando: string }): ReactElement {
+  const lacuna = /<[^<>]+>/.test(comando) // mês ou e-mail desconhecido: copiar daria uma linha que não roda
   return (
     <details className="arq-cmdt">
       <summary>Ver o comando</summary>
-      <span className="p7-sh"><pre><code>{comando.split(' ').map((p, i) => <Fragment key={i}>{i > 0 ? ' ' : null}<span className="arq-tk">{p}</span></Fragment>)}</code></pre><CopiarLinha linha={comando} rotulo="Copiar o comando do teste de recuperação" /></span>
+      <span className="p7-sh"><pre><code>{comando.split(' ').map((p, i) => <Fragment key={i}>{i > 0 ? ' ' : null}<span className="arq-tk">{p}</span></Fragment>)}</code></pre>{lacuna ? null : <CopiarLinha anunciar linha={comando} rotulo="Copiar o comando do teste de recuperação" />}</span>
+      {lacuna ? <p className="arq-lacuna">Troque o que está entre &lt; e &gt; antes de rodar.</p> : null}
     </details>
   )
 }

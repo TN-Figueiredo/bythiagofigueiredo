@@ -25,6 +25,8 @@ export interface LinhaDoMes {
   travaApagar?: boolean
   /** L103: a linha do Terminal que refaz o teste que falhou ("Ver o comando"); só para quem administra. */
   comando?: string
+  /** L103: o que a linha do teste que não bateu precisa para nomear o mês do portão (`nomearComoOPortao`). */
+  teste?: TesteFalho
   /** O texto do ⓘ "Por que se espera" (A3, Logan r1). */
   info?: string | null
   /** O encaixe da M6: o botão (Esconder das telas, Apagar do banco, Mostrar de novo) entra aqui; a M5 nunca o preenche. */
@@ -76,7 +78,7 @@ const NOMES5: readonly (readonly [string, string])[] = [['No NAS', 'No NAS'], ['
 const r5 = (f: Forma[]): Etapa[] => NOMES5.map(([rotulo, curto], i) => ({ rotulo, curto, forma: f[i] ?? 'pontilhado' }))
 const r2 = (a: Forma, b: Forma): Etapa[] => [{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: a }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: b }]
 const rArq = (problema?: Forma): Etapa[] => [{ rotulo: 'No arquivo', curto: 'Arquivo', forma: 'arquivo' }, ...(problema ? [{ rotulo: 'Verificação', curto: 'Verif.', forma: problema }] : [])]
-interface Res { travaApagar?: boolean; comando?: string; frase: string; secundaria?: string | null; acao?: string; info?: string; gravidade: Gravidade; regua: Etapa[]; grupo: 0 | 1 | 2 | 3 | 4 }
+interface Res { travaApagar?: boolean; comando?: string; teste?: TesteFalho; frase: string; secundaria?: string | null; acao?: string; info?: string; gravidade: Gravidade; regua: Etapa[]; grupo: 0 | 1 | 2 | 3 | 4 }
 const neutro = (frase: string, f: Forma[] = []): Res => ({ frase, gravidade: 'nenhuma', regua: r5(f), grupo: 3 })
 
 // ---------- juntar as tabelas de uma classe num mês ----------
@@ -105,15 +107,29 @@ type Rec = PaginaLida['recuperacao'][number]
 const ensaioNaoBateu = (recs: Rec[], mes: string) => recs.some(x => (x.diff_rows ?? 0) > 0 || x.meses_vermelhos.includes(mes))
 /** Quem lê a página: o comando do teste só vai para quem administra, com o e-mail da sessão quando há. */
 export interface QuemLe { administra: boolean; email: string | null }
-/** A linha do mês que o teste derrubou. Nomeia o mês que falhou: o da linha, senão o mais antigo da classe (o portão olha a classe toda), senão nenhum. */
-function testeNaoBateu(c: Ctx, recs: Rec[], mes: string, classe: 'horaria' | 'serie' | 'texto'): { frase: string; comando?: string } {
-  const vermelhos = recs.flatMap(x => x.meses_vermelhos).sort()
-  const falho = vermelhos.includes(mes) ? mes : vermelhos[0] ?? null
-  const comando = c.quem.administra && classe !== 'texto'
-    ? `npx tsx scripts/obs-arquivo.ts ensaiar-restauracao --classe ${classe} --mes ${falho ? falho.slice(0, 7) : '<AAAA-MM do mês que falhou>'} --por ${c.quem.email ?? '<seu e-mail>'}`
+type TesteFalho = { classe: 'horaria' | 'serie' | 'texto'; quem: QuemLe; mes: string | null }
+function frasesDoTeste({ classe, quem, mes: falho }: TesteFalho): { frase: string; comando?: string } {
+  const comando = quem.administra && classe !== 'texto'
+    ? `npx tsx scripts/obs-arquivo.ts ensaiar-restauracao --classe ${classe} --mes ${falho ? falho.slice(0, 7) : '<AAAA-MM do mês que falhou>'} --por ${quem.email ?? '<seu e-mail>'}`
     : undefined
   const oQue = falho ? `O teste de recuperação de ${nomeDoMes(falho)} não bateu` : 'O último teste de recuperação deste tipo de dado não bateu'
-  return { frase: `${oQue}. Rode de novo no Terminal do seu Mac${comando ? ' (ver o comando)' : ''}. Se falhar outra vez, não apague nada; ${AVISE}.`, ...(comando ? { comando } : {}) }
+  return { frase: `${oQue}. Rode o teste de novo no Terminal do seu Mac, na pasta do site${comando ? ' (ver o comando)' : ''}. Se falhar outra vez, não apague nada; ${AVISE}.`, ...(comando ? { comando } : {}) }
+}
+/** Com vários meses vermelhos, a linha nomeia o mesmo mês que o bloco: o que a condição 7 do portão devolveu (`nomeados`, um por tabela com falha; nulo = sem mês).
+ *  O mês da própria linha vence; a página não sabe qual é a linha mais recente, o portão sabe. */
+export function nomearComoOPortao(l: LinhaDoMes, nomeados: (string | null)[]): LinhaDoMes {
+  const t = l.teste
+  if (!t || nomeados.length === 0) return l
+  const mes = l.mes && nomeados.includes(l.mes) ? l.mes : nomeados[0]!
+  if (mes === t.mes) return l
+  const antes = frasesDoTeste(t), depois = frasesDoTeste({ ...t, mes })
+  return { ...l, ...depois, frase: l.frase.replace(antes.frase, depois.frase), teste: { ...t, mes } }
+}
+/** A linha do mês que o teste derrubou. Nomeia o mês que falhou: o da linha, senão o mais antigo da classe (o portão olha a classe toda), senão nenhum. */
+function testeNaoBateu(c: Ctx, recs: Rec[], mes: string, classe: 'horaria' | 'serie' | 'texto'): { frase: string; comando?: string; teste: TesteFalho } {
+  const vermelhos = recs.flatMap(x => x.meses_vermelhos).sort()
+  const teste: TesteFalho = { classe, quem: c.quem, mes: vermelhos.includes(mes) ? mes : vermelhos[0] ?? null }
+  return { ...frasesDoTeste(teste), teste }
 }
 
 // ---------- o estado de um mês ----------
@@ -149,7 +165,7 @@ function mesDestacado(c: Ctx, r: LinhaMesLida, recs: Rec[], cl: Classe, tipo: 'h
   }
   if (ensaioNaoBateu(recs, r.month)) { // L103
     const t = testeNaoBateu(c, recs, r.month, tipo)
-    return { ...t, frase: `${t.frase} Enquanto o mês estiver escondido, não dá para remover canal nem apagar vídeo. Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.`, travaApagar: true, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 }
+    return { ...t, frase: `${t.frase} Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.`, travaApagar: true, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 }
   }
   if (dias > 14) { // m8b
     return { frase: `Saiu das telas há ${nDias(dias)} e ainda não foi apagado do banco. Enquanto isso não dá para remover canal nem apagar vídeo. Use Apagar do banco ou Mostrar de novo.`, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 }
@@ -428,7 +444,7 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean; quem?: 
         chave: `${tipo}:${mes}`, mesNome: nomeDoMes(mes), regua: res.regua, frase: res.frase, secundaria, gravidade: res.gravidade,
         tabela: TABELA_DA_SAIDA_DO_TIPO[tipo], mes, fora: foraDe(r), esperaDias: cl.wait,
         saidas: TABELAS_DA_SAIDA_DO_TIPO[tipo].flatMap(t => { const x = rows.find(y => y.table_name === t); return x ? [{ tabela: t, fora: foraDe(x) }] : [] }),
-        sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}), ...(res.travaApagar ? { travaApagar: true } : {}), ...(res.comando ? { comando: res.comando } : {}),
+        sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}), ...(res.travaApagar ? { travaApagar: true } : {}), ...(res.comando ? { comando: res.comando } : {}), ...(res.teste ? { teste: res.teste } : {}),
       }
       return { linha, grupo: res.grupo, mes, online, verificadoEm: r.dropped_at ? tms(r.nas_attested_at) : null }
     })
