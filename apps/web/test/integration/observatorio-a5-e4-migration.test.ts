@@ -900,6 +900,12 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       const r = await aplicar([marca(v, 30, ANCORA, a30 - 84 * H, a30 + 84 * H), marca(v, 60, ANCORA, a60 - 84 * H, a60 + 84 * H)], [], agora)
       expect([r.marcas, r.marcas_recusadas]).toEqual([1, 1])
       expect((await linhas('competitor_video_marks', v)).map(x => x.age_days)).toEqual([60])
+      // teto de 192 h na gravação (idade >= 60): 193 h recusa, 192 h grava
+      const w = await video(c)
+      const a90 = ANCORA + 90 * DAY
+      const t = await aplicar([marca(w, 60, ANCORA, a60 - 96 * H, a60 + 97 * H), marca(w, 90, ANCORA, a90 - 96 * H, a90 + 96 * H)], [], agora)
+      expect([t.marcas, t.marcas_recusadas]).toEqual([1, 1])
+      expect((await linhas('competitor_video_marks', w)).map(x => x.age_days)).toEqual([90])
     })
   })
 
