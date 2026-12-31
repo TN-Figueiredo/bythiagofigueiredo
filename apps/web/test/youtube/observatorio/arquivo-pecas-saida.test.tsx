@@ -173,12 +173,29 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
     const passo = screen.getByText(/Passo 2 de 2:/).parentElement!.textContent
     expect(apagar.getAttribute('aria-disabled')).toBe(travado ? 'true' : null)
-    expect(passo).toContain(travado ? 'apagar do banco, depois de refazer o teste de recuperação.' : 'apagar do banco, já disponível.')
-    expect(efeitoDe(apagar).includes('depois de refazer o teste de recuperação')).toBe(travado)
+    expect(passo).toContain(travado ? 'apagar do banco, quando o teste de recuperação passar.' : 'apagar do banco, já disponível.')
+    expect(efeitoDe(apagar).includes('quando o teste de recuperação passar')).toBe(travado)
     fireEvent.click(apagar)
     expect(screen.queryByRole('dialog') === null).toBe(travado)
     const voltar = screen.getByRole('button', { name: 'Mostrar de novo' })
     expect(voltar.getAttribute('aria-disabled')).toBeNull()
+    expect(screen.getByRole('img', { name: /Apagado do banco/ }).querySelector('[data-forma="triangulo"]') !== null).toBe(travado)
+  })
+  it('L103: travado dentro da espera mantém a data no passo e no efeito', () => {
+    render(<PecaTirarMes {...props} estado={DEST} travado acoes={acoes()} />)
+    const frase = /quando o teste de recuperação passar e a partir de \d{2}\/\d{2}\/\d{4}\./
+    expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toMatch(frase)
+    expect(efeitoDe(screen.getByRole('button', { name: 'Apagar do banco' }))).toMatch(frase)
+  })
+  it.each(['restauracao_vencida', 'restauracao_falhou', 'esquema_mudou'])('L103: online travado por %s diz que espera o teste passar', (codigo) => {
+    render(<PecaTirarMes {...props} estado={{ ...ONLINE, faltam: [{ codigo }] }} acoes={acoes()} />)
+    const ef = efeitoDe(screen.getByRole('button', { name: 'Esconder das telas' }))
+    expect(ef).toContain('Indisponível até o teste de recuperação passar.')
+    expect(ef).not.toContain('resolver o que está acima')
+  })
+  it('L103: outra falta continua com o texto geral', () => {
+    render(<PecaTirarMes {...props} estado={{ ...ONLINE, faltam: [{ codigo: 'nao_selado' }] }} acoes={acoes()} />)
+    expect(efeitoDe(screen.getByRole('button', { name: 'Esconder das telas' }))).toContain('Indisponível até resolver o que está acima.')
   })
   it('foco volta ao botão que abriu o diálogo ao cancelar (botão e Esc)', () => {
     render(<PecaTirarMes {...props} estado={ONLINE} acoes={acoes()} />)

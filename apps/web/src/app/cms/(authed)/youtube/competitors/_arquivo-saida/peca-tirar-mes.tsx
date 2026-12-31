@@ -134,13 +134,14 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
   if (e.estado === 'destacado') {
     const s = estadoDaLinha(e, hojeSP)
     const pode = s !== 'T7' && !travado
-    const depois = travado ? 'depois de refazer o teste de recuperação' : null
     const data = ddmmaaaa(e.liberar_a_partir)
+    // dentro da espera, o teste não dispensa a data
+    const depois = travado ? `quando o teste de recuperação passar${s === 'T7' && data ? ` e a partir de ${data}` : ''}` : null
     const desde = ddmmaaaa(e.destacado_em)
     return moldura(true, (
       <>
         {soBloco ? null : <p>{fraseDaLinhaDestacada(e, hojeSP, pctDoBanco)}</p>}
-        <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: 'pontilhado' }]} />
+        <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: travado ? 'triangulo' : 'pontilhado' }]} />
         <p className="arq-aviso"><b aria-hidden="true">▲</b><span><b>Escondido, ainda não apagado{desde ? ` (desde ${desde})` : ''}.</b> Enquanto não apagar do banco, {TRAVA}</span></p>
         <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
         {ehAdmin ? (
@@ -174,6 +175,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
   // online (T1/T3)
   const faltas = e.faltam
   const tirarOk = faltas.length === 0
+  const travaDoTeste = faltas.some(f => ['restauracao_vencida', 'restauracao_falhou', 'esquema_mudou'].includes(f.codigo))
   // a data vem da política da classe; o banco confirma na hora com `liberar_a_partir` depois de esconder
   const quando = esperaDias === null ? null : ddmmaaaa(maisDias(hojeSP, esperaDias))   // nulo: o diálogo cai na frase sem data
   const nCanais = contado?.canais ?? null
@@ -197,7 +199,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
       {ehAdmin ? (
         <div className="arq-ac2">
           <Acao rotulo="Esconder das telas" pesado off={!tirarOk || ocupado} refBtn={btnSair}
-            efeito={`${!tirarOk ? `Indisponível até ${faltas.some(f => f.codigo === 'ainda_na_janela') ? 'sair da janela dos 6 meses' : /b2/.test(faltas.map(f => f.codigo).join()) ? 'conferir o B2' : 'resolver o que está acima'}. ` : ''}${C} some das telas; os dados seguem no banco e ${e.dois_passos ? 'dá' : 'não dá'} para mostrar de novo. Enquanto escondido, não dá para remover canal.`}
+            efeito={`${!tirarOk ? `Indisponível até ${faltas.some(f => f.codigo === 'ainda_na_janela') ? 'sair da janela dos 6 meses' : /b2/.test(faltas.map(f => f.codigo).join()) ? 'conferir o B2' : travaDoTeste ? 'o teste de recuperação passar' : 'resolver o que está acima'}. ` : ''}${C} some das telas; os dados seguem no banco e ${e.dois_passos ? 'dá' : 'não dá'} para mostrar de novo. Enquanto escondido, não dá para remover canal.`}
             onClick={() => { origem.current = btnSair.current; setDialogo('tirar') }} />
           <Acao rotulo="Ver o que sairia" off={ocupado} refBtn={btnSim} efeito="Só calcula canais, registros e % do banco. Nada muda."
             onClick={() => { origem.current = btnSim.current; void rodar('tirar', 'simulando', acoes.simular, true) }} />

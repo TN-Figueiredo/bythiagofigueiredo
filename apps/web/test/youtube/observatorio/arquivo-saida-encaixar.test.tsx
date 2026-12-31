@@ -159,4 +159,13 @@ describe('resumo do cartão da série: simétrico (mockup 19 B r4)', () => {
     expect(fraseDosEscondidos(sd('destacado', 'destacado'))).toBe(' Os dois estão escondidos das telas e esperam o prazo para apagar do banco: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).')
     expect(fraseDosEscondidos(sd('online', 'online'))).toBe('')
   })
+  it('L103: com trava não fala em prazo; diz que espera o teste passar (uma tabela ou as duas)', () => {
+    const trava = (l: ReturnType<typeof sd>, i: number) => l.map((x, n) => (n === i ? { ...x, travaApagar: true } : x))
+    const sem = 'não dá para apagar do banco até o teste de recuperação passar'
+    expect(fraseDosEscondidos(trava(sd('destacado', 'online'), 0))).toBe(` Views por dia: fevereiro de 2028 está escondido das telas e ${sem}. Primeiras horas segue online.`)
+    expect(fraseDosEscondidos(trava(sd('online', 'destacado'), 1))).toBe(` Primeiras horas: janeiro de 2028 está escondido das telas e ${sem}. Views por dia segue online.`)
+    for (const i of [0, 1]) expect(fraseDosEscondidos(trava(sd('destacado', 'destacado'), i))).toBe(` Os dois estão escondidos das telas e ${sem}: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).`)
+    // trava num mês que o resumo não cita: nada muda
+    expect(fraseDosEscondidos(trava(sd('destacado', 'online'), 1))).toContain('espera o prazo')
+  })
 })

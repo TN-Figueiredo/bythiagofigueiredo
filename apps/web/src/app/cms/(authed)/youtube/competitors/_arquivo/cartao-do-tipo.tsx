@@ -3,6 +3,7 @@ import type { CartaoDoTipo, LinhaDoMes } from '@/lib/youtube/observatorio/arquiv
 import { FRASE_FORA_DE_ORDEM, ancoraDoMes } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { spDateOf } from '@/lib/youtube/observatorio/time'
 import { FormaIcone, FraseComForma, Regua } from './regua'
+import { CopiarLinha } from './painel-comandos'
 
 /** Uma linha de mês. `contorno`: só a que precisa do dono (`sobeAoTopo`), a primeira do tipo. `acoes`: o encaixe da M6, que a M5 nunca preenche. */
 export function LinhaDeMes({ linha, teste = false }: { linha: LinhaDoMes; teste?: boolean }): ReactElement {
@@ -14,6 +15,12 @@ export function LinhaDeMes({ linha, teste = false }: { linha: LinhaDoMes; teste?
       <div className="arq-fr">
         {linha.frase}
         {linha.info ? <details className="arq-info"><summary aria-label="Por que se espera"><span aria-hidden="true">ⓘ</span></summary><span className="arq-info-t">{linha.info}</span></details> : null}
+        {linha.comando ? (
+          <details className="arq-cmdt">
+            <summary>Ver o comando</summary>
+            <span className="p7-sh"><pre><code>{linha.comando}</code></pre><CopiarLinha linha={linha.comando} rotulo="Copiar o comando do teste de recuperação" /></span>
+          </details>
+        ) : null}
         {linha.secundaria ? (
           foraDeOrdem
             ? <span className="arq-sec"><FraseComForma forma="triangulo">{linha.secundaria}</FraseComForma></span>

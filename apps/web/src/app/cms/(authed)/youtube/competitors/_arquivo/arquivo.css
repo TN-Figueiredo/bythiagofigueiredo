@@ -56,7 +56,7 @@
 .arq-mes.teste{border-left:3px dotted var(--dim)}
 .arq-marca{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;margin-left:6px;border:1px dotted var(--dim);border-radius:4px;font-size:12px;font-weight:400}
 @media (max-width:1200px){.arq-mes{grid-template-columns:130px minmax(0,1fr)}.arq-mes>.arq-reg{grid-column:1/-1}}
-@media (max-width:600px){.arq-mes{grid-template-columns:minmax(0,1fr)}.arq-mes>.arq-fr{order:2}.arq-mes>.arq-reg{order:3}.arq-contorno{margin:6px 6px}}
+@media (max-width:600px){.arq-mes{grid-template-columns:minmax(0,1fr)}.arq-mes>.arq-fr{order:2}.arq-mes>.arq-reg{order:3}.arq-mes>.arq-ac{order:4}.arq-contorno{margin:6px 6px}}
 
 /* canais removidos */
 .arq-can{display:grid;grid-template-columns:150px minmax(0,1fr) 380px;gap:6px 16px;align-items:center;padding:12px 14px;border-top:1px solid var(--border-subtle)}
@@ -189,3 +189,7 @@
 .arq-cmd h4{margin:0;font-size:13.5px;overflow-wrap:anywhere}
 .arq-cmd .p7-sh pre{max-width:100%;overflow-x:auto}
 .arq-ac .btn{max-width:100%;white-space:normal}
+/* L103: "Ver o comando" na linha do mês cujo teste falhou; a linha quebra, nunca rola a página */
+.arq-cmdt summary{cursor:pointer;min-height:36px;display:flex;align-items:center;text-decoration:underline}
+@media (pointer:coarse),(max-width:600px){.arq-cmdt summary{min-height:44px}}
+.arq-cmdt .p7-sh pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}

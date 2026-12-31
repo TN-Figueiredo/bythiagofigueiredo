@@ -41,7 +41,7 @@ function textosDeTela(fonte: string): string[] {
   const semComentario = fonte.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
   // fora do texto: o ⓘ (INFO), as chaves de comparação `prefixo:` (dado do banco, não vai à tela)
   const semInfo = semComentario.replace(/INFO\(([`'"])[\s\S]*?\1\)/g, '').replace(/prefixo:\s*(['"`])(?:(?!\1)[^\\]|\\.)*\1/g, '')
-  const literais = [...semInfo.matchAll(/(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)].map(m => m[2]!).filter(s => /[a-zà-ú]/i.test(s) && !/^[a-z0-9_\-./@:]+$/.test(s))
+  const literais = [...semInfo.matchAll(/(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)].map(m => m[2]!).filter(s => /[a-zà-ú]/i.test(s) && !/^[a-z0-9_\-./@:]+$/.test(s) && !s.startsWith('npx tsx '))
   const jsx = [...semInfo.matchAll(/>([^<>{}]*[a-zà-ú][^<>{}]*)</gi)].map(m => m[1]!)
   return [...literais, ...jsx]
 }
@@ -49,6 +49,9 @@ describe('item 38: vocabulário das telas da fase', () => {
   it('a lista dos consumidores da peça 1 não está vazia (a Tarefa 5 a preenche)', () => { expect(CONSUMIDORES_PECA1.length).toBeGreaterThan(0) })
   it('o teste enxerga uma palavra proibida solta e ignora identificadores (teste do teste)', () => {
     expect(textosDeTela("const a = 'Unidade'; const b = 'competitor_video_daily'; const c = 'arq-contorno'")).toEqual(['Unidade'])
+  })
+  it('linha de Terminal (npx tsx …) não é frase de tela: flags como --classe passam; a frase ao lado continua pega', () => {
+    expect(textosDeTela("const a = `npx tsx scripts/x.ts --classe ${c}`; const b = 'Rode a partição'")).toEqual(['Rode a partição'])
   })
   it('o teste do teste pega o plural: "partições", "tabelas", "unidades", "selados", "hashes"', () => {
     for (const t of ['Meses à frente das partições', 'Tabelas', 'unidades', 'selados', 'lotes', 'hashes']) expect(achaProibida(textosDeTela(`<h3>${t}</h3>`)[0]!), t).not.toEqual([])

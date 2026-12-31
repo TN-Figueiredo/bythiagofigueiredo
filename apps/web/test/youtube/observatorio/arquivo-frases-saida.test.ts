@@ -26,8 +26,8 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
     }
   })
   it('restauracao_falhou: com o mês do ensaio e sem mês', () => {
-    expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: '2027-01-01' }, { mes: MES, janelaMeses: 6 })).toBe('O ensaio de restauração de janeiro de 2027 não bateu. Rode o ensaio desse mês de novo antes de esconder.')
-    expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: null }, { mes: MES, janelaMeses: 6 })).toBe('O último ensaio de restauração deste tipo de dado não bateu. Rode o ensaio de novo antes de esconder.')
+    expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: '2027-01-01' }, { mes: MES, janelaMeses: 6 })).toBe('O teste de recuperação de janeiro de 2027 não bateu. Refaça o teste desse mês antes de esconder.')
+    expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: null }, { mes: MES, janelaMeses: 6 })).toBe('O último teste de recuperação deste tipo de dado não bateu. Refaça o teste antes de esconder.')
   })
   it('simulação', () => {
     expect(fraseDaSimulacao({ tipo: 'simulado', linhas: 1234567, bytes: null, canais: 45, fracao: 0.38, canalSemUnidade: false }, MES))
