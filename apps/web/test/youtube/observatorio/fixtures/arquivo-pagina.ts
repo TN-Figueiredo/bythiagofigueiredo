@@ -57,7 +57,7 @@ export function mesCom(o: OpcoesMes = {}): MesSemeado {
   const progresso: Progresso | undefined = selado || corrente || o.mes === 'fechado_ha' ? undefined
     : { class: classe, month, canais_esperados: o.esperadas ?? 0, canais_prontos: o.recebidas ?? 0, canais_perdidos: 0 }
   const recuperacao = o.recuperacaoHa != null
-    ? TABELAS[classe]!.map(t => ({ class: classe, table_name: t, done_at: dias(o.recuperacaoHa!), schema_fp: 'a'.repeat(8), schema_fp_atual: o.fpMudou ? 'b'.repeat(8) : 'a'.repeat(8), diff_rows: 0 }))
+    ? TABELAS[classe]!.map(t => ({ class: classe, table_name: t, done_at: dias(o.recuperacaoHa!), schema_fp: 'a'.repeat(8), schema_fp_atual: o.fpMudou ? 'b'.repeat(8) : 'a'.repeat(8), diff_rows: 0, meses_vermelhos: [] as string[] }))
     : undefined
   return { linha, ...(progresso ? { progresso } : {}), ...(recuperacao ? { recuperacao } : {}) }
 }
@@ -70,7 +70,7 @@ const batimento = (worker: string): PaginaLida['casa'][number] => ({
 /** A página de um site com a casa em dia e nenhum mês. `over.meses` aceita `mesCom(...)` e junta linhas, progressos e recuperações; o resto substitui a chave. */
 export function paginaVazia(over: Record<string, unknown> = {}): PaginaLida {
   const { meses, ...resto } = over as { meses?: MesSemeado[] } & Record<string, unknown>
-  const recDefault: Recuperacao[] = Object.entries(TABELAS).flatMap(([c, ts]) => ts.map(t => ({ class: c as Recuperacao['class'], table_name: t, done_at: null, schema_fp: null, schema_fp_atual: 'f'.repeat(8), diff_rows: null })))
+  const recDefault: Recuperacao[] = Object.entries(TABELAS).flatMap(([c, ts]) => ts.map(t => ({ class: c as Recuperacao['class'], table_name: t, done_at: null, schema_fp: null, schema_fp_atual: 'f'.repeat(8), diff_rows: null, meses_vermelhos: [] as string[] })))
   const recSemeada = (meses ?? []).flatMap(m => m.recuperacao ?? [])
   const recuperacao = recDefault.map(r => recSemeada.find(s => s.table_name === r.table_name) ?? r)
   const base = {

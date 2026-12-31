@@ -43,7 +43,7 @@ const Pagina = z.object({
   online_since: z.array(z.object({ class: z.string(), table_name: z.string(), online_since: dia.nullable(), divergencia: z.boolean() }).strict()),
   meses: z.array(LinhaMes),
   progresso: z.array(z.object({ class: Classe, month: dia, canais_esperados: z.number(), canais_prontos: z.number(), canais_perdidos: z.number() }).strict()),
-  recuperacao: z.array(z.object({ class: Classe, table_name: z.string(), done_at: ts, schema_fp: z.string().nullable(), schema_fp_atual: z.string().nullable(), diff_rows: z.number().nullable() }).strict()),
+  recuperacao: z.array(z.object({ class: Classe, table_name: z.string(), done_at: ts, schema_fp: z.string().nullable(), schema_fp_atual: z.string().nullable(), diff_rows: z.number().nullable(), meses_vermelhos: z.array(dia).default([]) }).strict()),
   meses_a_frente: z.array(z.object({ table_name: z.string(), months_ahead: z.number().nullable(), last_month: dia.nullable(), converted_at: ts }).strict()),
   teste: z.object({
     aberto: z.boolean(),
