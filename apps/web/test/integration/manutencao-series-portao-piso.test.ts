@@ -22,7 +22,7 @@ type Falta = { codigo: string } & Record<string, unknown>
 type Resp = { status: string; codigo?: string }
 type Cena = { site: string; canal: string; videos: string[]; admin: string }
 
-describe.skipIf(skipIfNoLocalDb())('L105 B: portão das dez marcas e piso dos ausentes', () => {
+describe.skipIf(skipIfNoLocalDb())('L105 B: portão das dez marcas e piso dos ausentes', { timeout: 30_000 }, () => {
   let c: Client
   beforeAll(async () => { c = new Client({ connectionString: PG_URL }); await c.connect() })
   afterAll(async () => { await c?.end() })
@@ -127,9 +127,22 @@ describe.skipIf(skipIfNoLocalDb())('L105 B: portão das dez marcas e piso dos au
     })
   })
 
-  // mata (R3): vão zero, ou um vão só para todas as idades (o de 168 h trava 60 d e não 30 d)
+  // mata: `b.t0 = v.published_at` (ignorar o início real da live)
+  it('a base é o início real da live quando ele é posterior à publicação', async () => {
+    await emTransacao(async () => {
+      const s = await cenario()
+      const v = await video(await canal(), 7, MEIO - 48 * HORA)
+      await c.query(`update public.competitor_videos set live_actual_start_at = published_at + interval '48 hours' where id = $1`, [v])
+      await marcarTodas(c, s.site, [v])
+      expect(await portao(s)).toEqual([])
+      await c.query(`delete from public.competitor_video_marks where video_id = $1 and age_days = 7`, [v])
+      expect(await portao(s)).toEqual(pendente(1))
+    })
+  })
+
+  // mata (R3): vão zero, ou um vão só para todas as idades (o de 168 h trava 60 d e não 30 d); `>=` por `>` no começo, `<` por `<=` no fim
   it.each([[1, 8], [2, 36], [30, 36], [60, 192], [90, 192]] as const)('R3: idade %i, alvo do mês vizinho a até %i h trava; além disso não', async (d, vao) => {
-    for (const [alvo, trava] of [[INI - (vao - 1) * HORA, true], [INI - (vao + 1) * HORA, false], [FIM + (vao - 1) * HORA, true], [FIM + (vao + 1) * HORA, false]] as const) {
+    for (const [alvo, trava] of [[INI - (vao - 1) * HORA, true], [INI - (vao + 1) * HORA, false], [FIM + (vao - 1) * HORA, true], [FIM + (vao + 1) * HORA, false], [INI - vao * HORA, true], [FIM + vao * HORA, false]] as const) {
       await emTransacao(async () => {
         const s = await cenario()
         const v = await video(await canal(), d, alvo)
@@ -139,8 +152,8 @@ describe.skipIf(skipIfNoLocalDb())('L105 B: portão das dez marcas e piso dos au
     }
   })
 
-  // mata (R4): tirar o filtro da pausa
-  it.each([['antes da pausa trava', MEIO + HORA, pendente(1)], ['depois da pausa não trava', MEIO - HORA, []]] as const)('R4: canal pausado, alvo %s', async (_n, pausado, esperado) => {
+  // mata (R4): tirar o filtro da pausa; `<=` por `<`
+  it.each([['antes da pausa trava', MEIO + HORA, pendente(1)], ['depois da pausa não trava', MEIO - HORA, []], ['na hora da pausa trava', MEIO, pendente(1)]] as const)('R4: canal pausado, alvo %s', async (_n, pausado, esperado) => {
     await emTransacao(async () => {
       const s = await cenario()
       const v = await video(await canal({ pausado }), 7, MEIO)
@@ -149,7 +162,7 @@ describe.skipIf(skipIfNoLocalDb())('L105 B: portão das dez marcas e piso dos au
     })
   })
 
-  // mata: tirar `removal_requested_at is not null`, `closed_at is null` ou o filtro de pausa do `parados`
+  // mata: tirar `removal_requested_at is not null`, `closed_at is null`, `deleted_at is null` ou o filtro de pausa do `parados`
   it('parados conta só os vídeos de canal pausado em remoção ou com export aberto', async () => {
     await emTransacao(async () => {
       const s = await cenario()
@@ -162,11 +175,13 @@ describe.skipIf(skipIfNoLocalDb())('L105 B: portão das dez marcas e piso dos au
       await um(await canal())
       const semPausa = await canal(); await um(semPausa); await exportar(semPausa, false)
       const fechado = await canal({ pausado: pausa }); await um(fechado); await exportar(fechado, true)
-      expect(await portao(s)).toEqual(pendente(3, 0))
+      const apagado = await canal({ pausado: pausa }); await um(apagado); await exportar(apagado, false)
+      await c.query(`update public.obs_archive_batches set verified_at = now(), nas_confirmed_at = now(), deleted_at = now() where site_id = $1 and channel_ref = $2`, [s.site, apagado])
+      expect(await portao(s)).toEqual(pendente(4, 0))
       await um(await canal({ pausado: pausa, remocao: true }))
       const aberto = await canal({ pausado: pausa }); await um(aberto); await um(aberto); await exportar(aberto, false)
       await marca(await video(await canal({ site: OUTRO_SITE }), 7, MEIO), menos(7))   // outro site não conta
-      expect(await portao(s)).toEqual(pendente(6, 3))
+      expect(await portao(s)).toEqual(pendente(7, 3))
     })
   })
 
