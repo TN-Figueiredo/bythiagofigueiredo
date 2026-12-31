@@ -191,6 +191,10 @@ begin
   -- (portão 15/10) Uma execução por vez: duas execuções ao mesmo tempo poderiam deixar o par nas duas tabelas por uma rodada
   -- (READ COMMITTED não enxerga o insert ainda não confirmado da outra). Chave fixa: hashtext('competitor_marks_apply').
   perform pg_advisory_xact_lock(hashtext('competitor_marks_apply'));
+  -- Espera o export em curso: obs_archive_register segura a linha do canal (for update) até confirmar o lote. Sem isto o
+  -- filtro de canal pausado não enxerga o lote ainda não confirmado e grava depois da foto do arquivo. Mesma ordem da
+  -- remoção (canal antes do vídeo); os comandos seguintes (read committed) já veem o lote.
+  perform 1 from public.competitor_channels c where c.collection_paused_at is not null order by c.id for share;
   if p_marks is null or jsonb_typeof(p_marks) <> 'array' or p_misses is null or jsonb_typeof(p_misses) <> 'array' or p_rule_version is null then
     raise exception 'competitor_marks_apply: p_marks e p_misses têm de ser listas e p_rule_version é obrigatório';
   end if;
