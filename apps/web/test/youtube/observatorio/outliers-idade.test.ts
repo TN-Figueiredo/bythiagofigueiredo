@@ -28,6 +28,7 @@ describe('celulaDeIdade', () => {
     expect(celulaDeIdade(naoMedido('descoberto_tarde'), 7)).toMatchObject({ grupo: 'tarde', curta: 'descoberto tarde' })
     expect(celulaDeIdade(naoMedido('fecha_em', { fechaEm: '2026-11-03' }), 30)).toMatchObject({ grupo: 'fecha', curta: 'fecha em 03/11', fechaEm: '2026-11-03' })
     expect(celulaDeIdade(naoMedido('leituras_distantes'), 7)).toMatchObject({ grupo: 'distantes', curta: 'leituras distantes' })
+    expect(celulaDeIdade(naoMedido('leituras_distantes'), 30)).toMatchObject({ longa: 'não há leituras a menos de 36 horas uma da outra em volta desta idade' })
   })
   it('canal sem medida ou leitura que falhou é "não carregou", nunca "não medido" nem 0', () => {
     expect(celulaDeIdade(undefined, 7)).toEqual({ estado: 'nao_carregou' })
