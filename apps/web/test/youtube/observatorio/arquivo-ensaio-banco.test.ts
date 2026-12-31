@@ -101,6 +101,36 @@ describe('banco descartável: o texto de cada valor volta igual', { timeout: 120
     expect((await b.conferir(SITE, 'horaria', CANAL_A, MES)).linhas).toBe('0')
   })
 
+  it('vídeo que já está em outro canal é recusado e nada da unidade fica carregado', async () => {
+    const b = await abrir()
+    await b.carregar({ site: SITE, canal: CANAL_A }, [linha(V1)])
+    const outraHora: LinhaDeTexto = [V1, '2026-10-06 09:00:00+00', ...linha(V1).slice(2)]
+    await expect(b.carregar({ site: SITE, canal: CANAL_B }, [linha(V2), outraHora]))
+      .rejects.toThrow('video_id já carregado em outro canal')
+    expect((await b.conferir(SITE, 'horaria', CANAL_B, MES)).linhas).toBe('0')
+    expect((await b.conferir(SITE, 'horaria', CANAL_A, MES)).linhas).toBe('1')
+    // o V2 foi junto na volta atrás: ainda pode ser do canal A
+    await b.carregar({ site: SITE, canal: CANAL_A }, [linha(V2)])
+    expect((await b.conferir(SITE, 'horaria', CANAL_A, MES)).linhas).toBe('2')
+  })
+
+  it('conferir().linhas conta só o mês e o canal pedidos', async () => {
+    const b = await abrir()
+    const deNovembro: LinhaDeTexto = [V2, '2026-11-05 13:00:00+00', ...linha(V2).slice(2)]
+    await b.carregar({ site: SITE, canal: CANAL_A }, [linha(V1), deNovembro])
+    await b.carregar({ site: SITE, canal: CANAL_B }, [linha(V3)])
+    const r = await b.conferir(SITE, 'horaria', CANAL_A, MES)
+    expect([r.linhas, r.hash]).toEqual(['1', esperado([linha(V1)])])
+  })
+
+  it('erro no segundo bloco desfaz o primeiro', { timeout: 120_000 }, async () => {
+    const b = await abrir()
+    const muitas: LinhaDeTexto[] = Array.from({ length: 5001 }, (_, i) =>
+      [V1, `2026-10-${String(2 + Math.floor(i / 500)).padStart(2, '0')} 12:00:00.${String(i).padStart(4, '0')}01+00`, '2026-10-05 13:00:00+00', SITE, i === 5000 ? 'x' : '1', null, null])
+    await expect(b.carregar({ site: SITE, canal: CANAL_A }, muitas)).rejects.toThrow(/bigint/)
+    expect((await b.conferir(SITE, 'horaria', CANAL_A, MES)).linhas).toBe('0')
+  })
+
   it('só aceita Postgres 17', () => {
     for (const v of [160009, 180000, Number.NaN]) expect(() => exigeVersao17(v)).toThrow(/Postgres 17/)
     for (const v of [170000, 170005, 179999]) expect(() => exigeVersao17(v)).not.toThrow()
@@ -162,7 +192,7 @@ describe('cerca: o ensaio e o PGlite não chegam ao site', () => {
   })
 
   it('fora de arquivo/cli.ts e da própria pasta, ninguém em src ou scripts importa o ensaio nem o PGlite', () => {
-    const todos = [join(WEB, 'src'), join(WEB, 'scripts'), join(RAIZ, 'scripts')].flatMap(arquivosDe)
+    const todos = [join(WEB, 'src'), join(WEB, 'lib'), join(WEB, 'scripts'), join(RAIZ, 'scripts')].flatMap(arquivosDe)
     expect(todos).toContain(CLI)
     const fora = todos.filter(f => f !== CLI && !f.startsWith(ENSAIO + '/'))
     expect(fora.filter(f => importaOEnsaio(f, readFileSync(f, 'utf8'))).map(f => relative(RAIZ, f))).toEqual([])

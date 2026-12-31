@@ -17,7 +17,10 @@ export interface Conferencia { linhas: string; soma: string | null; hash: string
 
 export interface BancoDescartavel {
   carregar(unidade: UnidadeCarregada, linhas: ReadonlyArray<LinhaDeTexto>): Promise<void>
-  /** `mes` é o dia 1 do mês (AAAA-MM-01). */
+  /**
+   * `mes` é o dia 1 do mês (AAAA-MM-01). `linhas` conta só o mês e o canal pedidos: linha a mais fora deles não aparece
+   * aqui nem muda o hash, então quem chama compara com o número de linhas do arquivo.
+   */
   conferir(site: string, classe: string, canal: string, mes: string): Promise<Conferencia>
   /** Calculado na abertura, sem carga: o ensaio vermelho precisa dele mesmo quando nenhum arquivo é lido. */
   schemaFp(): string
@@ -86,6 +89,12 @@ export async function abrirDescartavel(e: AberturaDoDescartavel): Promise<BancoD
               `insert into public.competitor_videos (id, competitor_channel_id)
                select distinct (r ->> ${iVideo})::uuid, $2::uuid from jsonb_array_elements($1::text::jsonb) r on conflict (id) do nothing`,
               [bloco, unidade.canal])
+            // o `do nothing` acima deixaria o vídeo no primeiro canal, calado: a recusa desfaz a unidade inteira
+            const alheios = await tx.query<{ n: number }>(
+              `select count(*)::int as n from jsonb_array_elements($1::text::jsonb) r
+                 join public.competitor_videos v on v.id = (r ->> ${iVideo})::uuid
+                where v.competitor_channel_id <> $2::uuid`, [bloco, unidade.canal])
+            if (alheios.rows[0]!.n > 0) throw new Error('video_id já carregado em outro canal')
             await tx.query(`insert into ${tabela} (${nomes}) select ${valores} from jsonb_array_elements($1::text::jsonb) r`, [bloco])
           }
         })
