@@ -9,14 +9,16 @@ import '../_canais/esperam-comandos.css'
 import './arquivo.css'
 
 /** O botão Copiar, dividido com a peça 7 (`esperam-comandos.tsx`). `rotulo` é o nome acessível. */
-export function CopiarLinha({ linha, aoCopiar, rotulo = 'Copiar a linha do passo 1' }: { linha: string; aoCopiar?: (t: string) => void; rotulo?: string }): ReactElement {
+export function CopiarLinha({ linha, aoCopiar, rotulo = 'Copiar a linha do passo 1', anunciar = false }: { linha: string; aoCopiar?: (t: string) => void; rotulo?: string; anunciar?: boolean }): ReactElement {
   const [texto, setTexto] = useState('Copiar')
   const fim = (t: string): void => { setTexto(t); aoCopiar?.(t); setTimeout(() => setTexto('Copiar'), 2000) }
   const copiar = (): void => {
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(linha).then(() => fim('Copiado'), () => fim('Selecione e copie'))
     else fim('Selecione e copie')
   }
-  return <button type="button" className="btn small" onClick={copiar} aria-label={rotulo}>{texto}</button>
+  const botao = <button type="button" className="btn small" onClick={copiar} aria-label={rotulo}>{texto}</button>
+  // o aria-label fixo esconde o texto trocado: quem não tem região própria pede o anúncio aqui
+  return anunciar ? <>{botao}<span role="status" className="sr-only">{texto === 'Copiar' ? '' : texto}</span></> : botao
 }
 
 export function PainelComandos({ id, titulo, linha }: { id: string; titulo: string; linha: string }): ReactElement {

@@ -21,7 +21,7 @@ export function ddmmaaaa(iso: string | null | undefined): string | null {
 const emData = (iso: string | null | undefined): string => { const d = ddmmaaaa(iso); return d === null ? '' : ` em ${d}` }
 const n = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
 const milhar = (x: number): string => x.toLocaleString('pt-BR')
-const AVISE = 'avise quem cuida do site'
+export const AVISE = 'avise quem cuida do site'
 const comCodigo = (frase: string, codigo: string): string => `${frase} (código: ${codigo})`
 /** O verbo da tela, com o mês quando se sabe qual (mockup 19 B r4: "Não foi possível esconder janeiro de 2028 agora"). */
 const VERBO = (op: Operacao, mes?: string): string => { const m = mes ? nomeDoMes(mes) : 'o mês'; return op === 'tirar' ? `esconder ${m}` : op === 'liberar' ? `apagar ${m} do banco` : `mostrar ${m} de novo` }
@@ -71,8 +71,11 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }
     case 'nao_selado': return 'A cópia deste mês ainda não terminou.'
     case 'canal_sem_unidade': return 'Há canal com registros deste mês ainda sem cópia. O mês só sai depois da próxima cópia.'
     case 'conteudo_mudou': return 'O dado mudou desde a cópia: nada foi escondido; o mês será copiado de novo.'
-    case 'restauracao_vencida': return 'O ensaio de restauração deste tipo de dado tem mais de 180 dias. Rode o ensaio antes de esconder.'
-    case 'esquema_mudou': return 'A tabela mudou desde o último ensaio de restauração. Rode o ensaio antes de esconder.'
+    case 'restauracao_vencida': return 'O teste de recuperação deste tipo de dado tem mais de 180 dias. Refaça o teste antes de esconder.'
+    case 'restauracao_falhou': return typeof f.mes === 'string'
+      ? `O teste de recuperação de ${nomeDoMes(f.mes)} não bateu. Refaça o teste desse mês antes de esconder.`
+      : 'O último teste de recuperação deste tipo de dado não bateu. Refaça o teste antes de esconder.'
+    case 'esquema_mudou': return 'A tabela mudou desde o último teste de recuperação. Refaça o teste antes de esconder.'
     case 'dia_nao_somado': return 'Ainda há dia de leitura de hora em hora sem a soma do dia. O mês sai depois da soma.'
     case 'marca_pendente': return 'Ainda há vídeo deste mês sem a marca de 30 dias. O mês sai depois dela.'
     case 'marcas_ausentes': return `Falta uma parte do banco que guarda as marcas de 30 dias; ${AVISE}.`

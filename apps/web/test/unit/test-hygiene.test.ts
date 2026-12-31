@@ -60,6 +60,8 @@ const ALLOWLIST = new Set([
   'test/integration/manutencao-m6-portao.test.ts',
   'test/integration/manutencao-m6-saida-estado.test.ts',
   'test/integration/manutencao-m6-teste-encerrado.test.ts',
+  // M8 (L103): o mesmo relógio simulado da M6
+  'test/integration/manutencao-m8-portao.test.ts',
   'test/youtube/observatorio/arquivo-estado-do-mes.test.ts',
   'test/youtube/observatorio/arquivo-frases-saida.test.ts',
   'test/youtube/observatorio/arquivo-interruptor.test.ts',

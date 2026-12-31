@@ -9,6 +9,9 @@ import { M10A_SQL } from '../integration/video-antigo-m10a-caminho'
 
 export const M5_SQL_CAMINHO: string = resolve(__dirname, '../../../../supabase/migrations/20261027000003_manutencao_m5_telas.sql')
 export const M5_EM_MIGRATION = true
+/** L103: a M8 recria a página (PARTE 2); a 0001 cria a coluna `month` que ela lê. */
+const M8_PAGINA_SQL: readonly string[] = ['20261230000001_manutencao_m8_record_restore.sql', '20261230000003_manutencao_m8_pagina_meses_vermelhos.sql']
+  .map(f => resolve(__dirname, '../../../../supabase/migrations', f))
 export type ParteM5 = 1 | 2 | 3 | 4
 
 /** O texto do rascunho até a parte `ate` (inclusive). Parte pedida que não existe, ou marcador faltando no meio, FALHA ALTO (nunca aplica "o que há"). */
@@ -47,6 +50,8 @@ export async function prepararM5(c: Client, ate?: ParteM5): Promise<void> {
     for (const n of readdirSync(dir).filter(x => /_manutencao_m3b_(recusa|apagar_com_arquivo|apagar_so_cheias)\.sql$/.test(x)).sort()) await c.query(readFileSync(resolve(dir, n), 'utf8'))
   }
   await aplicarM5(c, ate)
+  // sem isto a M5 deixa a página antiga por cima da migration da M8
+  if (ate === undefined || ate >= 2) for (const sql of M8_PAGINA_SQL) await c.query(readFileSync(sql, 'utf8'))
   // A saída é da tabela, não do site: mês fora deixado por outro arquivo de teste (num banco compartilhado, como o do CI)
   // mudaria o `online desde` de todos. Dentro da transação do teste, desfeita no fim.
   await c.query('delete from public.obs_archive_months where detached_at is not null or dropped_at is not null')

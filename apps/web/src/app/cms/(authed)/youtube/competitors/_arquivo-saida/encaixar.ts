@@ -1,7 +1,7 @@
 import 'server-only'
 import { Fragment, createElement } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NOME_DA_TABELA, type CartaoDoTipo, type LinhaDoMes, type ModeloPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+import { NOME_DA_TABELA, nomearComoOPortao, type CartaoDoTipo, type LinhaDoMes, type ModeloPagina } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { TABELAS_DA_SAIDA, lerEstadoDoMes, lerInterruptor, type EstadoDoMes, type TabelaDaSaida } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import { PecaTirarMes } from './peca-tirar-mes'
 import { SIMULACOES_PARA_LIGAR } from '@/lib/youtube/observatorio/arquivo-mensal/interruptor'
@@ -44,18 +44,29 @@ export async function encaixarSaida(modelo: ModeloPagina, c: CtxEncaixe): Promis
   if (hojeSP === undefined) return modelo   // M5 sem o relógio do banco: a página fica como a M5 a entrega
   const todas = [...modelo.tipos.flatMap(t => t.linhas), ...(modelo.teste?.linhas ?? [])]
   const [estados, serie, horaria] = await Promise.all([lerEstados(todas, c), lerInterruptor(c.sb, c.site, 'serie'), lerInterruptor(c.sb, c.site, 'horaria')])
-  const linhaComAcao = (l: LinhaDoMes): LinhaDoMes => {
+  // o mês que o portão nomeou no teste que não bateu, por tabela da linha (o mesmo que o bloco mostra)
+  const doPortao = (l: LinhaDoMes) => saidasDe(l).flatMap(s => (estados.get(chaveDoEstado(s.tabela, l.mes!))?.faltam ?? [])
+    .filter(f => f.codigo === 'restauracao_falhou').map(f => ({ tabela: s.tabela, mes: typeof f.mes === 'string' ? f.mes : null })))
+  // `daClasse`: o que o portão nomeou em todo o cartão, para a linha sem estado próprio (sem bloco) citar o mesmo mês
+  const linhaComAcao = (linha: LinhaDoMes, daClasse: (string | null)[]): LinhaDoMes => {
+    const proprios = doPortao(linha).map(x => x.mes)
+    const l = nomearComoOPortao(linha, proprios.length ? proprios : linha.teste && linha.teste.mes !== linha.mes ? daClasse : [])
     // descartado: sem bloco; online que não é o mais antigo da SUA tabela: sem botão (nunca bloco vazio)
     const com = saidasDe(l).filter(s => s.fora === 'destacado' || (s.fora === 'online' && estados.has(chaveDoEstado(s.tabela, l.mes!))))
     if (com.length === 0) return l
-    const peca = (s: Saida, nome?: string) => createElement(PecaTirarMes, { key: s.tabela, ...(nome ? { nome } : {}), simulacoesExigidas: SIMULACOES_PARA_LIGAR, tabela: s.tabela, mes: l.mes!, estado: estados.get(chaveDoEstado(s.tabela, l.mes!)) ?? null, hojeSP, pctDoBanco: null, ehAdmin: c.ehAdmin, esperaDias: l.esperaDias ?? null, contado: null, acoes: ACOES, soBloco: true })
+    const peca = (s: Saida, nome?: string) => createElement(PecaTirarMes, { key: s.tabela, ...(nome ? { nome } : {}), simulacoesExigidas: SIMULACOES_PARA_LIGAR, tabela: s.tabela, mes: l.mes!, estado: estados.get(chaveDoEstado(s.tabela, l.mes!)) ?? null, hojeSP, pctDoBanco: null, ehAdmin: c.ehAdmin, esperaDias: l.esperaDias ?? null, contado: null, travado: l.travaApagar, acoes: ACOES, soBloco: true })
     // uma tabela só (horária, ensaio, M5 antiga): a peça direta. A série tem duas: cada bloco leva o nome e o código da sua tabela (decisão do dono, 28/10)
     if (!l.saidas || l.saidas.length < 2) return { ...l, acoes: peca(com[0]!) }
     return { ...l, acoes: createElement(Fragment, null, ...com.map(s => peca(s, NOME_DA_TABELA[s.tabela]))) }
   }
-  const cartao = (t: CartaoDoTipo): CartaoDoTipo => t.tipo === 'texto' ? t : {
-    ...t, linhas: t.linhas.map(linhaComAcao),
-    acoes: createElement(PecaInterruptor, { classe: t.tipo, estado: t.tipo === 'serie' ? serie : horaria, envOn: true, hojeSP, ehAdmin: c.ehAdmin }),
+  const cartao = (t: CartaoDoTipo): CartaoDoTipo => {
+    if (t.tipo === 'texto') return t
+    // a diária antes da early (ordem do nome), como nos blocos de uma linha
+    const daClasse = t.linhas.flatMap(doPortao).sort((a, b) => a.tabela.localeCompare(b.tabela)).map(x => x.mes)
+    return {
+      ...t, linhas: t.linhas.map(l => linhaComAcao(l, daClasse)),
+      acoes: createElement(PecaInterruptor, { classe: t.tipo, estado: t.tipo === 'serie' ? serie : horaria, envOn: true, hojeSP, ehAdmin: c.ehAdmin }),
+    }
   }
-  return { ...modelo, tipos: modelo.tipos.map(cartao), teste: modelo.teste && { ...modelo.teste, linhas: modelo.teste.linhas.map(linhaComAcao) } }
+  return { ...modelo, tipos: modelo.tipos.map(cartao), teste: modelo.teste && { ...modelo.teste, linhas: modelo.teste.linhas.map(l => linhaComAcao(l, [])) } }
 }
