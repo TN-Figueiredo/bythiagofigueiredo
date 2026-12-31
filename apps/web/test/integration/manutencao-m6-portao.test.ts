@@ -168,7 +168,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 3: o portão', () => {
     })
   })
 
-  it('7 e 90: ensaio de 181 dias recusa nomeando a tabela; o da early não vale para a diária; ensaio sem linha não vale; coluna nova = esquema_mudou', async () => {
+  it('7 e 90: ensaio de 181 dias recusa nomeando a tabela; o da early não vale para a diária; ensaio sem linha é falha; coluna nova = esquema_mudou', async () => {
     await emTransacao(async () => {
       const { site, admin } = await cenario()
       await c.query(`update public.obs_archive_restores set done_at = public.obs_archive_agora() - interval '181 days' where site_id = $1`, [site])
@@ -178,7 +178,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 3: o portão', () => {
       expect(codigos(await portao(site, admin, [7]))).toEqual(['restauracao_vencida'])
       await c.query(`insert into public.obs_archive_restores (site_id, class, table_name, schema_fp, origem, chave, units_checked, rows_restored, diff_rows, done_by)
                      values ($1, 'serie', $2, public.obs_archive_schema_fp('public.competitor_video_daily'::regclass), 'b2', 'cofre', 1, 0, 0, 'd')`, [site, D])
-      expect(codigos(await portao(site, admin, [7]))).toEqual(['restauracao_vencida'])
+      expect(codigos(await portao(site, admin, [7]))).toEqual(['restauracao_falhou'])
       await c.query(`update public.obs_archive_restores set done_at = public.obs_archive_agora() - interval '10 days', rows_restored = 10 where site_id = $1 and table_name = $2`, [site, D])
       await c.query(`alter table public.competitor_video_daily add column coluna_nova_m6 int`)
       expect(await portao(site, admin, [7])).toEqual([{ codigo: 'esquema_mudou', tabela: D }])

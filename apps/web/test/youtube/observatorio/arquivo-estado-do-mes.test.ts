@@ -74,6 +74,23 @@ describe('peça 2: o caminho de cada mês (item 39)', () => {
   })
 })
 
+describe('L103: ensaio de recuperação que não bateu', () => {
+  const FRASE = 'Refaça o teste de recuperação: o último não bateu'
+  const linhaCom = (muda: (r: ReturnType<typeof paginaVazia>['recuperacao'][number]) => ReturnType<typeof paginaVazia>['recuperacao'][number]) => {
+    const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] }); p.recuperacao = p.recuperacao.map(muda)
+    return montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!
+  }
+  it('diff_rows > 0 numa das tabelas: âmbar, triângulo', () => {
+    const l = linhaCom(r => (r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1 } : r))
+    expect(l.frase).toBe(FRASE); expect(l.gravidade).toBe('ambar'); expect(l.regua[2]!.forma).toBe('triangulo')
+  })
+  it('vem antes de formato mudado, tabela ausente e tabela nunca testada', () => {
+    const vermelha = (outra: object) => linhaCom(r => (r.class !== 'serie' ? r : r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1 } : { ...r, ...outra }))
+    for (const outra of [{ schema_fp: 'x' }, { schema_fp_atual: null }, { done_at: null, schema_fp: null, diff_rows: null }]) expect(vermelha(outra).frase).toBe(FRASE)
+  })
+  it('diff_rows zero não acusa', () => { expect(linhaCom(r => r).frase).not.toBe(FRASE) })
+})
+
 describe('Phil I2: a casa', () => {
   const h = (h: number) => new Date(AGORA - h * 3_600_000).toISOString()
   const bat = (worker: string, o: Record<string, unknown>) => ({ worker, last_poll_at: null, updated_at: null, nas_ok: true, nas_checked_at: null, last_error: null, ...o })

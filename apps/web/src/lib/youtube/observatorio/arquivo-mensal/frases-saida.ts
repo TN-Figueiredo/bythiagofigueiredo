@@ -72,6 +72,9 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }
     case 'canal_sem_unidade': return 'Há canal com registros deste mês ainda sem cópia. O mês só sai depois da próxima cópia.'
     case 'conteudo_mudou': return 'O dado mudou desde a cópia: nada foi escondido; o mês será copiado de novo.'
     case 'restauracao_vencida': return 'O ensaio de restauração deste tipo de dado tem mais de 180 dias. Rode o ensaio antes de esconder.'
+    case 'restauracao_falhou': return typeof f.mes === 'string'
+      ? `O ensaio de restauração de ${nomeDoMes(f.mes)} não bateu. Rode o ensaio desse mês de novo antes de esconder.`
+      : 'O último ensaio de restauração deste tipo de dado não bateu. Rode o ensaio de novo antes de esconder.'
     case 'esquema_mudou': return 'A tabela mudou desde o último ensaio de restauração. Rode o ensaio antes de esconder.'
     case 'dia_nao_somado': return 'Ainda há dia de leitura de hora em hora sem a soma do dia. O mês sai depois da soma.'
     case 'marca_pendente': return 'Ainda há vídeo deste mês sem a marca de 30 dias. O mês sai depois dela.'

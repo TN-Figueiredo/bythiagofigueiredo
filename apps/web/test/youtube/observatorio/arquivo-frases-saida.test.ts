@@ -16,7 +16,7 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
   })
   it('toda falta do catálogo tem frase; código desconhecido tem frase genérica, nunca o código', () => {
     for (const codigo of ['classe_nao_liberada', 'ainda_na_janela', 'nao_selado', 'canal_sem_unidade', 'conteudo_mudou', 'nas_sem_atestacao', 'b2_sem_atestacao',
-      'restauracao_vencida', 'esquema_mudou', 'dia_nao_somado', 'marca_pendente', 'marcas_ausentes', 'expurgo_pendente', 'sem_direito', 'interruptor_desligado',
+      'restauracao_vencida', 'restauracao_falhou', 'esquema_mudou', 'dia_nao_somado', 'marca_pendente', 'marcas_ausentes', 'expurgo_pendente', 'sem_direito', 'interruptor_desligado',
       'outro_site_na_particao', 'saida_fora_de_ordem', 'esquema_divergente', 'fora_do_mes', 'codigo_que_nao_existe']) {
       const t = fraseDaFalta({ codigo, antes: '2027-09-01', pode_sair_em: '2028-06-01' }, { mes: MES, janelaMeses: 6 })
       expect(t, codigo).toMatch(/^[A-ZÀ-Ú]/)
@@ -24,6 +24,10 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
       expect(semCodigo, codigo).not.toContain(codigo)
       expect(semCodigo, codigo).not.toContain('_')
     }
+  })
+  it('restauracao_falhou: com o mês do ensaio e sem mês', () => {
+    expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: '2027-01-01' }, { mes: MES, janelaMeses: 6 })).toBe('O ensaio de restauração de janeiro de 2027 não bateu. Rode o ensaio desse mês de novo antes de esconder.')
+    expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: null }, { mes: MES, janelaMeses: 6 })).toBe('O último ensaio de restauração deste tipo de dado não bateu. Rode o ensaio de novo antes de esconder.')
   })
   it('simulação', () => {
     expect(fraseDaSimulacao({ tipo: 'simulado', linhas: 1234567, bytes: null, canais: 45, fracao: 0.38, canalSemUnidade: false }, MES))

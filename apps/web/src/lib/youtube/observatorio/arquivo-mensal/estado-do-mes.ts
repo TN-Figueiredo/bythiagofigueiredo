@@ -216,11 +216,12 @@ function mesOnline(c: Ctx, r: LinhaMesLida, pg: Prog | undefined, recs: Rec[], c
   const maisRecenteForja = forjaValida && (!donoValida || forjaOk! >= donoOk!)
   const fraseB2 = maisRecenteForja ? `No B2, conferido pela forja ${quando(c, forjaOk!)}` : `No B2, conferido por você em ${dmy(donoOk!)}` // m5, m5b
   // recuperação
+  const amb = (frase: string): Res => ({ frase, gravidade: 'ambar', regua: r5(['visto', 'visto', 'triangulo']), grupo: 0 })
+  if (recs.some(x => (x.diff_rows ?? 0) > 0)) return amb('Refaça o teste de recuperação: o último não bateu') // L103: antes das outras regras, o portão também recusa
   if (recs.length === 0 || recs.some(x => x.schema_fp_atual == null)) return neutro(fraseB2, ['visto', 'visto', 'hachura']) // tabela ausente: não medido
   if (recs.some(x => x.done_at == null)) return neutro(fraseB2, ['visto', 'visto']) // ainda não testada: não é falha (ps4)
   const feita = Math.min(...recs.map(x => tms(x.done_at)!))
   const idade = (c.agora - feita) / DAY
-  const amb = (frase: string): Res => ({ frase, gravidade: 'ambar', regua: r5(['visto', 'visto', 'triangulo']), grupo: 0 })
   if (recs.some(x => x.schema_fp !== x.schema_fp_atual)) return amb('Refaça o teste de recuperação: o formato dos dados mudou desde o último teste') // ps2 (triângulo, não octógono: decisão do plano)
   if (idade >= 180) return amb(`Refaça o teste de recuperação: o último é de ${dmy(feita)} e vale 180 dias`) // ps1
   if (180 - idade <= 30) return amb(`O teste de recuperação de ${NOME_DO_TIPO[tipo]} vence em ${dmy(feita + 180 * DAY)}. Refaça antes disso, no seu Mac (ver o comando): sem ele, nada desta parte sai.`) // ps3
