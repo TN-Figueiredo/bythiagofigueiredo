@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 import { PecaTirarMes } from '@/app/cms/(authed)/youtube/competitors/_arquivo-saida/peca-tirar-mes'
+import { lerEstadoDoMes } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import { PecaInterruptor } from '@/app/cms/(authed)/youtube/competitors/_arquivo-saida/peca-interruptor'
 
 const ONLINE = { estado: 'online' as const, faltam: [], descartes: 0, dois_passos: true }
@@ -26,6 +27,14 @@ describe('peça 3', () => {
     expect(screen.getByText('A forja não confere o B2 há 9 dias.')).toBeTruthy()
     rerender(<PecaTirarMes tabela="competitor_video_daily" mes="2027-10-01" estado={ONLINE} hojeSP="2028-05-02" pctDoBanco={4} ehAdmin={false} acoes={acoes()} />)
     expect(screen.queryByRole('button', { name: /Esconder das telas/ })).toBeNull()
+  })
+  it('marca_pendente com parados chega do banco à tela (o leitor não descarta o campo)', async () => {
+    const resposta = { estado: 'online', faltam: [{ codigo: 'marca_pendente', videos: 6, parados: 3 }], descartes: 0, dois_passos: true }
+    const sb = { rpc: () => ({ abortSignal: async () => ({ data: resposta, error: null }) }) }
+    const estado = await lerEstadoDoMes(sb as never, 's', 'competitor_video_daily', '2027-10-01', 'u')
+    render(<PecaTirarMes tabela="competitor_video_daily" mes="2027-10-01" estado={estado} hojeSP="2028-05-02" pctDoBanco={4} ehAdmin acoes={acoes()} />)
+    expect(screen.getByText('Ainda há vídeo deste mês sem marca de idade. 3 vídeos são de canal em remoção ou com exportação aberta: conclua ou desfaça a remoção.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Esconder das telas' }).getAttribute('aria-disabled')).toBe('true')
   })
   it('estado não lido: diz que não leu, sem botão (nunca "pode sair")', () => {
     render(<PecaTirarMes tabela="competitor_video_daily" mes="2027-10-01" estado={null} hojeSP="2028-05-02" pctDoBanco={null} ehAdmin acoes={acoes()} />)

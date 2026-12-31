@@ -57,6 +57,14 @@ export function fraseDaFalha(causa: CausaDaFalha, op: Operacao, restantes?: numb
 export const TEXTO_SAIDA_FORA_DE_ORDEM = (mes: string, antes: string): string =>
   `Antes de ${nomeDoMes(mes)}, ${nomeDoMes(antes)} ainda não foi escondido das telas. Esconda os meses do mais antigo para o mais novo.`   // proposta; Logan revisa (Passo 6)
 
+/** `parados` (ausente no banco antigo = 0): vídeos de canal em remoção ou com exportação aberta, que não ganham marca enquanto isso. Se são todos, não se manda esperar. */
+function fraseDaMarcaPendente(videos: number | null, parados: number): string {
+  const falta = 'Ainda há vídeo deste mês sem marca de idade.'
+  if (parados <= 0) return falta
+  const presos = `${parados === 1 ? '1 vídeo é' : `${milhar(parados)} vídeos são`} de canal em remoção ou com exportação aberta: conclua ou desfaça a remoção.`
+  return videos !== null && parados >= videos ? presos : `${falta} ${presos}`
+}
+
 export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
   switch (f.codigo) {
     case 'ainda_na_janela': { const d = ddmmaaaa(typeof f.pode_sair_em === 'string' ? f.pode_sair_em : null); return d === null ? `Ainda dentro dos ${ctx.janelaMeses} meses; a data em que pode sair não foi medida.` : `Ainda dentro dos ${ctx.janelaMeses} meses: pode sair em ${d}.` }
@@ -77,8 +85,8 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }
       : 'O último teste de recuperação deste tipo de dado não bateu. Refaça o teste antes de esconder.'
     case 'esquema_mudou': return 'A tabela mudou desde o último teste de recuperação. Refaça o teste antes de esconder.'
     case 'dia_nao_somado': return 'Ainda há dia de leitura de hora em hora sem a soma do dia. O mês sai depois da soma.'
-    case 'marca_pendente': return 'Ainda há vídeo deste mês sem a marca de 30 dias. O mês sai depois dela.'
-    case 'marcas_ausentes': return `Falta uma parte do banco que guarda as marcas de 30 dias; ${AVISE}.`
+    case 'marca_pendente': return fraseDaMarcaPendente(n(f.videos), n(f.parados) ?? 0)
+    case 'marcas_ausentes': return `Falta uma parte do banco que guarda as marcas de idade; ${AVISE}.`
     case 'expurgo_pendente': return 'Há vídeo apagado deste mês esperando sair do arquivo. O mês sai depois disso.'
     case 'sem_direito': return 'Só quem administra o site esconde um mês das telas.'
     case 'interruptor_desligado': return 'O automático está desligado.'

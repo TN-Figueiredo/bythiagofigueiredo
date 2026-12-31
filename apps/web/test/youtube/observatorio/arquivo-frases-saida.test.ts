@@ -25,6 +25,16 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
       expect(semCodigo, codigo).not.toContain('_')
     }
   })
+  it('marca_pendente: parados 0, 1, vários, ausente e parte parada', () => {
+    const t = (extra: Record<string, unknown>) => fraseDaFalta({ codigo: 'marca_pendente', ...extra }, { mes: MES, janelaMeses: 6 })
+    const FALTA = 'Ainda há vídeo deste mês sem marca de idade.'
+    expect(t({ videos: 4, parados: 0 })).toBe(FALTA)
+    expect(t({ videos: 4 })).toBe(FALTA)
+    expect(t({ videos: 1, parados: 1 })).toBe('1 vídeo é de canal em remoção ou com exportação aberta: conclua ou desfaça a remoção.')
+    expect(t({ videos: 1234, parados: 1234 })).toBe('1.234 vídeos são de canal em remoção ou com exportação aberta: conclua ou desfaça a remoção.')
+    expect(t({ videos: 6, parados: 3 })).toBe(`${FALTA} 3 vídeos são de canal em remoção ou com exportação aberta: conclua ou desfaça a remoção.`)
+    expect(t({ videos: 6, parados: 1 })).toBe(`${FALTA} 1 vídeo é de canal em remoção ou com exportação aberta: conclua ou desfaça a remoção.`)
+  })
   it('restauracao_falhou: com o mês do ensaio e sem mês', () => {
     expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: '2027-01-01' }, { mes: MES, janelaMeses: 6 })).toBe('O teste de recuperação de janeiro de 2027 não bateu. Refaça o teste desse mês antes de esconder.')
     expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: null }, { mes: MES, janelaMeses: 6 })).toBe('O último teste de recuperação deste tipo de dado não bateu. Refaça o teste antes de esconder.')
