@@ -100,6 +100,7 @@ export const LEITORES_NAS_MIGRATIONS: readonly LeitorNaMigration[] = [
   { arquivo: '20261029000002_manutencao_m9_expurgo.sql', funcoes: ['obs_archive_item_capture'], trata: 'inclui_e_rotula', motivo: 'expurgo enxuto (M9): a captura lê archive_frozen_at só para achar o toco do mês e bloquear o alvo até a M10b (D-M9-14); as injeções em competitor_*_purge apagam pela E9, sem leitura nova' },
   { arquivo: '20261126000001_a5_reter_leituras_shorts_que_sairam.sql', funcoes: [], trata: 'indiferente', motivo: 'retenção dos Shorts (A5, dono 26/11): update único em yt_watch_alvos que lê o vídeo só por is_short; sem função, sem leitura do toco' },
   { arquivo: '20261223000001_watch_prova_rodada_completa.sql', funcoes: ['yt_watch_prova'], trata: 'indiferente', motivo: 'redefine a prova da watch; só conta publicações de 30 dias (concorrentes_30d)' },
+  { arquivo: '20261231000001_observatorio_marcas_dez_idades.sql', funcoes: ['competitor_marks_apply', 'competitor_marks_health', 'competitor_marks_pending'], trata: 'indiferente', motivo: 'marcas em dez idades: redefine as três funções da E4; as marcas ficam online e o vídeo é lido só para achar a base da idade e o canal' },
 ]
 
 export const FUNCOES_VIVAS: readonly FuncaoViva[] = [
