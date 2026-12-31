@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
-import { garantirMg6, tenta, q1, escalar, criarSite, criarCanal, semearCena, exportarConferirConfirmar, type Cena as CenaE10 } from '../helpers/mg6'
+import { garantirMg6, guardaPorFolhas, tenta, q1, escalar, criarSite, criarCanal, semearCena, exportarConferirConfirmar, type Cena as CenaE10 } from '../helpers/mg6'
 import { decidirMarca, type PendenteDeMarca } from '@/lib/youtube/observatorio/medidas/m1'
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { FALTAS_DE_MARCA } from '@/lib/youtube/observatorio/medidas/tipos'
@@ -964,21 +964,30 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
     })
   })
 
-  /** Canal A da cena da E10 com uma marca gravada, exportado e conferido; depois o pending e o apply tentam outra idade dele. */
-  async function exportadoNaoCresce(c: CenaE10, comPedido: boolean): Promise<void> {
+  /** Canal A da cena da E10 com uma marca gravada (idade 1 de videoA2), depois pausado, exportado e conferido. */
+  async function exportadoComMarca(c: CenaE10) {
     const b = await q1(pg, `select (extract(epoch from published_at) * 1000)::float8 as t0 from public.competitor_videos where id = $1`, [c.videoA2])
     const base = b.t0 as number
     const baseExata = (await q1(pg, `select to_jsonb(published_at) #>> '{}' as t from public.competitor_videos where id = $1`, [c.videoA2])).t as string
     const par = (idade: number): Marca => ({ ...marca(c.videoA2, idade, base, base + idade * DAY - H, base + idade * DAY + H), base_at: baseExata })
+    const faltaDe = (idade: number): Falta => ({ ...falta(c.videoA2, idade, base), base_at: baseExata })
     const agora = async (): Promise<number> => Number(await escalar<string>(pg, `select (extract(epoch from clock_timestamp()) * 1000)::bigint`))
     expect((await aplicar([par(1)], [], await agora())).marcas).toBe(1)
     await exportarConferirConfirmar(pg, c, c.canalA, 'lote-a')
-    if (comPedido) await pedirRemocao(c.canalA)
     const marcas = (): Promise<number> => linhas('competitor_video_marks', c.videoA2).then(x => x.length)
+    return { par, faltaDe, agora, marcas }
+  }
+
+  /** Depois do export o pending, o health e o apply não podem mexer no canal; o purge tem de passar. */
+  async function exportadoNaoCresce(c: CenaE10, comPedido: boolean): Promise<void> {
+    const { par, faltaDe, agora, marcas } = await exportadoComMarca(c)
+    if (comPedido) await pedirRemocao(c.canalA)
     expect(paresDe(await pendentes(await agora(), 1, 2000), c.videoA2)).toEqual([])
-    const r = await aplicar([par(7)], [{ ...falta(c.videoA2, 3, base), base_at: baseExata }], await agora())
+    expect(await atrasadasDe(c.videoA2, await agora())).toBe(0)
+    const r = await aplicar([par(7)], [faltaDe(3)], await agora())
     expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([0, 1, 0, 1])
     expect(await marcas()).toBe(1)
+    await guardaPorFolhas(pg) // o garantirMg6 reaplica a remoção sem a declaração da M3b
     const rem = (await q1(pg, `select public.competitor_channel_remove_archived($1, $2, $3) as r`, [c.site, c.canalA, c.admin])).r as { status: string }
     expect(rem.status).toBe('removido')
   }
@@ -989,6 +998,62 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
 
   it('export pela linha de comando, sem pedido de remoção: a contagem de marcas não muda e o purge passa', async () => {
     await dentro(async () => { await exportadoNaoCresce(await semearCena(pg), false) })
+  })
+
+  it('lote de export fechado: o canal pausado volta ao pending, ao health e ao apply', async () => {
+    await dentro(async () => {
+      const c = await semearCena(pg)
+      const { par, faltaDe, agora, marcas } = await exportadoComMarca(c)
+      const lote = await pg.query(`update public.obs_archive_batches set closed_at = now(), closed_reason = 'despausado' where channel_ref = $1 and deleted_at is null`, [c.canalA])
+      expect(lote.rowCount).toBeGreaterThanOrEqual(1)
+      expect(idadesDe(await pendentes(await agora(), 1, 2000), c.videoA2)).toEqual([2, 3, 5, 7, 14])
+      expect(await atrasadasDe(c.videoA2, await agora())).toBeGreaterThan(0)
+      const r = await aplicar([par(7)], [faltaDe(3)], await agora())
+      expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([1, 0, 1, 0])
+      expect(await marcas()).toBe(2)
+    })
+  })
+
+  /** Só dentro da transação desfeita: vídeo de outra origem no banco não disputa o primeiro lugar da fila. */
+  const soOsMeus = async (): Promise<void> => { await pg.query(`update public.competitor_videos set published_at = null`) }
+
+  it('ordem da fila, limite 1: o decidível novo vem antes do antigo que só aguarda', async () => {
+    await dentro(async () => {
+      await soOsMeus()
+      const c = await cena()
+      const agora = ANCORA + 12 * DAY
+      const baseVelha = agora - 90 * DAY - 2 * H
+      const velho = await video(c, { publicado: baseVelha })
+      await aplicar([], IDADES.filter(i => i !== 90).map(i => falta(velho, i, baseVelha, 'sem_leitura')), agora)
+      const novo = await video(c, { publicado: agora - 3 * DAY })
+      const p = await pendentes(agora, 1, 1)
+      expect(p.total_pendentes - p.total_decidiveis).toBe(2) // aguardam o antigo (idade 90) e o novo (idade 2)
+      expect(p.itens.map(i => [i.video_id, i.age_days])).toEqual([[novo, 1]])
+    })
+  })
+
+  it('ordem da fila, limite 1: entre dois decidíveis o mais antigo vem primeiro', async () => {
+    await dentro(async () => {
+      await soOsMeus()
+      const c = await cena()
+      const agora = ANCORA + 12 * DAY
+      await video(c, { publicado: agora - 10 * DAY })
+      const antigo = await video(c, { publicado: agora - 12 * DAY })
+      const p = await pendentes(agora, 1, 1)
+      expect(p.itens.map(i => [i.video_id, i.age_days])).toEqual([[antigo, 1]])
+    })
+  })
+
+  it('série semanal: o motivo da idade 60 só entra 192 h + 1 h depois do alvo', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const v = await video(c)
+      const limite = ANCORA + 60 * DAY + 193 * H
+      const antes = await aplicar([], [falta(v, 60, ANCORA, 'leituras_distantes')], limite - 60_000)
+      expect([antes.faltas, antes.faltas_recusadas]).toEqual([0, 1])
+      const no = await aplicar([], [falta(v, 60, ANCORA, 'leituras_distantes')], limite)
+      expect([no.faltas, no.faltas_recusadas]).toEqual([1, 0])
+    })
   })
 
   it('ordem da fila: com limite 2, o decidível antigo vem antes dos 2 mais novos que só aguardam', async () => {
