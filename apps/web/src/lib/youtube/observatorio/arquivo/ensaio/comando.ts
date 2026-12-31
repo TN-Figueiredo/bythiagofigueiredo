@@ -52,6 +52,8 @@ const MUDANDO = 'o registro está no meio de uma mudança'
 
 class Recusa extends Error {}
 const recusar = (frase: string): never => { throw new Recusa(frase) }
+/** O registro se contradiz: não é uma mudança em andamento, e esperar não resolve. */
+const naoFecha = (motivo: string): never => recusar(`o registro da cópia não fecha: ${motivo}. Nada foi gravado; avise o Claude.`)
 
 interface Unidade { id: string; tabela: string; canal: string; versao: number; linhas: string; soma: string | null; hash: string; fp: string; partes: number }
 interface Arquivo extends ArquivoRemoto {
@@ -105,7 +107,13 @@ async function lerRegistro(sql: ClienteSql, site: string, classe: string, mes: s
   for (const u of unidades) {
     const dela = listados.filter(f => f.tabela === u.tabela && f.canal === u.canal)
     if (dela.length === 0 || dela.some(f => f.versao !== u.versao || f.id.split(':')[1] !== u.id)) recusar(MUDANDO)
+    if (dela.length !== u.partes) naoFecha(`${u.tabela}, canal ${u.canal} tem ${dela.length} arquivos e o registro diz ${u.partes}`)
   }
+  // o inverso: arquivo de tabela sem unidade esperada receberia `ok` só pelo sha, sem carga. O de canal removido é o previsto.
+  const sobra = listados.find(f => f.tabela !== null
+    && !unidades.some(u => u.tabela === f.tabela && u.canal === f.canal)
+    && !puladas.some(p => p.tabela === f.tabela && p.canal === f.canal && p.motivo === 'canal_removido'))
+  if (sobra) naoFecha(`há arquivo sem unidade correspondente (${sobra.caminho})`)
   const semRecibo = listados.find(f => !f.recebido)
   if (semRecibo) recusar(`o site ainda não registrou o recebimento de ${semRecibo.caminho}`)
 
@@ -236,6 +244,8 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
   const ruim = (f: Arquivo, r: 'divergente' | 'ausente', frase: string): void => {
     if (resultado.has(f.id)) return
     resultado.set(f.id, r)
+    // com a chave errada, o que não autentica não está provado estragado: a frase da chave já o cobre
+    if (chaveNaoAutentica && estado.get(f.id) === 'naoAutentica') return
     problemas.push(`${frase}: ${f.caminho}`)
   }
   for (const f of arquivos) {
@@ -264,9 +274,6 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
       fps.set(t.tabela, banco.schemaFp())
       for (const u of unidades.filter(x => x.tabela === t.tabela)) {
         const dela = arquivos.filter(f => f.tabela === u.tabela && f.canal === u.canal)
-        if (dela.length !== u.partes) {
-          for (const f of dela) ruim(f, 'ausente', `o registro tem ${u.partes} parte(s) e lista ${dela.length}`)
-        }
         const partes: ArquivoLido[] = []
         for (const f of dela) {
           const b = bytes.get(f.id)
@@ -306,7 +313,7 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
     chaveNaoAutentica,
     manifestSha,
     puladas,
-    // os ausentes não dependem da senha: a frase da chave vem na frente, sem apagar a lista
+    // os ausentes não dependem da senha: a frase da chave vem na frente, sem apagar essa lista
     problemas: chaveNaoAutentica ? ['nenhum arquivo autentica: confira a senha e o sal do cofre', ...problemas] : problemas,
   }
 }

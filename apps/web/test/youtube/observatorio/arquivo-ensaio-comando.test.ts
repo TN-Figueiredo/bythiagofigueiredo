@@ -186,7 +186,7 @@ describe('ensaio: o lote que bate', { timeout: 120_000 }, () => {
     expect(consultas.filter(q => q.includes('obs_archive_b2_file_info'))).toHaveLength(1)
   })
 
-  it('unidade em duas partes: confere junta; com uma parte a menos no registro é ausente', async () => {
+  it('unidade em duas partes: confere junta; com partes a menos ou a mais que o registro diz, recusa', async () => {
     const linhas = [linhaDe('competitor_video_daily', V1, '1', '05'), linhaDe('competitor_video_daily', V1, '2', '06')]
     const c = await cenario({ competitor_video_daily: { registro: linhas } })
     const uid = c.daily.id.slice(2)
@@ -200,9 +200,15 @@ describe('ensaio: o lote que bate', { timeout: 120_000 }, () => {
     }
     expect(diffs(await rodar())).toEqual([0, 0])
     await prod.query(`delete from public.obs_archive_unit_parts where unit_id = $1 and part = 2`, [uid])
-    const r = await rodar()
-    expect(item(r, `p:${uid}:01`)).toBe('ausente')
-    expect(diffs(r)).toEqual([2, 1])
+    const naoFecha = (n: number, m: number) =>
+      `o registro da cópia não fecha: competitor_video_daily, canal ${CANAL} tem ${n} arquivos e o registro diz ${m}. Nada foi gravado; avise o Claude.`
+    expect(frase(await rodar())).toBe(naoFecha(1, 2))
+    expect(ordem).not.toContain('baixar')
+    await prod.query(
+      `insert into public.obs_archive_unit_parts (unit_id, part, sha256_bytes, csv_sha256, file_bytes, row_count, row_offset, received_at)
+       select $1, n, $2, $2, 1, 1, n - 1, now() - interval '72 hours' from generate_series(2, 3) n`, [uid, sha('x')])
+    expect(frase(await rodar())).toBe(naoFecha(3, 2))
+    expect(ordem).not.toContain('baixar')
   })
 })
 
@@ -277,6 +283,7 @@ describe('ensaio: diferença vira vermelho', { timeout: 120_000 }, () => {
       const r = await rodar({ falhar: a => (a.id === c.daily.id ? falha : null) })
       expect(item(r, c.daily.id), falha).toBe('divergente')
       expect(veredito(r).chaveNaoAutentica).toBe(false)
+      expect(veredito(r).problemas, falha).toEqual([`arquivo estragado: ${c.daily.caminho}`])
     }
   })
 
@@ -289,16 +296,13 @@ describe('ensaio: diferença vira vermelho', { timeout: 120_000 }, () => {
     expect(r.tabelas.map(t => [t.diff, t.schemaFp.length])).toEqual([[2, 64], [1, 64]])
   })
 
-  it('chave errada com ausentes: sem itens, e os ausentes continuam nomeados depois da frase da chave', async () => {
+  it('chave errada com ausentes: sem itens, só os ausentes nomeados depois da frase da chave', async () => {
     const c = await cenario()
     b2.delete(c.early.caminho)
     const r = veredito(await rodar({ falhar: a => (a.id === c.early.id ? null : 'naoAutentica') }))
     expect(r.chaveNaoAutentica).toBe(true)
     expect(r.itens).toEqual([])
-    expect(r.problemas[0]).toBe('nenhum arquivo autentica: confira a senha e o sal do cofre')
-    expect(r.problemas).toContain(`arquivo ausente: ${c.early.caminho}`)
-    expect(r.problemas).toContain(`arquivo estragado: ${c.daily.caminho}`)
-    expect(r.problemas).toHaveLength(7)
+    expect(r.problemas).toEqual(['nenhum arquivo autentica: confira a senha e o sal do cofre', `arquivo ausente: ${c.early.caminho}`])
   })
 
   it('sem `ok`, mas com um estragado: não é a chave; os itens saem', async () => {
@@ -306,6 +310,8 @@ describe('ensaio: diferença vira vermelho', { timeout: 120_000 }, () => {
     const r = veredito(await rodar({ falhar: a => (a.id === c.daily.id ? 'estragados' : 'naoAutentica') }))
     expect(r.chaveNaoAutentica).toBe(false)
     expect(r.itens.map(i => i.resultado)).toEqual(Array(6).fill('divergente'))
+    expect(r.problemas).toHaveLength(6)
+    expect(r.problemas.every(p => p.startsWith('arquivo estragado: '))).toBe(true)
   })
 
   it('todos ausentes: vermelho em tudo, com item `ausente` por arquivo', async () => {
@@ -361,6 +367,22 @@ describe('ensaio: o que falta vira recusa', { timeout: 120_000 }, () => {
       select site_id, class, table_name, channel_ref, month, 2, row_count, hash_conteudo, schema_fp, sha256_bytes
         from public.obs_archive_units where table_name = 'competitor_video_daily'`)
     await semDownload(/meio de uma mudança/)
+  })
+
+  it('arquivo listado de uma versão que o registro já trocou por uma vazia: o registro não fecha', async () => {
+    const c = await cenario()
+    await mudar(`insert into public.obs_archive_units (site_id, class, table_name, channel_ref, month, version, row_count, hash_conteudo, schema_fp, sha256_bytes)
+      select site_id, class, table_name, channel_ref, month, 2, 0, hash_conteudo, schema_fp, null
+        from public.obs_archive_units where table_name = 'competitor_video_early'`)
+    await semDownload(`o registro da cópia não fecha: há arquivo sem unidade correspondente (${c.early.caminho}). Nada foi gravado; avise o Claude.`)
+  })
+
+  it('arquivo listado de unidade cuja versão corrente se perdeu: só o canal removido é sobra prevista', async () => {
+    const c = await cenario()
+    await mudar(`insert into public.obs_archive_units (site_id, class, table_name, channel_ref, month, version, row_count, hash_conteudo, schema_fp, sha256_bytes, lost_at, lost_by, lost_reason)
+      select site_id, class, table_name, channel_ref, month, 2, row_count, hash_conteudo, schema_fp, sha256_bytes, now(), 'teste', 'nunca_recebida'
+        from public.obs_archive_units where table_name = 'competitor_video_early'`)
+    await semDownload(`há arquivo sem unidade correspondente (${c.early.caminho})`)
   })
 
   it('exp_sha ausente', async () => {
