@@ -157,7 +157,7 @@ export function conferenciasE6P4(aplicada: string | null): Conferencia[] {
   const e = (id: string, mais: number, onde: string, feitaEm: string | null = null): Conferencia => ({ id: `e6-p4-${id}`, etapa: 'E6', data: somaDias(aplicada, mais), responsavel: 'agente', onde: `${PLANO_P4} (seção 7 e seção 11); anotar o resultado em .superpowers/sdd/a5-e6-p4/progress.md: ${onde}`, feitaEm: aplicada === '2026-12-30' ? feitaEm : null })
   return [
     e('d0', 0, 'D: AP e VP1 a VP4 no ledger; o CSV do backup com `sha256`', '2026-12-30'),
-    e('d1', 1, 'D + 1: o cron rodou sem nota do diário; V6 do plano P3 (K4, K5, K8)'),
+    e('d1', 1, 'D + 1: o cron rodou sem nota do diário; V6 do plano P3 (K4, K5, K8)', '2026-12-31'),
     e('d7', 7, 'D + 7: diário menor que 2 MB; o teste do item 191 verde na CI'),
   ]
 }
