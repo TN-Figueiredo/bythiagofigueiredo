@@ -48,7 +48,7 @@ export async function encaixarSaida(modelo: ModeloPagina, c: CtxEncaixe): Promis
     // descartado: sem bloco; online que não é o mais antigo da SUA tabela: sem botão (nunca bloco vazio)
     const com = saidasDe(l).filter(s => s.fora === 'destacado' || (s.fora === 'online' && estados.has(chaveDoEstado(s.tabela, l.mes!))))
     if (com.length === 0) return l
-    const peca = (s: Saida, nome?: string) => createElement(PecaTirarMes, { key: s.tabela, ...(nome ? { nome } : {}), simulacoesExigidas: SIMULACOES_PARA_LIGAR, tabela: s.tabela, mes: l.mes!, estado: estados.get(chaveDoEstado(s.tabela, l.mes!)) ?? null, hojeSP, pctDoBanco: null, ehAdmin: c.ehAdmin, esperaDias: l.esperaDias ?? null, contado: null, acoes: ACOES, soBloco: true })
+    const peca = (s: Saida, nome?: string) => createElement(PecaTirarMes, { key: s.tabela, ...(nome ? { nome } : {}), simulacoesExigidas: SIMULACOES_PARA_LIGAR, tabela: s.tabela, mes: l.mes!, estado: estados.get(chaveDoEstado(s.tabela, l.mes!)) ?? null, hojeSP, pctDoBanco: null, ehAdmin: c.ehAdmin, esperaDias: l.esperaDias ?? null, contado: null, travado: l.travaApagar, acoes: ACOES, soBloco: true })
     // uma tabela só (horária, ensaio, M5 antiga): a peça direta. A série tem duas: cada bloco leva o nome e o código da sua tabela (decisão do dono, 28/10)
     if (!l.saidas || l.saidas.length < 2) return { ...l, acoes: peca(com[0]!) }
     return { ...l, acoes: createElement(Fragment, null, ...com.map(s => peca(s, NOME_DA_TABELA[s.tabela]))) }

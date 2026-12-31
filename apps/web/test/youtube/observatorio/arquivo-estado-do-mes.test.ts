@@ -108,7 +108,7 @@ describe('L103: ensaio de recuperação que não bateu', () => {
 })
 
 describe('L103: mês fora das telas com ensaio que não bateu', () => {
-  const FRASE = 'Refaça o teste de recuperação: o último não bateu'
+  const FRASE = 'Refaça o teste de recuperação: o último não bateu. Até lá não dá para apagar do banco, remover canal nem apagar vídeo; Mostrar de novo continua valendo.'
   type Muda = { meses_vermelhos?: string[]; diff_rows?: number }
   const linha = (destacadoHa: number, muda: (mes: string) => Muda = () => ({})) => {
     const mes = mesCom({ destacadoHa })
@@ -121,13 +121,14 @@ describe('L103: mês fora das telas com ensaio que não bateu', () => {
   const IDADES: [number, string][] = [[0, 'Saiu das telas em'], [wait, 'Pronto para apagar do banco'], [20, 'Saiu das telas há 20 dias']]
   it.each(IDADES)('destacado há %i dias com o mês na lista: âmbar, triângulo', (ha) => {
     const l = linha(ha, mes => ({ meses_vermelhos: [mes] }))
-    expect(l).toMatchObject({ frase: FRASE, gravidade: 'ambar' })
+    expect(l).toMatchObject({ frase: FRASE, gravidade: 'ambar', travaApagar: true })
     expect(l.regua.map(e => e.forma)).toEqual(['visto', 'triangulo'])
   })
   it.each(IDADES)('destacado há %i dias com outro mês na lista: fica como antes', (ha, comeco) => {
     const l = linha(ha, () => ({ meses_vermelhos: ['2026-10-01'] }))
     expect(l.frase.startsWith(comeco)).toBe(true)
     expect(l).toEqual(linha(ha))
+    expect(l.travaApagar).toBeUndefined()
   })
   it('destacado com diff_rows > 0 também acusa', () => { expect(linha(wait, () => ({ diff_rows: 1 })).frase).toBe(FRASE) })
 })

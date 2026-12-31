@@ -26,6 +26,8 @@ type Props = {
   /** O que foi contado AGORA no banco, quando o dado existir. O `exit_check` só confere os portões e não conta canais nem registros: sem a contagem, "não medido" (nunca 0). A conferência com números é "Ver o que sairia". */
   contado?: { canais: number | null; registros: number | null } | null
   acoes: AcoesDaSaida
+  /** L103: o ensaio de restauração do mês não bateu; apagar fica desligado. */
+  travado?: boolean
   /** Só o bloco de ação, sem a frase da linha (a M5 já a escreve; Tarefa 12b). */
   soBloco?: boolean
   /** Quantas simulações a classe exige antes do automático (a peça 4 as conta). Nulo: a frase não cita o número. */
@@ -81,7 +83,7 @@ function Acao({ rotulo, efeito, off = false, pesado = false, onClick, info, refB
   )
 }
 
-export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null }: Props): ReactElement {
+export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null, travado = false }: Props): ReactElement {
   const [fase, setFase] = useState<Fase | null>(null)
   const [dialogo, setDialogo] = useState<'tirar' | 'liberar' | null>(null)
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -131,7 +133,8 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
 
   if (e.estado === 'destacado') {
     const s = estadoDaLinha(e, hojeSP)
-    const pode = s !== 'T7'
+    const pode = s !== 'T7' && !travado
+    const depois = travado ? 'depois de refazer o teste de recuperação' : null
     const data = ddmmaaaa(e.liberar_a_partir)
     const desde = ddmmaaaa(e.destacado_em)
     return moldura(true, (
@@ -139,13 +142,13 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
         {soBloco ? null : <p>{fraseDaLinhaDestacada(e, hojeSP, pctDoBanco)}</p>}
         <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: 'pontilhado' }]} />
         <p className="arq-aviso"><b aria-hidden="true">▲</b><span><b>Escondido, ainda não apagado{desde ? ` (desde ${desde})` : ''}.</b> Enquanto não apagar do banco, {TRAVA}</span></p>
-        <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
+        <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
         {ehAdmin ? (
           <div className="arq-ac2">
             <Acao rotulo="Mostrar de novo" refBtn={btnSair} efeito={`${C} volta às telas. Nada se perde.`}
               onClick={() => { origem.current = btnSair.current; void rodar('trazer', 'trazendo', acoes.trazer) }} />
             <Acao rotulo="Apagar do banco" pesado off={!pode || ocupado} refBtn={btnApagar}
-              efeito={pode ? `Apaga ${mesNome} do banco do site e libera espaço. Não volta pelo site; a cópia fica no NAS e no B2.` : `Apaga do banco do site e libera espaço. ${data ? `Disponível a partir de ${data}.` : 'A data em que fica disponível não foi medida.'} Não volta pelo site; a cópia fica no NAS e no B2.`}
+              efeito={pode ? `Apaga ${mesNome} do banco do site e libera espaço. Não volta pelo site; a cópia fica no NAS e no B2.` : `Apaga do banco do site e libera espaço. ${depois ? `Disponível ${depois}.` : data ? `Disponível a partir de ${data}.` : 'A data em que fica disponível não foi medida.'} Não volta pelo site; a cópia fica no NAS e no B2.`}
               info={<InfoDica titulo="Como recuperar um mês apagado" paragrafos={['O mês apagado continua na cópia do NAS e do B2. Não há botão no site: a restauração é manual, com o comando de recuperação.']} />}
               onClick={() => { origem.current = btnApagar.current; setDialogo('liberar') }} />
           </div>

@@ -20,6 +20,8 @@ export interface LinhaDoMes {
   chave: string; mesNome: string; regua: Etapa[]; frase: string; secundaria: string | null; gravidade: Gravidade; sobeAoTopo: boolean
   /** O que fazer, em poucas palavras, para a linha vermelha (entra no link da frase do topo). */
   acao?: string | null
+  /** L103: o ensaio de restauração deste mês não bateu; "Apagar do banco" fica desligado (o portão recusaria). */
+  travaApagar?: boolean
   /** O texto do ⓘ "Por que se espera" (A3, Logan r1). */
   info?: string | null
   /** O encaixe da M6: o botão (Esconder das telas, Apagar do banco, Mostrar de novo) entra aqui; a M5 nunca o preenche. */
@@ -71,7 +73,7 @@ const NOMES5: readonly (readonly [string, string])[] = [['No NAS', 'No NAS'], ['
 const r5 = (f: Forma[]): Etapa[] => NOMES5.map(([rotulo, curto], i) => ({ rotulo, curto, forma: f[i] ?? 'pontilhado' }))
 const r2 = (a: Forma, b: Forma): Etapa[] => [{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: a }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: b }]
 const rArq = (problema?: Forma): Etapa[] => [{ rotulo: 'No arquivo', curto: 'Arquivo', forma: 'arquivo' }, ...(problema ? [{ rotulo: 'Verificação', curto: 'Verif.', forma: problema }] : [])]
-interface Res { frase: string; secundaria?: string | null; acao?: string; info?: string; gravidade: Gravidade; regua: Etapa[]; grupo: 0 | 1 | 2 | 3 | 4 }
+interface Res { travaApagar?: boolean; frase: string; secundaria?: string | null; acao?: string; info?: string; gravidade: Gravidade; regua: Etapa[]; grupo: 0 | 1 | 2 | 3 | 4 }
 const neutro = (frase: string, f: Forma[] = []): Res => ({ frase, gravidade: 'nenhuma', regua: r5(f), grupo: 3 })
 
 // ---------- juntar as tabelas de uma classe num mês ----------
@@ -131,7 +133,7 @@ function mesDestacado(c: Ctx, r: LinhaMesLida, recs: Rec[], cl: Classe): Res {
     const dd = dias >= 14
     return { frase: `A cópia de ${mes} precisa ser refeita (${motivos.join(' e ')}), e para isso o mês tem de voltar ao banco. Use Mostrar de novo.`, acao: 'Mostrar de novo', gravidade: dd ? 'vermelho' : 'ambar', regua: r2(dd ? 'octogono' : 'triangulo', 'pontilhado'), grupo: 0 }
   }
-  if (ensaioNaoBateu(recs, r.month)) return { frase: FRASE_ENSAIO_NAO_BATEU, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 } // L103
+  if (ensaioNaoBateu(recs, r.month)) return { frase: FRASE_ENSAIO_NAO_BATEU + '. Até lá não dá para apagar do banco, remover canal nem apagar vídeo; Mostrar de novo continua valendo.', travaApagar: true, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 } // L103
   if (dias > 14) { // m8b
     return { frase: `Saiu das telas há ${nDias(dias)} e ainda não foi apagado do banco. Enquanto isso não dá para remover canal nem apagar vídeo. Use Apagar do banco ou Mostrar de novo.`, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 }
   }
@@ -406,7 +408,7 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean }): Mode
         chave: `${tipo}:${mes}`, mesNome: nomeDoMes(mes), regua: res.regua, frase: res.frase, secundaria, gravidade: res.gravidade,
         tabela: TABELA_DA_SAIDA_DO_TIPO[tipo], mes, fora: foraDe(r), esperaDias: cl.wait,
         saidas: TABELAS_DA_SAIDA_DO_TIPO[tipo].flatMap(t => { const x = rows.find(y => y.table_name === t); return x ? [{ tabela: t, fora: foraDe(x) }] : [] }),
-        sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}),
+        sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}), ...(res.travaApagar ? { travaApagar: true } : {}),
       }
       return { linha, grupo: res.grupo, mes, online, verificadoEm: r.dropped_at ? tms(r.nas_attested_at) : null }
     })

@@ -62,6 +62,13 @@ describe('encaixarSaida (D-M5-14)', () => {
     const out = await encaixarSaida(m, { sb: client, site: 's', por: 'u', ehAdmin: true })
     expect(out.tipos[0]!.linhas[0]!.frase).toBe('FRASE DA M5'); expect(out.tipos[0]!.linhas[0]!.acoes).toBeTruthy()
   })
+  it('L103: travaApagar da linha chega à peça como travado; sem ele, não trava', async () => {
+    const { client } = sb()
+    const m = modelo(); m.tipos[0]!.linhas[0] = { ...m.tipos[0]!.linhas[0]!, fora: 'destacado', travaApagar: true }
+    const com = await encaixarSaida(m, { sb: client, site: 's', por: 'u', ehAdmin: true })
+    expect(propsDe(com.tipos[0]!.linhas[0]!)).toMatchObject({ travado: true })
+    expect((propsDe(com.tipos[1]!.linhas[0]!) as { travado?: boolean }).travado).toBeFalsy()
+  })
   it('mês descartado e linha sem tabela/mes (M5 antiga) não ganham ação; modelo sem hojeSP volta igual', async () => {
     const { rpc, client } = sb()
     const m = modelo([linha('competitor_video_daily', '2026-01-01', 'descartado'), { chave: 'x', mesNome: 'x', regua: [], frase: 'x', secundaria: null, gravidade: 'nenhuma', sobeAoTopo: false }])

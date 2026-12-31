@@ -167,6 +167,19 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     expect(screen.getByRole('button', { name: 'Mostrar de novo' }).closest('.arq-acao')!.querySelector('.dica-i')).toBeNull()
     expect(apagar.className).not.toContain('pesado')   // desabilitado: mudo, sem peso
   })
+  it.each([true, false])('L103: espera cumprida, travado=%s decide o "Apagar do banco"; "Mostrar de novo" segue ligado', (travado) => {
+    const a = acoes()
+    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={DEST} travado={travado} acoes={a} />)
+    const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
+    const passo = screen.getByText(/Passo 2 de 2:/).parentElement!.textContent
+    expect(apagar.getAttribute('aria-disabled')).toBe(travado ? 'true' : null)
+    expect(passo).toContain(travado ? 'apagar do banco, depois de refazer o teste de recuperação.' : 'apagar do banco, já disponível.')
+    expect(efeitoDe(apagar).includes('depois de refazer o teste de recuperação')).toBe(travado)
+    fireEvent.click(apagar)
+    expect(screen.queryByRole('dialog') === null).toBe(travado)
+    const voltar = screen.getByRole('button', { name: 'Mostrar de novo' })
+    expect(voltar.getAttribute('aria-disabled')).toBeNull()
+  })
   it('foco volta ao botão que abriu o diálogo ao cancelar (botão e Esc)', () => {
     render(<PecaTirarMes {...props} estado={ONLINE} acoes={acoes()} />)
     const b = screen.getByRole('button', { name: 'Esconder das telas' })
