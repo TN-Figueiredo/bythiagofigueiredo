@@ -35,7 +35,7 @@ function fraseDoMotivo(motivo: MotivoNaoMedido, idade: Idade, m: Extract<Medida<
   switch (motivo) {
     case 'leitura_comecou_depois': return { curta: `antes de ${dm(INICIO_DAS_MARCAS)}`, longa: `a contagem diária começou em ${dm(INICIO_DAS_MARCAS)}` }
     case 'descoberto_tarde': return { curta: 'descoberto tarde', longa: 'descobrimos o vídeo mais de 24 horas depois de publicado' }
-    case 'leituras_distantes': return { curta: 'leituras distantes', longa: 'não há leituras a menos de 36 horas uma da outra em volta desta idade' }
+    case 'leituras_distantes': return { curta: 'sem leitura por perto', longa: 'não há leituras a menos de 36 horas uma da outra em volta desta idade' }
     case 'fecha_em':
       return m.fechaEm
         ? { curta: `fecha em ${dm(m.fechaEm)}`, longa: `o vídeo ainda não tem ${idade} dias; a medida fecha em ${dm(m.fechaEm)}` }
