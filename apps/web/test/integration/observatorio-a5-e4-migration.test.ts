@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * A5 · E4 (Tarefa 9): a MG4 (marcas de idade 1, 7 e 30 dias e o registro do que não pôde ser medido) e as três funções dela,
- * contra Postgres de verdade. Banco: SÓ o `bythiago_int`. Rodar com:
+ * A5 · E4 (Tarefa 9): a MG4 (marcas de views por idade e o registro do que não pôde ser medido) e as três funções dela,
+ * contra Postgres de verdade, já com a migration A da L105 (dez idades, limite semanal e canal pausado) aplicada por cima. Banco: SÓ o `bythiago_int`. Rodar com:
  *   HAS_LOCAL_DB=1 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54422/postgres \
  *   npx vitest run test/integration/observatorio-a5-e4-migration.test.ts --no-file-parallelism
  *
@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
-import { garantirMg6, tenta, q1, escalar, criarSite, criarCanal } from '../helpers/mg6'
+import { garantirMg6, tenta, q1, escalar, criarSite, criarCanal, semearCena, exportarConferirConfirmar, type Cena as CenaE10 } from '../helpers/mg6'
 import { decidirMarca, type PendenteDeMarca } from '@/lib/youtube/observatorio/medidas/m1'
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { FALTAS_DE_MARCA } from '@/lib/youtube/observatorio/medidas/tipos'
@@ -28,6 +28,11 @@ import { apagarCanais } from '../helpers/limpa-cena'
 const PG_URL = dbUrlDoTeste()
 export const MG4_FIXTURE = fileURLToPath(new URL('../fixtures/sql/a5-e4-mg4.sql', import.meta.url))
 const MG4_SQL = (): string => readFileSync(process.env.E4_MG4_ARQUIVO && process.env.E4_MG4_ARQUIVO.length > 0 ? process.env.E4_MG4_ARQUIVO : MG4_FIXTURE, 'utf8')
+
+/** L105, migration A: aplicada por cima do ensaio da MG4 (que recria as três funções antigas). `E4_A_ARQUIVO` aponta uma cópia mutada. */
+const A_ARQUIVO = fileURLToPath(new URL('../../../../supabase/migrations/20261231000001_observatorio_marcas_dez_idades.sql', import.meta.url))
+const A_SQL = (): string => readFileSync(process.env.E4_A_ARQUIVO && process.env.E4_A_ARQUIVO.length > 0 ? process.env.E4_A_ARQUIVO : A_ARQUIVO, 'utf8')
+const IDADES = [1, 2, 3, 5, 7, 14, 21, 30, 60, 90]
 
 const H = 36e5
 const DAY = 24 * H
@@ -40,8 +45,8 @@ const LEVES = `${G1}, ${G}`
 
 const dormir = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
-interface Item { video_id: string; site_id: string; age_days: number; base_at: string; target_at: string; discovered_at: string | null; series_tier: string | null; prev_reason: string | null; missing_since: string | null; first_reading_at: string | null; last_reading_at: string | null; gap_crossed_pause: boolean; readings: Array<{ t: string; views: number; likes: number | null; comments: number | null }> }
-interface Pending { total_pendentes: number; pares_em_pausa: number; itens: Item[] }
+interface Item { video_id: string; site_id: string; age_days: number; base_at: string; target_at: string; discovered_at: string | null; series_tier: string | null; prev_reason: string | null; missing_since: string | null; first_reading_at: string | null; last_reading_at: string | null; gap_crossed_pause: boolean; pause_near_target: boolean; readings: Array<{ t: string; views: number; likes: number | null; comments: number | null }> }
+interface Pending { total_pendentes: number; total_decidiveis: number; pares_em_pausa: number; itens: Item[] }
 
 describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função (banco local, ensaio dentro de transação desfeita)', () => {
   let pg: Client
@@ -55,13 +60,14 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
     await pg.end()
   })
 
-  /** `begin; MG6; MG4; fn; rollback`. Banco ocupado (55P03, 40P01): espera e repete até 3 vezes. */
+  /** `begin; MG6; MG4; A; fn; rollback`. Banco ocupado (55P03, 40P01): espera e repete até 3 vezes. */
   async function dentro<T>(fn: () => Promise<T>): Promise<T> {
     for (let t = 0; ; t++) {
       await pg.query('begin')
       try {
         await garantirMg6(pg)
         await pg.query(MG4_SQL())
+        await pg.query(A_SQL())
         break
       } catch (e) {
         await pg.query('rollback')
@@ -157,7 +163,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
   })
 
   it('o ensaio se aplica duas vezes sem erro', async () => {
-    await dentro(async () => { await pg.query(MG4_SQL()) })
+    await dentro(async () => { await pg.query(MG4_SQL()); await pg.query(A_SQL()) })
   })
 
   // ───────────────────────── pendentes ─────────────────────────
@@ -169,8 +175,8 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       const antes = await video(c, { publicado: agora - 7 * DAY + 29 * 60_000 })
       const depois = await video(c, { publicado: agora - 7 * DAY - 31 * 60_000 })
       const p = await pendentes(agora)
-      expect(idadesDe(p, antes)).toEqual([1])
-      expect(idadesDe(p, depois)).toEqual([1, 7])
+      expect(idadesDe(p, antes)).toEqual([1, 2, 3, 5])
+      expect(idadesDe(p, depois)).toEqual([1, 2, 3, 5, 7])
     })
   })
 
@@ -240,10 +246,10 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       for (let k = 0; k < 3; k++) vs.push(await video(c, { publicado: ANCORA - k * H }))
       const p = await pendentes(ANCORA + 12 * DAY, 1, 2)
       expect(p.itens).toHaveLength(2)
-      // o total é do banco inteiro: nunca menor que os 9 pares (3 vídeos × 3 idades fechadas? só 1 e 7 fecham em 12 dias) deste teste
-      expect(p.total_pendentes).toBeGreaterThanOrEqual(6)
+      // o total é do banco inteiro: nunca menor que os 15 pares deste teste (3 vídeos × as idades 1, 2, 3, 5 e 7, fechadas em 12 dias)
+      expect(p.total_pendentes).toBeGreaterThanOrEqual(15)
       const todos = await pendentes(ANCORA + 12 * DAY, 1, 2000)
-      expect(todos.itens.filter(i => vs.includes(i.video_id))).toHaveLength(6)
+      expect(todos.itens.filter(i => vs.includes(i.video_id))).toHaveLength(15)
     })
   })
 
@@ -390,7 +396,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
     })
   })
 
-  it('gravar: motivo fora do catálogo e idade fora de 1, 7 e 30 lançam, e nada é gravado', async () => {
+  it('gravar: motivo fora do catálogo e idade fora das dez lançam, e nada é gravado', async () => {
     await dentro(async () => {
       const c = await cena()
       const v = await video(c)
@@ -398,7 +404,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       await pg.query('savepoint a')
       const t1 = await tenta(pg, `select public.competitor_marks_apply('[]'::jsonb, $1::jsonb, 1, $2, ${LEVES})`, [JSON.stringify([falta(v, 7, ANCORA, 'palpite')]), iso(agora)])
       await pg.query('rollback to savepoint a')
-      const t2 = await tenta(pg, `select public.competitor_marks_apply('[]'::jsonb, $1::jsonb, 1, $2, ${LEVES})`, [JSON.stringify([falta(v, 14, ANCORA)]), iso(ANCORA + 40 * DAY)])
+      const t2 = await tenta(pg, `select public.competitor_marks_apply('[]'::jsonb, $1::jsonb, 1, $2, ${LEVES})`, [JSON.stringify([falta(v, 4, ANCORA)]), iso(ANCORA + 40 * DAY)])
       await pg.query('rollback to savepoint a')
       expect(t1.ok).toBe(false)
       expect(t2.ok).toBe(false)
@@ -441,8 +447,8 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       const c = await cena()
       const v = await video(c, { publicado: ANCORA })
       const prazo = ANCORA + 7 * DAY + 36 * H + 48 * H
-      expect(await atrasadasDe(v, prazo - 60_000)).toBe(1) // só a idade 1 (a 7 ainda não)
-      expect(await atrasadasDe(v, prazo)).toBe(2)
+      expect(await atrasadasDe(v, prazo - 60_000)).toBe(4) // as idades 1, 2, 3 e 5 (a 7 ainda não)
+      expect(await atrasadasDe(v, prazo)).toBe(5)
     })
   })
 
@@ -452,7 +458,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       const { v, antes, depois } = await comMarcaPossivel(c)
       const agora = ANCORA + 30 * DAY
       const sem = await video(c, { publicado: null })
-      await aplicar([marca(v, 7, ANCORA, antes, depois), marca(v, 1, ANCORA, ANCORA + DAY - 2 * H, ANCORA + DAY + 2 * H)], [falta(v, 30, ANCORA + 0, 'leituras_distantes')], agora)
+      await aplicar([marca(v, 7, ANCORA, antes, depois), marca(v, 1, ANCORA, ANCORA + DAY - 2 * H, ANCORA + DAY + 2 * H)], [falta(v, 30, ANCORA + 0, 'leituras_distantes'), ...[2, 3, 5, 14, 21].map(i => falta(v, i, ANCORA, 'leituras_distantes'))], agora)
       void sem
       expect(await atrasadasDe(v, agora)).toBe(0)
       expect(await atrasadasDe(sem, agora)).toBe(0)
@@ -601,16 +607,16 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
   })
 
   // (revisão Phil 14/10, I2) contrato da E10: nenhuma tarefa grava linha de canal com a coleta pausada
-  it('gravar: canal pausado entre a leitura e a gravação é recusado e não cria linha; despausado, o mesmo envio entra', async () => {
+  it('gravar: canal pausado recusa alvo posterior à pausa e não cria linha; o anterior entra; despausado, o mesmo envio entra', async () => {
     await dentro(async () => {
       const c = await cena()
       const { v, antes, depois, agora } = await comMarcaPossivel(c)
       const w = await video(c)
-      await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(agora - H)])
-      const r = await aplicar([marca(v, 7, ANCORA, antes, depois, 731)], [falta(w, 7, ANCORA, 'leituras_distantes')], agora)
-      expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([0, 1, 0, 1])
+      await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(ANCORA + 5 * DAY)])
+      const r = await aplicar([marca(v, 7, ANCORA, antes, depois, 731)], [falta(w, 7, ANCORA, 'leituras_distantes'), falta(w, 3, ANCORA, 'leituras_distantes')], agora)
+      expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([0, 1, 1, 1])
       expect(await linhas('competitor_video_marks', v)).toHaveLength(0)
-      expect(await linhas('competitor_video_mark_misses', w)).toHaveLength(0)
+      expect((await linhas('competitor_video_mark_misses', w)).map(x => x.age_days)).toEqual([3])
       await pg.query(`update public.competitor_channels set collection_paused_at = null where id = $1`, [c.canal])
       const r2 = await aplicar([marca(v, 7, ANCORA, antes, depois, 731)], [falta(w, 7, ANCORA, 'leituras_distantes')], agora)
       expect([r2.marcas, r2.marcas_recusadas, r2.faltas, r2.faltas_recusadas]).toEqual([1, 0, 1, 0])
@@ -730,14 +736,14 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
     return { v, agora: ANCORA + 11 * DAY, ini, fim }
   }
 
-  it('canal pausado: competitor_marks_pending não devolve par dele', async () => {
+  it('canal pausado: competitor_marks_pending só devolve o alvo até a pausa', async () => {
     await dentro(async () => {
       const c = await cena()
       const v = await video(c)
       const agora = ANCORA + 12 * DAY
       expect(paresDe(await pendentes(agora, 1, 2000), v).length).toBeGreaterThan(0)
-      await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(agora - H)])
-      expect(paresDe(await pendentes(agora, 1, 2000), v)).toEqual([])
+      await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(ANCORA + 4 * DAY)])
+      expect(idadesDe(await pendentes(agora, 1, 2000), v)).toEqual([1, 2, 3])
     })
   })
 
@@ -748,11 +754,11 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       const agora = ANCORA + 12 * DAY
       const antes0 = await pendentes(agora, 1, 1)
       const atr0 = (await saude(agora)).atrasadas
-      await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(agora - H)])
+      await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(ANCORA + H)])
       const depois = await pendentes(agora, 1, 1)
-      expect(depois.pares_em_pausa - antes0.pares_em_pausa).toBe(2) // idades 1 e 7
-      expect(antes0.total_pendentes - depois.total_pendentes).toBe(2)
-      expect(atr0 - (await saude(agora)).atrasadas).toBe(2)
+      expect(depois.pares_em_pausa - antes0.pares_em_pausa).toBe(5) // idades 1, 2, 3, 5 e 7
+      expect(antes0.total_pendentes - depois.total_pendentes).toBe(5)
+      expect(atr0 - (await saude(agora)).atrasadas).toBe(5)
       expect(Object.keys(await saude(agora)).sort()).toEqual(['atrasadas', 'base_divergente', 'em_duas_tabelas', 'faltas', 'marcas', 'site_divergente'])
       void v
     })
@@ -852,9 +858,152 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 9: a MG4, função por função
       const c = await cena()
       const v = await video(c)
       const p = await pendentes(ANCORA + 12 * DAY, 1, 2000)
-      expect(paresDe(p, v)).toHaveLength(2)
+      expect(paresDe(p, v)).toHaveLength(5)
       expect(paresDe(p, v).every(i => i.gap_crossed_pause === false)).toBe(true)
       expect(typeof p.pares_em_pausa).toBe('number')
+    })
+  })
+
+  // ───────────────────────── L105, migration A: dez idades ─────────────────────────
+
+  it('dez idades: o pending devolve as dez, o apply grava cada uma e a idade 4 é recusada', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const v = await video(c)
+      const agora = ANCORA + 100 * DAY
+      expect(idadesDe(await pendentes(agora, 1, 2000), v)).toEqual(IDADES)
+      const r = await aplicar(IDADES.map(i => marca(v, i, ANCORA, ANCORA + i * DAY - H, ANCORA + i * DAY + H)), [], agora)
+      expect([r.marcas, r.marcas_recusadas]).toEqual([10, 0])
+      expect((await linhas('competitor_video_marks', v)).map(x => x.age_days)).toEqual(IDADES)
+      const w = await video(c)
+      const t = await tenta(pg, `select public.competitor_marks_apply($1::jsonb, '[]'::jsonb, 1, $2, ${LEVES})`,
+        [JSON.stringify([marca(w, 4, ANCORA, ANCORA + 4 * DAY - H, ANCORA + 4 * DAY + H)]), iso(agora)])
+      expect(t.ok ? 'entrou' : t.code).toBe('23514')
+      expect(await linhas('competitor_video_marks', w)).toEqual([])
+    })
+  })
+
+  it('série semanal: vão de 168 h serve a idade 60 e não a 30, no apply, no pending e no health', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const v = await video(c, { faixa: 'semanal' })
+      const a30 = ANCORA + 30 * DAY, a60 = ANCORA + 60 * DAY
+      for (const a of [a30, a60]) { await diaria(v, a - 84 * H, 100); await diaria(v, a + 84 * H, 200) }
+      const agora = ANCORA + 75 * DAY
+      const itens = paresDe(await pendentes(agora, 1, 2000), v)
+      expect(itens.find(i => i.age_days === 60)!.readings).toHaveLength(2)
+      expect(itens.find(i => i.age_days === 30)!.readings).toEqual([])
+      // o prazo da prova é alvo + limite + 48 h: a 30 conta com 36 h; a 60 só com 192 h
+      expect(await atrasadasDe(v, a30 + 84 * H)).toBe(8) // 1, 2, 3, 5, 7, 14, 21 e 30
+      expect(await atrasadasDe(v, a60 + 240 * H - 60_000)).toBe(8)
+      expect(await atrasadasDe(v, a60 + 240 * H)).toBe(9)
+      const r = await aplicar([marca(v, 30, ANCORA, a30 - 84 * H, a30 + 84 * H), marca(v, 60, ANCORA, a60 - 84 * H, a60 + 84 * H)], [], agora)
+      expect([r.marcas, r.marcas_recusadas]).toEqual([1, 1])
+      expect((await linhas('competitor_video_marks', v)).map(x => x.age_days)).toEqual([60])
+    })
+  })
+
+  // ───────────────────────── L105, migration A: pausa e remoção (R4) ─────────────────────────
+
+  const pausarEm = async (c: Cena, quando: number): Promise<void> => {
+    await pg.query(`update public.competitor_channels set collection_paused_at = $2 where id = $1`, [c.canal, iso(quando)])
+  }
+  const pedirRemocao = async (canal: string): Promise<void> => {
+    await pg.query(`update public.competitor_channels set removal_requested_at = collection_paused_at, removal_requested_by = $2,
+      removal_was_paused = true, removal_reason = 'teste', removal_reter_antes = '{}'::jsonb where id = $1`, [canal, randomUUID()])
+  }
+
+  it('canal pausado 1 h depois do alvo: com leitura depois do alvo grava a marca; sem, grava a falta só após o limite', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const alvo = ANCORA + 7 * DAY, pausaEm = alvo + H
+      const v = await video(c), w = await video(c)
+      await diaria(v, alvo - 7 * H, 700); await cedo(c, v, alvo + 30 * 60_000, 800)
+      await diaria(w, alvo - 7 * H, 700)
+      await pausarEm(c, pausaEm)
+      const p = await pendentes(alvo + 2 * H, 1, 2000)
+      expect(paresDe(p, v).find(i => i.age_days === 7)!.readings.map(r => r.views)).toEqual([700, 800])
+      expect(idadesDe(p, w)).toContain(7)
+      const r = await aplicar([marca(v, 7, ANCORA, alvo - 7 * H, alvo + 30 * 60_000, 787)], [falta(w, 7, ANCORA, 'leituras_distantes')], alvo + 2 * H)
+      expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([1, 0, 0, 1])
+      expect((await aplicar([], [falta(w, 7, ANCORA, 'leituras_distantes')], alvo + 37 * H)).faltas).toBe(1)
+    })
+  })
+
+  it('pause_near_target: só a pausa dentro do limite antes do alvo acende', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const v = await video(c)
+      const agora = ANCORA + 12 * DAY, alvo = ANCORA + 7 * DAY
+      const perto = async (idade: number): Promise<boolean | undefined> => paresDe(await pendentes(agora, 1, 2000), v).find(i => i.age_days === idade)?.pause_near_target
+      await pausa(c, alvo - 50 * H, alvo - 37 * H) // voltou 37 h antes do alvo: fora do limite de 36 h
+      expect(await perto(7)).toBe(false)
+      await pausa(c, alvo + H, alvo + 2 * H) // começou depois do alvo
+      expect(await perto(7)).toBe(false)
+      await pausa(c, alvo - 10 * H, alvo - 9 * H)
+      expect(await perto(7)).toBe(true)
+      expect(await perto(1)).toBe(false)
+    })
+  })
+
+  it('remoção pedida: o canal sai de pending, apply e health, mesmo o alvo anterior à pausa', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const { v, antes, depois, agora } = await comMarcaPossivel(c)
+      const w = await video(c)
+      await pausarEm(c, ANCORA + 11 * DAY)
+      expect(idadesDe(await pendentes(agora, 1, 2000), v)).toEqual([1, 2, 3, 5, 7])
+      expect(await atrasadasDe(v, agora)).toBe(5)
+      await pedirRemocao(c.canal)
+      const p = await pendentes(agora, 1, 2000)
+      expect(paresDe(p, v)).toEqual([])
+      expect(paresDe(p, w)).toEqual([])
+      expect(await atrasadasDe(v, agora)).toBe(0)
+      const r = await aplicar([marca(v, 7, ANCORA, antes, depois, 731)], [falta(w, 7, ANCORA, 'leituras_distantes')], agora)
+      expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([0, 1, 0, 1])
+    })
+  })
+
+  /** Canal A da cena da E10 com uma marca gravada, exportado e conferido; depois o pending e o apply tentam outra idade dele. */
+  async function exportadoNaoCresce(c: CenaE10, comPedido: boolean): Promise<void> {
+    const b = await q1(pg, `select (extract(epoch from published_at) * 1000)::float8 as t0 from public.competitor_videos where id = $1`, [c.videoA2])
+    const base = b.t0 as number
+    const baseExata = (await q1(pg, `select to_jsonb(published_at) #>> '{}' as t from public.competitor_videos where id = $1`, [c.videoA2])).t as string
+    const par = (idade: number): Marca => ({ ...marca(c.videoA2, idade, base, base + idade * DAY - H, base + idade * DAY + H), base_at: baseExata })
+    const agora = async (): Promise<number> => Number(await escalar<string>(pg, `select (extract(epoch from clock_timestamp()) * 1000)::bigint`))
+    expect((await aplicar([par(1)], [], await agora())).marcas).toBe(1)
+    await exportarConferirConfirmar(pg, c, c.canalA, 'lote-a')
+    if (comPedido) await pedirRemocao(c.canalA)
+    const marcas = (): Promise<number> => linhas('competitor_video_marks', c.videoA2).then(x => x.length)
+    expect(paresDe(await pendentes(await agora(), 1, 2000), c.videoA2)).toEqual([])
+    const r = await aplicar([par(7)], [{ ...falta(c.videoA2, 3, base), base_at: baseExata }], await agora())
+    expect([r.marcas, r.marcas_recusadas, r.faltas, r.faltas_recusadas]).toEqual([0, 1, 0, 1])
+    expect(await marcas()).toBe(1)
+    const rem = (await q1(pg, `select public.competitor_channel_remove_archived($1, $2, $3) as r`, [c.site, c.canalA, c.admin])).r as { status: string }
+    expect(rem.status).toBe('removido')
+  }
+
+  it('remoção pedida com export feito: a contagem de marcas não muda e o purge passa', async () => {
+    await dentro(async () => { await exportadoNaoCresce(await semearCena(pg), true) })
+  })
+
+  it('export pela linha de comando, sem pedido de remoção: a contagem de marcas não muda e o purge passa', async () => {
+    await dentro(async () => { await exportadoNaoCresce(await semearCena(pg), false) })
+  })
+
+  it('ordem da fila: com limite 2, o decidível antigo vem antes dos 2 mais novos que só aguardam', async () => {
+    await dentro(async () => {
+      const c = await cena()
+      const agora = ANCORA + 12 * DAY
+      const baseVelha = ANCORA - 500 * DAY
+      const velho = await video(c, { publicado: baseVelha })
+      await aplicar([], IDADES.filter(i => i !== 90).map(i => falta(velho, i, baseVelha, 'sem_leitura')), agora)
+      // idade 1 fechada há 2 h, dentro do limite de 8 h: nenhum dos dois é decidível ainda
+      for (let k = 0; k < 2; k++) await video(c, { publicado: agora - DAY - 2 * H - k * 60_000 })
+      const p = await pendentes(agora, 1, 2)
+      expect(p.itens).toHaveLength(2)
+      expect([p.itens[0]!.video_id, p.itens[0]!.age_days]).toEqual([velho, 90])
+      expect(p.total_pendentes - p.total_decidiveis).toBeGreaterThanOrEqual(2)
     })
   })
 
