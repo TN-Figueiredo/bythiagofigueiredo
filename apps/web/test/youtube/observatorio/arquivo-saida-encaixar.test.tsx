@@ -175,20 +175,21 @@ describe('resumo do cartão da série: simétrico (mockup 19 B r4)', () => {
 describe('L103: com 2 ou mais meses vermelhos, a linha nomeia o mês que o bloco nomeia', () => {
   // o mês da linha é verde; a linha mais recente (diff_rows) é a de dezembro, e é o que o portão devolve
   const VERMELHOS = ['2024-11-01', '2024-12-01']
-  const pagina = () => {
-    const mes = mesCom({ recuperacaoHa: 10 })
-    const p = paginaVazia({ meses: [mes, { linha: { ...mes.linha, table_name: 'competitor_video_early' } }] })
+  const pagina = (meses = [mesCom({ recuperacaoHa: 10 })]) => {
+    const mes = meses[0]!
+    const p = paginaVazia({ meses: meses.flatMap(x => [x, { linha: { ...x.linha, table_name: 'competitor_video_early' } }]) })
     p.recuperacao = p.recuperacao.map(r => (r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1, meses_vermelhos: VERMELHOS } : r))
     return { m: montarPagina(p, { arquivoLigado: true, quem: { administra: true, email: 'a@b.co' } }), mes: mes.linha.month }
   }
-  const linhaCom = async (faltam: (tabela: string) => unknown[]) => {
+  const linhaCom = async (faltam: (tabela: string) => unknown[], meses = [mesCom({ recuperacaoHa: 10 })]) => (await linhasCom(faltam, meses))[0]!
+  const linhasCom = async (faltam: (tabela: string) => unknown[], meses: ReturnType<typeof mesCom>[]) => {
     // a leitura do estado encerra a chamada com `.abortSignal`: sem ele o estado vem nulo
     const rpc = vi.fn((fn: string, a: { p_table?: string }) => ({ abortSignal: async () => (fn === 'obs_archive_exit_check'
       ? { data: { estado: 'online', faltam: faltam(a.p_table!), descartes: 0, dois_passos: true }, error: null }
       : { data: { descartes: 1, simulacoes: 0 }, error: null }) }))
-    const { m } = pagina()
+    const { m } = pagina(meses)
     const out = await encaixarSaida(m, { sb: { rpc } as never, site: 's', por: 'u', ehAdmin: true })
-    return out.tipos.find(t => t.tipo === 'serie')!.linhas[0]!
+    return out.tipos.find(t => t.tipo === 'serie')!.linhas
   }
   const falhou = (mes: string | null) => (t: string) => (t === 'competitor_video_early' ? [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes }] : [])
   it('antes do bloco: o mais antigo', () => { expect(pagina().m.tipos.find(t => t.tipo === 'serie')!.linhas[0]!.frase).toContain('de novembro de 2024 não bateu') })
@@ -206,6 +207,20 @@ describe('L103: com 2 ou mais meses vermelhos, a linha nomeia o mês que o bloco
     const l = await linhaCom(falhou(null))
     expect(l.frase).toContain('O último teste de recuperação deste tipo de dado não bateu')
     expect(l.comando).toContain('--mes <AAAA-MM do mês que falhou> ')
+  })
+  it('dois meses online e dois vermelhos: a linha sem bloco cita o mesmo --mes da que tem bloco', async () => {
+    const linhas = await linhasCom(falhou('2024-12-01'), [mesCom({ recuperacaoHa: 10 }), mesCom({ recuperacaoHa: 10, mesNum: 2 })])
+    expect(linhas).toHaveLength(2)
+    expect(linhas.filter(l => l.acoes !== undefined)).toHaveLength(1)
+    for (const l of linhas) {
+      expect(l.comando).toContain('--mes 2024-12 ')
+      expect(l.frase).toContain('de dezembro de 2024 não bateu'); expect(l.frase).not.toContain('novembro')
+    }
+  })
+  it('diária sem mês e early com dezembro: a linha cita dezembro', async () => {
+    const l = await linhaCom(t => [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes: t === 'competitor_video_early' ? '2024-12-01' : null }])
+    expect(l.comando).toContain('--mes 2024-12 ')
+    expect(l.frase).toContain('de dezembro de 2024 não bateu')
   })
   it('sem a falta no bloco: a linha fica como a página montou', async () => {
     expect((await linhaCom(() => [])).comando).toContain('--mes 2024-11 ')

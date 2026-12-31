@@ -120,7 +120,7 @@ function frasesDoTeste({ classe, quem, mes: falho }: TesteFalho): { frase: strin
 export function nomearComoOPortao(l: LinhaDoMes, nomeados: (string | null)[]): LinhaDoMes {
   const t = l.teste
   if (!t || nomeados.length === 0) return l
-  const mes = l.mes && nomeados.includes(l.mes) ? l.mes : nomeados[0]!
+  const mes = l.mes && nomeados.includes(l.mes) ? l.mes : nomeados.find((m): m is string => m !== null) ?? null
   if (mes === t.mes) return l
   const antes = frasesDoTeste(t), depois = frasesDoTeste({ ...t, mes })
   return { ...l, ...depois, frase: l.frase.replace(antes.frase, depois.frase), teste: { ...t, mes } }
