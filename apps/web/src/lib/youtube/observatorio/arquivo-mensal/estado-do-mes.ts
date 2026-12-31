@@ -217,7 +217,7 @@ function mesOnline(c: Ctx, r: LinhaMesLida, pg: Prog | undefined, recs: Rec[], c
   const fraseB2 = maisRecenteForja ? `No B2, conferido pela forja ${quando(c, forjaOk!)}` : `No B2, conferido por você em ${dmy(donoOk!)}` // m5, m5b
   // recuperação
   const amb = (frase: string): Res => ({ frase, gravidade: 'ambar', regua: r5(['visto', 'visto', 'triangulo']), grupo: 0 })
-  if (recs.some(x => (x.diff_rows ?? 0) > 0)) return amb('Refaça o teste de recuperação: o último não bateu') // L103: antes das outras regras, o portão também recusa
+  if (recs.some(x => (x.diff_rows ?? 0) > 0 || x.meses_vermelhos.includes(r.month))) return amb('Refaça o teste de recuperação: o último não bateu') // L103: antes das outras regras, o portão também recusa
   if (recs.length === 0 || recs.some(x => x.schema_fp_atual == null)) return neutro(fraseB2, ['visto', 'visto', 'hachura']) // tabela ausente: não medido
   if (recs.some(x => x.done_at == null)) return neutro(fraseB2, ['visto', 'visto']) // ainda não testada: não é falha (ps4)
   const feita = Math.min(...recs.map(x => tms(x.done_at)!))

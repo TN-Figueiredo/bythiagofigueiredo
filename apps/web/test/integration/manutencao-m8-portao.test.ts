@@ -41,6 +41,56 @@ describe.skipIf(skipIfNoLocalDb())('L103 T2: ensaio que falha bloqueia', () => {
     escalar<Falta[]>(c, `select public.obs_archive_gate($1, 'serie', $2, $3, null, 'clique', null, array[7], true)`, [site, D, mes])
   const falhou = (mes: string | null): unknown => expect.objectContaining({ codigo: 'restauracao_falhou', classe: 'serie', tabela: D, mes })
 
+  type Rec = { table_name: string; diff_rows: number | null; meses_vermelhos: string[] }
+  const tela = async (site: string): Promise<Rec> => {
+    const p = await escalar<{ recuperacao: Rec[] }>(c, `select public.obs_archive_pagina($1)`, [site])
+    return p.recuperacao.find(r => r.table_name === D)!
+  }
+
+  it('página: o vermelho de outubro fica na lista mesmo com verde de novembro; verde de outubro tira', async () => {
+    await comOutubroVerde(async site => {
+      expect((await tela(site)).meses_vermelhos).toEqual([])
+      await ensaio(site, OUT, 3, 5)
+      await ensaio(site, NOV, 0, 3)
+      expect(await tela(site)).toMatchObject({ diff_rows: 0, meses_vermelhos: [OUT] })
+      await ensaio(site, OUT, 0, 1)
+      expect((await tela(site)).meses_vermelhos).toEqual([])
+    })
+  })
+
+  it('página: ensaio sem linha restaurada é vermelho; sem mês não entra na lista; dois meses em ordem, sem repetir', async () => {
+    await comOutubroVerde(async site => {
+      await ensaio(site, OUT, 0, 7, 0)   // sozinho: diff zero e nada restaurado
+      expect((await tela(site)).meses_vermelhos).toEqual([OUT])
+      await ensaio(site, NOV, 3, 6)
+      await ensaio(site, OUT, 0, 5, 0)
+      await ensaio(site, OUT, 3, 4)
+      await ensaio(site, null, 3, 3)
+      expect((await tela(site)).meses_vermelhos).toEqual([OUT, NOV])
+    })
+  })
+
+  it('página: linha com units_checked = 0 não conta, nem como vermelha, nem como verde, nem como a mais recente', async () => {
+    await comOutubroVerde(async site => {
+      const semUnidade = (mes: string, diff: number, dias: number): Promise<unknown> =>
+        c.query(`insert into public.obs_archive_restores (site_id, class, table_name, schema_fp, origem, chave, units_checked, rows_restored, diff_rows, done_by, month, done_at)
+                 values ($1, 'serie', $2, 'x', 'b2', 'cofre', 0, 10, $3, 'd', $4, public.obs_archive_agora() - pg_catalog.make_interval(days => $5))`, [site, D, diff, mes, dias])
+      await semUnidade(NOV, 3, 2)
+      expect(await tela(site)).toMatchObject({ diff_rows: 0, meses_vermelhos: [] })
+      await ensaio(site, OUT, 3, 5)
+      await semUnidade(OUT, 0, 1)
+      expect(await tela(site)).toMatchObject({ diff_rows: 3, meses_vermelhos: [OUT] })
+    })
+  })
+
+  it('página: empate de done_at, o vermelho vence no mês e na linha mais recente', async () => {
+    await comOutubroVerde(async site => {
+      await ensaio(site, OUT, 0, 5)
+      await ensaio(site, OUT, 3, 5)
+      expect(await tela(site)).toMatchObject({ diff_rows: 3, meses_vermelhos: [OUT] })
+    })
+  })
+
   it('verde e depois vermelho: recusa, e um verde posterior volta a passar', async () => {
     await comOutubroVerde(async site => {
       expect(await portao(site)).toEqual([])

@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { montarPagina, casaDe, PRAZOS_DA_CASA, modeloDesligado, modeloNaoLido } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { paginaVazia, mesCom, AGORA } from './fixtures/arquivo-pagina'
+import { lerPaginaBruta } from '@/lib/youtube/observatorio/arquivo-mensal/pagina'
 
 // [nome do estado (04), mês semeado, frase que começa assim, forma da etapa que manda, gravidade]
 const CASOS: [string, ReturnType<typeof mesCom>, string, string, string][] = [
@@ -89,6 +90,21 @@ describe('L103: ensaio de recuperação que não bateu', () => {
     for (const outra of [{ schema_fp: 'x' }, { schema_fp_atual: null }, { done_at: null, schema_fp: null, diff_rows: null }]) expect(vermelha(outra).frase).toBe(FRASE)
   })
   it('diff_rows zero não acusa', () => { expect(linhaCom(r => r).frase).not.toBe(FRASE) })
+  const MES = mesCom({ recuperacaoHa: 10 }).linha.month
+  const naLista = (mes: string) => linhaCom(r => (r.table_name === 'competitor_video_early' ? { ...r, meses_vermelhos: [mes] } : r))
+  it('último verde e o mês da linha na lista: âmbar', () => {
+    const l = naLista(MES)
+    expect(l.frase).toBe(FRASE); expect(l.gravidade).toBe('ambar'); expect(l.regua[2]!.forma).toBe('triangulo')
+  })
+  it('outro mês na lista não acusa', () => { expect(naLista('2026-10-01').frase).not.toBe(FRASE) })
+  it('campo ausente (migration ainda não subiu): lê como lista vazia e a linha fica como hoje', () => {
+    const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] })
+    const bruto = { ...p, recuperacao: p.recuperacao.map(({ meses_vermelhos: _, ...r }) => r) }
+    const lida = lerPaginaBruta(bruto)
+    if (!lida.ok) throw new Error(lida.porque)
+    expect(lida.pagina.recuperacao.every(r => r.meses_vermelhos.length === 0)).toBe(true)
+    expect(montarPagina(lida.pagina, { arquivoLigado: true }).tipos[0]!.linhas[0]!.frase).toBe(linhaCom(r => r).frase)
+  })
 })
 
 describe('Phil I2: a casa', () => {
