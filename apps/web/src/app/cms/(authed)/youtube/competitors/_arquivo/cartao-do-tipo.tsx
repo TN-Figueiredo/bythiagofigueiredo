@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { Fragment, type ReactElement } from 'react'
 import type { CartaoDoTipo, LinhaDoMes } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { FRASE_FORA_DE_ORDEM, ancoraDoMes } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { spDateOf } from '@/lib/youtube/observatorio/time'
@@ -15,21 +15,26 @@ export function LinhaDeMes({ linha, teste = false }: { linha: LinhaDoMes; teste?
       <div className="arq-fr">
         {linha.frase}
         {linha.info ? <details className="arq-info"><summary aria-label="Por que se espera"><span aria-hidden="true">ⓘ</span></summary><span className="arq-info-t">{linha.info}</span></details> : null}
-        {linha.comando ? (
-          <details className="arq-cmdt">
-            <summary>Ver o comando</summary>
-            <span className="p7-sh"><pre><code>{linha.comando}</code></pre><CopiarLinha linha={linha.comando} rotulo="Copiar o comando do teste de recuperação" /></span>
-          </details>
-        ) : null}
         {linha.secundaria ? (
           foraDeOrdem
             ? <span className="arq-sec"><FraseComForma forma="triangulo">{linha.secundaria}</FraseComForma></span>
             : <span className="arq-sec">{linha.secundaria}</span>
         ) : null}
       </div>
+      {linha.comando ? <VerComando comando={linha.comando} /> : null}
       <Regua etapas={linha.regua} rotulo={`Etapas de ${linha.mesNome}`} />
       {linha.acoes ? <div className="arq-ac">{linha.acoes}</div> : null}
     </li>
+  )
+}
+
+/** Irmão da frase na grade, com a linha toda para ele. Cada palavra é um bloco: a quebra cai entre palavras (nunca depois de um hífen) e só parte uma que não couber sozinha. */
+function VerComando({ comando }: { comando: string }): ReactElement {
+  return (
+    <details className="arq-cmdt">
+      <summary>Ver o comando</summary>
+      <span className="p7-sh"><pre><code>{comando.split(' ').map((p, i) => <Fragment key={i}>{i > 0 ? ' ' : null}<span className="arq-tk">{p}</span></Fragment>)}</code></pre><CopiarLinha linha={comando} rotulo="Copiar o comando do teste de recuperação" /></span>
+    </details>
   )
 }
 
