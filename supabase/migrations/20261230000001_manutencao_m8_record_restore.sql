@@ -17,6 +17,7 @@ declare
   v_mes record;
   v_units bigint;
   v_rows numeric;
+  v_formato bigint;
   v_id uuid;
 begin
   if not exists (select 1 from public.obs_archive_policy() p where p.class = p_class and p.table_name = p_table) then
@@ -32,7 +33,8 @@ begin
     return jsonb_build_object('status', 'recusado', 'codigo', 'esquema_diferente');
   end if;
   select m.sealed_at, m.unsealed_at, m.manifest_sha256 into v_mes from public.obs_archive_months m
-   where m.site_id = p_site and m.class = p_class and m.table_name = p_table and m.month = p_month;
+   where m.site_id = p_site and m.class = p_class and m.table_name = p_table and m.month = p_month
+     for share;
   if not found then
     return jsonb_build_object('status', 'recusado', 'codigo', 'mes_sem_registro');
   end if;
@@ -44,10 +46,14 @@ begin
       return jsonb_build_object('status', 'recusado', 'codigo', 'nao_selado');
     end if;
     -- o conjunto esperado (decisão 4, passo 2): versão corrente com linha, sem expurgo, sem perda, de canal não removido
-    select count(*), coalesce(sum(u.row_count), 0) into v_units, v_rows
+    select count(*), coalesce(sum(u.row_count), 0), count(*) filter (where u.schema_fp is distinct from p_schema_fp)
+      into v_units, v_rows, v_formato
       from public.obs_archive_current_units(p_site, p_class, p_month) u
      where u.table_name = p_table and u.row_count > 0 and u.purged_at is null and u.lost_at is null
        and not (public.obs_archive_channel_is_removed(p_site, u.channel_ref) ->> 'removido')::boolean;
+    if v_formato > 0 then
+      return jsonb_build_object('status', 'recusado', 'codigo', 'esquema_diferente');
+    end if;
     if p_units <> v_units or p_rows <> v_rows then
       return jsonb_build_object('status', 'recusado', 'codigo', 'contagem_divergente');
     end if;

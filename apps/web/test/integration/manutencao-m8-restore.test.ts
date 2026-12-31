@@ -19,7 +19,7 @@ const D = 'competitor_video_daily'
 const ASSINATURA = 'public.obs_archive_record_restore(uuid,text,text,date,text,integer,bigint,bigint,text)'
 
 interface Pedido {
-  site: string; classe: string | null; tabela: string | null; mes: string | null; fp: string | null
+  site: string | null; classe: string | null; tabela: string | null; mes: string | null; fp: string | null
   units: number | null; rows: number | null; diff: number | null; por: string | null
 }
 type Resposta = { status: 'ok'; id: string } | { status: 'recusado'; codigo: string }
@@ -39,18 +39,18 @@ describe.skipIf(skipIfNoLocalDb())('L103 T1: registro do ensaio de restauração
     } finally { await c.query('rollback') }
   }
 
-  async function unidade(site: string, canal: string, o: { linhas?: number; versao?: number; marca?: 'expurgada' | 'perdida' } = {}): Promise<void> {
+  async function unidade(site: string, canal: string, o: { linhas?: number; versao?: number; marca?: 'expurgada' | 'perdida'; tabela?: string } = {}): Promise<void> {
     const linhas = o.linhas ?? 10
     await c.query(`insert into public.obs_archive_units (site_id, class, table_name, channel_ref, month, version, row_count, hash_conteudo, schema_fp,
                                                          sha256_bytes, purged_at, purged_by, purge_ref, lost_at, lost_by, lost_reason)
-      values ($1, 'serie', $2, $3, $4, $5, $6::bigint, repeat('a', 64), repeat('b', 64), case when $6::bigint = 0 then null else repeat('c', 64) end,
+      values ($1, 'serie', $2, $3, $4, $5, $6::bigint, repeat('a', 64), public.obs_archive_schema_fp(('public.' || $9)::regclass), case when $6::bigint = 0 then null else repeat('c', 64) end,
               case when $7 then now() end, case when $7 then gen_random_uuid() end, case when $7 then 'ref' end,
               case when $8 then now() end, case when $8 then 'dono' end, case when $8 then 'nunca_recebida' end)`,
-      [site, D, canal, MES, o.versao ?? 1, linhas, o.marca === 'expurgada', o.marca === 'perdida'])
+      [site, o.tabela ?? D, canal, MES, o.versao ?? 1, linhas, o.marca === 'expurgada', o.marca === 'perdida', D])
   }
 
   /** Mês selado da diária: 2 unidades esperadas (30 + 12 linhas) e, ao lado, cada uma das que não contam. */
-  async function cenario(): Promise<Pedido> {
+  async function cenario(): Promise<Pedido & { site: string }> {
     const a = await semearCanal(c, { videos: 1 })
     const b = await semearCanal(c, { videos: 1 })
     const vazio = await semearCanal(c, { videos: 1 })
@@ -63,6 +63,7 @@ describe.skipIf(skipIfNoLocalDb())('L103 T1: registro do ensaio de restauração
     await unidade(a.site, expurgado.canal, { marca: 'expurgada' })
     await unidade(a.site, perdido.canal, { marca: 'perdida' })
     await unidade(a.site, randomUUID(), { linhas: 7 })                    // canal removido
+    await unidade(a.site, a.canal, { linhas: 5, tabela: 'competitor_video_early' })  // outra tabela da classe
     await c.query(`insert into public.obs_archive_months (site_id, class, table_name, month, sealed_at, manifest_sha256)
       values ($1, 'serie', $2, $3, now(), repeat('d', 64))`, [a.site, D, MES])
     const fp = await escalar<string>(c, `select public.obs_archive_schema_fp(('public.' || $1)::regclass)`, [D])
@@ -74,7 +75,7 @@ describe.skipIf(skipIfNoLocalDb())('L103 T1: registro do ensaio de restauração
       [p.site, p.classe, p.tabela, p.mes, p.fp, p.units, p.rows, p.diff, p.por])
   const linhas = (site: string): Promise<number> =>
     escalar<number>(c, `select count(*)::int from public.obs_archive_restores where site_id = $1`, [site])
-  async function recusa(base: Pedido, troca: Partial<Pedido>, codigo: string): Promise<void> {
+  async function recusa(base: Pedido & { site: string }, troca: Partial<Pedido>, codigo: string): Promise<void> {
     const antes = await linhas(base.site)
     expect(await gravar({ ...base, ...troca }), JSON.stringify(troca)).toEqual({ status: 'recusado', codigo })
     expect(await linhas(base.site)).toBe(antes)
@@ -101,7 +102,7 @@ describe.skipIf(skipIfNoLocalDb())('L103 T1: registro do ensaio de restauração
       await recusa(p, { classe: null }, 'par_invalido')
       await recusa(p, { tabela: null }, 'par_invalido')
       for (const troca of [{ units: 0 }, { units: -1 }, { units: null }, { rows: -1 }, { rows: null }, { diff: -1 }, { diff: null },
-        { por: '' }, { por: '   ' }, { por: null }, { mes: null }]) await recusa(p, troca, 'parametro_invalido')
+        { por: '' }, { por: '   ' }, { por: null }, { mes: null }, { site: null }]) await recusa(p, troca, 'parametro_invalido')
     })
   })
 
@@ -112,6 +113,7 @@ describe.skipIf(skipIfNoLocalDb())('L103 T1: registro do ensaio de restauração
       await recusa(p, { fp: null }, 'esquema_diferente')
       await recusa(p, { mes: '2026-11-01' }, 'mes_sem_registro')
       await recusa(p, { mes: '2026-11-01', diff: 1 }, 'mes_sem_registro')
+      await recusa(p, { site: randomUUID(), diff: 1 }, 'mes_sem_registro')   // mês de outro site
     })
   })
 
@@ -130,13 +132,22 @@ describe.skipIf(skipIfNoLocalDb())('L103 T1: registro do ensaio de restauração
     })
   })
 
+  it('verde recusa unidade esperada gravada com o formato antigo', async () => {
+    await emTransacao(async () => {
+      const p = await cenario()
+      await c.query(`update public.obs_archive_units set schema_fp = repeat('b', 64) where site_id = $1 and table_name = $2 and row_count = 12`, [p.site, D])
+      await recusa(p, {}, 'esquema_diferente')
+    })
+  })
+
   it('vermelho grava com p_rows = 0, números diferentes e mês reaberto', async () => {
     await emTransacao(async () => {
       const p = await cenario()
       await c.query(`update public.obs_archive_months set unsealed_at = now(), unsealed_reason = 'unidade_nova' where site_id = $1`, [p.site])
       expect((await gravar({ ...p, units: 1, rows: 0, diff: 1 })).status).toBe('ok')
-      expect(await q1(c, `select rows_restored::int as r, diff_rows::int as d from public.obs_archive_restores where site_id = $1`, [p.site]))
-        .toEqual({ r: 0, d: 1 })
+      expect(await q1(c, `select rows_restored::int as r, diff_rows::int as d, month::text as month, manifest_sha256
+                             from public.obs_archive_restores where site_id = $1`, [p.site]))
+        .toEqual({ r: 0, d: 1, month: MES, manifest_sha256: 'd'.repeat(64) })
     })
   })
 
