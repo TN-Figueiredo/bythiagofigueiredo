@@ -107,6 +107,31 @@ describe('L103: ensaio de recuperação que não bateu', () => {
   })
 })
 
+describe('L103: mês fora das telas com ensaio que não bateu', () => {
+  const FRASE = 'Refaça o teste de recuperação: o último não bateu'
+  type Muda = { meses_vermelhos?: string[]; diff_rows?: number }
+  const linha = (destacadoHa: number, muda: (mes: string) => Muda = () => ({})) => {
+    const mes = mesCom({ destacadoHa })
+    const p = paginaVazia({ meses: [mes] })
+    p.recuperacao = p.recuperacao.map(r => (r.table_name === 'competitor_video_early' ? { ...r, ...muda(mes.linha.month) } : r))
+    return montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!
+  }
+  // nos três ramos: esperando, espera cumprida e mais de 14 dias
+  const wait = paginaVazia({}).classes.find(c => c.class === 'serie')!.wait_days
+  const IDADES: [number, string][] = [[0, 'Saiu das telas em'], [wait, 'Pronto para apagar do banco'], [20, 'Saiu das telas há 20 dias']]
+  it.each(IDADES)('destacado há %i dias com o mês na lista: âmbar, triângulo', (ha) => {
+    const l = linha(ha, mes => ({ meses_vermelhos: [mes] }))
+    expect(l).toMatchObject({ frase: FRASE, gravidade: 'ambar' })
+    expect(l.regua.map(e => e.forma)).toEqual(['visto', 'triangulo'])
+  })
+  it.each(IDADES)('destacado há %i dias com outro mês na lista: fica como antes', (ha, comeco) => {
+    const l = linha(ha, () => ({ meses_vermelhos: ['2026-10-01'] }))
+    expect(l.frase.startsWith(comeco)).toBe(true)
+    expect(l).toEqual(linha(ha))
+  })
+  it('destacado com diff_rows > 0 também acusa', () => { expect(linha(wait, () => ({ diff_rows: 1 })).frase).toBe(FRASE) })
+})
+
 describe('Phil I2: a casa', () => {
   const h = (h: number) => new Date(AGORA - h * 3_600_000).toISOString()
   const bat = (worker: string, o: Record<string, unknown>) => ({ worker, last_poll_at: null, updated_at: null, nas_ok: true, nas_checked_at: null, last_error: null, ...o })

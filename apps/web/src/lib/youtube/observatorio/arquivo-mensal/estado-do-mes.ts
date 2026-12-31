@@ -96,6 +96,9 @@ export function juntarTabelas(rows: LinhaMesLida[]): LinhaMesLida {
 interface Classe { wait: number; janela: number; margem: number }
 type Prog = PaginaLida['progresso'][number]
 type Rec = PaginaLida['recuperacao'][number]
+/** L103: o ensaio de restauração deste mês não bateu (o portão também recusa). */
+const ensaioNaoBateu = (recs: Rec[], mes: string) => recs.some(x => (x.diff_rows ?? 0) > 0 || x.meses_vermelhos.includes(mes))
+const FRASE_ENSAIO_NAO_BATEU = 'Refaça o teste de recuperação: o último não bateu'
 
 // ---------- o estado de um mês ----------
 function mesDescartado(c: Ctx, r: LinhaMesLida): Res {
@@ -116,7 +119,7 @@ function mesDescartado(c: Ctx, r: LinhaMesLida): Res {
   return { frase: `No arquivo desde ${dmy(dropped)}${nas ? `. Verificado em ${dmy(nas)}` : ''}`, gravidade: 'nenhuma', regua: rArq(), grupo: 4 } // m11
 }
 
-function mesDestacado(c: Ctx, r: LinhaMesLida, cl: Classe): Res {
+function mesDestacado(c: Ctx, r: LinhaMesLida, recs: Rec[], cl: Classe): Res {
   const mes = nomeDoMes(r.month)
   const det = tms(r.detached_at)!
   const dias = Math.floor((c.agora - det) / DAY)
@@ -128,6 +131,7 @@ function mesDestacado(c: Ctx, r: LinhaMesLida, cl: Classe): Res {
     const dd = dias >= 14
     return { frase: `A cópia de ${mes} precisa ser refeita (${motivos.join(' e ')}), e para isso o mês tem de voltar ao banco. Use Mostrar de novo.`, acao: 'Mostrar de novo', gravidade: dd ? 'vermelho' : 'ambar', regua: r2(dd ? 'octogono' : 'triangulo', 'pontilhado'), grupo: 0 }
   }
+  if (ensaioNaoBateu(recs, r.month)) return { frase: FRASE_ENSAIO_NAO_BATEU, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 } // L103
   if (dias > 14) { // m8b
     return { frase: `Saiu das telas há ${nDias(dias)} e ainda não foi apagado do banco. Enquanto isso não dá para remover canal nem apagar vídeo. Use Apagar do banco ou Mostrar de novo.`, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 }
   }
@@ -217,7 +221,7 @@ function mesOnline(c: Ctx, r: LinhaMesLida, pg: Prog | undefined, recs: Rec[], c
   const fraseB2 = maisRecenteForja ? `No B2, conferido pela forja ${quando(c, forjaOk!)}` : `No B2, conferido por você em ${dmy(donoOk!)}` // m5, m5b
   // recuperação
   const amb = (frase: string): Res => ({ frase, gravidade: 'ambar', regua: r5(['visto', 'visto', 'triangulo']), grupo: 0 })
-  if (recs.some(x => (x.diff_rows ?? 0) > 0 || x.meses_vermelhos.includes(r.month))) return amb('Refaça o teste de recuperação: o último não bateu') // L103: antes das outras regras, o portão também recusa
+  if (ensaioNaoBateu(recs, r.month)) return amb(FRASE_ENSAIO_NAO_BATEU) // L103: antes das outras regras, o portão também recusa
   if (recs.length === 0 || recs.some(x => x.schema_fp_atual == null)) return neutro(fraseB2, ['visto', 'visto', 'hachura']) // tabela ausente: não medido
   if (recs.some(x => x.done_at == null)) return neutro(fraseB2, ['visto', 'visto']) // ainda não testada: não é falha (ps4)
   const feita = Math.min(...recs.map(x => tms(x.done_at)!))
@@ -395,7 +399,7 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean }): Mode
       const r = juntarTabelas(rows)
       const pg = p.progresso.find(x => x.class === tipo && x.month === mes)
       const online = !r.dropped_at && !r.detached_at
-      const res = r.dropped_at ? mesDescartado(c, r) : r.detached_at ? mesDestacado(c, r, cl) : mesOnline(c, r, pg, recs, cl, tipo)
+      const res = r.dropped_at ? mesDescartado(c, r) : r.detached_at ? mesDestacado(c, r, recs, cl) : mesOnline(c, r, pg, recs, cl, tipo)
       // M5 Tarefa 9 (Yannis I-12): a leitura de `reattach_out_of_order` é da M5 (o botão que trata é da M6)
       const secundaria = [res.secundaria ?? null, rows.some(x => x.reattach_out_of_order) ? FRASE_FORA_DE_ORDEM : null].filter((x): x is string => x !== null).join(' ') || null
       const linha: LinhaDoMes = {
