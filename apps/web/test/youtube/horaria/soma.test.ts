@@ -135,6 +135,14 @@ describe('parcelasDoDia: fases e idade', () => {
     expect(p.video_days_views).toBe(0)
   })
 
+  it('dia que cruza 14 d com os 24 intervalos limpos: entra nas somas e não na fatia', () => {
+    const r = parcelasDoDia(comBase(DIA_00 - 14 * D + 12 * H))
+    expect(r).toMatchObject({ fases: 2, intervals_clean: 12, duas_fases: false })
+    const p = r.parcelas[0] as Parcela
+    expect(p).toMatchObject({ video_days_views: 0, video_days_likes: 0, video_days_comments: 0 })
+    expect(p.casas.every((c) => c.sv === null && c.sl === null && c.sc === null)).toBe(true)
+  })
+
   it('intervals_clean e intervals_long são a soma das parcelas', () => {
     const s = serie()
     s.splice(3, 1)

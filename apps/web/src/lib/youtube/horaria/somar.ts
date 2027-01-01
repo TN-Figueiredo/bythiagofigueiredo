@@ -107,6 +107,7 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
   const conta = { fora_idade: 0, fora_formato: 0, fora_sem_data: 0, dias_de_duas_fases: 0, sem_proxima: 0 }
   let feitas = 0
   let congeladosNaGravacao = 0
+  let ausentes = 0
   let idasParaIsolar = 0
   let paresDeOntem: number | null = null
   /** O último `lote`: base de `deixadas`. */
@@ -143,6 +144,7 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
       return 'resposta_invalida'
     }
     const { somados, repetidos, congelados } = lido.data
+    ausentes += lido.data.ausentes
     feitas += somados
     congeladosNaGravacao += congelados
     if (ultimo) ultimo.somados += somados
@@ -161,7 +163,8 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
       return null
     }
     const meio = Math.ceil(recusado.length / 2)
-    for (const metade of [recusado.slice(0, meio), recusado.slice(meio)]) {
+    // a metade mais nova primeiro: os pares ruins se acumulam no começo da fila e gastariam todas as idas
+    for (const metade of [recusado.slice(meio), recusado.slice(0, meio)]) {
       if (!temTempo()) return 'sobrou'
       if (idasParaIsolar >= IDAS_PARA_ISOLAR) return 'par_recusado'
       idasParaIsolar += 1
@@ -257,7 +260,7 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
     else if (fim.continuarDe === fim.mes && resto > 0) deixadas = resto
   }
 
-  const detalhe: Record<string, number> = { aguardando, congelados, recusados: recusados.length, ...conta }
+  const detalhe: Record<string, number> = { aguardando, congelados, ausentes, recusados: recusados.length, ...conta }
   if (paresDeOntem !== null) detalhe.pares_de_ontem = paresDeOntem
 
   return {

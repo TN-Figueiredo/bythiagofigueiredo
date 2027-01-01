@@ -202,8 +202,23 @@ describe('par ruim', () => {
     expect(b.pedidos).toHaveLength(2)
   })
 
+  it('muitos pares ruins no começo da fila: as idas acabam, mas os bons entram', async () => {
+    const ruins = Array.from({ length: 8 }, (_, i) => `v${i}`)
+    const r = await rodar(banco([lote(itens(0, 500))], recusando(...ruins)))
+    expect(r).toMatchObject({ estado: 'erro', motivo: 'par_recusado', feitas: 492 })
+  })
+
+  it('erro que para o laço numa metade não deixa a outra ser enviada', async () => {
+    let chamada = 0
+    const b = banco([lote(itens(0, 4))], () =>
+      chamada++ === 0 ? falha('P0001', 'lote_invalido') : falha('57014', 'canceling statement'),
+    )
+    expect(await rodar(b)).toMatchObject({ estado: 'erro', motivo: 'gravacao_falhou', feitas: 0 })
+    expect(b.somas).toHaveLength(2)
+  })
+
   it('o limite de tempo continua valendo ao partir o lote', async () => {
-    const b = banco([lote(itens(0, 4))], recusando('v3'))
+    const b = banco([lote(itens(0, 4))], recusando('v0'))
     const r = await rodar(b, vezes(2))
     expect(r).toMatchObject({ estado: 'parcial', motivo: 'sobrou', feitas: 2, deixadas: 2 })
     expect(b.somas).toHaveLength(2)
@@ -301,6 +316,26 @@ describe('estado final e detalhe', () => {
     expect(b.pedidos).toHaveLength(2)
   })
 
+  it('congelado da gravação que volta no lote seguinte não conta duas vezes', async () => {
+    const b = banco([lote(itens(0, 2)), fim({ vistos: [{ mes: OUT, aguardando: 0, congelados: 1 }] })], () =>
+      ok({ somados: 1, repetidos: 0, ausentes: 0, congelados: 1 }),
+    )
+    expect(await rodar(b)).toMatchObject({ estado: 'erro', motivo: 'video_congelado', detalhe: { congelados: 1 } })
+  })
+
+  it('ausentes acumulam no detalhe', async () => {
+    const b = banco([lote(itens(0, 2)), lote(itens(2, 3)), fim()], (p) =>
+      ok({ somados: p.p_dias.length - 1, repetidos: 0, ausentes: 1, congelados: 0 }),
+    )
+    expect(await rodar(b)).toMatchObject({ estado: 'ok', feitas: 3, detalhe: { ausentes: 2 } })
+  })
+
+  it('com parte do lote repetida, fora_* não passa do número de somados', async () => {
+    const dias = [item(0, { is_short: null }), item(1, { is_short: null })]
+    const b = banco([lote(dias), fim()], () => ok({ somados: 1, repetidos: 1, ausentes: 0, congelados: 0 }))
+    expect(await rodar(b)).toMatchObject({ estado: 'ok', detalhe: { fora_formato: 1 } })
+  })
+
   it('fora_*, duas fases, sem_proxima (aviso, não erro) e pares_de_ontem da primeira resposta', async () => {
     const dias = [
       item(0, { published_at: iso(T - 20 * D), base_em: iso(T - 20 * D) }),
@@ -324,6 +359,7 @@ describe('estado final e detalhe', () => {
     expect(r.detalhe).toEqual({
       aguardando: 0,
       congelados: 0,
+      ausentes: 0,
       recusados: 0,
       fora_idade: 1,
       fora_formato: 1,
