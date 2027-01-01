@@ -113,7 +113,8 @@ describe.skipIf(skipIfNoLocalDb())('L103 T7: ensaio com todos os arquivos ausent
       await c.query(`select set_config('obs_archive.hoje', '2026-11-28', true)`)
       await agora('2026-11-29 12:00-03')
       const site = await mesSelado()
-      await agora('2026-12-03 12:00-03')   // mais de 48 h depois do recibo: ausência já conta
+      // o recibo grava a hora real (`now()`), não a do relógio de teste: 72 h depois dela a ausência já conta
+      await agora(new Date(Date.now() + 72 * 3_600_000).toISOString())
 
       const r = await rodarEnsaio(
         { classe: 'serie', mes: '2026-10', por: 'dono@t.test', remoto: 'arq:', semGravar: false },
