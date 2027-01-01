@@ -197,6 +197,17 @@ describe('L103 T2l: frases do que falta para apagar', () => {
   it('sem proteção: diz o que falta, sem falar em tentativa', () => {
     expect(FRASE_SEM_PROTECAO).toBe('A proteção contra remoção durante a saída não está instalada. Não dá para apagar do banco até ser instalada; avise quem cuida do site.')
   })
+  it('NAS sem verificação: ao apagar diz "só dá para apagar quando a casa"; ao esconder continua', () => {
+    const ctx = { mes: MES, janelaMeses: 6 }
+    const casos = [
+      { f: { codigo: 'nas_sem_atestacao' as const }, antes: 'A cópia na casa ainda não foi verificada. Nada se perde: ', fim: 'a casa confirmar.' },
+      { f: { codigo: 'nas_sem_atestacao' as const, horas: 30 }, antes: 'Cópia sem verificação há 30 horas: a casa não respondeu. Nada se perde: ', fim: 'a casa voltar. Veja o que fazer no aviso do banco.' },
+    ]
+    for (const c of casos) {
+      expect(fraseDaFalta(c.f, { ...ctx, apagar: true })).toBe(`${c.antes}só dá para apagar quando ${c.fim}`)
+      expect(fraseDaFalta(c.f, ctx)).toBe(`${c.antes}o mês só sai quando ${c.fim}`)
+    }
+  })
   it('canal sem cópia: ao apagar não diz "o mês só sai"; ao esconder continua', () => {
     const f = { codigo: 'canal_sem_unidade' }, ctx = { mes: '2027-10-01', janelaMeses: 6 }
     expect(fraseDaFalta(f, { ...ctx, apagar: true })).toBe('Há canal com registros deste mês ainda sem cópia. Dá para apagar depois da próxima cópia.')

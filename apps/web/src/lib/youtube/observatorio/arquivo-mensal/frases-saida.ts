@@ -64,6 +64,7 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number; 
   return frase.replace('antes de esconder', 'antes de continuar').replace(/(nada foi) escondido/i, '$1 apagado')
     .replace('recusou esconder', 'recusou apagar')
     .replace('O mês sai depois', 'Dá para apagar depois').replace('O mês só sai depois', 'Dá para apagar depois')
+    .replace('o mês só sai quando a casa', 'só dá para apagar quando a casa')
 }
 function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
   switch (f.codigo) {
