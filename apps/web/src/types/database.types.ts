@@ -16860,6 +16860,10 @@ export type Database = {
         Returns: Json
       }
       competitor_hour_fold_aplicar: { Args: { p_dias: Json }; Returns: Json }
+      competitor_hour_fold_lote: {
+        Args: { p_desde?: string; p_limit: number; p_pular?: Json }
+        Returns: Json
+      }
       competitor_hourly_health: {
         Args: {
           p_age_days: number
