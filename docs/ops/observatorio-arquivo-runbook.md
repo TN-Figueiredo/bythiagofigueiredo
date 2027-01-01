@@ -357,8 +357,8 @@ Meta: outubro a dezembro somados até 15/02/2027. Sem a soma, decidir nesse dia 
 Apagar um vídeo leva junto o bruto e o registro dele; o que ele somou fica no mapa, e a S2, a S3 e a S6 passam a falhar para sempre. Só vale com a decisão do dono anotada e **todas** as condições:
 
 - S2 só com linhas `mapa_maior`, e em nenhuma delas o bruto é maior que o mapa em contador nenhum;
-- S3 só com `mapa_n` maior que `registro_n`, nos **mesmos** canais e formatos da S2. `registro_n` maior que `mapa_n` nunca é exceção;
-- S6, se falhar, só nos mesmos canais e formatos;
+- S3 só com `mapa_n` maior que `registro_n`, em todos os canais e formatos que a S2 mostrar (canal só na S3 também vale, com as mesmas condições). `registro_n` maior que `mapa_n` nunca é exceção;
+- S6, se falhar, só nos canais e formatos da S3;
 - a consulta de vídeos e canais apagados (abaixo) mostra vídeo apagado em cada um desses canais depois do começo da soma (`soma_comecou`);
 - a consulta "Registro contra bruto" (abaixo) dá `ok`. Sem ela, uma leitura perdida de um vídeo vivo do mesmo canal se esconderia atrás do apagado.
 
@@ -368,7 +368,7 @@ Vídeos e canais apagados:
 
 `select kind, competitor_channel_id, count(*) as apagados, max(decided_at) as ultimo, (select min(folded_at) from public.competitor_hour_fold_log) as soma_comecou from public.competitor_removed_items group by 1, 2`
 
-Registro contra bruto: em cada (vídeo, dia) somado, o bruto ainda tem pelo menos os intervalos que o registro contou. `falhou` = sumiu leitura de vídeo vivo: sem exceção.
+Registro contra bruto: em cada (vídeo, dia) somado, o bruto ainda tem pelo menos os intervalos que o registro contou. `falhou` = sem exceção enquanto não explicado: ou sumiu leitura de vídeo vivo, ou a data (`published_at`, `live_actual_start_at`) do vídeo mudou depois de `folded_at`; conferir qual, pelo `video_id` da linha.
 
 ```sql
 with p as (select date '2026-10-01' as mes),

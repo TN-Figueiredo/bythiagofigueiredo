@@ -152,9 +152,35 @@ describe.skipIf(skipIfNoLocalDb())('soma da hora: as consultas do runbook', () =
     expect(await rodar('registro')).toMatchObject([{ situacao: 'falhou', video_id: s.fica }])
   })
 
+  it('depois de 72 h, short e queda de views também batem', async () => {
+    const s = await cena()
+    const v = (await c.query(`insert into public.competitor_videos (competitor_channel_id, video_id, title, published_at, is_short)
+      values ($1, $2, 'v', '2026-10-01 10:00-03', true) returning id`, [s.canal, `${s.canal}-velho`])).rows[0].id as string
+    for (const [h, n] of [['2026-10-13 12', 500], ['2026-10-13 13', 480], ['2026-10-13 14', 530], ['2026-11-02 12', 900]] as const) {
+      await c.query(`insert into public.competitor_video_hourly (video_id, hour_slot, taken_at, site_id, views, likes, comments)
+        values ($1, $2::timestamptz, $2::timestamptz + interval '1 minute', $3, $4, 30, 7)`, [v, `${h}:00-03`, s.site, n])
+    }
+    await somar()
+    for (const nome of ['s2', 's3', 's6', 'registro'] as const) expect(await situacoes(nome)).toEqual(['ok'])
+  })
+
+  it('S4 sai ok quando os dias de vídeo batem com o valor esperado', async () => {
+    await somada()
+    await c.query(`update public.competitor_channel_hour_map set video_days_views = 0, video_days_likes = 0, video_days_comments = 0`)
+    await c.query(`update public.competitor_channel_hour_map set video_days_views = 402, video_days_likes = 302, video_days_comments = 125
+      where ctid = (select ctid from public.competitor_channel_hour_map where month = '2026-10-01' limit 1)`)
+    expect(await situacoes('s4')).toEqual(['ok', 'nao_conferido', 'nao_conferido'])
+  })
+
   it('curtida oculta é falhou na S5', async () => {
     const s = await cena()
     await c.query(`update public.competitor_video_hourly set likes = null where video_id = $1`, [s.fica])
+    expect(await situacoes('s5')).toEqual(['falhou'])
+  })
+
+  it('comentário oculto é falhou na S5', async () => {
+    const s = await cena()
+    await c.query(`update public.competitor_video_hourly set comments = null where video_id = $1`, [s.fica])
     expect(await situacoes('s5')).toEqual(['falhou'])
   })
 })

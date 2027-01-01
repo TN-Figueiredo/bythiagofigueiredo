@@ -204,6 +204,18 @@ describe('par ruim', () => {
     expect(b.pedidos).toHaveLength(2)
   })
 
+  it('idas esgotadas sem nenhum par isolado: o aviso leva o código da recusa', async () => {
+    // cada lote de 2 é recusado e as metades passam: 2 idas por lote, e o 11º já não tem ida
+    const lotes = Array.from({ length: IDAS_PARA_ISOLAR / 2 + 1 }, (_, i) => lote(itens(i * 2, 2)))
+    const b = banco(lotes, (p) =>
+      p.p_dias.length > 1
+        ? falha('P0001', 'lote_invalido')
+        : ok({ somados: 1, repetidos: 0, ausentes: 0, congelados: 0 }),
+    )
+    expect(await rodar(b)).toMatchObject({ estado: 'erro', motivo: 'par_recusado', feitas: IDAS_PARA_ISOLAR, detalhe: { recusados: 0 } })
+    expect(sentry.captureMessage).toHaveBeenCalledWith('soma_do_mapa: par_recusado lote_invalido', 'error')
+  })
+
   it('muitos pares ruins no começo da fila: as idas acabam, mas os bons entram', async () => {
     const ruins = Array.from({ length: 8 }, (_, i) => `v${i}`)
     const r = await rodar(banco([lote(itens(0, 500))], recusando(...ruins)))
