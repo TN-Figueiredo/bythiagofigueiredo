@@ -5,7 +5,7 @@ import type { ResultadoTarefa, Tarefa } from '../tipos'
 
 /** Quanto a soma pode gastar por disparo, contado do começo dela (leitura horária perdida pelas tarefas seguintes não volta). */
 export const ORCAMENTO_DA_SOMA_MS = 10_000
-/** Depois disto, contado de `t0`, não começa lote novo: sobra tempo para a última ida terminar antes do `fimAteMs`. */
+/** Depois disto, contado de `t0`, não começa lote novo: sobra tempo para a última ida terminar antes do `fimAteMs`; reserva: com `comecaAteMs` de 50 s o orçamento acaba antes. */
 export const SOMA_ATE_MS = 70_000
 
 /**

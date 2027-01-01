@@ -1045,6 +1045,13 @@ describe('soma_do_mapa no despachante', () => {
   const rodarSoma = (sb: SupabaseClient, relogio: { agora: number }, t0: number) =>
     soma().rodar({ t0, agora: () => relogio.agora, apiKey: 'k', sb, linhas: null })
 
+  it('exceção fora do previsto vira inesperado, sem lançar', async () => {
+    const t0 = sp(13, 0)
+    let n = 0
+    const agora = () => { if (n++ > 0) throw new TypeError('x'); return t0 }
+    expect(await soma().rodar({ t0, agora, apiKey: 'k', sb: semFuncao, linhas: null }))
+      .toEqual({ estado: 'erro', feitas: 0, deixadas: null, motivo: 'inesperado' })
+  })
   it('10 lotes de 3 s: para antes do 5º, em parcial com feitas = somados', async () => {
     const t0 = sp(13, 0)
     const relogio = { agora: t0 }
