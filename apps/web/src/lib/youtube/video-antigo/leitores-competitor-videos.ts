@@ -60,6 +60,7 @@ export const LEITORES_NO_CODIGO: readonly LeitorNoCodigo[] = [
   { arquivo: 'apps/web/src/lib/youtube/observatorio/medidas/ler.ts', ocorrencias: 2, trata: 'inclui_e_rotula', motivo: 'leitura das medidas por canal: o toco entra com a última view lida; "não medido, motivo arquivado" para vídeo pedido por nome é da M10b', pendenteAte: 'M10b' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/medidas-telas/ler-saidos-dos-videos.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'só id e data de saída dos removidos, para a consulta marcar a linha; o toco removido também conta' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/arquivo/cli.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'SQL de reter_ate dos alvos da watch; não lê o toco' },
+  { arquivo: 'apps/web/src/lib/youtube/observatorio/arquivo/ensaio/banco.ts', ocorrencias: 3, trata: 'indiferente', motivo: 'cria e lê uma cópia da tabela no banco descartável em memória do ensaio de restauração; não lê a tabela do site' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/arquivo/sessao.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'E10: miniaturas por canal para o arquivo da A5' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/sinais/projecao.ts', ocorrencias: 1, trata: 'indiferente', motivo: 'só comentário' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/sinais/amostra.ts', ocorrencias: 4, trata: 'indiferente', motivo: 'título e miniatura por id e site; o toco continua com título' },

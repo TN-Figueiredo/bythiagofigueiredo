@@ -29,6 +29,7 @@ const EXCECOES: Record<string, string> = {
   'integration/manutencao-m6-corridas.test.ts': 'prova a corrida do delete de canal contra o destaque do mês (linha 123): o delete direto é o objeto do teste, com o destino declarado à mão na mesma transação e rollback no fim',
   'integration/manutencao-m6-invariante.test.ts': 'prova que o gatilho do mês destacado recusa delete e truncate de canal (linhas 67 a 120): a recusa é o objeto do teste, tudo dentro de transação desfeita, nada persiste',
   'integration/manutencao-m3b-pendencias.test.ts': 'prova o gatilho e limpa depois (deletes diretos de propósito, linhas 167 e 177, sob session_replication_role = replica, sem declarar)',
+  'youtube/observatorio/arquivo-ensaio-comando.test.ts': 'banco descartável em memória (PGlite), nunca o compartilhado: o canal que falta na produção é o objeto do teste (linhas 396 e 402), e o truncate (linha 65) recomeça a cena entre os casos',
 }
 
 const PADROES: { nome: string; re: RegExp }[] = [
