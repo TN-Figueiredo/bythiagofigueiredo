@@ -3,15 +3,19 @@
  * L103 T6: o núcleo do ensaio. O dublê de SQL é um PGlite com as tabelas e funções REAIS recortadas da M3b (as consultas do
  * comando rodam de verdade); o do rclone é um download que escreve os arquivos na pasta. O descartável é o PGlite real.
  */
-import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
-import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { PGlite } from '@electric-sql/pglite'
 import { linhaCsv } from '@/lib/youtube/observatorio/arquivo/csv'
+import { baixar, conferirRemoto, protegerDestino, rcloneReal } from '@/lib/youtube/observatorio/arquivo/ensaio/b2'
 import { abrirDescartavel } from '@/lib/youtube/observatorio/arquivo/ensaio/banco'
+import { FRASE_DO_COFRE, rodarEnsaio, type ClientePg, type LigacaoB2 } from '@/lib/youtube/observatorio/arquivo/ensaio/cli'
 import { ensaiarLote, type DependenciasDoEnsaio, type ResultadoDoEnsaio } from '@/lib/youtube/observatorio/arquivo/ensaio/comando'
 import type { ArquivoRemoto, Baixados } from '@/lib/youtube/observatorio/arquivo/ensaio/tipos'
 import { hashSql, policySql } from '../../helpers/ensaio'
@@ -454,4 +458,186 @@ describe('ensaio: o que falta vira recusa', { timeout: 120_000 }, () => {
     await mudar(`update public.obs_archive_units set received_at = now() - interval '49 hours' where table_name = 'competitor_video_daily'`)
     expect(item(await rodar(), c.daily.id)).toBe('ausente')
   })
+})
+
+const temRclone = (() => {
+  try { execFileSync('rclone', ['version'], { stdio: 'ignore' }); return true } catch { return false }
+})()
+
+/**
+ * A junção T5 + T7: borda, núcleo, gravação e `baixar` de verdade, com o `rclone` de verdade sobre um `crypt` local
+ * (config e senha temporários). Dublês: as duas funções SQL de escrita e, fora da recusa, o `conferirRemoto` (o real
+ * recusa pasta local).
+ */
+describe.skipIf(!temRclone)('ensaio de ponta a ponta com o baixar por rclone', { timeout: 120_000 }, () => {
+  let base: string
+  let rclone: ReturnType<typeof rcloneReal>
+  let chamadas: string[]
+  let escritas: Array<{ t: string; v: unknown[] }>
+  let pastaDoEnsaio: string
+
+  beforeAll(async () => {
+    base = mkdtempSync(join(tmpdir(), 'ensaio-junto-'))
+    rclone = rcloneReal({ argumentos: ['--config', join(base, 'rclone.conf')] })
+    const criar = await rclone.executar(['config', 'create', 't', 'crypt', `remote=${join(base, 'cofre')}`, 'filename_encryption=off',
+      'directory_name_encryption=false', `password=${randomBytes(24).toString('hex')}`, `password2=${randomBytes(24).toString('hex')}`, '--obscure'])
+    expect(criar.codigo).toBe(0)
+  }, 60_000)
+  afterAll(() => { rmSync(base, { recursive: true, force: true }) })
+
+  /** O mês selado, cifrado no `crypt` local no desenho `<filho>/<caminho>`. */
+  async function mes() {
+    rmSync(join(base, 'cofre'), { recursive: true, force: true })
+    rmSync(join(base, 'claro'), { recursive: true, force: true })
+    const c = await cenario()
+    await rodar() // só para saber o filho de cada caminho
+    for (const a of pedidos) {
+      mkdirSync(dirname(join(base, 'claro', a.filho, a.caminho)), { recursive: true })
+      writeFileSync(join(base, 'claro', a.filho, a.caminho), b2.get(a.caminho)!)
+    }
+    expect((await rclone.executar(['copy', join(base, 'claro'), 't:'])).codigo).toBe(0)
+    const cifrado = (id: string): string => {
+      const a = pedidos.find(x => x.id === id)!
+      return join(base, 'cofre', a.filho, `${a.caminho}.bin`)
+    }
+    return { ...c, cifrado, filhos: [...new Set(pedidos.map(a => a.filho))] }
+  }
+
+  async function ensaiar(remoto = 't:', conferir: LigacaoB2['conferirRemoto'] = async () => ({ ok: true })) {
+    chamadas = []
+    escritas = []
+    const cliente = (): ClientePg => ({
+      connect: async () => undefined,
+      query: async (t, v) => {
+        if (/obs_archive_(attest_b2_dono|record_restore)/.test(t)) {
+          escritas.push({ t, v: v! })
+          if (t.includes('record_restore')) return { rows: [{ r: { status: 'ok' } }] }
+          return { rows: [{ r: { ok: !/ausente|divergente/.test(String(v![4])), faltam: [] } }] }
+        }
+        return prod.query<Record<string, unknown>>(t, v)
+      },
+      end: async () => { await prod.query('rollback') },
+      on: () => undefined,
+    })
+    const r = await rodarEnsaio({ classe: 'serie', mes: MES, por: 'a@b.co', remoto, semGravar: false }, {
+      url: 'postgresql://ninguem@banco.invalid:5432/x', ehTerminal: true,
+      b2: {
+        rclone: { executar: args => { chamadas.push(args[0]!); return rclone.executar(args) } },
+        conferirRemoto: conferir, baixar, protegerDestino: p => { pastaDoEnsaio = p; return protegerDestino(p) },
+      },
+      perguntar: async () => FRASE_DO_COFRE, perguntarOculto: async () => '',
+      criarCliente: cliente, lerSql: () => ({ policySql: policySql(), hashSql: hashSql() }),
+    })
+    return { ...r, texto: r.saida.join('\n') }
+  }
+  const itens = () => JSON.parse(String(escritas[0]!.v[4])) as Array<{ arquivo_id: string; resultado: string }>
+  /** `[tabela, diferença]` de cada registro de ensaio pedido. */
+  const restores = () => escritas.slice(1).map(e => [e.v[2], e.v[7]])
+
+  it('verde: baixa, decifra, confere e grava; a pasta some', async () => {
+    await mes()
+    const r = await ensaiar()
+    expect(r.texto).toContain(', gravado')
+    expect(r.codigo).toBe(0)
+    expect(itens().map(i => i.resultado)).toEqual(Array(6).fill('ok'))
+    expect(restores()).toEqual([['competitor_video_daily', 0], ['competitor_video_early', 0]])
+    expect(chamadas).toContain('copy')
+    expect(existsSync(pastaDoEnsaio)).toBe(false)
+  })
+
+  it.each([
+    ['estragado', 'divergente', 'arquivo estragado', (p: string) => writeFileSync(p, 'x'.repeat(64))],
+    ['ausente', 'ausente', 'arquivo ausente', (p: string) => rmSync(p)],
+  ] as const)('vermelho por arquivo %s: o item e a diferença vão para a gravação', async (_n, resultado, frase, mexer) => {
+    const m = await mes()
+    mexer(m.cifrado(m.daily.id))
+    const r = await ensaiar()
+    expect(r.texto).toContain(`${frase}: ${m.daily.caminho}`)
+    expect(r.texto).toContain('falhou, registrado')
+    expect(r.codigo).toBe(1)
+    expect(itens().filter(i => i.resultado !== 'ok')).toEqual([{ arquivo_id: m.daily.id, resultado }])
+    expect(restores()).toEqual([['competitor_video_daily', 1], ['competitor_video_early', 1]])
+    expect(existsSync(pastaDoEnsaio)).toBe(false)
+  })
+
+  it('prefixo errado que lista vazio: todos ausentes é vermelho, nunca verde', async () => {
+    const m = await mes()
+    for (const f of m.filhos) mkdirSync(join(base, 'cofre', 'errado', f), { recursive: true })
+    const r = await ensaiar('t:errado')
+    expect(r.codigo).toBe(1)
+    expect(r.texto).not.toContain('conferido:')
+    expect(itens().map(i => i.resultado)).toEqual(Array(6).fill('ausente'))
+    expect(restores()).toEqual([['competitor_video_daily', 1], ['competitor_video_early', 1]])
+  })
+
+  it('prefixo que não existe: falha de acesso e nada é gravado', async () => {
+    await mes()
+    const r = await ensaiar('t:nao-ha')
+    expect([r.codigo, r.texto]).toEqual([1, 'falha de acesso\nnada gravado'])
+    expect(escritas).toEqual([])
+  })
+
+  it('remoto que não é o B2: o conferirRemoto real recusa antes de baixar', async () => {
+    await mes()
+    const r = await ensaiar('t:', conferirRemoto)
+    expect([r.codigo, r.texto]).toEqual([1, 'este remoto não é o B2\nnada gravado'])
+    expect([...new Set(chamadas)]).toEqual(['config'])
+    expect(escritas).toEqual([])
+    expect(existsSync(pastaDoEnsaio)).toBe(false)
+  })
+
+  it.each([['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const)(
+    '%s durante o download, pela borda do comando: sai %i, apaga a pasta e não grava',
+    async (sinal, codigo) => {
+      const pasta = mkdtempSync(join(base, 'sinal-'))
+      const tmp = join(pasta, 'tmp')
+      mkdirSync(tmp)
+      const marca = join(pasta, 'baixando')
+      const gravou = join(pasta, 'gravou')
+      // o `lsf` lista o pedido; o `copy` deixa um arquivo decifrado pela metade e não termina
+      const binario = join(pasta, 'rclone-preso')
+      writeFileSync(binario, `#!${process.execPath}
+        const fs = require('node:fs'), a = process.argv.slice(2)
+        if (a[0] === 'lsf') process.stdout.write(fs.readFileSync(a[a.indexOf('--files-from') + 1]))
+        else { fs.mkdirSync(a[2], { recursive: true }); fs.writeFileSync(a[2] + '/metade', 'dado'); fs.writeFileSync(${JSON.stringify(marca)}, String(process.pid)); setInterval(() => {}, 1000) }`)
+      chmodSync(binario, 0o755)
+      const de = (m: string): string => JSON.stringify(pathToFileURL(resolve(__dirname, '../../../src/lib/youtube/observatorio/arquivo/ensaio', m)).href)
+      const filho = join(pasta, 'comando.mjs')
+      writeFileSync(filho, `
+        import { writeFileSync } from 'node:fs'
+        import { baixar, protegerDestino, rcloneReal } from ${de('b2.ts')}
+        import { rodarEnsaio, FRASE_DO_COFRE } from ${de('cli.ts')}
+        await rodarEnsaio({ classe: 'serie', mes: '2026-10', por: 'a@b.co', remoto: 'arq:', semGravar: false }, {
+          url: 'postgresql://ninguem@banco.invalid:5432/x', ehTerminal: true,
+          b2: { rclone: rcloneReal({ binario: ${JSON.stringify(binario)} }), conferirRemoto: async () => ({ ok: true }), baixar, protegerDestino },
+          perguntar: async () => FRASE_DO_COFRE, perguntarOculto: async () => '', lerSql: () => ({ policySql: '', hashSql: '' }),
+          criarCliente: () => ({
+            connect: async () => {}, end: async () => {}, on: () => {},
+            query: async t => {
+              if (/distinct site_id/.test(t)) return { rows: [{ site_id: 's1' }] }
+              writeFileSync(${JSON.stringify(gravou)}, t)
+              return { rows: [] }
+            },
+          }),
+          ensaiar: async d => { await d.baixar(d.rclone, d.remoto, [{ id: '1', filho: 'numerico', caminho: 'serie/a.csv.gz' }], d.destino) },
+        })
+        writeFileSync(${JSON.stringify(gravou)}, 'seguiu depois do sinal')
+      `)
+      const p = spawn(process.execPath, ['--import', 'tsx', filho], {
+        cwd: resolve(__dirname, '../../..'), env: { ...process.env, TMPDIR: tmp }, stdio: 'ignore',
+      })
+      const saiu = new Promise<number | null>(r => p.on('close', r))
+      try {
+        await vi.waitFor(() => expect(existsSync(marca) && readFileSync(marca, 'utf8')).toBeTruthy(), { timeout: 30_000 })
+        const doEnsaio = () => readdirSync(tmp).filter(n => n.startsWith('obs-ensaio-'))
+        expect(doEnsaio()).toHaveLength(1)
+        p.kill(sinal)
+        expect(await saiu).toBe(codigo)
+        expect(doEnsaio()).toEqual([])
+        expect(existsSync(gravou)).toBe(false)
+        await vi.waitFor(() => expect(() => process.kill(Number(readFileSync(marca, 'utf8')), 0)).toThrow(), { timeout: 5_000 })
+      } finally {
+        p.kill('SIGKILL')
+      }
+    }, 60_000)
 })

@@ -15,11 +15,12 @@ import { pendencias } from '../apps/web/src/lib/youtube/observatorio/arquivo/pen
 import { scriptDeFalha } from '../apps/web/src/lib/youtube/observatorio/arquivo/pendencias-script'
 import type { ClienteSql } from '../apps/web/src/lib/youtube/observatorio/arquivo/sessao'
 import { perguntarNoTerminal, rodarEnsaio, type LigacaoB2 } from '../apps/web/src/lib/youtube/observatorio/arquivo/ensaio/cli'
+import { baixar, conferirRemoto, protegerDestino, rcloneReal } from '../apps/web/src/lib/youtube/observatorio/arquivo/ensaio/b2'
 import { lerSqlDoEnsaio } from '../apps/web/src/lib/youtube/observatorio/arquivo/ensaio/policy'
 
 const VERSAO = 'obs-arquivo 1.0.0'
-// O único ponto de ligação do B2 no ensaio (ensaio/b2.ts); nulo = o subcomando recusa.
-const B2 = null as LigacaoB2 | null
+// O único ponto de ligação do B2 no ensaio (ensaio/b2.ts).
+const B2: LigacaoB2 | null = { rclone: rcloneReal(), conferirRemoto, baixar, protegerDestino }
 
 const existe = (p: string): Promise<boolean> => access(p).then(() => true, () => false)
 
