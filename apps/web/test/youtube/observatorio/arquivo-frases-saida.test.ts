@@ -1,7 +1,7 @@
 // apps/web/test/youtube/observatorio/arquivo-frases-saida.test.ts
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { nomeDoMes, fraseDaFalta, fraseDaSimulacao, fraseDoRetorno, estadoDaLinha, fraseDaLinhaDestacada, fraseDaFalha, fraseDoRetornoDaAcao, FRASE_CODIGO_DESCONHECIDO, fraseDaLinhaDescartada, ddmmaaaa } from '@/lib/youtube/observatorio/arquivo-mensal/frases-saida'
+import { nomeDoMes, fraseDaFalta, fraseDaSimulacao, fraseDoRetorno, estadoDaLinha, fraseDaLinhaDestacada, fraseDaFalha, fraseDoRetornoDaAcao, FRASE_CODIGO_DESCONHECIDO, fraseDaLinhaDescartada, ddmmaaaa, FRASE_SEM_PROTECAO } from '@/lib/youtube/observatorio/arquivo-mensal/frases-saida'
 import { CODIGOS_DA_SAIDA, FRASE_CODIGO_DESCONHECIDO as DESCONHECIDO_DO_SAIDA } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import { faltaParaLigar, NOTA_DESCARTES } from '@/lib/youtube/observatorio/arquivo-mensal/interruptor'
 
@@ -193,5 +193,40 @@ describe('M6a T12 layout r4: vocabulário dos botões nas frases', () => {
     expect(fraseDoRetorno('liberar', { tipo: 'ok', linhas: 1, bytes: null }, c).texto).toBe('Outubro de 2027 foi apagado do banco de “Primeiras horas”.')
     expect(fraseDoRetorno('trazer', { tipo: 'ok', linhas: 1, bytes: null, conteudoMudou: false, protecaoFaltam: [] }, c).texto).toBe('Outubro de 2027 aparece de novo nas telas de “Primeiras horas”.')
     expect(fraseDaSimulacao({ tipo: 'simulado', linhas: 1, bytes: null, canais: 1, fracao: 0.01, canalSemUnidade: false }, MES, 'Primeiras horas')).toBe('Se você apagasse outubro de 2027 de “Primeiras horas” do banco agora: 1 canal, 1 registro, 1% do que “Primeiras horas” ocupa. Contado agora: tudo bate.')
+  })
+})
+
+describe('L103 T2l: recusa do B2 só com a sua conferência, e recusa no clique de apagar', () => {
+  const b2 = (dias_dono: number) => fraseDaFalta({ codigo: 'b2_sem_atestacao', motivo: 'prazo', dias_forja: null, dias_dono }, { mes: '2028-01-01', janelaMeses: 6 })
+  it('a sua, dentro de 35 dias e recusada, é de outra versão da cópia; com 35 ou mais, falta conferir', () => {
+    expect(b2(3)).toBe('A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.')
+    expect(b2(34)).toContain('versão anterior')
+    expect(b2(35)).toBe('Falta conferir o B2 (última conferência há 35 dias).')
+  })
+  it.each([['liberar', 'antes de continuar'], ['tirar', 'antes de esconder']] as const)('recusa ao %s', (op, trecho) => {
+    const r = fraseDoRetorno(op, { tipo: 'recusado', codigo: null, faltam: [{ codigo: 'restauracao_vencida' }] } as never, { mes: '2028-01-01', doisPassos: true })
+    expect(r.texto).toContain(trecho)
+  })
+})
+
+describe('L103 T2l: frases do que falta para apagar', () => {
+  it('sem proteção: diz o que falta, sem falar em tentativa', () => {
+    expect(FRASE_SEM_PROTECAO).toBe('A proteção contra remoção durante a saída não está instalada. Não dá para apagar do banco até ser instalada; avise quem cuida do site.')
+  })
+  it('NAS sem verificação: ao apagar diz "só dá para apagar quando a casa"; ao esconder continua', () => {
+    const ctx = { mes: MES, janelaMeses: 6 }
+    const casos = [
+      { f: { codigo: 'nas_sem_atestacao' as const }, antes: 'A cópia na casa ainda não foi verificada. Nada se perde: ', fim: 'a casa confirmar.' },
+      { f: { codigo: 'nas_sem_atestacao' as const, horas: 30 }, antes: 'Cópia sem verificação há 30 horas: a casa não respondeu. Nada se perde: ', fim: 'a casa voltar. Veja o que fazer no aviso do banco.' },
+    ]
+    for (const c of casos) {
+      expect(fraseDaFalta(c.f, { ...ctx, apagar: true })).toBe(`${c.antes}só dá para apagar quando ${c.fim}`)
+      expect(fraseDaFalta(c.f, ctx)).toBe(`${c.antes}o mês só sai quando ${c.fim}`)
+    }
+  })
+  it('canal sem cópia: ao apagar não diz "o mês só sai"; ao esconder continua', () => {
+    const f = { codigo: 'canal_sem_unidade' }, ctx = { mes: '2027-10-01', janelaMeses: 6 }
+    expect(fraseDaFalta(f, { ...ctx, apagar: true })).toBe('Há canal com registros deste mês ainda sem cópia. Dá para apagar depois da próxima cópia.')
+    expect(fraseDaFalta(f, ctx)).toBe('Há canal com registros deste mês ainda sem cópia. O mês só sai depois da próxima cópia.')
   })
 })

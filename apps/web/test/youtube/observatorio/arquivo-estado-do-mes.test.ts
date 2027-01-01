@@ -1,10 +1,14 @@
 // apps/web/test/youtube/observatorio/arquivo-estado-do-mes.test.ts
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { montarPagina, casaDe, PRAZOS_DA_CASA, modeloDesligado, modeloNaoLido } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+import { TEXTO_PARTICAO_AUSENTE } from '@/lib/youtube/observatorio/arquivo-mensal/frases-saida'
 import { paginaVazia, mesCom, AGORA } from './fixtures/arquivo-pagina'
+vi.mock('server-only', () => ({}))
+vi.mock('@/app/cms/(authed)/youtube/competitors/_arquivo-saida/acoes', () => ({ simularSaida: vi.fn(), tirarMes: vi.fn(), liberarEspaco: vi.fn(), trazerDeVolta: vi.fn() }))
+import { encaixarSaida } from '@/app/cms/(authed)/youtube/competitors/_arquivo-saida/encaixar'
 import { lerPaginaBruta } from '@/lib/youtube/observatorio/arquivo-mensal/pagina'
 
 // [nome do estado (04), mês semeado, frase que começa assim, forma da etapa que manda, gravidade]
@@ -192,13 +196,303 @@ describe('L103 T2k: o banco recusaria um mês já fora das telas', () => {
   })
 })
 
+describe('L103 T2l: série com só uma das duas tabelas escondida', () => {
+  type Pagina = ReturnType<typeof paginaVazia>
+  const TABELAS = [['competitor_video_daily', 'competitor_video_early', 'Views por dia'], ['competitor_video_early', 'competitor_video_daily', 'Primeiras horas']] as const
+  const cartao = (i: 0 | 1, ha: number, muda: (r: Pagina['recuperacao'][number]) => Pagina['recuperacao'][number] = r => r, nasHorasAtras = 3) => {
+    const [escondida, online] = TABELAS[i]
+    const m = mesCom({ destacadoHa: ha, recuperacaoHa: 10, nasHorasAtras })
+    const p = paginaVazia({ meses: [{ ...m, linha: { ...m.linha, table_name: escondida } }, { linha: { ...m.linha, table_name: online, detached_at: null } }] })
+    p.recuperacao = p.recuperacao.map(muda)
+    return montarPagina(p, { arquivoLigado: true }).tipos[0]!
+  }
+  it.each([0, 1] as const)('pronto (tabela %i): linha e resumo dizem que já dá', (i) => {
+    const t = cartao(i, 10), l = t.linhas[0]!
+    expect(l.frase).toBe(`${TABELAS[i][2]}: Pronto para apagar do banco. Ainda dá para Mostrar de novo`)
+    expect(l.pronto).toBe(true); expect(l.travaApagar).toBeUndefined()
+    expect(t.resumo).toContain('já dá para apagar do banco'); expect(t.resumo).not.toContain('espera o prazo')
+  })
+  it.each([0, 1] as const)('na espera (tabela %i): sem pronto, resumo espera o prazo', (i) => {
+    const t = cartao(i, 0), l = t.linhas[0]!
+    expect(l.frase.startsWith(`${TABELAS[i][2]}: Saiu das telas em`)).toBe(true)
+    expect(l.pronto).toBeUndefined(); expect(l.travaApagar).toBeUndefined()
+    expect(t.resumo).toContain('espera o prazo para apagar do banco')
+  })
+  it.each([0, 1] as const)('teste falho (tabela %i): trava linha, botão e resumo', (i) => {
+    const t = cartao(i, 10, r => ({ ...r, diff_rows: 1 })), l = t.linhas[0]!
+    expect(l).toMatchObject({ travaApagar: true, gravidade: 'ambar' })
+    expect(l.frase.startsWith(`${TABELAS[i][2]}: O último teste`)).toBe(true)
+    expect(l.comando).toContain('ensaiar-restauracao')
+    expect(l.secundaria).toBeNull()
+    expect(t.resumo).toContain('não dá para apagar do banco até o teste de recuperação passar')
+  })
+  it('teste vencido também trava', () => {
+    const t = cartao(0, 10, r => ({ ...r, schema_fp: 'x' }))
+    expect(t.linhas[0]!.travaApagar).toBe(true); expect(t.linhas[0]!.secundaria).toBeNull()
+    expect(t.resumo).not.toContain('espera o prazo')
+  })
+  it('aviso da cópia da outra tabela não some: vai junto', () => {
+    const l = cartao(0, 0, r => r, 30).linhas[0]!
+    expect(l.gravidade).toBe('ambar')
+    expect(l.frase).toBe('Primeiras horas: Cópia sem verificação há 30 horas')
+    expect(l.secundaria).toContain('Views por dia: Saiu das telas em')
+  })
+})
+
+describe('L103 T2l: o aviso de cada tabela sai com o nome dela', () => {
+  const serie = (ha: number, early: object) => {
+    const m = mesCom({ destacadoHa: ha, recuperacaoHa: 10, nasHorasAtras: 3 })
+    return montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, table_name: 'competitor_video_daily' } }, { linha: { ...m.linha, table_name: 'competitor_video_early', detached_at: null, ...early } }] }), { arquivoLigado: true }).tipos[0]!.linhas[0]!
+  }
+  const velha = { nas_attested_at: new Date(AGORA - 30 * 3_600_000).toISOString() }
+  it('online mais grave: 1ª frase é dela, e o problema dela não vaza para a escondida', () => {
+    const l = serie(0, velha)
+    expect(l.frase).toBe('Primeiras horas: Cópia sem verificação há 30 horas')
+    expect(l.secundaria).toMatch(/^Views por dia: Saiu das telas em/)
+  })
+  it('escondida pronta: o aviso da online vai na 2ª frase, com nome; a cópia velha da online não trava a escondida', () => {
+    const l = serie(20, velha)
+    expect(l.frase).toMatch(/^Views por dia: Saiu das telas há/)
+    expect(l.secundaria).toBe('Primeiras horas: Cópia sem verificação há 30 horas')
+    expect(l.travaApagar).toBeUndefined()
+  })
+})
+
+describe('L103 T2l: as duas tabelas escondidas', () => {
+  const h = (n: number) => new Date(AGORA - n * 3_600_000).toISOString()
+  const duas = (daily: object, early: object) => {
+    const m = mesCom({ destacadoHa: 10, recuperacaoHa: 10, nasHorasAtras: 3 })
+    return montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, table_name: 'competitor_video_daily', ...daily } }, { linha: { ...m.linha, table_name: 'competitor_video_early', ...early } }] }), { arquivoLigado: true }).tipos[0]!
+  }
+  const semB2 = { b2_forja_ok_at: null, b2_dono_ok_at: null }
+  it.each([['Views por dia', 'Primeiras horas', semB2, {}], ['Primeiras horas', 'Views por dia', {}, semB2]] as const)('a conferência do B2 de uma não vale pela outra (sem a de %s)', (travada, livre, d, e) => {
+    const t = duas(d, e), l = t.linhas[0]!
+    expect(l).toMatchObject({ travaApagar: true, travaCopia: true })
+    expect(l.frase.startsWith(`${livre}: Já dá para apagar do banco. ${travada}: Nenhuma conferência do B2 vale agora.`)).toBe(true)
+    expect(l.pronto).toBeUndefined()
+    expect(t.resumo).toMatch(new RegExp(`${livre}: \\S+ de \\d{4} está escondido das telas e já dá`))
+    expect(t.resumo).toMatch(new RegExp(`${travada}: \\S+ de \\d{4} está escondido das telas e não dá para apagar do banco até a cópia ser conferida`))
+  })
+  it('retirada numa só também trava', () => {
+    expect(duas({}, { b2_withdrawn_at: h(1) }).linhas[0]!.travaCopia).toBe(true)
+  })
+  it.each([['Views por dia', 'Primeiras horas', 20, 0], ['Primeiras horas', 'Views por dia', 0, 20]] as const)('I2: datas diferentes (a antiga é %s): uma já dá, a outra diz o dia', (antiga, nova, haD, haE) => {
+    const t = duas({ detached_at: h(haD * 24) }, { detached_at: h(haE * 24) }), l = t.linhas[0]!
+    expect(l.frase).toBe(`${antiga}: Já dá para apagar do banco. ${nova}: Só dá para apagar do banco a partir de 10/05/2028. Mostrar de novo continua disponível.`)
+    expect(l.pronto).toBeUndefined(); expect(l.gravidade).toBe('ambar')
+    expect(t.resumo).not.toContain('Os dois')
+    expect(t.resumo).toMatch(new RegExp(`${antiga}: \\S+ de \\d{4} está escondido das telas e já dá`))
+    expect(t.resumo).toMatch(new RegExp(`${nova}: \\S+ de \\d{4} está escondido das telas e espera o prazo`))
+  })
+  it('datas diferentes com a cópia da mais antiga velha: o botão dela já estaria ligado, então trava', () => {
+    expect(duas({ detached_at: h(240), ...semB2 }, { detached_at: h(1) }).linhas[0]!).toMatchObject({ travaApagar: true, travaCopia: true })
+  })
+  it('uma apagada e a outra escondida há pouco: vale a data da escondida', () => {
+    const t = duas({ detached_at: h(480), dropped_at: h(200) }, { detached_at: h(1) })
+    expect(t.linhas[0]!.pronto).toBeUndefined(); expect(t.resumo).not.toContain('já dá')
+  })
+  it('uma apagada: a cópia dela não trava a escondida', () => {
+    expect(duas({ dropped_at: h(200), ...semB2 }, {}).linhas[0]!.pronto).toBe(true)
+  })
+})
+
+describe('L103 T2l: cópia que o banco recusa não é "já dá para apagar"', () => {
+  const cartao = (o: Parameters<typeof mesCom>[0], muda: object = {}) => {
+    const m = mesCom({ destacadoHa: 10, recuperacaoHa: 10, ...o })
+    return montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, ...muda } }] }), { arquivoLigado: true }).tipos[0]!
+  }
+  const h = (n: number) => new Date(AGORA - n * 3_600_000).toISOString()
+  const FIM = ' Mostrar de novo continua disponível.'
+  const B2 = 'Nenhuma conferência do B2 vale agora. Não dá para apagar do banco até uma nova. A forja confere sozinha; se continuar assim amanhã, rode a conferência no seu Mac.'
+  it.each([
+    ['NAS há 30 horas', { nasHorasAtras: 30 }, {}, 'Cópia sem verificação há 30 horas: a casa não respondeu. Não dá para apagar do banco até ela voltar. Veja se a casa está ligada.'],
+    ['NAS nunca', {}, { nas_attested_at: null }, 'O NAS ainda não verificou a cópia. Não dá para apagar do banco até verificar. Veja se a casa está ligada.'],
+    ['B2 vencido', { b2Forja: 9, b2Dono: 40 }, {}, B2],
+    ['B2 retirado', {}, { b2_withdrawn_at: h(1) }, B2],
+  ] as const)('%s', (_, o, muda, comeco) => {
+    for (const ha of [10, 20]) {
+      const t = cartao({ ...o, destacadoHa: ha }, muda), l = t.linhas[0]!
+      expect(l.frase).toBe(comeco + FIM)
+      expect(l).toMatchObject({ travaApagar: true, travaCopia: true, gravidade: 'ambar' })
+      expect(l.pronto).toBeUndefined()
+      expect(t.resumo).toContain('não dá para apagar do banco até a cópia ser conferida.')
+      expect(t.resumo).not.toMatch(/já dá|espera o prazo|teste de recuperação/)
+    }
+  })
+  it('só a conferência do dono, dentro de 35 dias, vale', () => { expect(cartao({ b2Forja: 9, b2Dono: 20 }).linhas[0]!.pronto).toBe(true) })
+  it('ainda na espera: a cópia velha não muda a frase', () => {
+    const t = cartao({ destacadoHa: 0, nasHorasAtras: 30 })
+    expect(t.linhas[0]!.travaApagar).toBeUndefined(); expect(t.resumo).toContain('espera o prazo')
+  })
+})
+
+describe('L103 T2l: "já dá" só quando o banco não lista nada faltando', () => {
+  type Banco = NonNullable<Parameters<typeof montarPagina>[1]['banco']>
+  const LIMPO = { estado: 'destacado' as const, faltam: [] }
+  const FALTA = { estado: 'destacado' as const, faltam: [{ codigo: 'dia_nao_somado' }] }
+  const FRASE = 'Ainda há dia de leitura de hora em hora sem a soma do dia. Dá para apagar depois da soma.'
+  const NAO_CONFERIU = 'Não foi possível conferir se já dá para apagar do banco. Recarregue a página; nada mudou.'
+  const serie = (ha: number, early: object = { detached_at: null }) => {
+    const m = mesCom({ destacadoHa: ha, recuperacaoHa: 10, nasHorasAtras: 3 })
+    return paginaVazia({ meses: [{ ...m, linha: { ...m.linha, table_name: 'competitor_video_daily' } }, { linha: { ...m.linha, table_name: 'competitor_video_early', ...early } }] })
+  }
+  const uma = (ha: number) => paginaVazia({ meses: [mesCom({ destacadoHa: ha, recuperacaoHa: 10, nasHorasAtras: 3 })] })
+  const monta = (p: ReturnType<typeof paginaVazia>, banco: Banco) => montarPagina(p, { arquivoLigado: true, banco }).tipos[0]!
+
+  it.each([10, 20])('falta no banco (há %i dias): linha e resumo dizem o que falta', (ha) => {
+    for (const p of [uma(ha), serie(ha), serie(ha, {})]) {
+      const t = monta(p, () => FALTA), l = t.linhas[0]!
+      expect(l.pronto).toBeUndefined()
+      expect(l.frase).toContain(FRASE); expect(l.frase).toContain('Mostrar de novo continua disponível.')
+      expect(`${l.frase} ${l.secundaria}`).not.toMatch(/Pronto para apagar|Use Apagar do banco/)
+      expect(l.gravidade).toBe('ambar')
+      expect(t.resumo).toMatch(/não dá para apagar do banco|Antes de apagar do banco, resolva/); expect(t.resumo).toContain(FRASE.replace(/\.$/, ''))
+      expect(t.resumo).not.toMatch(/já dá|espera o prazo/)
+    }
+  })
+  it.each([['não veio (erro de leitura)', null], ['nunca lido', undefined]] as const)('faltam %s: não dá "pronto"', (_, resposta) => {
+    for (const p of [uma(10), serie(20), serie(10, {})]) {
+      const t = monta(p, () => resposta as never), l = t.linhas[0]!
+      expect(l.pronto).toBeUndefined()
+      expect(l.frase).toContain(NAO_CONFERIU)
+      expect(`${l.frase} ${l.secundaria}`).not.toContain('Mostrar de novo continua disponível')
+      expect(t.resumo).not.toMatch(/(\be|:) [Jj]á dá/); expect(t.resumo).not.toContain('não dá para apagar')
+      expect(t.resumo).toContain('está escondido das telas; não foi possível conferir se já dá para apagar do banco. Recarregue a página.')
+    }
+  })
+  it('uma das duas escondidas com falta basta', () => {
+    const t = monta(serie(10, {}), tabela => (tabela === 'competitor_video_early' ? FALTA : LIMPO))
+    expect(t.linhas[0]!.pronto).toBeUndefined(); expect(t.resumo).not.toContain('Os dois'); expect(t.resumo).toContain('não dá para apagar do banco. ' + FRASE)
+  })
+  it.each([['competitor_video_early', 'Primeiras horas', 'Views por dia'], ['competitor_video_daily', 'Views por dia', 'Primeiras horas']] as const)('duas escondidas, falta só em %s: linha e resumo dizem qual pode e qual não', (tabela, travada, livre) => {
+    const t = monta(serie(10, {}), x => (x === tabela ? FALTA : LIMPO)), l = t.linhas[0]!
+    expect(l.frase).toBe(`${livre}: Já dá para apagar do banco. ${travada}: ${FRASE} Mostrar de novo continua disponível.`)
+    expect(t.resumo).toMatch(new RegExp(`${livre}: \\S+ de \\d{4} está escondido das telas e já dá para apagar do banco\\.`))
+    expect(t.resumo).toMatch(new RegExp(`${travada}: \\S+ de \\d{4} está escondido das telas e não dá para apagar do banco\\. ${FRASE.replace(/\./g, '\\.')}`))
+    expect(t.resumo).not.toContain('Os dois')
+  })
+  it('duas escondidas, faltas diferentes: cada uma com o nome', () => {
+    const t = monta(serie(10, {}), x => (x === 'competitor_video_early' ? { estado: 'destacado', faltam: [{ codigo: 'marca_pendente' }] } : FALTA))
+    const OUTRA = 'Ainda há vídeo deste mês sem as views por idade guardadas. Dá para apagar depois disso.'
+    expect(t.linhas[0]!.frase).toBe(`Views por dia: ${FRASE} Primeiras horas: ${OUTRA} Mostrar de novo continua disponível.`)
+    expect(t.resumo).toMatch(/Os dois estão escondidos das telas\. Antes de apagar do banco, resolva: Views por dia: .+ Primeiras horas: .+ depois disso \(\S+ de \d{4}\)\./)
+  })
+  it('L103 T2l: a mesma falta nas duas sai uma vez só, sem nome', () => {
+    const t = monta(serie(10, {}), () => FALTA)
+    expect(t.linhas[0]!.frase).toBe(`${FRASE} Mostrar de novo continua disponível.`)
+    expect(t.resumo).toMatch(new RegExp(`Os dois estão escondidos das telas e não dá para apagar do banco \\(\\S+ de \\d{4}\\)\\. ${FRASE.replace(/\./g, '\\.')}`))
+    expect(t.resumo).not.toMatch(/resolva|Views por dia:|Primeiras horas:/)
+  })
+  it('L103 T2l: partição ausente nas duas sai uma vez, sem prometer o botão', () => {
+    const t = monta(serie(10, {}), () => ({ ...LIMPO, particao_ausente: true }))
+    expect(t.linhas[0]!.frase).toBe(TEXTO_PARTICAO_AUSENTE)
+    expect(t.resumo).toContain(`não dá para apagar do banco (`)
+    expect(t.resumo.split(TEXTO_PARTICAO_AUSENTE)).toHaveLength(2)
+  })
+  it.each([
+    ['cópia a refazer', true, LIMPO],
+    ['partição ausente', false, { ...LIMPO, particao_ausente: true }],
+  ] as const)('L103 T2l: teste junto de %s: a frase não termina em ";"', (_, retirada, daDiaria) => {
+    const p = serie(10, {})
+    if (retirada) p.meses = p.meses.map(m => (m.table_name === 'competitor_video_daily' ? { ...m, manifest_nas_withdrawn_at: new Date(AGORA).toISOString() } : m))
+    p.recuperacao = p.recuperacao.map(r => ({ ...r, diff_rows: 1 }))
+    // na partição ausente a diária não chega ao teste; na cópia a refazer, o refazer vem antes do teste
+    const frase = monta(p, t => (t === 'competitor_video_daily' ? daDiaria : LIMPO)).linhas[0]!.frase
+    expect(frase).toContain('Para apagar do banco, o teste precisa passar.')
+    expect(frase).not.toMatch(/;(\s*$| [A-Z])/)
+  })
+  it('L103 T2l: escondida em espera e com cópia a refazer não engole o aviso da online', () => {
+    const m = mesCom({ destacadoHa: 1, recuperacaoHa: 160, nasHorasAtras: 3 })
+    const p = paginaVazia({ meses: [
+      { ...m, linha: { ...m.linha, table_name: 'competitor_video_daily', manifest_nas_withdrawn_at: new Date(AGORA).toISOString() } },
+      { linha: { ...m.linha, table_name: 'competitor_video_early', detached_at: null } },
+    ] })
+    const l = monta(p, () => ({ estado: 'destacado', faltam: [{ codigo: 'nas_sem_atestacao' }] })).linhas[0]!
+    expect(`${l.frase} ${l.secundaria}`).toContain('vence em')
+  })
+  it('duas escondidas, uma sem leitura: só ela fica sem conferir', () => {
+    const t = monta(serie(10, {}), x => (x === 'competitor_video_early' ? null : LIMPO))
+    expect(t.linhas[0]!.frase).toBe(`Views por dia: Já dá para apagar do banco. Primeiras horas: ${NAO_CONFERIU}`)
+    expect(t.resumo).toContain('está escondido das telas; não foi possível conferir'); expect(t.resumo).toContain('está escondido das telas e já dá para apagar do banco.')
+  })
+  it('sem_direito não é o que falta: o bloco já diz quem pode', () => {
+    const t = monta(uma(10), () => ({ estado: 'destacado', faltam: [{ codigo: 'sem_direito' }] }))
+    expect(t.linhas[0]!.frase).toContain('Pronto para apagar do banco'); expect(t.resumo).not.toContain('administra')
+  })
+  it.each([uma, serie])('cópia a refazer: o resumo não diz que espera o prazo', (base) => {
+    const p = base(10)
+    p.meses = p.meses.map(m => ({ ...m, manifest_nas_withdrawn_at: new Date(AGORA).toISOString() }))
+    const t = monta(p, () => LIMPO)
+    expect(t.resumo).toContain('não dá para apagar do banco: a cópia precisa ser refeita')
+    expect(t.resumo).not.toMatch(/espera|já dá/)
+  })
+  it.each([[0, 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'], [6, 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'], [7, 'A forja não confere o B2 há 7 dias.'], [9, 'A forja não confere o B2 há 9 dias.']] as const)('B2 recusado com a forja há %i dias', (dias_forja, frase) => {
+    const t = monta(uma(10), () => ({ estado: 'destacado', faltam: [{ codigo: 'b2_sem_atestacao', motivo: 'prazo', dias_forja, dias_dono: null }] }))
+    expect(t.linhas[0]!.frase).toContain(frase)
+  })
+  it('nada faltando: continua "já dá"', () => {
+    const t = monta(uma(10), () => LIMPO)
+    expect(t.linhas[0]!.pronto).toBe(true); expect(t.linhas[0]!.frase).toContain('Pronto para apagar do banco')
+  })
+  it('na espera a falta não muda a frase', () => {
+    expect(monta(uma(0), () => FALTA).linhas[0]!.frase).toContain('Saiu das telas em')
+  })
+  it.each([['falta', { data: { estado: 'destacado', faltam: [{ codigo: 'dia_nao_somado' }], descartes: 0, dois_passos: true }, error: null }, FRASE], ['erro', { data: null, error: { message: 'x' } }, NAO_CONFERIU]] as const)('o encaixe refaz a página com a resposta do banco (%s)', async (_, resposta, esperado) => {
+    const p = uma(10)
+    const rpc = vi.fn((fn: string) => ({ abortSignal: async () => (fn === 'obs_archive_exit_check' ? resposta : { data: { descartes: 0, simulacoes: 0 }, error: null }) }))
+    const out = await encaixarSaida(montarPagina(p, { arquivoLigado: true }), { sb: { rpc } as never, site: 's', por: 'u', ehAdmin: true, remontar: banco => montarPagina(p, { arquivoLigado: true, banco }) })
+    const t = out.tipos[0]!
+    expect(t.linhas[0]!.frase).toContain(esperado); expect(t.linhas[0]!.acoes).toBeTruthy(); expect(t.resumo).not.toMatch(/(\be|:) [Jj]á dá/)
+  })
+})
+
+describe('L103 T2l: fronteiras do prazo e da cópia (dia de São Paulo, como o banco)', () => {
+  const um = (detached: string | null, o: Parameters<typeof mesCom>[0] = {}) => {
+    const m = mesCom({ destacadoHa: 7, recuperacaoHa: 10, nasHorasAtras: 3, ...o })
+    return montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, ...(detached ? { detached_at: detached } : {}) } }] }), { arquivoLigado: true, banco: () => ({ estado: 'destacado', faltam: [] }) }).tipos[0]!
+  }
+  // hoje do banco: 03/05/2028 12:00 (SP); espera de 7 dias
+  it.each([
+    ['I1: 6 dias e 20 horas atrás (26/04 16:00)', new Date(AGORA - 164 * 3_600_000).toISOString()],
+    ['último minuto da véspera (26/04 23:59)', '2028-04-27T02:59:00Z'],
+  ])('%s: já é o dia', (_, det) => {
+    const t = um(det)
+    expect(t.linhas[0]!.pronto).toBe(true)
+    expect(t.resumo).toContain('já dá para apagar do banco'); expect(t.resumo).not.toContain('espera o prazo')
+  })
+  it.each([
+    ['27/04 00:00', '2028-04-27T03:00:00Z'], ['27/04 00:30', '2028-04-27T03:30:00Z'],
+  ])('escondido em %s: libera só amanhã', (_, det) => {
+    const t = um(det), l = t.linhas[0]!
+    expect(l.pronto).toBeUndefined(); expect(l.frase).toContain('A partir de 04/05/2028')
+    expect(t.resumo).toContain('espera o prazo para apagar do banco'); expect(t.resumo).not.toContain('já dá')
+  })
+  it.each([[6, true], [7, true], [8, false]] as const)('B2 da forja há %i dias: pronto = %s', (dias, pronto) => {
+    const t = um(null, { destacadoHa: 10, b2Forja: dias })
+    expect(t.linhas[0]!.pronto === true).toBe(pronto)
+    expect(t.linhas[0]!.travaCopia === true).toBe(!pronto)
+    expect(t.resumo.includes('já dá')).toBe(pronto)
+  })
+})
+
+describe('L103 T2l: a tabela apagada não "segue online"', () => {
+  const h = (n: number) => new Date(AGORA - n * 3_600_000).toISOString()
+  it.each([['competitor_video_daily', 'competitor_video_early', 'Primeiras horas'], ['competitor_video_early', 'competitor_video_daily', 'Views por dia']] as const)('%s apagada', (apagada, escondida, nomeEscondida) => {
+    const m = mesCom({ destacadoHa: 10, recuperacaoHa: 10, nasHorasAtras: 3 })
+    const t = montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, table_name: apagada, dropped_at: h(1) } }, { linha: { ...m.linha, table_name: escondida } }] }), { arquivoLigado: true }).tipos[0]!
+    const nomeApagada = apagada === 'competitor_video_daily' ? 'Views por dia' : 'Primeiras horas'
+    expect(t.resumo).toContain(`${nomeEscondida}: `); expect(t.resumo).not.toContain('segue online')
+    expect(t.resumo).toMatch(new RegExp(`Os dados de ${nomeApagada} de \\S+ de \\d{4} já foram apagados do banco\\.`))
+  })
+})
+
 describe('L103 T2k: o comando do teste carrega na raiz do repo', () => {
   it('o começo da linha, com o subcomando estado, chega até a falta da variável', () => {
     const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] })
     p.recuperacao = p.recuperacao.map(r => ({ ...r, diff_rows: 1 }))
     const comando = montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!.comando!
     const { OBS_ARQUIVO_DB_URL: _, ...env } = process.env
-    const r = spawnSync('sh', ['-c', `${comando.split(' ensaiar-restauracao')[0]} estado`], { cwd: path.resolve(__dirname, '../../../../..'), env, encoding: 'utf8', timeout: 90_000 })
+    const r = spawnSync('sh', ['-c', `${comando.split(' ensaiar-restauracao')[0]!.replace(/^npx /, 'npx --no-install ')} estado`], { cwd: path.resolve(__dirname, '../../../../..'), env, encoding: 'utf8', timeout: 90_000 })
     expect(r.stdout + r.stderr).toContain('OBS_ARQUIVO_DB_URL não está definida')
   }, 100_000)
 })

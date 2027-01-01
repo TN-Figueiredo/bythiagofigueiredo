@@ -117,3 +117,54 @@ describe('montarArquivo', () => {
     })
   })
 })
+
+describe('L103: montarArquivo refaz a página com a resposta do banco', () => {
+  type Banco = (tabela: string, mes: string) => unknown
+  type Ctx = { remontar: (b: Banco) => import('@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes').ModeloPagina }
+  const NAO_LEU = 'Não foi possível conferir se já dá para apagar do banco.'
+  const DIA = 'Ainda há dia de leitura de hora em hora sem a soma do dia.'
+  const responde = (r: unknown) => encaixarSaida.mockImplementation(async (_m: unknown, c: Ctx) => c.remontar(() => r))
+  async function montar(admin = true, userId: string | undefined = 'u1') {
+    abrir.mockResolvedValue({ ...pagina({ canUnlock: admin, podeEditar: true }), userId })
+    // um mês escondido há 10 dias, com tudo certo na página: sem perguntar ao banco, ele sairia como pronto
+    servico.rpc.mockImplementation(async (nome: string) => nome === 'obs_archive_pagina'
+      ? { data: paginaVazia({ meses: [mesCom({ destacadoHa: 10, recuperacaoHa: 10, nasHorasAtras: 3 })], teste: { aberto: true, meses: [], encerrado_em: null } }), error: null } : { data: [], error: null })
+    process.env.OBS_ARQUIVO = 'on'
+    const r = await (await importar())()
+    if (r.acesso === 'so_le') throw new Error('não devia ser só lê')
+    return { modelo: r.modelo, serie: r.modelo.tipos.find(t => t.tipo === 'serie')! }
+  }
+  beforeEach(() => { saidaDeMes.existe = true; captureException.mockReset(); requireSiteScope.mockReset(); encaixarSaida.mockReset(); vi.resetModules(); servico.rpc.mockReset() })
+  it('lista vazia: pronto', async () => {
+    responde({ estado: 'destacado', faltam: [] })
+    const { serie } = await montar()
+    expect(serie.linhas[0]!.pronto).toBe(true); expect(serie.resumo).toContain('já dá para apagar do banco')
+  })
+  it('lista com itens: linha e resumo dizem o que falta', async () => {
+    responde({ estado: 'destacado', faltam: [{ codigo: 'dia_nao_somado' }] })
+    const { serie } = await montar()
+    expect(serie.linhas[0]!.pronto).toBeUndefined(); expect(serie.linhas[0]!.frase).toContain(DIA)
+    expect(serie.resumo).toContain(DIA); expect(serie.resumo).not.toMatch(/(\be|:) [Jj]á dá/)
+  })
+  it('resposta nula: não diz que já dá', async () => {
+    responde(null)
+    const { serie } = await montar()
+    expect(serie.linhas[0]!.pronto).toBeUndefined(); expect(serie.linhas[0]!.frase).toContain(NAO_LEU)
+    expect(serie.resumo).not.toMatch(/(\be|:) [Jj]á dá/)
+  })
+  it('erro de leitura (o encaixe lança): captura e não diz que já dá', async () => {
+    encaixarSaida.mockRejectedValue(new Error('rede'))
+    const { serie } = await montar()
+    expect(serie.linhas[0]!.pronto).toBeUndefined(); expect(serie.linhas[0]!.frase).toContain(NAO_LEU)
+    expect(serie.resumo).not.toMatch(/(\be|:) [Jj]á dá/); expect(captureException).toHaveBeenCalledTimes(1)
+  })
+  it('sem usuário: o encaixe nem roda e não diz que já dá', async () => {
+    const { serie } = await montar(true, '')
+    expect(encaixarSaida).not.toHaveBeenCalled()
+    expect(serie.linhas[0]!.pronto).toBeUndefined(); expect(serie.linhas[0]!.frase).toContain(NAO_LEU)
+  })
+  it('a página refeita continua sem o grupo de teste para quem só edita', async () => {
+    responde({ estado: 'destacado', faltam: [] })
+    expect((await montar(false)).modelo.teste).toBeNull()
+  })
+})
