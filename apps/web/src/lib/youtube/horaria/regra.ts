@@ -67,7 +67,8 @@ function ehLimpo(inicio: number, fim: number): boolean {
   return apos <= INICIO_MAX_APOS_HORA_MS && dur >= DURACAO_MIN_MS && dur <= DURACAO_MAX_MS
 }
 
-function faseDe(idade: number): Fase | null {
+/** Fase pela idade (ms) no instante; nula fora de 0 a 14 dias. */
+export function faseDe(idade: number): Fase | null {
   if (idade < 0) return null
   if (idade <= LANCAMENTO_ATE_MS) return 'lancamento'
   if (idade <= DEPOIS_ATE_MS) return 'depois'
