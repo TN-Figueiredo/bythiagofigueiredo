@@ -16,7 +16,7 @@ const FORA = new Set([
   'apps/web/src/lib/youtube/video-antigo/tabelas-fora-da-classe.ts',
 ])
 const OITO = ['competitor_video_versions', 'competitor_field_versions', 'competitor_raw', 'competitor_video_tier_spans', 'competitor_video_comment_snaps', 'competitor_hour_fold_log', 'competitor_changes', 'competitor_readings']
-const RPCS_QUE_GRAVAM = ['apply_competitor_field_plan', 'apply_competitor_raw_plan', 'apply_competitor_version_plan', 'apply_competitor_tier_plan', 'apply_competitor_comment_snap']
+const RPCS_QUE_GRAVAM = ['apply_competitor_field_plan', 'apply_competitor_raw_plan', 'apply_competitor_version_plan', 'apply_competitor_tier_plan', 'apply_competitor_comment_snap', 'competitor_hour_fold_aplicar']
 
 function arquivos(dir: string): string[] {
   const abs = path.join(RAIZ, dir)

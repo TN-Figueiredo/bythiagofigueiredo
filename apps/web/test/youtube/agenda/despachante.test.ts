@@ -5,7 +5,7 @@ import { despachar, type OpsAgenda, type ResumoDisparo } from '@/lib/youtube/age
 import type { ContextoTarefa, EstadoAgenda, LinhaTarefa, Lido, ResultadoTarefa, Tarefa } from '@/lib/youtube/agenda/tipos'
 import { chaveDoPeriodo } from '@/lib/youtube/agenda/periodo'
 import { CATALOGO, DEFINICOES } from '@/lib/youtube/agenda/catalogo'
-import { DEFINICAO_MARCAS_DE_IDADE } from '@/lib/youtube/agenda/definicoes'
+import { DEFINICAO_MARCAS_DE_IDADE, tarefasDesligadas } from '@/lib/youtube/agenda/definicoes'
 import { LEVE_COMECA_ATE_MS, LIMITE_FUNCAO_MS } from '@/lib/youtube/agenda/relogio'
 
 // Um dia fixo no passado serve de âncora; o que importa é a hora do relógio de São Paulo (UTC−3).
@@ -841,7 +841,7 @@ describe('despachante: as tarefas dos comentários de destaque no catálogo real
       estado: estadoDe([linha(sinc(), t0, { status: 'ok', runs: 1 })], t0),
     })
     const r = await m.rodar()
-    expect(nomes(m.chamadas)).toEqual(['leitura_horaria', 'anular_identidade', 'particoes_a_frente', 'tamanho_do_banco', 'poda_acesso_ia', 'poda_leituras_watch', 'marcas_de_idade', 'playlists_semanais', 'leitura_watch', 'registro_teste_nativo', 'avisos_pendentes', 'retratos_comentarios'])
+    expect(nomes(m.chamadas)).toEqual(['leitura_horaria', 'anular_identidade', 'particoes_a_frente', 'soma_do_mapa', 'tamanho_do_banco', 'poda_acesso_ia', 'poda_leituras_watch', 'marcas_de_idade', 'playlists_semanais', 'leitura_watch', 'registro_teste_nativo', 'avisos_pendentes', 'retratos_comentarios'])
     expect(final(r, 'anular_identidade')).toMatchObject({ estado: 'erro', motivo: 'banco' })
     expect(final(r, 'retratos_comentarios').estado).toBe('ok')
     expect(r.problemas).toEqual(['anular identidade de autores: o banco não respondeu a tempo ou recusou'])
@@ -996,5 +996,133 @@ describe('marcas_de_idade: drenagem de pares pelo despachante real', () => {
     expect(final(r, 'marcas_de_idade').estado).toBe('esgotada')
     expect(r.problemas).toEqual(['marcas de idade: esgotou as 12 tentativas do período'])
     expect(e.ops.esgotar).toHaveBeenCalledWith({ task: 'marcas_de_idade', period_key: chaveDoPeriodo('dia', t0), teto: 12 })
+  })
+})
+
+// ---- E15 parte 2, T4a: a soma do mapa ligada na agenda -------------------------------------------------------------------
+describe('soma_do_mapa no despachante', () => {
+  const soma = (): Tarefa => {
+    const t = CATALOGO.find(x => x.nome === 'soma_do_mapa')
+    if (!t) throw new Error('soma_do_mapa fora do catálogo')
+    return t
+  }
+  const item = (n: number) => ({
+    video_id: `v${n}`, day: '2026-10-11', is_short: false, published_at: '2026-10-10T12:00:00Z', base_em: '2026-10-10T12:00:00Z',
+    leituras: [{ taken_at: '2026-10-11T15:00:00Z', views: 10, likes: 1, comments: 0 }],
+    proxima: { taken_at: '2026-10-11T16:00:00Z', views: 20, likes: 2, comments: 0 }, sem_proxima: false,
+  })
+  /** `total` lotes de 2 pares cada um; cada `lote` gasta `msPorLote` do relógio de mentira. */
+  function bancoDaSoma(relogio: { agora: number }, total: number, msPorLote: number) {
+    let lotes = 0
+    let somados = 0
+    const sb = {
+      rpc: (nome: string, args: { p_dias?: unknown[] }) => ({
+        abortSignal: async () => {
+          if (nome === 'competitor_hour_fold_aplicar') {
+            const n = args.p_dias?.length ?? 0
+            somados += n
+            return { data: { somados: n, repetidos: 0, ausentes: 0, congelados: 0 }, error: null }
+          }
+          lotes += 1
+          relogio.agora += msPorLote
+          const resta = lotes <= total
+          return {
+            data: {
+              mes: '2026-10-01', pendentes: (total - lotes + 1) * 2, continuar_de: resta ? '2026-10-01' : null, pares_de_ontem: 2,
+              vistos: [{ mes: '2026-10-01', aguardando: 0, congelados: 0 }],
+              dias: resta ? [item(lotes * 2), item(lotes * 2 + 1)] : [],
+            },
+            error: null,
+          }
+        },
+      }),
+    } as unknown as SupabaseClient
+    return { sb, lotes: () => lotes, somados: () => somados }
+  }
+  const semFuncao = {
+    rpc: () => ({ abortSignal: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }) }),
+  } as unknown as SupabaseClient
+  const rodarSoma = (sb: SupabaseClient, relogio: { agora: number }, t0: number) =>
+    soma().rodar({ t0, agora: () => relogio.agora, apiKey: 'k', sb, linhas: null })
+
+  it('exceção fora do previsto vira inesperado, sem lançar', async () => {
+    const t0 = sp(13, 0)
+    let n = 0
+    const agora = () => { if (n++ > 0) throw new TypeError('x'); return t0 }
+    expect(await soma().rodar({ t0, agora, apiKey: 'k', sb: semFuncao, linhas: null }))
+      .toEqual({ estado: 'erro', feitas: 0, deixadas: null, motivo: 'inesperado' })
+  })
+  it('10 lotes de 3 s: para antes do 5º, em parcial com feitas = somados', async () => {
+    const t0 = sp(13, 0)
+    const relogio = { agora: t0 }
+    const b = bancoDaSoma(relogio, 10, 3_000)
+    const r = await rodarSoma(b.sb, relogio, t0)
+    expect(b.lotes()).toBe(4)
+    expect(r).toMatchObject({ estado: 'parcial', motivo: 'sobrou', feitas: 8 })
+    expect(r.feitas).toBe(b.somados())
+  })
+
+  it('começando tarde, para aos 70 s de t0 mesmo com o orçamento da tarefa sobrando', async () => {
+    const t0 = sp(13, 0)
+    const relogio = { agora: t0 + 65_000 }
+    const b = bancoDaSoma(relogio, 10, 3_000)
+    const r = await rodarSoma(b.sb, relogio, t0)
+    expect(b.lotes()).toBe(2)
+    expect(r).toMatchObject({ estado: 'parcial', feitas: 4 })
+  })
+
+  it('o orçamento conta do começo da tarefa: começando aos 40 s, ainda faz 4 lotes', async () => {
+    const t0 = sp(13, 0)
+    const relogio = { agora: t0 + 40_000 }
+    const b = bancoDaSoma(relogio, 10, 3_000)
+    await rodarSoma(b.sb, relogio, t0)
+    expect(b.lotes()).toBe(4)
+  })
+
+  it('com a soma parcial, a leitura_watch ainda roda no mesmo disparo', async () => {
+    const t0 = sp(13, 0)
+    const watch = CATALOGO.find(t => t.nome === 'leitura_watch')!
+    const m = montar({ catalogo: [soma(), { ...watch, rodar: okPadrao }], t0 })
+    const b = bancoDaSoma(m.relogio, 10, 3_000)
+    // o banco falso vai no contexto do disparo
+    const r = await despachar({
+      catalogo: [soma(), { ...watch, rodar: okPadrao, devidaPeloDado: undefined }], desligadas: new Set(), t0, agora: () => m.relogio.agora,
+      estado: estadoDe([], t0), contexto: { t0, agora: () => m.relogio.agora, apiKey: 'k', sb: b.sb, linhas: null }, ops: m.ops,
+    })
+    expect(final(r, 'soma_do_mapa')).toMatchObject({ estado: 'parcial', feitas: 8 })
+    expect(final(r, 'leitura_watch').estado).toBe('ok')
+    expect(r.problemas).toEqual([])
+  })
+
+  it('função ausente no banco (código antes da migration): erro claro, e as outras tarefas rodam', async () => {
+    const t0 = sp(13, 0)
+    const m = montar({ catalogo: [], t0 })
+    const depois = vi.fn(okPadrao)
+    const r = await despachar({
+      catalogo: [soma(), tarefa('depois_da_soma', 4, { rodar: depois })], desligadas: new Set(), t0, agora: () => t0,
+      estado: estadoDe([], t0), contexto: { t0, agora: () => t0, apiKey: 'k', sb: semFuncao, linhas: null }, ops: m.ops,
+    })
+    expect(final(r, 'soma_do_mapa')).toMatchObject({ estado: 'erro', motivo: 'schema_ausente', feitas: 0 })
+    expect(r.problemas).toEqual(['soma do mapa: migration não aplicada'])
+    expect(depois).toHaveBeenCalledTimes(1)
+    expect(final(r, 'depois_da_soma').estado).toBe('ok')
+  })
+
+  it('OBS_AGENDA_TASKS_OFF apagada = ligada; com soma_do_mapa = desligada e sem ida ao banco', async () => {
+    const antes = process.env.OBS_AGENDA_TASKS_OFF
+    try {
+      delete process.env.OBS_AGENDA_TASKS_OFF
+      expect(tarefasDesligadas(process.env, CATALOGO).desligadas.has('soma_do_mapa')).toBe(false)
+      process.env.OBS_AGENDA_TASKS_OFF = 'soma_do_mapa'
+      const { desligadas, desconhecidas } = tarefasDesligadas(process.env, CATALOGO)
+      expect(desligadas.has('soma_do_mapa')).toBe(true)
+      expect(desconhecidas).toEqual([])
+      const m = montar({ catalogo: [soma()], t0: sp(13, 0), desligadas: [...desligadas] })
+      expect(final(await m.rodar(), 'soma_do_mapa').estado).toBe('desligada')
+      expect(m.chamadas).toEqual([])
+    } finally {
+      if (antes === undefined) delete process.env.OBS_AGENDA_TASKS_OFF
+      else process.env.OBS_AGENDA_TASKS_OFF = antes
+    }
   })
 })

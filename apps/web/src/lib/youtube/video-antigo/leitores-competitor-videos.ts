@@ -104,6 +104,8 @@ export const LEITORES_NAS_MIGRATIONS: readonly LeitorNaMigration[] = [
   { arquivo: '20261230000003_manutencao_m8_pagina_meses_vermelhos.sql', funcoes: ['obs_archive_pagina'], trata: 'indiferente', motivo: 'M8 (L103): cópia da página do Arquivo da m5; só o bloco de recuperação muda, sem leitura do vídeo' },
   { arquivo: '20261231000001_observatorio_marcas_dez_idades.sql', funcoes: ['competitor_marks_apply', 'competitor_marks_health', 'competitor_marks_pending'], trata: 'indiferente', motivo: 'marcas em dez idades: redefine as três funções da E4; as marcas ficam online e o vídeo é lido só para achar a base da idade e o canal' },
   { arquivo: '20261231000002_observatorio_portao_marcas_dez_idades_e_piso.sql', funcoes: ['obs_archive_detach_month', 'obs_archive_drop_month', 'obs_archive_gate', 'obs_archive_reattach_month'], trata: 'indiferente', motivo: 'portão e piso das séries (L105): cópias da m6 e da M8; o vídeo é lido para achar canal, base da idade e site do mês' },
+  { arquivo: '20261231000003_soma_da_hora_fases_aplicar.sql', funcoes: ['competitor_hour_fold_aplicar'], trata: 'exclui', motivo: 'soma da hora (E15, T1a): o vídeo é lido para achar canal e formato; o congelado fica fora da soma' },
+  { arquivo: '20261231000004_soma_da_hora_lote.sql', funcoes: ['competitor_hour_fold_lote'], trata: 'exclui', motivo: 'soma da hora (E15, T1b): o vídeo é lido para formato, publicação e início ao vivo; o congelado só é contado' },
 ]
 
 export const FUNCOES_VIVAS: readonly FuncaoViva[] = [
@@ -126,6 +128,8 @@ export const FUNCOES_VIVAS: readonly FuncaoViva[] = [
   { nome: 'competitor_comment_health', trata: 'indiferente', motivo: 'comentários só nos primeiros 37 dias' },
   { nome: 'competitor_hourly_health', trata: 'indiferente', motivo: 'janela de dias' },
   { nome: 'competitor_mark_missing', trata: 'indiferente', motivo: 'marca ausência (update de missing_since); o código nunca passa vídeo congelado' },
+  { nome: 'competitor_hour_fold_aplicar', trata: 'exclui', motivo: 'soma da hora (E15): lê canal e formato; o congelado fica fora e é contado em congelados' },
+  { nome: 'competitor_hour_fold_lote', trata: 'exclui', motivo: 'soma da hora (E15): lê formato e idade; o congelado não sai em dias, só é contado em congelados' },
   { nome: 'competitor_marks_apply', trata: 'indiferente', motivo: 'as marcas ficam online' },
   { nome: 'competitor_marks_health', trata: 'indiferente', motivo: 'as marcas ficam online' },
   { nome: 'competitor_marks_pending', trata: 'indiferente', motivo: 'as marcas ficam online' },
@@ -194,4 +198,5 @@ export const GRAVADORES_DAS_8: readonly GravadorDasOito[] = [
   { arquivo: 'apps/web/src/lib/youtube/competitor-sync.ts', tabela: 'competitor_video_tier_spans', porQueNuncaCongelado: 'apply_competitor_tier_plan ignora o congelado (ponto 4)' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/comentarios/gravar.ts', tabela: 'competitor_video_comment_snaps', porQueNuncaCongelado: 'janela de 37 dias: nunca vê vídeo de 24 meses por construção; a guarda cobre o resto' },
   { arquivo: 'apps/web/src/lib/pipeline/services/forja-queue.ts', tabela: 'competitor_readings', porQueNuncaCongelado: 'o alvo congelado da fila de inteligência deve ser recusado ao criar e com 422 em readSent e completeReading (pedido 17); hoje só a guarda do banco', pendenteAte: 'M10b' },
+  { arquivo: 'apps/web/src/lib/youtube/horaria/somar.ts', tabela: 'competitor_hour_fold_log', porQueNuncaCongelado: 'competitor_hour_fold_aplicar deixa o congelado de fora e só o conta; a guarda do banco recusa o resto' },
 ]

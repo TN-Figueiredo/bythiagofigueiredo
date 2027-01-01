@@ -308,7 +308,7 @@ describe('lerAgendaDoVigia', () => {
 
 describe('o vigia enxerga as nove tarefas (as duas da E14, a medida do banco e as marcas de idade inclusive)', () => {
   const HORAS = (n: number) => iso(AGORA - n * H)
-  const TODAS = ['leitura_horaria', 'anular_identidade', 'particoes_a_frente', 'tamanho_do_banco', 'poda_acesso_ia', 'poda_leituras_watch', 'marcas_de_idade', 'playlists_semanais', 'leitura_watch', 'registro_teste_nativo', 'avisos_pendentes', 'sincronizar_canais', 'retratos_comentarios', 'serie_semanal', 'sinais_do_nicho', 'medida_d2']
+  const TODAS = ['leitura_horaria', 'anular_identidade', 'particoes_a_frente', 'soma_do_mapa', 'tamanho_do_banco', 'poda_acesso_ia', 'poda_leituras_watch', 'marcas_de_idade', 'playlists_semanais', 'leitura_watch', 'registro_teste_nativo', 'avisos_pendentes', 'sincronizar_canais', 'retratos_comentarios', 'serie_semanal', 'sinais_do_nicho', 'medida_d2']
 
   it('o padrão do vigia são as nove, na ordem do catálogo', () => {
     expect(TODAS_AS_DEFINICOES.map(d => d.nome)).toEqual(TODAS)
@@ -548,7 +548,7 @@ describe('as duas rotas leem a agenda sem derrubar o resto', () => {
   it('/api/health com a anulação parada: degraded e agenda:anular_identidade nomeada', async () => {
     mock.mockReturnValue(sbDasRotas(() => Promise.resolve(respostaDaAgenda({
       leitura_horaria: iso(Date.now() - H), sincronizar_canais: iso(Date.now() - H), serie_semanal: iso(Date.now() - H),
-      retratos_comentarios: iso(Date.now() - H), tamanho_do_banco: iso(Date.now() - H), marcas_de_idade: iso(Date.now() - H), playlists_semanais: iso(Date.now() - H), poda_leituras_watch: iso(Date.now() - H), leitura_watch: iso(Date.now() - H), registro_teste_nativo: iso(Date.now() - H), avisos_pendentes: iso(Date.now() - H), sinais_do_nicho: iso(Date.now() - H), medida_d2: iso(Date.now() - H), anular_identidade: iso(Date.now() - 40 * H),
+      retratos_comentarios: iso(Date.now() - H), soma_do_mapa: iso(Date.now() - H), tamanho_do_banco: iso(Date.now() - H), marcas_de_idade: iso(Date.now() - H), playlists_semanais: iso(Date.now() - H), poda_leituras_watch: iso(Date.now() - H), leitura_watch: iso(Date.now() - H), registro_teste_nativo: iso(Date.now() - H), avisos_pendentes: iso(Date.now() - H), sinais_do_nicho: iso(Date.now() - H), medida_d2: iso(Date.now() - H), anular_identidade: iso(Date.now() - 40 * H),
     }, iso(Date.now() - 60 * H)))) as never)
     const res = await healthGET(reqHealth())
     const corpo = await res.json() as { status: string; crons: Array<{ name: string; status: string }> }
@@ -586,5 +586,17 @@ describe('as duas rotas leem a agenda sem derrubar o resto', () => {
     expect(corpo.status).toBe('degraded')
     expect(corpo.lateNames).toEqual(['agenda:leitura_horaria'])
     expect(push).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('soma_do_mapa no vigia (E15 parte 2, T4a)', () => {
+  const avaliar = (ok: number, env: NodeJS.ProcessEnv) =>
+    avaliarAgenda(estado({ soma_do_mapa: iso(AGORA - ok * H) }, iso(AGORA - 100 * H), TODAS_AS_DEFINICOES), TODAS_AS_DEFINICOES, AGORA, env)
+  it('sem sucesso há mais de 36 h fica atrasada; dentro das 36 h, ok', () => {
+    expect(porNome(avaliar(37, ENV), 'soma_do_mapa').status).toBe('late')
+    expect(porNome(avaliar(35, ENV), 'soma_do_mapa').status).toBe('ok')
+  })
+  it('desligada aparece desligada, nunca atrasada', () => {
+    expect(porNome(avaliar(100, { ...ENV, OBS_AGENDA_TASKS_OFF: 'soma_do_mapa' }), 'soma_do_mapa').status).toBe('desligada')
   })
 })

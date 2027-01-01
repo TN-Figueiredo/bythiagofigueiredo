@@ -327,9 +327,28 @@ export function conferenciasE16E15(deploy: string | null): Conferencia[] {
 // Em ordem de data. Datas das etapas já em produção: E12 com D0 = 13/10/2026 (primeiro cron depois do deploy de 12/10);
 // E19 com `avisoDesde` = 12/10/2026 (lote 1 enviado em 12/10, dia de São Paulo); E20 com o envio antes do cron de 13/10.
 // Se o envio da E20 atrasar, deslocar `e20-segundo-cron` e corrigir .superpowers/sdd/a5/conferencias-com-data.md.
+// Soma da hora no mapa (E15 parte 2): as datas dependem do dia da promoção a `main` (D). O controlador preenche
+// `SOMA_DA_HORA_DEPLOY` (dia de São Paulo, AAAA-MM-DD) no commit do envio. Enquanto for `null`, D+1 e D+3 NÃO existem; só a do
+// prazo (em BASE) vale, para a soma não ficar sem quem a cobre.
+/** Dia de São Paulo (AAAA-MM-DD) em que a tarefa `soma_do_mapa` foi promovida a `main`. `null` = ainda não enviada. */
+export const SOMA_DA_HORA_DEPLOY: string | null = null
+
+const SOMA_DA_HORA = 'docs/ops/observatorio-arquivo-runbook.md, seção 13 (consultas S1 a S4 e S6, uma por vez com .conferir-prod.sh; S5 antes de retirar cada mês). Só `ok` vale: com `falhou` não retirar mês nenhum e seguir o "se falhar" da consulta (seção 14 para somar de novo); `nao_conferido`, erro de leitura ou resposta vazia é não conferido, e `feitaEm` fica nulo. `aguardando` em dezembro é esperado até 03/01 e não impede fechar D+1 e D+3'
+
+/** D+1 e D+3 do envio. `null` = sem entradas; data malformada vira uma entrada de 1970 (vermelha). */
+export function conferenciasSomaDaHora(deploy: string | null): Conferencia[] {
+  if (deploy === null) return []
+  if (!dataReal(deploy)) {
+    return [{ id: 'soma-hora-deploy-invalido', etapa: 'E15', data: '1970-01-01', responsavel: 'agente', onde: `SOMA_DA_HORA_DEPLOY (apps/web/src/lib/conferencias.ts) está malformada: "${deploy}". Corrigir para AAAA-MM-DD (dia de São Paulo da promoção a main) ou null`, feitaEm: null }]
+  }
+  return [1, 3].map(n => ({ id: `soma-hora-d${n}`, etapa: 'E15', data: somaDias(deploy, n), responsavel: 'agente' as const, onde: `${SOMA_DA_HORA}. D+${n}`, feitaEm: null }))
+}
+
 const PLANO_E4 = 'docs/superpowers/plans/2026-10-13-a5-e4-medidas-e-marcas-plan.md, Tarefa 12 (conferência com data); anotar o resultado em .superpowers/sdd/a5/conferencias-com-data.md'
 
 const BASE: readonly Conferencia[] = [
+  { id: 'soma-hora-prazo', etapa: 'E15', data: '2027-02-15', responsavel: 'dono', onde: `${SOMA_DA_HORA}. Meta: outubro a dezembro somados até 15/02. Se a S1 não der ok nos três meses, decidir a dispensa por mês (plano B do L107)`, feitaEm: null },
+  { id: 'soma-hora-retirada', etapa: 'E15', data: '2027-03-01', responsavel: 'dono', onde: `${SOMA_DA_HORA}. Outubro retirado e descartado; novembro conforme a janela do portão (pode_sair_em)`, feitaEm: null },
   { id: 'i7-k6-d3', etapa: 'E1', data: '2026-10-19', responsavel: 'agente', onde: 'parecer .superpowers/sdd/a5-e1-e2/portao-final-dados.md I-7: K6 de novo com as partes novas; fechadas acima de 5% → tirar a parte que gira (decisão do dono 16/10)', feitaEm: null },
   { id: 'e19-d1', etapa: 'E19', data: '2026-10-13', responsavel: 'agente', onde: `${PLANO_E19}: contagem do dia 0 por chave, painel do CMS e /admin/audit sem as linhas, tamanho de audit_log (base: 204.800 bytes, 140 linhas)`, feitaEm: '2026-10-21' },
   { id: 'e20-segundo-cron', etapa: 'E20', data: '2026-10-14', responsavel: 'agente', onde: `${PLANO_E20}: resumo do segundo cron depois do envio (consulta B do runbook da coleta): guarda.blobs_guardados_antes é número, baixados_sem_bruto = 0, conferencias_vencidas = [], ms_total e ms_passos.guarda; conta exata blobs_guardados = antes + baixados + vazios`, feitaEm: null },
@@ -757,7 +776,7 @@ const FEITAS: Readonly<Record<string, string>> = {
   'e5a-comentarios-retrato-30-dias': '2026-12-30', // Gio, L99-gio.md (vídeo com aba de 30 dias) e L99-gio-2.md (canal sem "coleta parada")
 }
 
-const TODAS: readonly Conferencia[] = [...BASE, ...conferenciasE1E2(E1_E2_DEPLOY), ...conferenciasE6P2(E6_P2_DEPLOY), ...conferenciasE6P3(E6_P3_APLICADA), ...conferenciasE18P2Cobertura(E18P2_COBERTURA_DEPLOY), ...conferenciasE6P4(E6_P4_APLICADA), ...conferenciasE18P2(E18P2_APLICADA), ...conferenciasE8Coleta(E8_COLETA_DEPLOY), ...conferenciasE14(E14_DEPLOY), ...conferenciasE10(E10_DEPLOY), ...conferenciasE5A(E5A_DEPLOY), ...conferenciasE5ARi(E5A_RI_DEPLOY), ...conferenciasE5AComentarios(E5A_COMENTARIOS_DEPLOY, E5A_COMENTARIOS_COLETA_LIGADA), ...conferenciasE16E15(E16_E15_DEPLOY), ...conferenciasE18(E18_DEPLOY), ...conferenciasE17D2(E17_D2_DEPLOY), ...conferenciasE17D2Abertura(E17_D2_ABERTURA), ...conferenciasE17D2Poda(E17_D2_PODA_DEPLOY), ...conferenciasC1(C1_DEPLOY, C1_PRIMEIRO_TOKEN, C1_CHATGPT_CONEXAO), ...conferenciasE17D1(E17_D1_DEPLOY), ...conferenciasE17D1Nucleo(E17_D1_NUCLEO_DEPLOY), ...conferenciasX3(X3_LIGADA), ...X3_LOTE_27_10, ...conferenciasE11(E11_DEPLOY), ...conferenciasE9(E9_DEPLOY)].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0))
+const TODAS: readonly Conferencia[] = [...BASE, ...conferenciasSomaDaHora(SOMA_DA_HORA_DEPLOY), ...conferenciasE1E2(E1_E2_DEPLOY), ...conferenciasE6P2(E6_P2_DEPLOY), ...conferenciasE6P3(E6_P3_APLICADA), ...conferenciasE18P2Cobertura(E18P2_COBERTURA_DEPLOY), ...conferenciasE6P4(E6_P4_APLICADA), ...conferenciasE18P2(E18P2_APLICADA), ...conferenciasE8Coleta(E8_COLETA_DEPLOY), ...conferenciasE14(E14_DEPLOY), ...conferenciasE10(E10_DEPLOY), ...conferenciasE5A(E5A_DEPLOY), ...conferenciasE5ARi(E5A_RI_DEPLOY), ...conferenciasE5AComentarios(E5A_COMENTARIOS_DEPLOY, E5A_COMENTARIOS_COLETA_LIGADA), ...conferenciasE16E15(E16_E15_DEPLOY), ...conferenciasE18(E18_DEPLOY), ...conferenciasE17D2(E17_D2_DEPLOY), ...conferenciasE17D2Abertura(E17_D2_ABERTURA), ...conferenciasE17D2Poda(E17_D2_PODA_DEPLOY), ...conferenciasC1(C1_DEPLOY, C1_PRIMEIRO_TOKEN, C1_CHATGPT_CONEXAO), ...conferenciasE17D1(E17_D1_DEPLOY), ...conferenciasE17D1Nucleo(E17_D1_NUCLEO_DEPLOY), ...conferenciasX3(X3_LIGADA), ...X3_LOTE_27_10, ...conferenciasE11(E11_DEPLOY), ...conferenciasE9(E9_DEPLOY)].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0))
 /**
  * Conferências vencidas sem prova em 22/10 (37; lista em .superpowers/sdd/a5/conferencias-vencidas-22-10.md), reabertas por
  * decisão do dono (23/10, fecho da A5): o vencimento passa a contar de REABERTAS_EM e elas saem do vermelho até lá. Quem as faz
