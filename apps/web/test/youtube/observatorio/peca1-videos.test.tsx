@@ -91,7 +91,7 @@ describe('peça 1 nas barras por dia', () => {
     const c = barrasPorDia({ ...base, leituras, arquivo: a({ coleta: sp('2027-04-01') }) })
     expect(c.filter((d) => d.dia < '2027-04-01')).toEqual(h.filter((d) => d.dia < '2027-04-01'))
   })
-  it('não lido: só o trecho mais velho que 181 dias vira "não foi possível ler"', () => {
+  it('não lido: só o trecho mais velho que 89 dias vira "não foi possível ler"', () => {
     const dias = barrasPorDia({ ...base, leituras, arquivo: a({ onlineDesde: null, lido: false }) })
     const velho = dias.find((d) => d.dia === '2026-10-20')!
     expect(velho.peca1?.forma).toBe('hachura')
@@ -207,14 +207,14 @@ describe('conserto r2 do gráfico por dia (Phil I1 a I3, Yannis M-2 e mutantes)'
     expect(v.chart?.arquivo ?? null).toBeNull()
     expect(v.chart?.bins.some((b) => b.from0)).toBe(true)
   })
-  it('I3: online desde NÃO lido e vídeo mais velho que 181 dias: sem média interpolada, trecho em estado não medido', () => {
+  it('I3: online desde NÃO lido e vídeo mais velho que 89 dias: sem média interpolada, trecho em estado não medido', () => {
     const hoje = viewDe(undefined)
     const v = viewDe({ lido: false, porque: 'erro_do_banco' })
     expect(hoje.chart?.bins.some((b) => b.from0)).toBe(true)
     expect(v.chart?.bins.some((b) => b.from0)).toBe(false)
     expect(v.chart?.arquivo).toMatchObject({ estado: { k: 'nao_medido' } })
   })
-  it('I3: online desde NÃO lido e vídeo recente (dentro dos 181 dias garantidos): o gráfico de hoje', () => {
+  it('I3: online desde NÃO lido e vídeo recente (dentro dos 89 dias garantidos): o gráfico de hoje', () => {
     const rec = { pub: sp('2027-04-20') }
     expect(viewDe({ lido: false, porque: 'erro_do_banco' }, rec).chart).toEqual(viewDe(undefined, rec).chart)
   })

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as Sentry from '@sentry/nextjs'
+import { paginaVazia } from './fixtures/arquivo-pagina'
 import { lerOnlineDesdeBruto, lerOnlineDesde, _esquecerAvisos, inicioSeguro, minDias, JANELA_MINIMA_DIAS } from '@/lib/youtube/observatorio/arquivo-mensal/online-desde'
 
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }))
@@ -53,13 +54,21 @@ describe('online desde', () => {
     const o = await lerOnlineDesde(sbCom(null, tudo('2027-05-01')), 's', false)
     expect(o.lido && o.porTabela.competitor_video_hourly).toBe(Date.parse('2027-05-01T03:00:00Z'))
   })
-  it('a janela mínima vem da política: 181 na série (6 meses), 89 na horária (3 meses)', () => {
+  it('a janela mínima vem da política: 89 na série e na horária (3 meses)', () => {
     expect(minDias(6)).toBe(181); expect(minDias(3)).toBe(89)
-    expect(JANELA_MINIMA_DIAS).toEqual({ competitor_video_daily: 181, competitor_video_early: 181, competitor_video_hourly: 89 })
+    expect(JANELA_MINIMA_DIAS).toEqual({ competitor_video_daily: 89, competitor_video_early: 89, competitor_video_hourly: 89 })
+  })
+  it('a garantia nunca passa do que a política guarda: janela da fixture (6 meses na série) e a de 3 meses', () => {
+    const classes = (paginaVazia() as unknown as { classes: { class: string; window_months: number }[] }).classes
+    const meses = (c: string) => classes.find((x) => x.class === c)!.window_months
+    for (const [t, classe] of [['competitor_video_daily', 'serie'], ['competitor_video_early', 'serie'], ['competitor_video_hourly', 'horaria']] as const) {
+      expect(JANELA_MINIMA_DIAS[t], t).toBeLessThanOrEqual(minDias(meses(classe)))
+      expect(JANELA_MINIMA_DIAS[t], t + ' (3 meses)').toBeLessThanOrEqual(minDias(3))
+    }
   })
   it('não lido: início seguro é agora menos a janela mínima, nunca 365', () => {
     const now = Date.parse('2027-06-10T15:00:00Z')
-    expect(inicioSeguro({ lido: false, porque: 'erro_do_banco' }, 'competitor_video_daily', now)).toBe(now - 181 * 86_400_000)
+    expect(inicioSeguro({ lido: false, porque: 'erro_do_banco' }, 'competitor_video_daily', now)).toBe(now - 89 * 86_400_000)
   })
   it('lido e nulo: sem início seguro (tudo online)', () => {
     expect(inicioSeguro(lerOnlineDesdeBruto(tudo(null)), 'competitor_video_daily', Date.now())).toBeNull()

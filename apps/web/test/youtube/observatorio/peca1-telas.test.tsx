@@ -66,8 +66,12 @@ describe('peça 1 na curva por idade', () => {
     const hoje = blocoDeIdade(ent)
     if (hoje.tipo !== 'ok') throw new Error(hoje.tipo)
     expect(b.pontos.find((p) => p.idade === 14)!.video).toMatchObject({ curto: 'Não foi possível ler desde quando há dado online.', peca1: { forma: 'hachura' } })
-    // 90 dias: 08/01/2027 está dentro dos 181 dias garantidos: continua o texto de hoje
-    expect(b.pontos.find((p) => p.idade === 90)!.video).toEqual(hoje.pontos.find((p) => p.idade === 90)!.video)
+    // 90 dias: 08/01/2027 já passou dos 89 dias garantidos (em 10/06/2027): também não se afirma que está online
+    expect(b.pontos.find((p) => p.idade === 90)!.video).toMatchObject({ peca1: { forma: 'hachura' } })
+    // com o relógio em 01/03/2027 o mesmo ponto está dentro dos 89 dias: continua o texto de hoje
+    const cedo = blocoDeIdade({ ...ent, arquivo: arq({ onlineDesde: null, lido: false, agoraMs: sp('2027-03-01') }) })
+    if (cedo.tipo !== 'ok') throw new Error(cedo.tipo)
+    expect(cedo.pontos.find((p) => p.idade === 90)!.video).toEqual(hoje.pontos.find((p) => p.idade === 90)!.video)
   })
   it('antes da coleta do vídeo: o texto de hoje fica (não vira "no arquivo")', () => {
     const b = blocoDeIdade({ ...ent, arquivo: arq({ coleta: sp('2027-03-15') }) })
