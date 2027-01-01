@@ -10,7 +10,7 @@ import { encaixarSaida } from '@/app/cms/(authed)/youtube/competitors/_arquivo-s
 import * as acoesMock from '@/app/cms/(authed)/youtube/competitors/_arquivo-saida/acoes'
 
 const linha = (tabela: string, mes: string, fora: 'online' | 'destacado' | 'descartado', extra: Partial<LinhaDoMes> = {}): LinhaDoMes =>
-  ({ chave: `${tabela}|${mes}`, tabela, mes, fora, mesNome: mes, regua: [], frase: 'x', secundaria: null, gravidade: 'nenhuma', sobeAoTopo: false, ...extra })
+  ({ chave: `${tabela}|${mes}`, tabela, mes, fora, mesNome: mes, regua: [], frase: 'x', secundaria: null, gravidade: 'nenhuma', sobeAoTopo: false, janelaMeses: 6, ...extra })
 const mes12 = (tabela: string): LinhaDoMes[] => Array.from({ length: 12 }, (_, i) => linha(tabela, `2027-${String(i + 1).padStart(2, '0')}-01`, 'online'))
 const modelo = (extra: LinhaDoMes[] = []): ModeloPagina => ({ hojeSP: '2028-05-02', resumo: { texto: 'r', forma: 'visto' }, casa: { estado: 'responde', desde: null, forma: 'visto', frase: '' }, problemas: [], mesesAFrente: [], teste: null, ligado: true,
   tipos: [{ tipo: 'serie', titulo: 'Views por dia', resumo: '', anosNoArquivo: [], linhas: [...mes12('competitor_video_daily'), ...extra] }, { tipo: 'horaria', titulo: 'Hora em hora', resumo: '', anosNoArquivo: [], linhas: mes12('competitor_video_hourly') }] })

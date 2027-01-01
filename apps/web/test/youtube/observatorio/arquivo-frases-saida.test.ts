@@ -50,7 +50,7 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
       .toBe('Se você apagasse outubro de 2027 do banco agora: 45 canais, 1.234.567 registros, 38% do que este tipo de dado ocupa. Contado agora: tudo bate.')
   })
   it('retornos T6, T8r, T8x, T9, T10, T10b, T10c, T10d', () => {
-    const c = { mes: MES, doisPassos: true }
+    const c = { mes: MES, janelaMeses: 6, doisPassos: true }
     expect(fraseDoRetorno('tirar', { tipo: 'recusado', codigo: 'ocupado', faltam: [] }, c).texto).toBe('Ocupado: a coleta está gravando. Tente em alguns minutos.')
     expect(fraseDoRetorno('tirar', { tipo: 'recusado', codigo: 'conteudo_mudou', faltam: [] }, c).texto).toBe('O dado mudou desde a cópia: nada foi escondido; o mês será copiado de novo.')
     expect(fraseDoRetorno('tirar', { tipo: 'recusado', codigo: 'gatilho_ausente', faltam: [] }, c).texto).toBe('A proteção contra remoção durante a saída não está instalada: nada foi escondido. É defeito de instalação; avise quem cuida do site.')
@@ -76,7 +76,7 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
 })
 
 describe('T12: causa, não medido, código sem frase, descartes (Hanna, Phil, Yannis)', () => {
-  const c = { mes: MES, doisPassos: true }
+  const c = { mes: MES, janelaMeses: 6, doisPassos: true }
   it('toda causa de falha tem frase própria por ação, vinda da causa (não só do error)', () => {
     expect(fraseDoRetorno('liberar', { tipo: 'falhou', causa: 'prazo' }, c).texto).toBe('Não foi possível confirmar se o mês foi apagado do banco. Recarregue a página antes de tentar de novo.')
     expect(fraseDoRetorno('trazer', { tipo: 'falhou', causa: 'tempo_no_banco' }, c).texto).toBe('O banco não terminou a tempo. Nada foi mostrado de novo; tente de novo em alguns minutos.')
@@ -163,7 +163,7 @@ describe('M6a T12 r1: frases (Gio 1, 2, 5; Logan U1-U3; Yannis I-3)', () => {
     expect(() => fraseDaFalta({ codigo: 'ainda_na_janela' }, ctx)).not.toThrow()
     expect(fraseDaFalta({ codigo: 'ainda_na_janela' }, ctx)).not.toMatch(/undefined|em \./)
     expect(fraseDaFalta({ codigo: 'b2_sem_atestacao', motivo: 'retirada' }, ctx)).not.toMatch(/undefined| em \./)
-    const c = { mes: MES, doisPassos: true }
+    const c = { mes: MES, janelaMeses: 6, doisPassos: true }
     const rec = (codigo: string, extra: object = {}) => fraseDoRetorno('liberar', { tipo: 'recusado', codigo, faltam: [], ...extra } as never, c).texto
     expect(rec('ja_descartado')).not.toMatch(/undefined|em \./); expect(rec('cedo_demais')).not.toMatch(/undefined|NaN/)
     expect(() => fraseDoRetorno('tirar', { tipo: 'ok', linhas: 1, bytes: null } as never, c)).not.toThrow()
@@ -178,7 +178,7 @@ describe('M6a T12 r1: frases (Gio 1, 2, 5; Logan U1-U3; Yannis I-3)', () => {
 
 describe('M6a T12 layout r4: vocabulário dos botões nas frases', () => {
   it('nenhuma frase da saída usa os nomes velhos (Tirar, Trazer de volta, Liberar o espaço, banco online)', () => {
-    const c = { mes: MES, doisPassos: true, hoje: '2028-05-03', nomeDoDado: 'Views por dia' }
+    const c = { mes: MES, janelaMeses: 6, doisPassos: true, hoje: '2028-05-03', nomeDoDado: 'Views por dia' }
     const textos: string[] = []
     for (const op of ['tirar', 'liberar', 'trazer'] as const) {
       for (const causa of ['prazo', 'banco', 'forma', 'tempo_no_banco', 'sem_tempo', 'conferencia_parcial', 'somente_leitura'] as const) textos.push(fraseDaFalha(causa, op, 2, MES))
@@ -188,7 +188,7 @@ describe('M6a T12 layout r4: vocabulário dos botões nas frases', () => {
     for (const t of textos) expect(t).not.toMatch(/Tirar|Tire |tirar|tirado|Trazer de volta|trazer de volta|Liberar o espaço|liberar o espaço|banco online/)
   })
   it('mensagens de sucesso nomeiam o mês e o dado; simulação no plural certo', () => {
-    const c = { mes: MES, doisPassos: true, nomeDoDado: 'Primeiras horas' }
+    const c = { mes: MES, janelaMeses: 6, doisPassos: true, nomeDoDado: 'Primeiras horas' }
     expect(fraseDoRetorno('tirar', { tipo: 'ok', linhas: 1, bytes: null }, c).texto).toBe('Outubro de 2027 foi escondido das telas de “Primeiras horas”. Ainda não foi apagado do banco.')
     expect(fraseDoRetorno('liberar', { tipo: 'ok', linhas: 1, bytes: null }, c).texto).toBe('Outubro de 2027 foi apagado do banco de “Primeiras horas”.')
     expect(fraseDoRetorno('trazer', { tipo: 'ok', linhas: 1, bytes: null, conteudoMudou: false, protecaoFaltam: [] }, c).texto).toBe('Outubro de 2027 aparece de novo nas telas de “Primeiras horas”.')
@@ -204,7 +204,7 @@ describe('L103 T2l: recusa do B2 só com a sua conferência, e recusa no clique 
     expect(b2(35)).toBe('Falta conferir o B2 (última conferência há 35 dias).')
   })
   it.each([['liberar', 'antes de continuar'], ['tirar', 'antes de esconder']] as const)('recusa ao %s', (op, trecho) => {
-    const r = fraseDoRetorno(op, { tipo: 'recusado', codigo: null, faltam: [{ codigo: 'restauracao_vencida' }] } as never, { mes: '2028-01-01', doisPassos: true })
+    const r = fraseDoRetorno(op, { tipo: 'recusado', codigo: null, faltam: [{ codigo: 'restauracao_vencida' }] } as never, { mes: '2028-01-01', janelaMeses: 6, doisPassos: true })
     expect(r.texto).toContain(trecho)
   })
 })
@@ -228,5 +228,17 @@ describe('L103 T2l: frases do que falta para apagar', () => {
     const f = { codigo: 'canal_sem_unidade' }, ctx = { mes: '2027-10-01', janelaMeses: 6 }
     expect(fraseDaFalta(f, { ...ctx, apagar: true })).toBe('Há canal com registros deste mês ainda sem cópia. Dá para apagar depois da próxima cópia.')
     expect(fraseDaFalta(f, ctx)).toBe('Há canal com registros deste mês ainda sem cópia. O mês só sai depois da próxima cópia.')
+  })
+})
+
+describe('L108: o tamanho da janela vem da política da classe', () => {
+  const dentro = (janelaMeses: number | null, pode_sair_em?: string) => fraseDaFalta({ codigo: 'ainda_na_janela', pode_sair_em }, { mes: MES, janelaMeses })
+  it.each([[6, 'dos 6 meses'], [3, 'dos 3 meses'], [1, 'de 1 mês'], [null, 'da janela']] as const)('janela %s: "%s", com e sem data', (n, trecho) => {
+    expect(dentro(n, '2028-06-01')).toBe(`Ainda dentro ${trecho}: pode sair em 01/06/2028.`)
+    expect(dentro(n)).toBe(`Ainda dentro ${trecho}; a data em que pode sair não foi medida.`)
+  })
+  it('a recusa no clique usa a mesma janela do contexto', () => {
+    const t = fraseDoRetorno('tirar', { tipo: 'recusado', codigo: null, faltam: [{ codigo: 'ainda_na_janela', pode_sair_em: '2028-06-01' }] }, { mes: MES, janelaMeses: 3, doisPassos: true }).texto
+    expect(t).toBe('Ainda dentro dos 3 meses: pode sair em 01/06/2028.')
   })
 })

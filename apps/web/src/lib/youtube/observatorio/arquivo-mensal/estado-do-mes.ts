@@ -42,6 +42,8 @@ export interface LinhaDoMes {
   acoes?: ReactNode
   /** Para o encaixe da M6 (D-M5-14): a tabela cuja saída o botão comanda, o mês ('AAAA-MM-01'), onde o mês está agora e a espera da política em dias. A M5 só os carrega. */
   tabela?: string; mes?: string; fora?: 'online' | 'destacado' | 'descartado'; esperaDias?: number | null
+  /** Meses online pela política da classe (`window_months` lido); nulo = a página não trouxe a classe (ensaio). */
+  janelaMeses: number | null
   /** M6a T12 r1 (Phil C1): a saída é por tabela, não pela classe. Uma entrada por tabela comandada, lida de cada linha ANTES de `juntarTabelas` (o `fora` juntado só avança quando as duas saem). */
   saidas?: { tabela: string; fora: 'online' | 'destacado' | 'descartado' }[]
 }
@@ -239,7 +241,7 @@ function mesDestacado(c: Ctx, r: LinhaMesLida, rows: LinhaMesLida[], recs: Rec[]
     const refazer = refacaACopia(x)
     const copia = c.hoje >= libera ? copiaNaoVale(c, x) : null   // a cópia só é cobrada de quem já cumpriu a espera
     const trava: Trava | null = refazer ? 'refazer' : fraseTeste ? 'teste' : copia ? 'copia' : null
-    const veredito = vereditoDeApagar(resposta, x.month, c.hoje, { trava, libera })
+    const veredito = vereditoDeApagar(resposta, x.month, c.hoje, { trava, libera, janelaMeses: cl.janela })
     const situacao = situacaoDoVeredito(veredito)
     const frase = situacao === 'particao' || situacao === 'banco' ? veredito.falta!
       : situacao === 'refazer' ? refazer! : situacao === 'teste' ? fraseTeste! : situacao === 'copia' ? copia!
@@ -525,13 +527,13 @@ function mesesAFrente(p: PaginaLida): ModeloPagina['mesesAFrente'] {
   })
 }
 
-function linhaDeTeste(t: PaginaLida['teste']['meses'][number]): LinhaDoMes {
+function linhaDeTeste(t: PaginaLida['teste']['meses'][number], janelaMeses: number | null): LinhaDoMes {
   const frase = t.dropped_at ? 'Saiu do banco (dado de teste)' : t.detached_at ? 'Saiu das telas (dado de teste)' : t.b2_attested_at ? 'No B2 (dado de teste)'
     : t.nas_attested_at ? 'No NAS (dado de teste)' : t.sealed_at ? 'Copiado (dado de teste)' : 'Em teste'
   // a régua acompanha o estágio, com as mesmas réguas dos meses reais (Gio D1: antes era toda pontilhada)
   const regua = t.dropped_at ? rArq() : t.detached_at ? r2('visto', 'pontilhado') : t.b2_attested_at ? r5(['visto', 'visto']) : t.nas_attested_at ? r5(['visto']) : r5([])
   return { chave: 'ensaio:' + t.month, mesNome: nomeDoMes(t.month), regua, frase, secundaria: null, gravidade: 'nenhuma', sobeAoTopo: false,
-    tabela: 'obs_archive_rehearsal', mes: t.month, fora: t.dropped_at ? 'descartado' : t.detached_at ? 'destacado' : 'online', esperaDias: null }
+    tabela: 'obs_archive_rehearsal', mes: t.month, fora: t.dropped_at ? 'descartado' : t.detached_at ? 'destacado' : 'online', esperaDias: null, janelaMeses }
 }
 
 /** r5 (Logan r2 A4): o vermelho `b2_atrasado: N meses…` não traz o mês. Se, nos dados da página, só um mês selado sem B2 passou de 7 dias, ele é nomeado com a classe; senão a frase genérica fica (nada inventado). */
@@ -579,7 +581,7 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean; quem?: 
       const secundaria = [res.secundaria ?? null, rows.some(x => x.reattach_out_of_order) ? FRASE_FORA_DE_ORDEM : null].filter((x): x is string => x !== null).join(' ') || null
       const linha: LinhaDoMes = {
         chave: `${tipo}:${mes}`, mesNome: nomeDoMes(mes), regua: res.regua, frase: res.frase, secundaria, gravidade: res.gravidade,
-        tabela: TABELA_DA_SAIDA_DO_TIPO[tipo], mes, fora: foraDe(r), esperaDias: cl.wait,
+        tabela: TABELA_DA_SAIDA_DO_TIPO[tipo], mes, fora: foraDe(r), esperaDias: cl.wait, janelaMeses: cl.janela,
         saidas: TABELAS_DA_SAIDA_DO_TIPO[tipo].flatMap(t => { const x = rows.find(y => y.table_name === t); return x ? [{ tabela: t, fora: foraDe(x) }] : [] }),
         sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}), ...(res.vereditos ? { vereditos: res.vereditos } : {}), ...(res.refazer ? { refazer: true } : {}), ...(res.travaApagar ? { travaApagar: true } : {}), ...(res.travaCopia ? { travaCopia: true } : {}), ...(res.pronto ? { pronto: true } : {}), ...(res.comando ? { comando: res.comando } : {}), ...(res.teste ? { teste: res.teste } : {}),
       }
@@ -640,6 +642,8 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean; quem?: 
     resumo = { texto: `Tudo em dia: ${arq} ${arq === 1 ? 'mês' : 'meses'} no arquivo e ${onl} online, nada precisa de você`, forma: 'visto' }
   }
   const t = p.teste
-  const teste = t.aberto || t.encerrado_em ? { faixa: t.aberto ? FAIXA_DO_TESTE : `Dado de teste encerrado${tms(t.encerrado_em) ? ` em ${dmy(tms(t.encerrado_em)!)}` : ''}.`, linhas: t.meses.map(linhaDeTeste), encerradoEm: tms(t.encerrado_em) } : null
+  // o schema da página só traz as três classes; se um dia o ensaio vier na política, vale a janela dele
+  const doEnsaio = (p.classes as readonly { class: string; window_months: number }[]).find(k => k.class === 'ensaio')?.window_months ?? null
+  const teste = t.aberto || t.encerrado_em ? { faixa: t.aberto ? FAIXA_DO_TESTE : `Dado de teste encerrado${tms(t.encerrado_em) ? ` em ${dmy(tms(t.encerrado_em)!)}` : ''}.`, linhas: t.meses.map(m => linhaDeTeste(m, doEnsaio)), encerradoEm: tms(t.encerrado_em) } : null
   return { hojeSP: p.hoje, resumo, alem, casa, tipos, problemas, mesesAFrente: mesesAFrente(p), teste, ligado: true }
 }

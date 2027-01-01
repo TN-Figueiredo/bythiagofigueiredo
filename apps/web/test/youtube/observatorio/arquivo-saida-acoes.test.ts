@@ -192,7 +192,7 @@ describe('T11 r1: classificação do erro depois da chamada que muda (I-1)', () 
       expect(r, JSON.stringify(r)).toEqual({ ok: true, resposta: { tipo: 'recusado', codigo: 'ocupado', faltam: [] } })   // a mesma resposta da trava consultiva; a tela lê a frase 'Ocupado: ...'
     }
     const { fraseDoRetorno } = await import('@/lib/youtube/observatorio/arquivo-mensal/frases-saida')
-    const f = fraseDoRetorno('tirar', { tipo: 'recusado', codigo: 'ocupado', faltam: [] }, { mes: '2026-10-01' } as Parameters<typeof fraseDoRetorno>[2])
+    const f = fraseDoRetorno('tirar', { tipo: 'recusado', codigo: 'ocupado', faltam: [] }, { mes: '2026-10-01', janelaMeses: 6 } as Parameters<typeof fraseDoRetorno>[2])
     expect(f.texto).toMatch(/^Ocupado/)
     expect(f.texto).not.toMatch(/banco/i)
   })

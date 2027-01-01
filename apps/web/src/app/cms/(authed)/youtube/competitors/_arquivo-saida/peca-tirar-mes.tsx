@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { EstadoDoMes } from '@/lib/youtube/observatorio/arquivo-mensal/saida'
 import {
-  FRASE_NAO_LEU_O_MES, FRASE_SEM_PROTECAO, TEXTO_PARTICAO_AUSENTE, ddmmaaaa, faltasDeApagar, vereditoDeApagar, fraseDaFalha, fraseDaFalta, fraseDaLinhaDescartada, fraseDaLinhaDestacada, fraseDaSimulacao,
+  FRASE_NAO_LEU_O_MES, FRASE_SEM_PROTECAO, TEXTO_PARTICAO_AUSENTE, ddmmaaaa, faltasDeApagar, vereditoDeApagar, sairDaJanela, fraseDaFalha, fraseDaFalta, fraseDaLinhaDescartada, fraseDaLinhaDestacada, fraseDaSimulacao,
   fraseDoRetornoDaAcao, nomeDoMes, type Operacao, type RetornoDaAcao, type Veredito,
 } from '@/lib/youtube/observatorio/arquivo-mensal/frases-saida'
 import { InfoDica } from '../../_components/info-dica'
@@ -26,6 +26,8 @@ type Props = {
   /** O que foi contado AGORA no banco, quando o dado existir. O `exit_check` só confere os portões e não conta canais nem registros: sem a contagem, "não medido" (nunca 0). A conferência com números é "Ver o que sairia". */
   contado?: { canais: number | null; registros: number | null } | null
   acoes: AcoesDaSaida
+  /** Meses online pela política da classe (a página a lê); nulo = não veio, e a frase sai sem número. */
+  janelaMeses: number | null
   /** L103: o que a página decidiu para esta tabela (a trava e o dia em que libera); a resposta do banco é a de `estado`. */
   veredito?: Veredito
   /** Só o bloco de ação, sem a frase da linha (a M5 já a escreve; Tarefa 12b). */
@@ -83,20 +85,20 @@ function Acao({ rotulo, efeito, off = false, pesado = false, onClick, info, refB
   )
 }
 
-function Faltas({ faltas, mes, apagar = false }: { faltas: EstadoDoMes['faltam']; mes: string; apagar?: boolean }): ReactElement {
+function Faltas({ faltas, mes, janelaMeses, apagar = false }: { faltas: EstadoDoMes['faltam']; mes: string; janelaMeses: number | null; apagar?: boolean }): ReactElement {
   return (
     <ul className="arq-cond">
       {faltas.map((f, i) => (
         <li key={`${f.codigo}-${i}`}>
           <b aria-hidden="true">{f.codigo === 'ainda_na_janela' ? '●' : '▲'}</b>
-          <span>{fraseDaFalta(f, { mes, janelaMeses: 6, apagar })}</span>
+          <span>{fraseDaFalta(f, { mes, janelaMeses, apagar })}</span>
         </li>
       ))}
     </ul>
   )
 }
 
-export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null, veredito }: Props): ReactElement {
+export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null, veredito, janelaMeses }: Props): ReactElement {
   const [fase, setFase] = useState<Fase | null>(null)
   const [dialogo, setDialogo] = useState<'tirar' | 'liberar' | null>(null)
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -110,7 +112,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
   const titulo = useId()
   const mesNome = nomeDoMes(mes)
   const C = cap(mesNome)
-  const ctx = { mes, doisPassos: estado?.dois_passos ?? true, hoje: hojeSP, pctDoBanco, ...(nome ? { nomeDoDado: nome } : {}) }
+  const ctx = { mes, janelaMeses, doisPassos: estado?.dois_passos ?? true, hoje: hojeSP, pctDoBanco, ...(nome ? { nomeDoDado: nome } : {}) }
   const doDado = nome ? ` de “${nome}”` : ''
   const aoFechar = (): void => { setDialogo(null); origem.current?.focus() }
   useEffect(() => { if (aviso) refMsg.current?.focus({ preventScroll: true }) }, [aviso])
@@ -146,7 +148,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
 
   if (e.estado === 'destacado') {
     // L103: a mesma função da linha e do resumo
-    const v = vereditoDeApagar(e, mes, hojeSP, { trava: veredito?.trava ?? null, libera: veredito?.libera ?? e.liberar_a_partir ?? null })
+    const v = vereditoDeApagar(e, mes, hojeSP, { trava: veredito?.trava ?? null, libera: veredito?.libera ?? e.liberar_a_partir ?? null, janelaMeses })
     const bloqueado = v.trava !== null || v.falta !== null
     const pode = v.pode
     const lista = v.falta === null ? [] : faltasDeApagar(e.faltam)
@@ -162,7 +164,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
         <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: bloqueado ? 'triangulo' : 'pontilhado' }]} />
         <p className="arq-aviso"><b aria-hidden="true">▲</b><span><b>Escondido, ainda não apagado{desde ? ` (desde ${desde})` : ''}.</b> Enquanto não apagar do banco, {TRAVA}</span></p>
         {e.protecao_faltam?.length ? <p>{FRASE_SEM_PROTECAO}</p> : null}
-        {lista.length > 0 ? <Faltas faltas={lista} mes={mes} apagar /> : null}
+        {lista.length > 0 ? <Faltas faltas={lista} mes={mes} janelaMeses={janelaMeses} apagar /> : null}
         <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : refazer ? `, indisponível: ${refazer}` : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
         {ehAdmin ? (
           <div className="arq-ac2">
@@ -205,12 +207,12 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
     : <>Nada sai do banco agora. Quando você apagar: {nCanais.toLocaleString('pt-BR')} {nCanais === 1 ? 'canal' : 'canais'} e {nRegistros.toLocaleString('pt-BR')} {nRegistros === 1 ? 'registro' : 'registros'} de {mesNome}, conferidos contra o NAS e o B2.</>
   return moldura(false, (
     <>
-      {faltas.length > 0 ? <Faltas faltas={faltas} mes={mes} /> : <p className="arq-fr"><b aria-hidden="true">✓</b><span>Pode sair agora.<small>Cópia no NAS e no B2 conferida hoje.</small></span></p>}
+      {faltas.length > 0 ? <Faltas faltas={faltas} mes={mes} janelaMeses={janelaMeses} /> : <p className="arq-fr"><b aria-hidden="true">✓</b><span>Pode sair agora.<small>Cópia no NAS e no B2 conferida hoje.</small></span></p>}
       {e.dois_passos ? <p className="arq-passo"><b>Passo 1 de 2:</b> esconder das telas. <b>Passo 2 de 2,</b> depois do prazo: apagar do banco.</p> : null}
       {ehAdmin ? (
         <div className="arq-ac2">
           <Acao rotulo="Esconder das telas" pesado off={!tirarOk || ocupado} refBtn={btnSair}
-            efeito={`${!tirarOk ? `Indisponível até ${faltas.some(f => f.codigo === 'ainda_na_janela') ? 'sair da janela dos 6 meses' : /b2/.test(faltas.map(f => f.codigo).join()) ? 'conferir o B2' : travaDoTeste ? 'o teste de recuperação passar' : 'resolver o que está acima'}. ` : ''}${C} some das telas; os dados seguem no banco e ${e.dois_passos ? 'dá' : 'não dá'} para mostrar de novo. Enquanto escondido, não dá para remover canal.`}
+            efeito={`${!tirarOk ? `Indisponível até ${faltas.some(f => f.codigo === 'ainda_na_janela') ? sairDaJanela(janelaMeses) : /b2/.test(faltas.map(f => f.codigo).join()) ? 'conferir o B2' : travaDoTeste ? 'o teste de recuperação passar' : 'resolver o que está acima'}. ` : ''}${C} some das telas; os dados seguem no banco e ${e.dois_passos ? 'dá' : 'não dá'} para mostrar de novo. Enquanto escondido, não dá para remover canal.`}
             onClick={() => { origem.current = btnSair.current; setDialogo('tirar') }} />
           <Acao rotulo="Ver o que sairia" off={ocupado} refBtn={btnSim} efeito="Só calcula canais, registros e % do banco. Nada muda."
             onClick={() => { origem.current = btnSim.current; void rodar('tirar', 'simulando', acoes.simular, true) }} />
