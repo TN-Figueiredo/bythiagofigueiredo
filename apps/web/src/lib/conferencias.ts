@@ -331,7 +331,7 @@ export function conferenciasE16E15(deploy: string | null): Conferencia[] {
 // `SOMA_DA_HORA_DEPLOY` (dia de São Paulo, AAAA-MM-DD) no commit do envio. Enquanto for `null`, D+1 e D+3 NÃO existem; só a do
 // prazo (em BASE) vale, para a soma não ficar sem quem a cobre.
 /** Dia de São Paulo (AAAA-MM-DD) em que a tarefa `soma_do_mapa` foi promovida a `main`. `null` = ainda não enviada. */
-export const SOMA_DA_HORA_DEPLOY: string | null = null
+export const SOMA_DA_HORA_DEPLOY: string | null = '2027-01-02'
 
 const SOMA_DA_HORA = 'docs/ops/observatorio-arquivo-runbook.md, seção 13 (consultas S1 a S4 e S6, uma por vez com .conferir-prod.sh; S5 antes de retirar cada mês). Só `ok` vale: com `falhou` não retirar mês nenhum e seguir o "se falhar" da consulta (seção 14 para somar de novo); `nao_conferido`, erro de leitura ou resposta vazia é não conferido, e `feitaEm` fica nulo. `aguardando` em dezembro é esperado até 03/01 e não impede fechar D+1 e D+3'
 
