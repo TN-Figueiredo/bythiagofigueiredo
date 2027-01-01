@@ -69,4 +69,39 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4: competitor_marks_apply concorrente (t
     const f = await escalar(adm, `select count(*)::int from public.competitor_video_mark_misses where video_id = $1`, [video])
     expect({ marcas: m, faltas: f }).toEqual({ marcas: 1, faltas: 0 })
   })
+  // Sem o `for share` do apply a segunda conexão termina com o registro ainda aberto e grava a marca e a falta.
+  it('export em andamento no canal pausado: o apply espera e, depois do commit, não grava marca nem falta', async () => {
+    const canal = await criarCanal(adm, site)
+    const video = await criarVideo(adm, canal, 5)
+    await adm.query(`update public.competitor_channels set collection_paused_at = now() - interval '1 hour' where id = $1`, [canal])
+    const base = await q1(adm, `select to_char(published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as t, extract(epoch from published_at)::float8 as e from public.competitor_videos where id = $1`, [video])
+    const em = (h: number) => new Date(Math.floor(Number(base.e) * 1000) + h * 3_600_000).toISOString()
+    const marcas = JSON.stringify([{
+      video_id: video, age_days: 1, base_at: base.t, views: 1000, likes: null, comments: null, likes_hidden: false, comments_disabled: false,
+      read_before_at: em(23), read_after_at: em(25),
+    }])
+    const faltas = JSON.stringify([{ video_id: video, age_days: 2, base_at: base.t, reason: 'sem_leitura', since_at: null }])
+
+    await a.query('begin')
+    // A faz o que obs_archive_register faz: trava o canal for update e grava o lote, sem confirmar.
+    await a.query('select 1 from public.competitor_channels where id = $1 for update', [canal])
+    await a.query(
+      `insert into public.obs_archive_batches (site_id, batch, kind, table_name, channel_ref, channel_label, period_start, period_end,
+         row_count, control_sum, file_sha256, csv_sha256, exported_at)
+       values ($1, 'corrida', 'canal', 'competitor_video_marks', $2::text, 'canal', current_date, current_date, 1, 0, repeat('0', 64), repeat('0', 64), now())`,
+      [site, canal])
+    let terminou = false
+    const pb = b.query('select public.competitor_marks_apply($1::jsonb, $2::jsonb, 1, now(), 8, 36) as r', [marcas, faltas])
+      .then((r) => { terminou = true; return r.rows[0].r as { marcas: number; faltas: number } })
+    await new Promise((r) => setTimeout(r, 1500))
+    const terminouAntesDoCommit = terminou
+    await a.query('commit')
+    const rb = await pb
+
+    expect(terminouAntesDoCommit).toBe(false)
+    expect(rb).toMatchObject({ marcas: 0, faltas: 0 })
+    const m = await escalar(adm, `select count(*)::int from public.competitor_video_marks where video_id = $1`, [video])
+    const f = await escalar(adm, `select count(*)::int from public.competitor_video_mark_misses where video_id = $1`, [video])
+    expect({ marcas: m, faltas: f }).toEqual({ marcas: 0, faltas: 0 })
+  })
 })
