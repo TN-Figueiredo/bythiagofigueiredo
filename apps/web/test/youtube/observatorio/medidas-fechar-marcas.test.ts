@@ -36,7 +36,7 @@ const applyOk = (o: Record<string, unknown> = {}, saude: Record<string, unknown>
 const pendingOk = (itens: unknown[], o: Record<string, unknown> = {}) => ({ data: { total_pendentes: itens.length, pares_em_pausa: 0, itens, ...o }, error: null })
 
 interface Cfg {
-  idade?: 1 | 7 | 30
+  idade?: number
   /** Há quantas horas o alvo passou. */
   alvoHa?: number
   /** Leituras em horas relativas ao alvo. */
@@ -260,6 +260,48 @@ describe('runFecharMarcas: perdas', () => {
     const { r } = await rodar(pendingOk([], { pares_em_pausa: 7 }), applyOk())
     expect(r.status).toBe('ok')
     expect(r.numeros.pares_em_pausa).toBe(7)
+  })
+})
+
+describe('runFecharMarcas: dez idades', () => {
+  it('item de 60 dias é aceito e a marca é mandada', async () => {
+    const { r, chamadas } = await rodar(pendingOk([item({ idade: 60 })]), applyOk({ marcas: 1 }))
+    expect(r.status).toBe('ok')
+    expect(pedido(chamadas, 'competitor_marks_apply')?.args.p_marks).toMatchObject([{ age_days: 60 }])
+    expect(r.numeros).not.toHaveProperty('idade_desconhecida')
+  })
+  it('perda nas 7 idades novas soma em perdidas_outras, sem entrar em perdidas nem avisar', async () => {
+    const itens = ([2, 3, 5, 14, 21, 60, 90] as const).map((idade) => comBuraco({ id: 'n' + idade, idade, leituras: [[-60, 10]], ultima: -60, alvoHa: 200 }))
+    const { r } = await rodar(pendingOk(itens), applyOk({ faltas: 7 }))
+    expect(r.status).toBe('ok')
+    expect(r.numeros).toMatchObject({ perdidas_outras: 7, perdidas: 0, perdidas_1: 0, perdidas_7: 0, perdidas_30: 0, perdidas_30_semanal: 0 })
+  })
+  it('perda em 1, 7 e 30 não entra em perdidas_outras', async () => {
+    const itens = ([1, 7, 30] as const).map((idade) => comBuraco({ id: 't' + idade, idade }))
+    const { r } = await rodar(pendingOk(itens), applyOk({ faltas: 3 }))
+    expect(r).toMatchObject({ status: 'erro', motivo: 'marcas_perdidas' })
+    expect(r.numeros).toMatchObject({ perdidas: 3, perdidas_outras: 0 })
+  })
+  it('idade 4 é ignorada e contada; o resto do lote grava', async () => {
+    const { r, chamadas } = await rodar(pendingOk([item({ idade: 4, id: 'x' }), item({ id: 'v1' })]), applyOk({ marcas: 1 }))
+    expect(r.motivo).not.toBe('resposta_invalida')
+    expect(r.numeros).toMatchObject({ marcas: 1, idade_desconhecida: 1 })
+    expect(pedido(chamadas, 'competitor_marks_apply')?.args.p_marks).toMatchObject([{ video_id: 'v1', age_days: 7 }])
+  })
+  it('total_decidiveis 0 com o lote só em aguardar: ficaram 0', async () => {
+    const aguarda = item({ alvoHa: 10, leituras: [[-1, 100]] })
+    const { r } = await rodar(pendingOk([aguarda], { total_pendentes: 5, total_decidiveis: 0 }), applyOk())
+    expect(r).toMatchObject({ status: 'ok', ficaram: 0 })
+    expect(r.numeros).toMatchObject({ aguardando: 1 })
+    // banco sem o campo: a conta de hoje
+    expect((await rodar(pendingOk([aguarda], { total_pendentes: 5 }), applyOk())).r.ficaram).toBe(4)
+  })
+  it('pause_near_target verdadeiro chega à decisão', async () => {
+    const semLeitura = { leituras: [], primeira: null, ultima: null }
+    const { chamadas } = await rodar(pendingOk([item({ ...semLeitura, extra: { pause_near_target: true } })]), applyOk({ faltas: 1 }))
+    expect(pedido(chamadas, 'competitor_marks_apply')?.args.p_misses).toMatchObject([{ reason: 'leituras_distantes' }])
+    const hoje = await rodar(pendingOk([item(semLeitura)]), applyOk({ faltas: 1 }))
+    expect(pedido(hoje.chamadas, 'competitor_marks_apply')?.args.p_misses).toMatchObject([{ reason: 'sem_leitura' }])
   })
 })
 

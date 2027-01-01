@@ -19,7 +19,7 @@ function pend(over: Partial<PendenteDeMarca> = {}): PendenteDeMarca {
   return {
     videoId: 'v1', siteId: 's1', idadeDias, baseAt: BASE, baseAtIso: '2026-09-01T13:00:00.000000+00:00', seriesTier: 'diaria', motivoAnterior: null,
     alvoAt: alvoDe(idadeDias), discoveredAt: BASE, missingSince: null, viewsHidden: null, likesHidden: null, commentsDisabled: null,
-    primeiraLeituraAt: null, ultimaLeituraAt: null, cruzouPausa: false, leituras: [], ...over,
+    primeiraLeituraAt: null, ultimaLeituraAt: null, cruzouPausa: false, pausaPertoDoAlvo: false, leituras: [], ...over,
   }
 }
 
@@ -143,6 +143,35 @@ describe('M1: decidirMarca', () => {
     const p = pend({ leituras: [L(alvo - H, 10, 5, 1), L(alvo + H, 20, 7, 3)], primeiraLeituraAt: alvo - H, ultimaLeituraAt: alvo + H })
     const r = decidirMarca(p, alvo + 3 * H)
     expect(r.tipo === 'marca' && [r.linha.likes_hidden, r.linha.comments_disabled]).toEqual([false, false])
+  })
+})
+
+describe('M1: decidirMarca nas idades novas e com pausa', () => {
+  const vao = (idadeDias: 30 | 60, antesH: number, depoisH: number) => {
+    const alvo = alvoDe(idadeDias)
+    return pend({ idadeDias, leituras: [L(alvo - antesH * H, 100), L(alvo + depoisH * H, 200)], primeiraLeituraAt: alvo - antesH * H, ultimaLeituraAt: alvo + depoisH * H })
+  }
+  it('60 dias com vão de 168 h vira marca; 30 dias com 37 h não', () => {
+    expect(decidirMarca(vao(60, 84, 84), alvoDe(60) + 200 * H)).toMatchObject({ tipo: 'marca', linha: { age_days: 60, views: 150 } })
+    expect(decidirMarca(vao(30, 30, 7), alvoDe(30) + 40 * H)).toEqual({ tipo: 'falta', reason: 'leituras_distantes', sinceAt: null })
+  })
+
+  const alvo = alvoDe(7)
+  const agora = alvo + 40 * H
+  const semLeitura = {}
+  const comecouDepois = { primeiraLeituraAt: alvo + 2 * H, ultimaLeituraAt: alvo + 2 * H, leituras: [L(alvo + 2 * H, 5)] }
+  it.each([['primeiraLeituraAt nulo', semLeitura, 'sem_leitura', null], ['primeiraLeituraAt depois do alvo', comecouDepois, 'leitura_comecou_depois', alvo + 2 * H]] as const)(
+    '%s: com pausa em volta é leituras_distantes; sem pausa, o motivo de hoje', (_n, base, motivoDeHoje, desde) => {
+      const distantes = { tipo: 'falta', reason: 'leituras_distantes', sinceAt: null }
+      expect(decidirMarca(pend({ ...base, cruzouPausa: true }), agora)).toEqual(distantes)
+      expect(decidirMarca(pend({ ...base, pausaPertoDoAlvo: true }), agora)).toEqual(distantes)
+      expect(decidirMarca(pend(base), agora)).toEqual({ tipo: 'falta', reason: motivoDeHoje, sinceAt: desde })
+      // vídeo ainda desconhecido no alvo: a pausa não explica a falta
+      expect(decidirMarca(pend({ ...base, pausaPertoDoAlvo: true, discoveredAt: alvo + H }), agora)).not.toMatchObject({ reason: 'leituras_distantes' })
+      expect(decidirMarca(pend({ ...base, pausaPertoDoAlvo: true, discoveredAt: null }), agora)).toMatchObject({ reason: motivoDeHoje })
+    })
+  it('views ocultas continua valendo antes da pausa', () => {
+    expect(decidirMarca(pend({ viewsHidden: true, cruzouPausa: true, pausaPertoDoAlvo: true }), agora)).toMatchObject({ reason: 'views_ocultas' })
   })
 })
 

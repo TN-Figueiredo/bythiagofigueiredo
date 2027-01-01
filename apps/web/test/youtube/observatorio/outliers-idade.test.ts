@@ -27,7 +27,8 @@ describe('celulaDeIdade', () => {
     expect(c).toMatchObject({ estado: 'nao_medido', grupo: 'antes', curta: 'antes de 03/10' })
     expect(celulaDeIdade(naoMedido('descoberto_tarde'), 7)).toMatchObject({ grupo: 'tarde', curta: 'descoberto tarde' })
     expect(celulaDeIdade(naoMedido('fecha_em', { fechaEm: '2026-11-03' }), 30)).toMatchObject({ grupo: 'fecha', curta: 'fecha em 03/11', fechaEm: '2026-11-03' })
-    expect(celulaDeIdade(naoMedido('leituras_distantes'), 7)).toMatchObject({ grupo: 'distantes', curta: 'leituras distantes' })
+    expect(celulaDeIdade(naoMedido('leituras_distantes'), 7)).toMatchObject({ grupo: 'distantes', curta: 'sem leitura por perto' })
+    expect(celulaDeIdade(naoMedido('leituras_distantes'), 30)).toMatchObject({ longa: 'não há leituras a menos de 36 horas uma da outra em volta desta idade' })
   })
   it('canal sem medida ou leitura que falhou é "não carregou", nunca "não medido" nem 0', () => {
     expect(celulaDeIdade(undefined, 7)).toEqual({ estado: 'nao_carregou' })
@@ -57,9 +58,9 @@ describe('ordenarPorIdade e cobertura', () => {
 
 describe('motivosAgrupados e quandoFecham', () => {
   const f = (d: string) => celulaDeIdade(naoMedido('fecha_em', { fechaEm: d }), 30)
-  it('os motivos saem com contagem e data, na ordem do NOTAS (antes, fecham, descoberto tarde, leituras distantes)', () => {
+  it('os motivos saem com contagem e data, na ordem do NOTAS (antes, fecham, descoberto tarde, sem leitura por perto)', () => {
     const cs = [celulaDeIdade(naoMedido('descoberto_tarde'), 7), f('2026-10-18'), celulaDeIdade(naoMedido('leitura_comecou_depois'), 7), f('2026-10-16'), celulaDeIdade(naoMedido('leitura_comecou_depois'), 7), celulaDeIdade(naoMedido('leituras_distantes'), 7)]
-    expect(motivosAgrupados(cs).map(m => m.texto)).toEqual(['2 antes de 03/10', '2 fecham em 16/10 e 18/10', '1 descoberto tarde', '1 com leitura distante'])
+    expect(motivosAgrupados(cs).map(m => m.texto)).toEqual(['2 antes de 03/10', '2 fecham em 16/10 e 18/10', '1 descoberto tarde', '1 sem leitura por perto'])
   })
   it('uma data só no singular, três ou mais em intervalo', () => {
     expect(motivosAgrupados([f('2026-10-16')]).map(m => m.texto)).toEqual(['1 fecha em 16/10'])

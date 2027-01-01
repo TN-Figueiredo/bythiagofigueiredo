@@ -36,8 +36,8 @@ describe('peça 1', () => {
     expect(fraseDesdeDaHoraria({ desde: sp('2026-10-01'), precisao: 'mes' })).toBe('desde outubro de 2026')
     expect(fraseDesdeDaHoraria({ desde: Date.parse('2026-11-02T17:00:00Z'), precisao: 'hora' })).toBe('desde 02/11 às 14:00')
   })
-  it('1, 7 e 30 dias vêm da marca: nunca no arquivo', () => {
-    expect(IDADES_DE_MARCA).toEqual([1, 7, 30])
+  it('as dez idades vêm da marca: nunca no arquivo', () => {
+    expect(IDADES_DE_MARCA).toEqual([1, 2, 3, 5, 7, 14, 21, 30, 60, 90])
     for (const idadeDias of IDADES_DE_MARCA) expect(estadoDaIdade({ ...base, idadeDias, deMarca: true }).k).toBe('nada_saiu')
   })
   it('o online começa depois da publicação e o ponto já está online: desde dd/mm', () => {

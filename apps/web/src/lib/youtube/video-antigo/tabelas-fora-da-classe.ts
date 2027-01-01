@@ -12,7 +12,7 @@ export interface TabelaVideoFora {
 
 export const TABELAS_VIDEO_FORA_DA_CLASSE: readonly TabelaVideoFora[] = [
   // FK para o vídeo e FICA ONLINE (spec 02 l.186): a reavaliação é `update`, não `insert`
-  { tabela: 'competitor_video_marks', motivo: 'marcas de 1, 7 e 30 dias ficam online; a reavaliação é update, não insert', fica_online: true },
+  { tabela: 'competitor_video_marks', motivo: 'marcas por idade (de 1 a 90 dias) ficam online; a reavaliação é update, não insert', fica_online: true },
   { tabela: 'competitor_video_mark_misses', motivo: 'faltas das marcas ficam online; a reavaliação é update, não insert', fica_online: true },
   { tabela: 'competitor_missing_baseline', motivo: 'a prova de perda fica online; a reavaliação é update, não insert', fica_online: true },
   // sem FK, chave youtube_video_id (texto), FICA ONLINE: janela de coleta de 30 dias após a publicação, nunca alvo de vídeo congelado
