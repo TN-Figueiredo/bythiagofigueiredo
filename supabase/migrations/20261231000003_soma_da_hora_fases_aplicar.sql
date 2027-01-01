@@ -64,6 +64,36 @@ begin
     raise exception 'lote_invalido';
   end if;
 
+  -- campo que não veio não vira zero: a soma é a única cópia depois que a hora sai
+  if exists (select 1 from jsonb_array_elements(p_dias) d(x), jsonb_array_elements(d.x->'parcelas') p(x),
+                  unnest(array['video_days_views', 'video_days_likes', 'video_days_comments',
+                               'long_intervals', 'long_views', 'long_likes', 'long_comments',
+                               'neg_views_n', 'neg_views_sum', 'neg_likes_n', 'neg_likes_sum', 'neg_comments_n', 'neg_comments_sum']) k(campo)
+              where jsonb_typeof(p.x->k.campo) is distinct from 'number')
+     or exists (select 1 from jsonb_array_elements(p_dias) d(x), jsonb_array_elements(d.x->'parcelas') p(x),
+                     jsonb_array_elements(p.x->'casas') c(x)
+                 where not (c.x ?& array['v', 'l', 'c', 'sv', 'sl', 'sc'])) then
+    raise exception 'lote_invalido';
+  end if;
+  -- o registro tem de dizer o mesmo que as parcelas (é o que a conferência 3.2b compara)
+  if exists (select 1 from jsonb_array_elements(p_dias) d(x),
+                  lateral (select coalesce(sum(jsonb_array_length(p.x->'casas')), 0) as limpos,
+                                  coalesce(sum((p.x->>'long_intervals')::numeric), 0) as longos
+                             from jsonb_array_elements(d.x->'parcelas') p(x)) s
+              where d.x->'intervals_clean' is distinct from to_jsonb(s.limpos)
+                 or d.x->'intervals_long' is distinct from to_jsonb(s.longos)) then
+    raise exception 'lote_invalido';
+  end if;
+
+  -- mesma ordem de travas da remoção de canal (canal, depois vídeo): sem impasse, e ninguém congela ou apaga o vídeo no meio
+  perform 1 from public.competitor_channels ch
+   where ch.id in (select v.competitor_channel_id from jsonb_array_elements(p_dias) d(x)
+                     join public.competitor_videos v on v.id = (d.x->>'video_id')::uuid)
+   order by ch.id for key share;
+  perform 1 from public.competitor_videos v
+   where v.id in (select (d.x->>'video_id')::uuid from jsonb_array_elements(p_dias) d(x))
+   order by v.id for key share;
+
   -- vídeo que não existe e vídeo congelado ficam de fora (o gatilho da guarda desfaria o lote inteiro)
   select count(*) filter (where v.id is null), count(*) filter (where v.archive_frozen_at is not null),
          count(*) filter (where v.id is not null and v.archive_frozen_at is null)

@@ -30,7 +30,7 @@ const parcela = (phase: 'lancamento' | 'depois', casas: Casa[], extra: Record<st
   neg_views_n: 0, neg_views_sum: 0, neg_likes_n: 0, neg_likes_sum: 0, neg_comments_n: 0, neg_comments_sum: 0, ...extra,
 })
 const dia = (video: string, parcelas: Parcela[] = [parcela('lancamento', [casa(0)])], extra: Partial<Dia> = {}): Dia => ({
-  video_id: video, day: DIA, intervals_clean: parcelas.reduce((s, p) => s + p.casas.length, 0), intervals_long: 0,
+  video_id: video, day: DIA, intervals_clean: parcelas.reduce((s, p) => s + p.casas.length, 0), intervals_long: parcelas.reduce((s, p) => s + Number(p.long_intervals ?? 0), 0),
   fases: parcelas.reduce((f, p) => f | (p.phase === 'lancamento' ? 1 : 2), 0), parcelas, ...extra,
 })
 
@@ -72,6 +72,19 @@ describe.skipIf(skipIfNoLocalDb())('soma da hora: competitor_hour_fold_aplicar',
   afterAll(async () => { await c.end() })
   beforeEach(async () => { await c.query('begin') })
   afterEach(async () => { await c.query('rollback') })
+
+  it('vários canais, formatos, meses e as duas fases na mesma chamada não se misturam', async () => {
+    const a = await cena(c, 2), b = await cena(c, 1, true), v = a.videos
+    await c.query('update public.competitor_videos set is_short = true where id = $1', [v[1]])
+    const duas = (x: string, k: number) => dia(x, [parcela('lancamento', [casa(1, { v: k })], { long_views: k }), parcela('depois', [casa(2, { v: k * 10 })], { long_views: k * 10 })])
+    expect(await aplicar(c, [duas(v[0]!, 1), duas(v[1]!, 2), duas(b.videos[0]!, 3), { ...duas(v[0]!, 4), day: '2026-11-02' }])).toMatchObject({ somados: 4 })
+    const r = async (s: string) => (await mapas(c, s)).map(m => [(m.month as Date).getMonth() + 1, m.format, m.phase, m.videos, m.long_views, (m.views_sum as string[])[1], (m.views_sum as string[])[2], (m.n_intervals as number[]).reduce((x, y) => x + y, 0)])
+    expect(await r(a.site)).toEqual([
+      [10, 'longo', 'depois', 1, '10', '0', '10', 1], [10, 'longo', 'lancamento', 1, '1', '1', '0', 1],
+      [10, 'short', 'depois', 1, '20', '0', '20', 1], [10, 'short', 'lancamento', 1, '2', '2', '0', 1],
+      [11, 'longo', 'depois', 1, '40', '0', '40', 1], [11, 'longo', 'lancamento', 1, '4', '4', '0', 1]])
+    expect(await r(b.site)).toEqual([[10, 'short', 'depois', 1, '30', '0', '30', 1], [10, 'short', 'lancamento', 1, '3', '3', '0', 1]])
+  })
 
   it('duas vezes o mesmo lote: os vetores ficam iguais e a segunda conta repetidos', async () => {
     const s = await cena(c)
@@ -116,6 +129,10 @@ describe.skipIf(skipIfNoLocalDb())('soma da hora: competitor_hour_fold_aplicar',
     ['fase de parcela repetida', (v: string) => [dia(v, [parcela('lancamento', [casa(1)]), parcela('lancamento', [casa(2)])])]],
     ['bit 2 sem parcela depois', (v: string) => [dia(v, [parcela('lancamento', [casa(1)])], { fases: 3 })]],
     ['parcela sem o bit', (v: string) => [dia(v, [parcela('lancamento', [casa(1)])], { fases: 0 })]],
+    ['campo ausente na parcela', (v: string) => [dia(v, [{ ...parcela('lancamento', [casa(1)]), long_views: undefined }])]],
+    ['casa sem v', (v: string) => [dia(v, [parcela('lancamento', [{ ...casa(1), v: undefined } as unknown as Casa])])]],
+    ['intervals_clean diferente das casas', (v: string) => [dia(v, undefined, { intervals_clean: 9 })]],
+    ['intervals_long diferente das parcelas', (v: string) => [dia(v, undefined, { intervals_long: 7 })]],
   ])('recusa %s sem gravar nada, nem o par bom do mesmo lote', async (_nome, ruim) => {
     const s = await cena(c)
     expect(await recusa(c, [dia(s.videos[1]!), ...ruim(s.videos[0]!)])).toBe('lote_invalido')
@@ -263,5 +280,19 @@ describe.skipIf(skipIfNoLocalDb())('soma da hora: duas conexões com o mesmo lot
     expect(await segunda).toMatchObject({ somados: 0, repetidos: 2 })
     const m = (await mapas(a, s.site))[0]!
     expect([(m.views_sum as string[])[0], (m.n_intervals as number[])[0], m.videos]).toEqual(['20', 2, 2])
+  })
+
+  it('a trava: outro dia do mesmo vídeo em paralelo não conta videos duas vezes', async () => {
+    const v = s.videos[0]!
+    const antes = (await mapas(a, s.site)).length
+    await a.query('begin')
+    await aplicar(a, [dia(v, undefined, { day: '2026-11-10' })])
+    const segunda = aplicar(b, [dia(v, undefined, { day: '2026-11-11' })])
+    await new Promise(r => setTimeout(r, 300))
+    await a.query('commit')
+    expect(await segunda).toMatchObject({ somados: 1 })
+    const m = await mapas(a, s.site)
+    expect(m).toHaveLength(antes + 1)
+    expect(m.at(-1)).toMatchObject({ videos: 1 })
   })
 })

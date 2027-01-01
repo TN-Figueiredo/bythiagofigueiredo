@@ -206,6 +206,29 @@ describe.skipIf(skipIfNoLocalDb())('soma da hora: competitor_hour_fold_lote', ()
     expect(pares(dois)).toEqual([`${videos[1]}:2026-11-10`])
   })
 
+  it('o dia fecha às 03:00 de São Paulo do dia seguinte', async () => {
+    const s = await cena(c)
+    const v = await video(c, s, sp('2026-01-01', 12))
+    await ler(c, s, v, sp('2026-11-10', 12))
+    const def = (await c.query('select pg_get_functiondef($1::regprocedure) as d', [ASSINATURA])).rows[0].d as string
+    const as = async (hora: string) => {
+      const nova = def.replace('v_agora timestamptz := now()', `v_agora timestamptz := '2026-11-11T${hora}-03:00'::timestamptz`)
+      expect(nova).not.toBe(def)
+      await c.query(nova)
+      return pares(await lote(c))
+    }
+    expect(await as('02:59:59')).toEqual([])
+    expect(await as('03:00:00')).toEqual([`${v}:2026-11-10`])
+  })
+
+  it('dentro do mês, o dia mais antigo sai primeiro, seja qual for o vídeo', async () => {
+    const s = await cena(c)
+    const [menor, maior] = [await video(c, s, sp('2026-01-01', 12)), await video(c, s, sp('2026-01-01', 12))].sort() as [string, string]
+    await ler(c, s, menor, sp('2026-11-11', 12))
+    await ler(c, s, maior, sp('2026-11-10', 12))
+    expect(pares(await lote(c, 1))).toEqual([`${maior}:2026-11-10`])
+  })
+
   it('mês cujo único par está em p_pular responde o do mês seguinte', async () => {
     const s = await cena(c)
     const v = await video(c, s, sp('2026-01-01', 12))
@@ -349,5 +372,10 @@ describe.skipIf(skipIfNoLocalDb() || process.env.SOMA_CARGA !== '1')('soma da ho
   it('lote(500) com ~250 mil leituras abaixo de 2 s', async () => {
     await semear(115, 91)
     await chamadas()
+    const cheio = (await c.query(`select to_char(date_trunc('month', now() - interval '40 days'), 'YYYY-MM-DD') as d`)).rows[0].d as string
+    const t0 = performance.now()
+    const r = await lote(c, 500, cheio)
+    expect(performance.now() - t0).toBeLessThan(2000)
+    expect(r.dias).toHaveLength(500)
   }, 300_000)
 })
