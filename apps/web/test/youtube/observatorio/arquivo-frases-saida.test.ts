@@ -25,6 +25,22 @@ describe('frases da peça 3 (literais do arquivo.js)', () => {
       expect(semCodigo, codigo).not.toContain('_')
     }
   })
+  it('marca_pendente: parados 0, 1, vários, ausente e parte parada', () => {
+    const t = (extra: Record<string, unknown>) => fraseDaFalta({ codigo: 'marca_pendente', ...extra }, { mes: MES, janelaMeses: 6 })
+    const FALTA = 'Ainda há vídeo deste mês sem as views por idade guardadas.'
+    const FIM_UM = 'de canal com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar o canal. Se ele está agendado para sair, você pode usar Desfazer em Canais.'
+    const FIM_VARIOS = 'de canais com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar os canais. Nos agendados para sair, você pode usar Desfazer em Canais.'
+    const UM = `1 vídeo é ${FIM_UM}`
+    const VARIOS = `vídeos são ${FIM_VARIOS}`
+    expect(t({ videos: 4, parados: 0 })).toBe(`${FALTA} O mês sai depois disso.`)
+    expect(t({ videos: 4 })).toBe(`${FALTA} O mês sai depois disso.`)
+    expect(t({ videos: 1, parados: 1 })).toBe(UM)
+    expect(t({ videos: 1234, parados: 1234 })).toBe(`1.234 ${VARIOS}`)
+    expect(t({ videos: 6, parados: 3 })).toBe(`${FALTA} 3 deles são ${FIM_VARIOS}`)
+    expect(t({ videos: 6, parados: 1 })).toBe(`${FALTA} 1 deles é ${FIM_UM}`)
+    expect(t({ parados: 3 })).toBe(`${FALTA} 3 deles são ${FIM_VARIOS}`)
+    expect(fraseDaFalta({ codigo: 'marcas_ausentes' }, { mes: MES, janelaMeses: 6 })).toBe('Falta uma parte do banco que guarda as views por idade; avise quem cuida do site.')
+  })
   it('restauracao_falhou: com o mês do ensaio e sem mês', () => {
     expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: '2027-01-01' }, { mes: MES, janelaMeses: 6 })).toBe('O teste de recuperação de janeiro de 2027 não bateu. Refaça o teste desse mês antes de esconder.')
     expect(fraseDaFalta({ codigo: 'restauracao_falhou', mes: null }, { mes: MES, janelaMeses: 6 })).toBe('O último teste de recuperação deste tipo de dado não bateu. Refaça o teste antes de esconder.')

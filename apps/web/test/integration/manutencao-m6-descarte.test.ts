@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, tenta, semearCanal, semearDiaria } from '../helpers/m3b'
-import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
+import { prepararM6, marcarTodas, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
 
 const PG_URL = dbUrlDoTeste()
 const D = 'competitor_video_daily'
@@ -31,8 +31,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 5: liberar o espaço e sair em um p
       await semearDiaria(c, s.videos, mes, 28)
       await selarMes(c, { site: s.site, classe: 'serie', tabela: D, mes })
     }
-    await c.query(`insert into public.competitor_video_marks (video_id, age_days, site_id, views, gap_hours, age_base_at, read_before_at, read_after_at)
-                   select v, 30, $2, 1, 1, now(), now(), now() from unnest($1::uuid[]) v on conflict do nothing`, [s.videos, s.site])
+    await marcarTodas(c, s.site, s.videos)
     return { ...s, admin: await novoAdmin(c, s.site) }
   }
   /** O relógio anda dias entre o selo e a chamada: as atestações de 24 h / 7 d do selo vencem. Renova NAS e B2 (a retirada do B2 fica como está). */

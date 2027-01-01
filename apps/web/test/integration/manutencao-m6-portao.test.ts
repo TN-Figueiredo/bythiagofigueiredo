@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Client } from 'pg'
 import { skipIfNoLocalDb, dbUrlDoTeste } from '../helpers/db-skip'
 import { escalar, q1, semearCanal, semearDiaria, SITE_TESTE } from '../helpers/m3b'
-import { prepararM6, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
+import { prepararM6, marcarTodas, relogio, liberarClasses, novoAdmin, selarMes, particaoDe } from '../helpers/m6'
 
 const PG_URL = dbUrlDoTeste()
 const MES = '2026-10-01'
@@ -24,8 +24,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 3: o portão', () => {
     const s = await semearCanal(c, { videos: 3 })
     await semearDiaria(c, s.videos, MES, 31)
     await selarMes(c, { site: s.site, classe: 'serie', tabela: D, mes: MES })
-    await c.query(`insert into public.competitor_video_marks (video_id, age_days, site_id, views, gap_hours, age_base_at, read_before_at, read_after_at)
-                   select v, 30, $2, 1, 1, now(), now(), now() from unnest($1::uuid[]) v on conflict do nothing`, [s.videos, s.site])
+    await marcarTodas(c, s.site, s.videos)
     return { ...s, admin: await novoAdmin(c, s.site) }
   }
   async function portao(site: string, por: string | null, conds: number[], o: { modo?: string; simular?: boolean; mes?: string; tabela?: string } = {}): Promise<Falta[]> {
@@ -204,7 +203,7 @@ describe.skipIf(skipIfNoLocalDb())('M6 parte 3: o portão', () => {
     await emTransacao(async () => {
       const { site, admin, canal } = await cenario()
       await c.query(`insert into public.competitor_videos (competitor_channel_id, video_id, title, published_at) values ($1, 'm6marcapend', 'v', '2026-09-20 12:00+00')`, [canal])
-      expect(await portao(site, admin, [9])).toEqual([{ codigo: 'marca_pendente', videos: 1 }])
+      expect(await portao(site, admin, [9])).toEqual([{ codigo: 'marca_pendente', videos: 1, parados: 0 }])
       await c.query(`alter table public.competitor_video_mark_misses rename to competitor_video_mark_misses_m6`)
       expect(codigos(await portao(site, admin, [9]))).toEqual(['marcas_ausentes'])
     })

@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import { cpus, loadavg } from 'node:os'
 import { urlDasCorridas, semearCanal, semearDiaria, SITE_TESTE } from '../helpers/m3b'
 import { apagarCanais } from '../helpers/limpa-cena'
-import { corridasM6Ligadas, confirmarM6ParaCorridas, desfazerM6DasCorridas, selarMes, particaoDe, novoAdmin, semearHoraria, semearEarly, apagarCanalDeclarando, M6_SQL_CAMINHO, M6_DESFAZER_CAMINHO } from '../helpers/m6'
+import { corridasM6Ligadas, marcarTodas, confirmarM6ParaCorridas, desfazerM6DasCorridas, selarMes, particaoDe, novoAdmin, semearHoraria, semearEarly, apagarCanalDeclarando, M6_SQL_CAMINHO, M6_DESFAZER_CAMINHO } from '../helpers/m6'
 
 const D = 'competitor_video_daily'
 // Desvio (T6): o int tem ~38 mil linhas de outros sites em set e out/2026 (outro_site_na_particao e saida_fora_de_ordem); as corridas usam meses sem dado alheio.
@@ -87,8 +87,7 @@ describe.skipIf(!corridasM6Ligadas())('M6 item 128: corridas entre apagar e dest
     const s = await semearCanal(a, { videos: 2 }); site = s.site; canal = s.canal; videos = s.videos
     await semearDiaria(a, s.videos, MES, 31)
     await selarMes(a, { site, classe: 'serie', tabela: D, mes: MES })
-    await a.query(`insert into public.competitor_video_marks (video_id, age_days, site_id, views, gap_hours, age_base_at, read_before_at, read_after_at)
-                   select v, 30, $2, 1, 1, now(), now(), now() from unnest($1::uuid[]) v on conflict do nothing`, [s.videos, site])
+    await marcarTodas(a, site, s.videos)
     admin = await novoAdmin(a, site)
   }, 120_000)
   afterAll(async () => {
