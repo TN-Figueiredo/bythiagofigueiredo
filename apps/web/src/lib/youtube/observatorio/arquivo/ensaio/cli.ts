@@ -56,7 +56,7 @@ export interface SaidaDoEnsaio { codigo: 0 | 1 | 2; saida: string[]; erros?: str
 export const PERGUNTA_DO_ENDERECO = 'Cole o endereço do banco (pooler, porta 5432). Ele não aparece na tela.'
 export const FRASE_DO_COFRE = 'a chave veio do cofre'
 const SEM_URL = 'OBS_ARQUIVO_DB_URL não está definida. Ela é a conexão direta ao banco e não vem do .env.local.'
-const SEM_CONEXAO = 'não foi possível conectar ao banco; nada foi gravado'
+const SEM_CONEXAO = 'não foi possível conectar ao banco; nada foi gravado. Confira o endereço (pooler, porta 5432, senha com caracteres especiais codificados) e a rede, e rode de novo'
 
 const recusado = (...saida: string[]): SaidaDoEnsaio => ({ codigo: 1, saida })
 

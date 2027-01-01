@@ -289,7 +289,7 @@ describe('ensaiar-restauracao: a borda', () => {
     ['certificado', { code: 'SELF_SIGNED_CERT_IN_CHAIN' }, /certificado do banco.*NODE_EXTRA_CA_CERTS=/],
     ['nome no certificado', { code: 'ERR_TLS_CERT_ALTNAME_INVALID' }, /certificado do banco/],
     ['sem TLS no servidor', { message: 'The server does not support SSL connections' }, /não aceitou conexão cifrada/],
-    ['rede', { code: 'ECONNREFUSED' }, /não foi possível conectar ao banco/],
+    ['rede', { code: 'ECONNREFUSED' }, /não foi possível conectar ao banco; nada foi gravado\. Confira o endereço \(pooler, porta 5432, senha com caracteres especiais codificados\) e a rede, e rode de novo/],
   ])('a conexão não abre por %s: a frase diz o que houve, sem o erro cru', async (_n, erro, frase) => {
     const m = mundo(verde(), {
       deps: {

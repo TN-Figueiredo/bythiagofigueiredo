@@ -131,9 +131,9 @@ describe.skipIf(skipIfNoLocalDb())('L103 T7: ensaio com todos os arquivos ausent
         .toEqual({ table_name: DAILY, units_checked: 1, diff: 62, done_by: 'dono@t.test' })
       expect(await escalar(c, `select count(*)::int from public.obs_archive_restores where site_id = $1`, [site])).toBe(1)
       // o portão depois da gravação real: a retirada cai na condição 6 e a diferença, na 7
-      const faltas = await escalar<Array<{ codigo: string }>>(c,
+      const faltas = await escalar<Array<{ codigo: string; motivo?: string; mes?: string }>>(c,
         `select public.obs_archive_gate($1, 'serie', $2, $3::date, null, 'clique', null, array[6,7], true)`, [site, DAILY, MES])
-      expect(faltas.map(f => f.codigo)).toEqual(['b2_sem_atestacao', 'restauracao_falhou'])
+      expect(faltas).toMatchObject([{ codigo: 'b2_sem_atestacao', motivo: 'retirada' }, { codigo: 'restauracao_falhou', mes: MES }])
     } finally { await c.query('rollback') }
   }, 120_000)
 })
