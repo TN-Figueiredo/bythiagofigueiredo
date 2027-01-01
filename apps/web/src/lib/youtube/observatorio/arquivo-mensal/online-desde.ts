@@ -17,8 +17,8 @@ export function minDias(meses: number): number {
   for (let i = 0; i < 12; i++) { let s = 0; for (let k = 0; k < meses; k++) s += MES[(i + k) % 12]!; menor = Math.min(menor, s) }
   return menor
 }
-/** Dias online garantidos pela política: a soma mínima de `window_months` meses seguidos (181 para a série, 89 para a horária). */
-export const JANELA_MINIMA_DIAS: Record<TabelaDaSerie, number> = { competitor_video_daily: minDias(6), competitor_video_early: minDias(6), competitor_video_hourly: minDias(3) }
+/** Dias online garantidos pela política: a soma mínima de `window_months` meses seguidos (89 para a série e para a horária: o mínimo que as duas guardam, 3 meses). */
+export const JANELA_MINIMA_DIAS: Record<TabelaDaSerie, number> = { competitor_video_daily: minDias(3), competitor_video_early: minDias(3), competitor_video_hourly: minDias(3) }
 const Linha = z.object({ class: z.string(), table_name: z.string(), online_since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), divergencia: z.boolean() }).strict()
 const TAGS = { component: 'observatorio', step: 'online-desde' }
 const avisados = new Set<string>()
