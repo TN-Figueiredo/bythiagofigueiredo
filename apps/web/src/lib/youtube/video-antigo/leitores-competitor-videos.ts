@@ -100,6 +100,8 @@ export const LEITORES_NAS_MIGRATIONS: readonly LeitorNaMigration[] = [
   { arquivo: '20261029000002_manutencao_m9_expurgo.sql', funcoes: ['obs_archive_item_capture'], trata: 'inclui_e_rotula', motivo: 'expurgo enxuto (M9): a captura lê archive_frozen_at só para achar o toco do mês e bloquear o alvo até a M10b (D-M9-14); as injeções em competitor_*_purge apagam pela E9, sem leitura nova' },
   { arquivo: '20261126000001_a5_reter_leituras_shorts_que_sairam.sql', funcoes: [], trata: 'indiferente', motivo: 'retenção dos Shorts (A5, dono 26/11): update único em yt_watch_alvos que lê o vídeo só por is_short; sem função, sem leitura do toco' },
   { arquivo: '20261223000001_watch_prova_rodada_completa.sql', funcoes: ['yt_watch_prova'], trata: 'indiferente', motivo: 'redefine a prova da watch; só conta publicações de 30 dias (concorrentes_30d)' },
+  { arquivo: '20261230000002_manutencao_m8_portao_restauracao.sql', funcoes: ['obs_archive_gate'], trata: 'indiferente', motivo: 'M8 (L103): cópia do portão da m6; só a condição 7 muda, sem leitura nova do vídeo' },
+  { arquivo: '20261230000003_manutencao_m8_pagina_meses_vermelhos.sql', funcoes: ['obs_archive_pagina'], trata: 'indiferente', motivo: 'M8 (L103): cópia da página do Arquivo da m5; só o bloco de recuperação muda, sem leitura do vídeo' },
 ]
 
 export const FUNCOES_VIVAS: readonly FuncaoViva[] = [

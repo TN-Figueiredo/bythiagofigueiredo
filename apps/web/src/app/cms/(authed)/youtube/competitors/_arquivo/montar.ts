@@ -8,6 +8,7 @@ import { sinalDoVerificador } from '@/lib/youtube/observatorio/arquivo-mensal/pe
 import { montarBloco, type LeituraBloco } from '@/lib/youtube/observatorio/arquivo-mensal/canais-removidos'
 import { lerPendenciasDosCanais } from './pendencias-dos-canais'
 import { listaDosRemovidos } from './leituras'
+import { meuEmailDoSite } from '../_canais/meu-email'
 import { lerCapacidades, SAIDA_DE_MES_EXISTE } from '@/lib/youtube/observatorio/arquivo-mensal/capacidades'
 import { openObservatoryPage } from '../_chrome/page-data'
 import { permissoesDoSite } from '../_chrome/permissoes'
@@ -38,7 +39,7 @@ export async function montarArquivo(): Promise<ArquivoMontado> {
   const base = { acesso: perm.canUnlock ? 'administra' : 'edita', obs: pagina.obs, forja: null, meuCanalLembrado: pagina.meuCanalLembrado } as const
   if (process.env.OBS_ARQUIVO !== 'on') return { ...base, modelo: modeloDesligado(), bloco: { ok: false } }
   const sb = getSupabaseServiceClient()
-  const [lida, removidos, pend] = await Promise.all([lerPagina(sb, pagina.siteId), listaDosRemovidos(pagina.siteId), lerPendenciasDosCanais(pagina.siteId)])
+  const [lida, removidos, pend, email] = await Promise.all([lerPagina(sb, pagina.siteId), listaDosRemovidos(pagina.siteId), lerPendenciasDosCanais(pagina.siteId), perm.canUnlock ? meuEmailDoSite() : null])
   const cap = lerCapacidades()
   if (!lida.ok) {
     // o bloco lido à parte continua à vista; sem a página não há "casa" nem relógio do banco: o relógio do conjunto serve só para a idade
@@ -46,7 +47,7 @@ export async function montarArquivo(): Promise<ArquivoMontado> {
     return { ...base, modelo, bloco: removidos.ok ? { ok: true, bloco: montarBloco(removidos.lista, { agora: pagina.now, casa: modelo.casa, cap, administra: perm.canUnlock, pend }) } : { ok: false } }
   }
   // o grupo "Dado de teste" é de quem administra (D-M5-6): para quem só edita o modelo nem o leva
-  const completo = montarPagina(lida.pagina, { arquivoLigado: true })
+  const completo = montarPagina(lida.pagina, { arquivoLigado: true, quem: { administra: perm.canUnlock, email } })
   const daM5 = perm.canUnlock ? completo : { ...completo, teste: null }
   const modelo = await encaixar(daM5, sb, pagina.siteId, pagina.userId, perm.canUnlock)
   const bloco: LeituraBloco = removidos.ok ? { ok: true, bloco: montarBloco(removidos.lista, { agora: Date.parse(lida.pagina.lido_em), casa: modelo.casa, cap, administra: perm.canUnlock, pend, verificadorEm: sinalDoVerificador(lida.pagina.casa) }) } : { ok: false }

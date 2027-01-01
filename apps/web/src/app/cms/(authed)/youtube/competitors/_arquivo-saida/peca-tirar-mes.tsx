@@ -26,6 +26,8 @@ type Props = {
   /** O que foi contado AGORA no banco, quando o dado existir. O `exit_check` só confere os portões e não conta canais nem registros: sem a contagem, "não medido" (nunca 0). A conferência com números é "Ver o que sairia". */
   contado?: { canais: number | null; registros: number | null } | null
   acoes: AcoesDaSaida
+  /** L103: o ensaio de restauração do mês não bateu; apagar fica desligado. */
+  travado?: boolean
   /** Só o bloco de ação, sem a frase da linha (a M5 já a escreve; Tarefa 12b). */
   soBloco?: boolean
   /** Quantas simulações a classe exige antes do automático (a peça 4 as conta). Nulo: a frase não cita o número. */
@@ -81,7 +83,7 @@ function Acao({ rotulo, efeito, off = false, pesado = false, onClick, info, refB
   )
 }
 
-export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null }: Props): ReactElement {
+export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin, nome, esperaDias = null, contado = null, acoes, soBloco, simulacoesExigidas = null, travado = false }: Props): ReactElement {
   const [fase, setFase] = useState<Fase | null>(null)
   const [dialogo, setDialogo] = useState<'tirar' | 'liberar' | null>(null)
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -131,21 +133,23 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
 
   if (e.estado === 'destacado') {
     const s = estadoDaLinha(e, hojeSP)
-    const pode = s !== 'T7'
+    const pode = s !== 'T7' && !travado
     const data = ddmmaaaa(e.liberar_a_partir)
+    // dentro da espera, o teste não dispensa a data
+    const depois = travado ? `quando o teste de recuperação passar${s === 'T7' && data ? ` e a partir de ${data}` : ''}` : null
     const desde = ddmmaaaa(e.destacado_em)
     return moldura(true, (
       <>
         {soBloco ? null : <p>{fraseDaLinhaDestacada(e, hojeSP, pctDoBanco)}</p>}
-        <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: 'pontilhado' }]} />
+        <Regua rotulo={`Caminho de ${mesNome}${doDado}`} etapas={[{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: 'visto' }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: travado ? 'triangulo' : 'pontilhado' }]} />
         <p className="arq-aviso"><b aria-hidden="true">▲</b><span><b>Escondido, ainda não apagado{desde ? ` (desde ${desde})` : ''}.</b> Enquanto não apagar do banco, {TRAVA}</span></p>
-        <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
+        <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
         {ehAdmin ? (
           <div className="arq-ac2">
             <Acao rotulo="Mostrar de novo" refBtn={btnSair} efeito={`${C} volta às telas. Nada se perde.`}
               onClick={() => { origem.current = btnSair.current; void rodar('trazer', 'trazendo', acoes.trazer) }} />
             <Acao rotulo="Apagar do banco" pesado off={!pode || ocupado} refBtn={btnApagar}
-              efeito={pode ? `Apaga ${mesNome} do banco do site e libera espaço. Não volta pelo site; a cópia fica no NAS e no B2.` : `Apaga do banco do site e libera espaço. ${data ? `Disponível a partir de ${data}.` : 'A data em que fica disponível não foi medida.'} Não volta pelo site; a cópia fica no NAS e no B2.`}
+              efeito={pode ? `Apaga ${mesNome} do banco do site e libera espaço. Não volta pelo site; a cópia fica no NAS e no B2.` : `Apaga do banco do site e libera espaço. ${depois ? `Disponível ${depois}.` : data ? `Disponível a partir de ${data}.` : 'A data em que fica disponível não foi medida.'} Não volta pelo site; a cópia fica no NAS e no B2.`}
               info={<InfoDica titulo="Como recuperar um mês apagado" paragrafos={['O mês apagado continua na cópia do NAS e do B2. Não há botão no site: a restauração é manual, com o comando de recuperação.']} />}
               onClick={() => { origem.current = btnApagar.current; setDialogo('liberar') }} />
           </div>
@@ -171,6 +175,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
   // online (T1/T3)
   const faltas = e.faltam
   const tirarOk = faltas.length === 0
+  const travaDoTeste = faltas.some(f => ['restauracao_vencida', 'restauracao_falhou', 'esquema_mudou'].includes(f.codigo))
   // a data vem da política da classe; o banco confirma na hora com `liberar_a_partir` depois de esconder
   const quando = esperaDias === null ? null : ddmmaaaa(maisDias(hojeSP, esperaDias))   // nulo: o diálogo cai na frase sem data
   const nCanais = contado?.canais ?? null
@@ -194,7 +199,7 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
       {ehAdmin ? (
         <div className="arq-ac2">
           <Acao rotulo="Esconder das telas" pesado off={!tirarOk || ocupado} refBtn={btnSair}
-            efeito={`${!tirarOk ? `Indisponível até ${faltas.some(f => f.codigo === 'ainda_na_janela') ? 'sair da janela dos 6 meses' : /b2/.test(faltas.map(f => f.codigo).join()) ? 'conferir o B2' : 'resolver o que está acima'}. ` : ''}${C} some das telas; os dados seguem no banco e ${e.dois_passos ? 'dá' : 'não dá'} para mostrar de novo. Enquanto escondido, não dá para remover canal.`}
+            efeito={`${!tirarOk ? `Indisponível até ${faltas.some(f => f.codigo === 'ainda_na_janela') ? 'sair da janela dos 6 meses' : /b2/.test(faltas.map(f => f.codigo).join()) ? 'conferir o B2' : travaDoTeste ? 'o teste de recuperação passar' : 'resolver o que está acima'}. ` : ''}${C} some das telas; os dados seguem no banco e ${e.dois_passos ? 'dá' : 'não dá'} para mostrar de novo. Enquanto escondido, não dá para remover canal.`}
             onClick={() => { origem.current = btnSair.current; setDialogo('tirar') }} />
           <Acao rotulo="Ver o que sairia" off={ocupado} refBtn={btnSim} efeito="Só calcula canais, registros e % do banco. Nada muda."
             onClick={() => { origem.current = btnSim.current; void rodar('tirar', 'simulando', acoes.simular, true) }} />

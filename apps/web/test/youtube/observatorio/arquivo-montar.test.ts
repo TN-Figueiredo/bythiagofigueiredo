@@ -1,7 +1,7 @@
 // apps/web/test/youtube/observatorio/arquivo-montar.test.ts
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { paginaVazia } from './fixtures/arquivo-pagina'
+import { paginaVazia, mesCom } from './fixtures/arquivo-pagina'
 
 const servico = { rpc: vi.fn() }
 const getSupabaseServiceClient = vi.fn(() => servico)
@@ -51,6 +51,19 @@ describe('montarArquivo', () => {
     if (r.acesso === 'so_le') throw new Error('não devia ser só lê')
     expect(r.acesso).toBe(acesso)
     expect(r.modelo.teste === null ? null : 'objeto').toBe(esperado)
+  })
+  it.each([[false, 0], [true, 1]] as const)('canUnlock=%s: linhas do teste que não bateu com comando: %s', async (admin, comComando) => {
+    abrir.mockResolvedValue(pagina({ canUnlock: admin, podeEditar: true }))
+    const mes = mesCom({ recuperacaoHa: 10 })
+    const p = paginaVazia({ meses: [mes] })
+    p.recuperacao = p.recuperacao.map(r => (r.table_name === 'competitor_video_daily' ? { ...r, diff_rows: 1, meses_vermelhos: [mes.linha.month] } : r))
+    servico.rpc.mockImplementation(async (nome: string) => nome === 'obs_archive_pagina' ? { data: p, error: null } : { data: [], error: null })
+    process.env.OBS_ARQUIVO = 'on'
+    const r = await (await importar())()
+    if (r.acesso === 'so_le') throw new Error('x')
+    const linhas = r.modelo.tipos.flatMap(t => t.linhas)
+    expect(linhas.filter(l => l.frase.includes('não bateu'))).toHaveLength(1)
+    expect(linhas.filter(l => l.comando !== undefined)).toHaveLength(comComando)
   })
   it('leitura da página falhou: modelo "não foi possível ler", bloco lido à parte', async () => {
     abrir.mockResolvedValue(pagina({ canUnlock: false, podeEditar: true }))

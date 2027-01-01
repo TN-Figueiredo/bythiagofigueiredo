@@ -43,7 +43,7 @@ async function foto(c: Client, assinaturas: readonly string[]): Promise<Record<s
 
 describe.skipIf(skipIfNoLocalDb())('M5: desfazer (ida e volta)', () => {
   let c: Client
-  beforeEach(async () => { c = new Client({ connectionString: URL_INT }); await c.connect(); await c.query('begin'); await prepararM5(c) })
+  beforeEach(async () => { c = new Client({ connectionString: URL_INT }); await c.connect(); await c.query('begin'); await prepararM5(c); await aplicarM5(c) })   // a foto é da M5 pura, sem a página da M8
   afterEach(async () => { await c.query('rollback'); await c.end() })
 
   const sqlDesfazer = (texto = DESFAZER): string => texto.replace(/^begin;$/m, '').replace(/^commit;$/m, '')

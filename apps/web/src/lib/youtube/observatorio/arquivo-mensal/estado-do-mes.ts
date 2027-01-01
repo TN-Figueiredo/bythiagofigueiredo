@@ -7,6 +7,7 @@ import { DAY, H, spDateOf, spDateStart } from '../time'
 import type { PaginaLida, LinhaMesLida } from './pagina'
 import { agruparVermelhos, descreverVermelho, type LinhaDeProblema } from './vermelhos'
 import { INFO } from './info'
+import { AVISE } from './frases-saida'
 
 export type { LinhaDeProblema } from './vermelhos'
 /** A frase da linha de um mês que voltou ao banco fora de ordem (M6 trata; a tela só avisa, em triângulo âmbar). */
@@ -20,6 +21,14 @@ export interface LinhaDoMes {
   chave: string; mesNome: string; regua: Etapa[]; frase: string; secundaria: string | null; gravidade: Gravidade; sobeAoTopo: boolean
   /** O que fazer, em poucas palavras, para a linha vermelha (entra no link da frase do topo). */
   acao?: string | null
+  /** L103: o ensaio de restauração deste mês não bateu; "Apagar do banco" fica desligado (o portão recusaria). */
+  travaApagar?: boolean
+  /** L103: a espera já passou e nada trava: o resumo diz que já dá para apagar do banco. Ausente = não é pronto. */
+  pronto?: boolean
+  /** L103: a linha do Terminal que refaz o teste que falhou ("Ver o comando"); só para quem administra. */
+  comando?: string
+  /** L103: o que a linha do teste que não bateu precisa para nomear o mês do portão (`nomearComoOPortao`). */
+  teste?: TesteFalho
   /** O texto do ⓘ "Por que se espera" (A3, Logan r1). */
   info?: string | null
   /** O encaixe da M6: o botão (Esconder das telas, Apagar do banco, Mostrar de novo) entra aqui; a M5 nunca o preenche. */
@@ -63,7 +72,7 @@ function maisMeses(d: string, n: number): string {
 export const NOME_DA_TABELA: Record<string, string> = { competitor_video_daily: 'Views por dia', competitor_video_early: 'Primeiras horas', competitor_video_hourly: 'Views por hora', competitor_video_comments: 'Comentários e dados antigos do YouTube', competitor_video_comment_marks: 'Comentários e dados antigos do YouTube', competitor_raw: 'Comentários e dados antigos do YouTube' }
 const NOME_DO_TIPO: Record<'horaria' | 'serie' | 'texto', string> = { horaria: 'Views por hora', serie: 'Views por dia', texto: 'Comentários e dados antigos do YouTube' }
 
-interface Ctx { agora: number; hoje: string; hojeMs: number; mesCorrente: string; p: PaginaLida }
+interface Ctx { agora: number; hoje: string; hojeMs: number; mesCorrente: string; p: PaginaLida; quem: QuemLe }
 const quando = (c: Ctx, ms: number): string => (spDateOf(ms) === c.hoje ? `hoje às ${hm(ms)}` : `em ${dmy(ms)}`)
 
 // ---------- a régua ----------
@@ -71,7 +80,7 @@ const NOMES5: readonly (readonly [string, string])[] = [['No NAS', 'No NAS'], ['
 const r5 = (f: Forma[]): Etapa[] => NOMES5.map(([rotulo, curto], i) => ({ rotulo, curto, forma: f[i] ?? 'pontilhado' }))
 const r2 = (a: Forma, b: Forma): Etapa[] => [{ rotulo: 'Escondido das telas', curto: 'Escondido', forma: a }, { rotulo: 'Apagado do banco', curto: 'Apagado', forma: b }]
 const rArq = (problema?: Forma): Etapa[] => [{ rotulo: 'No arquivo', curto: 'Arquivo', forma: 'arquivo' }, ...(problema ? [{ rotulo: 'Verificação', curto: 'Verif.', forma: problema }] : [])]
-interface Res { frase: string; secundaria?: string | null; acao?: string; info?: string; gravidade: Gravidade; regua: Etapa[]; grupo: 0 | 1 | 2 | 3 | 4 }
+interface Res { travaApagar?: boolean; pronto?: boolean; comando?: string; teste?: TesteFalho; frase: string; secundaria?: string | null; acao?: string; info?: string; gravidade: Gravidade; regua: Etapa[]; grupo: 0 | 1 | 2 | 3 | 4 }
 const neutro = (frase: string, f: Forma[] = []): Res => ({ frase, gravidade: 'nenhuma', regua: r5(f), grupo: 3 })
 
 // ---------- juntar as tabelas de uma classe num mês ----------
@@ -96,8 +105,53 @@ export function juntarTabelas(rows: LinhaMesLida[]): LinhaMesLida {
 interface Classe { wait: number; janela: number; margem: number }
 type Prog = PaginaLida['progresso'][number]
 type Rec = PaginaLida['recuperacao'][number]
+/** L103: o ensaio de restauração deste mês não bateu (o portão também recusa). */
+const ensaioNaoBateu = (recs: Rec[], mes: string) => recs.some(x => (x.diff_rows ?? 0) > 0 || x.meses_vermelhos.includes(mes))
+/** Quem lê a página: o comando do teste só vai para quem administra, com o e-mail da sessão quando há. */
+export interface QuemLe { administra: boolean; email: string | null }
+type TesteFalho = { classe: 'horaria' | 'serie' | 'texto'; quem: QuemLe; mes: string | null }
+function frasesDoTeste({ classe, quem, mes: falho }: TesteFalho): { frase: string; comando?: string } {
+  const comando = quem.administra && classe !== 'texto'
+    ? `npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe ${classe} --mes ${falho ? falho.slice(0, 7) : '<AAAA-MM do mês que falhou>'} --por ${quem.email ?? '<seu e-mail>'}`
+    : undefined
+  const oQue = falho ? `O teste de recuperação de ${nomeDoMes(falho)} não bateu` : 'O último teste de recuperação deste tipo de dado não bateu'
+  return { frase: `${oQue}. Rode o teste de novo no Terminal do seu Mac, na pasta do site${comando ? ' (ver o comando)' : ''}. Se falhar outra vez, não apague nada; ${AVISE}.`, ...(comando ? { comando } : {}) }
+}
+/** Com vários meses vermelhos, a linha nomeia o mesmo mês que o bloco: o que a condição 7 do portão devolveu (`nomeados`, um por tabela com falha; nulo = sem mês).
+ *  O mês da própria linha vence; a página não sabe qual é a linha mais recente, o portão sabe. */
+export function nomearComoOPortao(l: LinhaDoMes, nomeados: (string | null)[]): LinhaDoMes {
+  const t = l.teste
+  if (!t || nomeados.length === 0) return l
+  const mes = l.mes && nomeados.includes(l.mes) ? l.mes : nomeados.find((m): m is string => m !== null) ?? null
+  if (mes === t.mes) return l
+  const antes = frasesDoTeste(t), depois = frasesDoTeste({ ...t, mes })
+  return { ...l, ...depois, frase: l.frase.replace(antes.frase, depois.frase), teste: { ...t, mes } }
+}
+/** A linha do mês que o teste derrubou. Nomeia o mês que falhou: o da linha, senão o mais antigo da classe (o portão olha a classe toda), senão nenhum. */
+function testeNaoBateu(c: Ctx, recs: Rec[], mes: string, classe: 'horaria' | 'serie' | 'texto'): { frase: string; comando?: string; teste: TesteFalho } {
+  const vermelhos = recs.flatMap(x => x.meses_vermelhos).sort()
+  const teste: TesteFalho = { classe, quem: c.quem, mes: vermelhos.includes(mes) ? mes : vermelhos[0] ?? null }
+  return { ...frasesDoTeste(teste), teste }
+}
 
 // ---------- o estado de um mês ----------
+/** O ensaio mais antigo da classe: é ele que vence primeiro. */
+const ensaiadoEm = (recs: Rec[]): number => Math.min(...recs.map(x => tms(x.done_at)!))
+/** Ensaio feito que já não vale (formato mudado ou 180 dias): a frase para refazer; nulo = ainda vale. */
+function refacaOTeste(c: Ctx, recs: Rec[]): string | null {
+  if (recs.some(x => x.schema_fp !== x.schema_fp_atual)) return 'Refaça o teste de recuperação: o formato dos dados mudou desde o último teste'
+  const feita = ensaiadoEm(recs)
+  return (c.agora - feita) / DAY >= 180 ? `Refaça o teste de recuperação: o último é de ${dmy(feita)} e vale 180 dias` : null
+}
+/** Por que o banco recusaria apagar um mês já fora das telas (não medido, nunca feito ou vencido); nulo = aceita. */
+function ensaioNaoVale(c: Ctx, recs: Rec[]): string | null {
+  if (recs.length === 0 || recs.some(x => x.schema_fp_atual == null)) return 'Não deu para ler o teste de recuperação.'
+  if (recs.some(x => x.done_at == null)) return 'O teste de recuperação ainda não foi feito.'
+  const refaca = refacaOTeste(c, recs)
+  return refaca ? `${refaca}.` : null
+}
+const SO_COM_O_TESTE = 'Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.'
+const travadoPeloTeste = (frase: string): Res => ({ frase: `${frase} ${SO_COM_O_TESTE}`, travaApagar: true, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 })
 function mesDescartado(c: Ctx, r: LinhaMesLida): Res {
   const mes = nomeDoMes(r.month)
   const dropped = tms(r.dropped_at)!
@@ -116,7 +170,7 @@ function mesDescartado(c: Ctx, r: LinhaMesLida): Res {
   return { frase: `No arquivo desde ${dmy(dropped)}${nas ? `. Verificado em ${dmy(nas)}` : ''}`, gravidade: 'nenhuma', regua: rArq(), grupo: 4 } // m11
 }
 
-function mesDestacado(c: Ctx, r: LinhaMesLida, cl: Classe): Res {
+function mesDestacado(c: Ctx, r: LinhaMesLida, recs: Rec[], cl: Classe, tipo: 'horaria' | 'serie' | 'texto'): Res {
   const mes = nomeDoMes(r.month)
   const det = tms(r.detached_at)!
   const dias = Math.floor((c.agora - det) / DAY)
@@ -128,10 +182,16 @@ function mesDestacado(c: Ctx, r: LinhaMesLida, cl: Classe): Res {
     const dd = dias >= 14
     return { frase: `A cópia de ${mes} precisa ser refeita (${motivos.join(' e ')}), e para isso o mês tem de voltar ao banco. Use Mostrar de novo.`, acao: 'Mostrar de novo', gravidade: dd ? 'vermelho' : 'ambar', regua: r2(dd ? 'octogono' : 'triangulo', 'pontilhado'), grupo: 0 }
   }
-  if (dias > 14) { // m8b
-    return { frase: `Saiu das telas há ${nDias(dias)} e ainda não foi apagado do banco. Enquanto isso não dá para remover canal nem apagar vídeo. Use Apagar do banco ou Mostrar de novo.`, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0 }
+  if (ensaioNaoBateu(recs, r.month)) { // L103
+    const t = testeNaoBateu(c, recs, r.month, tipo)
+    return { ...t, ...travadoPeloTeste(t.frase) }
   }
-  if (dias >= cl.wait) return { frase: 'Pronto para apagar do banco. Ainda dá para Mostrar de novo', gravidade: 'nenhuma', regua: r2('visto', 'pontilhado'), grupo: 1 } // m8a
+  const naoVale = ensaioNaoVale(c, recs) // L103: o portão também recusa (restauracao_vencida, esquema_mudou)
+  if (naoVale) return travadoPeloTeste(naoVale)
+  if (dias > 14) { // m8b
+    return { frase: `Saiu das telas há ${nDias(dias)} e ainda não foi apagado do banco. Enquanto isso não dá para remover canal nem apagar vídeo. Use Apagar do banco ou Mostrar de novo.`, gravidade: 'ambar', regua: r2('visto', 'triangulo'), grupo: 0, pronto: true }
+  }
+  if (dias >= cl.wait) return { frase: 'Pronto para apagar do banco. Ainda dá para Mostrar de novo', gravidade: 'nenhuma', regua: r2('visto', 'pontilhado'), grupo: 1, pronto: true } // m8a
   return { // m8
     frase: `Saiu das telas em ${dmy(det)}. Ainda não foi apagado do banco. Você pode usar Mostrar de novo a qualquer momento, até apagar do banco. A partir de ${dmy(det + cl.wait * DAY)} você pode usar Apagar do banco. Até lá não dá para remover canal nem apagar vídeo.`,
     gravidade: 'nenhuma', regua: r2('visto', 'pontilhado'), grupo: 1,
@@ -216,13 +276,14 @@ function mesOnline(c: Ctx, r: LinhaMesLida, pg: Prog | undefined, recs: Rec[], c
   const maisRecenteForja = forjaValida && (!donoValida || forjaOk! >= donoOk!)
   const fraseB2 = maisRecenteForja ? `No B2, conferido pela forja ${quando(c, forjaOk!)}` : `No B2, conferido por você em ${dmy(donoOk!)}` // m5, m5b
   // recuperação
+  const amb = (frase: string): Res => ({ frase, gravidade: 'ambar', regua: r5(['visto', 'visto', 'triangulo']), grupo: 0 })
+  if (ensaioNaoBateu(recs, r.month)) { const t = testeNaoBateu(c, recs, r.month, tipo); return { ...amb(t.frase), ...t } } // L103: antes das outras regras, o portão também recusa
   if (recs.length === 0 || recs.some(x => x.schema_fp_atual == null)) return neutro(fraseB2, ['visto', 'visto', 'hachura']) // tabela ausente: não medido
   if (recs.some(x => x.done_at == null)) return neutro(fraseB2, ['visto', 'visto']) // ainda não testada: não é falha (ps4)
-  const feita = Math.min(...recs.map(x => tms(x.done_at)!))
+  const feita = ensaiadoEm(recs)
   const idade = (c.agora - feita) / DAY
-  const amb = (frase: string): Res => ({ frase, gravidade: 'ambar', regua: r5(['visto', 'visto', 'triangulo']), grupo: 0 })
-  if (recs.some(x => x.schema_fp !== x.schema_fp_atual)) return amb('Refaça o teste de recuperação: o formato dos dados mudou desde o último teste') // ps2 (triângulo, não octógono: decisão do plano)
-  if (idade >= 180) return amb(`Refaça o teste de recuperação: o último é de ${dmy(feita)} e vale 180 dias`) // ps1
+  const refaca = refacaOTeste(c, recs)
+  if (refaca) return amb(refaca) // ps2 (triângulo, não octógono: decisão do plano) e ps1
   if (180 - idade <= 30) return amb(`O teste de recuperação de ${NOME_DO_TIPO[tipo]} vence em ${dmy(feita + 180 * DAY)}. Refaça antes disso, no seu Mac (ver o comando): sem ele, nada desta parte sai.`) // ps3
   const saidaEm = spDateStart(maisMeses(r.month, 1 + cl.janela))
   if (c.hojeMs >= saidaEm) return { frase: 'Pode sair', gravidade: 'nenhuma', regua: r5(['visto', 'visto', 'visto', 'visto', 'visto']), grupo: 2 } // m7
@@ -292,13 +353,21 @@ export function casaVenceOTopo(formaDaCasa: Forma, formaDoProblema: Forma | null
 
 const uns = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`
 /** Resumo simétrico dos dois blocos da série (mockup 19 B r4): diária fora, early fora, ou as duas; nunca "segue online" para uma tabela que não é a do outro lado. Vazio quando nenhuma está escondida. */
-export function fraseDosEscondidos(linhas: { mes?: string; saidas?: LinhaDoMes['saidas'] }[]): string {
+export function fraseDosEscondidos(linhas: { mes?: string; saidas?: LinhaDoMes['saidas']; travaApagar?: boolean; pronto?: boolean }[]): string {
   const maisAntigo = (t: string): string | null => { const ms = linhas.filter(l => l.mes && l.saidas?.some(x => x.tabela === t && x.fora === 'destacado')).map(l => l.mes!).sort(); return ms[0] ?? null }
   const d = maisAntigo('competitor_video_daily'), e = maisAntigo('competitor_video_early')
   const nomeD = NOME_DA_TABELA.competitor_video_daily!, nomeE = NOME_DA_TABELA.competitor_video_early!
-  if (d && e) return ` Os dois estão escondidos das telas e esperam o prazo para apagar do banco: ${nomeD} (${nomeDoMes(d)}) e ${nomeE} (${nomeDoMes(e)}).`
-  if (d) return ` ${nomeD}: ${nomeDoMes(d)} está escondido das telas e espera o prazo para apagar do banco. ${nomeE} segue online.`
-  if (e) return ` ${nomeE}: ${nomeDoMes(e)} está escondido das telas e espera o prazo para apagar do banco. ${nomeD} segue online.`
+  const travado = linhas.some(l => l.travaApagar && (l.mes === d || l.mes === e))
+  const semApagar = 'não dá para apagar do banco até o teste de recuperação passar'
+  const pronto = (mes: string) => !travado && linhas.some(l => l.mes === mes && l.pronto)
+  const um = (nome: string, mes: string) => ` ${nome}: ${nomeDoMes(mes)} está escondido das telas e ${travado ? semApagar : pronto(mes) ? 'já dá para apagar do banco' : 'espera o prazo para apagar do banco'}.`
+  if (d && e) {
+    if (pronto(d) !== pronto(e)) return um(nomeD, d) + um(nomeE, e)
+    const situacao = travado ? semApagar : pronto(d) ? 'já dá para apagar do banco' : 'esperam o prazo para apagar do banco'
+    return ` Os dois estão escondidos das telas e ${situacao}: ${nomeD} (${nomeDoMes(d)}) e ${nomeE} (${nomeDoMes(e)}).`
+  }
+  if (d) return `${um(nomeD, d)} ${nomeE} segue online.`
+  if (e) return `${um(nomeE, e)} ${nomeD} segue online.`
   return ''
 }
 
@@ -375,10 +444,10 @@ const TABELA_DA_SAIDA_DO_TIPO: Record<'horaria' | 'serie' | 'texto', string | un
 const TABELAS_DA_SAIDA_DO_TIPO: Record<'horaria' | 'serie' | 'texto', readonly string[]> = { horaria: ['competitor_video_hourly'], serie: ['competitor_video_daily', 'competitor_video_early'], texto: [] }
 const foraDe = (r: { dropped_at?: string | null; detached_at?: string | null }): 'online' | 'destacado' | 'descartado' => (r.dropped_at ? 'descartado' : r.detached_at ? 'destacado' : 'online')
 
-export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean }): ModeloPagina {
+export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean; quem?: QuemLe }): ModeloPagina {
   if (!o.arquivoLigado) return modeloDesligado()
   const agora = Date.parse(p.lido_em) // um relógio só: o do banco
-  const c: Ctx = { agora, hoje: p.hoje, hojeMs: spDateStart(p.hoje), mesCorrente: p.hoje.slice(0, 7) + '-01', p }
+  const c: Ctx = { agora, hoje: p.hoje, hojeMs: spDateStart(p.hoje), mesCorrente: p.hoje.slice(0, 7) + '-01', p, quem: o.quem ?? { administra: true, email: null } }
   const casa = casaDe(p.casa, p.vermelhos, agora)
   const TIPOS = ['horaria', 'serie', 'texto'] as const
   const tipos: CartaoDoTipo[] = []
@@ -394,14 +463,14 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean }): Mode
       const r = juntarTabelas(rows)
       const pg = p.progresso.find(x => x.class === tipo && x.month === mes)
       const online = !r.dropped_at && !r.detached_at
-      const res = r.dropped_at ? mesDescartado(c, r) : r.detached_at ? mesDestacado(c, r, cl) : mesOnline(c, r, pg, recs, cl, tipo)
+      const res = r.dropped_at ? mesDescartado(c, r) : r.detached_at ? mesDestacado(c, r, recs, cl, tipo) : mesOnline(c, r, pg, recs, cl, tipo)
       // M5 Tarefa 9 (Yannis I-12): a leitura de `reattach_out_of_order` é da M5 (o botão que trata é da M6)
       const secundaria = [res.secundaria ?? null, rows.some(x => x.reattach_out_of_order) ? FRASE_FORA_DE_ORDEM : null].filter((x): x is string => x !== null).join(' ') || null
       const linha: LinhaDoMes = {
         chave: `${tipo}:${mes}`, mesNome: nomeDoMes(mes), regua: res.regua, frase: res.frase, secundaria, gravidade: res.gravidade,
         tabela: TABELA_DA_SAIDA_DO_TIPO[tipo], mes, fora: foraDe(r), esperaDias: cl.wait,
         saidas: TABELAS_DA_SAIDA_DO_TIPO[tipo].flatMap(t => { const x = rows.find(y => y.table_name === t); return x ? [{ tabela: t, fora: foraDe(x) }] : [] }),
-        sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}),
+        sobeAoTopo: res.gravidade === 'ambar' || res.gravidade === 'vermelho', ...(res.acao ? { acao: res.acao } : {}), ...(res.info ? { info: res.info } : {}), ...(res.travaApagar ? { travaApagar: true } : {}), ...(res.pronto ? { pronto: true } : {}), ...(res.comando ? { comando: res.comando } : {}), ...(res.teste ? { teste: res.teste } : {}),
       }
       return { linha, grupo: res.grupo, mes, online, verificadoEm: r.dropped_at ? tms(r.nas_attested_at) : null }
     })
@@ -421,10 +490,12 @@ export function montarPagina(p: PaginaLida, o: { arquivoLigado: boolean }): Mode
     const prox = itens.find(i => i.online && i.mes !== c.mesCorrente && i.grupo !== 0)
     const saidaProx = prox ? spDateStart(maisMeses(prox.mes, 1 + cl.janela)) : null
     const proxima = prox && saidaProx != null ? `. ${nomeDoMes(prox.mes)[0]!.toUpperCase()}${nomeDoMes(prox.mes).slice(1)} pode sair ${c.hojeMs >= saidaProx ? 'agora' : `em ${dmy(saidaProx)}`}.` : ''
-    const escondidos = fraseDosEscondidos(linhas.map(l => ({ mes: l.mes, saidas: l.saidas })))
+    const escondidos = fraseDosEscondidos(linhas.map(l => ({ mes: l.mes, saidas: l.saidas, travaApagar: l.travaApagar, pronto: l.pronto })))
+    const contagem = `${online} ${online === 1 ? 'mês online' : 'meses online'}, ${noArquivo.length} no arquivo${atencao ? `, ${atencao} ${atencao === 1 ? 'pede' : 'pedem'} atenção` : ''}${proxima}`
     tipos.push({
       tipo, titulo: NOME_DO_TIPO[tipo],
-      resumo: `${online} ${online === 1 ? 'mês online' : 'meses online'}, ${noArquivo.length} no arquivo${atencao ? `, ${atencao} ${atencao === 1 ? 'pede' : 'pedem'} atenção` : ''}${proxima}${escondidos}`,
+      // a frase dos escondidos começa com espaço: a anterior só ganha ponto quando ainda não termina em um
+      resumo: `${contagem}${escondidos && !contagem.endsWith('.') ? '.' : ''}${escondidos}`,
       linhas, anosNoArquivo: [...anos.entries()].sort((a, b) => b[0] - a[0]).map(([ano, v]) => ({ ano, ...v, itens: v.itens })),
     })
   }

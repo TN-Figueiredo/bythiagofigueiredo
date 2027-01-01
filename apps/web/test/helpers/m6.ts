@@ -14,6 +14,9 @@ import { M10A_SQL } from '../integration/video-antigo-m10a-caminho'
 export const M6_SQL_CAMINHO: string = resolve(__dirname, '../../../../supabase/rascunhos/m6.sql')
 export const M6_EM_MIGRATION = true
 export const HASH_REL_SQL_CAMINHO: string = resolve(__dirname, '../../../../supabase/sql/obs-archive-hash-rel.sql')
+/** L103: a 0001 cria a coluna `month`; a 0002 recria o portão da PARTE 3 com a condição 7 nova. */
+export const M8_SQL_CAMINHOS: readonly string[] = ['20261230000001_manutencao_m8_record_restore.sql', '20261230000002_manutencao_m8_portao_restauracao.sql']
+  .map(f => resolve(__dirname, '../../../../supabase/migrations', f))
 export type ParteM6 = 1 | 2 | 3 | 4 | 5 | 6 | 7   // 1 a 6 = M6a; 7 = M6b (o interruptor)
 
 /** O rascunho até a parte `ate` (inclusive). Parte pedida que não existe falha alto. */
@@ -25,13 +28,15 @@ export function sqlM6Ate(ate?: ParteM6): string {
   return sql.slice(0, fim)
 }
 
-/** Aplica M2, M10a, M3b e a M6 até `ate` na conexão (o chamador abriu a transação e a desfaz). */
+/** Aplica M2, M10a, M3b, a M6 até `ate` e, se ela define o portão (>= 3), a M8, na conexão (o chamador abriu a transação e a desfaz). */
 export async function prepararM6(c: Client, ate?: ParteM6): Promise<void> {
   await travarDdl(c)
   await aplicarM2(c)
   await c.query(readFileSync(M10A_SQL, 'utf8'))
   await aplicarM3b(c)
   await c.query(sqlM6Ate(ate))
+  // sem isto o rascunho deixa o portão antigo por cima da migration da M8
+  if (ate === undefined || ate >= 3) for (const sql of M8_SQL_CAMINHOS) await c.query(readFileSync(sql, 'utf8'))
 }
 
 /** Relógio falso local à transação: `obs_archive.agora` (timestamptz) e `obs_archive.hoje` (dia de SP, AAAA-MM-DD). */

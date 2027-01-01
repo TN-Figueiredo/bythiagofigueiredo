@@ -27,7 +27,7 @@ describe('D2: "ver" da lista Problemas', () => {
 })
 describe('D3: "Saiu das telas" termina em ponto', () => {
   it.each([2, 15])('destacado há %i dias', (d) => {
-    const m = montarPagina(paginaVazia({ meses: [mesCom({ destacadoHa: d })] }), liga)
+    const m = montarPagina(paginaVazia({ meses: [mesCom({ destacadoHa: d, recuperacaoHa: 10 })] }), liga)
     const { container } = render(<ArquivoScreen modelo={m} bloco={{ ok: false }} acesso="administra" />)
     const fr = [...container.querySelectorAll('.arq-mes .arq-fr')].map(e => e.firstChild?.textContent ?? '').filter(t => t.startsWith('Saiu das telas'))
     expect(fr.length).toBeGreaterThan(0)

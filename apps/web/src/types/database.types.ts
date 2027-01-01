@@ -10256,6 +10256,8 @@ export type Database = {
           done_at: string
           done_by: string
           id: string
+          manifest_sha256: string | null
+          month: string | null
           origem: string
           rows_restored: number
           schema_fp: string
@@ -10270,6 +10272,8 @@ export type Database = {
           done_at?: string
           done_by: string
           id?: string
+          manifest_sha256?: string | null
+          month?: string | null
           origem: string
           rows_restored: number
           schema_fp: string
@@ -10284,6 +10288,8 @@ export type Database = {
           done_at?: string
           done_by?: string
           id?: string
+          manifest_sha256?: string | null
+          month?: string | null
           origem?: string
           rows_restored?: number
           schema_fp?: string
@@ -18314,6 +18320,20 @@ export type Database = {
           p_month: string
           p_site: string
           p_versao: number
+        }
+        Returns: Json
+      }
+      obs_archive_record_restore: {
+        Args: {
+          p_by: string
+          p_class: string
+          p_diff: number
+          p_month: string
+          p_rows: number
+          p_schema_fp: string
+          p_site: string
+          p_table: string
+          p_units: number
         }
         Returns: Json
       }

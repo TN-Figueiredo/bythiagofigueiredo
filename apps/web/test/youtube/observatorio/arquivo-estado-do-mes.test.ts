@@ -1,8 +1,11 @@
 // apps/web/test/youtube/observatorio/arquivo-estado-do-mes.test.ts
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
 import { montarPagina, casaDe, PRAZOS_DA_CASA, modeloDesligado, modeloNaoLido } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
 import { paginaVazia, mesCom, AGORA } from './fixtures/arquivo-pagina'
+import { lerPaginaBruta } from '@/lib/youtube/observatorio/arquivo-mensal/pagina'
 
 // [nome do estado (04), mês semeado, frase que começa assim, forma da etapa que manda, gravidade]
 const CASOS: [string, ReturnType<typeof mesCom>, string, string, string][] = [
@@ -25,8 +28,8 @@ const CASOS: [string, ReturnType<typeof mesCom>, string, string, string][] = [
   ['Recuperação vence em 30 dias', mesCom({ recuperacaoHa: 151 }), 'O teste de recuperação de', 'triangulo', 'ambar'],
   ['Recuperação de um esquema antigo', mesCom({ recuperacaoHa: 10, fpMudou: true }), 'Refaça o teste de recuperação', 'triangulo', 'ambar'],
   ['Sem registro', mesCom({ vazioConferido: true }), 'Sem registro neste mês (conferimos em', 'zero', 'nenhuma'],
-  ['Destacado', mesCom({ destacadoHa: 2 }), 'Saiu das telas em', 'pontilhado', 'nenhuma'],
-  ['Destacado 15 dias', mesCom({ destacadoHa: 15 }), 'Saiu das telas há 15 dias', 'triangulo', 'ambar'],
+  ['Destacado', mesCom({ destacadoHa: 2, recuperacaoHa: 10 }), 'Saiu das telas em', 'pontilhado', 'nenhuma'],
+  ['Destacado 15 dias', mesCom({ destacadoHa: 15, recuperacaoHa: 10 }), 'Saiu das telas há 15 dias', 'triangulo', 'ambar'],
   ['No arquivo sem verificação 22 dias', mesCom({ descartadoHa: 60, nasHorasAtras: 22 * 24 }), 'No arquivo. Sem verificação há 22 dias', 'triangulo', 'ambar'],
   ['No arquivo sem verificação 46 dias', mesCom({ descartadoHa: 90, nasHorasAtras: 46 * 24 }), 'No arquivo. Sem verificação há 46 dias', 'octogono', 'vermelho'],
 ]
@@ -72,6 +75,132 @@ describe('peça 2: o caminho de cada mês (item 39)', () => {
     const p = montarPagina(paginaVazia({ lido_em: new Date(lido).toISOString(), hoje: '2024-03-01', casa: [{ worker: 'copiador', last_poll_at: new Date(lido - 30 * 3_600_000).toISOString(), updated_at: new Date(lido - 30 * 3_600_000).toISOString() }] }), { arquivoLigado: true })
     expect(p.casa.forma).toBe('triangulo')
   })
+})
+
+const NOME = (m: string) => `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`
+const RESTO = 'Rode o teste de novo no Terminal do seu Mac, na pasta do site (ver o comando). Se falhar outra vez, não apague nada; avise quem cuida do site.'
+const falhou = (mes: string) => `O teste de recuperação de ${NOME(mes)} não bateu. ${RESTO}`
+const SEM_MES = `O último teste de recuperação deste tipo de dado não bateu. ${RESTO}`
+
+describe('L103: ensaio de recuperação que não bateu', () => {
+  const linhaCom = (muda: (r: ReturnType<typeof paginaVazia>['recuperacao'][number]) => ReturnType<typeof paginaVazia>['recuperacao'][number]) => {
+    const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] }); p.recuperacao = p.recuperacao.map(muda)
+    return montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!
+  }
+  it('diff_rows > 0 numa das tabelas: âmbar, triângulo', () => {
+    const l = linhaCom(r => (r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1 } : r))
+    expect(l.frase).toBe(SEM_MES); expect(l.gravidade).toBe('ambar'); expect(l.regua[2]!.forma).toBe('triangulo')
+    expect(l.comando).toBe('npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe serie --mes <AAAA-MM do mês que falhou> --por <seu e-mail>')
+  })
+  it('vem antes de formato mudado, tabela ausente e tabela nunca testada', () => {
+    const vermelha = (outra: object) => linhaCom(r => (r.class !== 'serie' ? r : r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1 } : { ...r, ...outra }))
+    for (const outra of [{ schema_fp: 'x' }, { schema_fp_atual: null }, { done_at: null, schema_fp: null, diff_rows: null }]) expect(vermelha(outra).frase).toBe(SEM_MES)
+  })
+  it('diff_rows zero não acusa', () => { expect(linhaCom(r => r).frase).not.toContain('não bateu'); expect(linhaCom(r => r).comando).toBeUndefined() })
+  const MES = mesCom({ recuperacaoHa: 10 }).linha.month
+  const naLista = (mes: string) => linhaCom(r => (r.table_name === 'competitor_video_early' ? { ...r, meses_vermelhos: [mes] } : r))
+  it('último verde e o mês da linha na lista: âmbar', () => {
+    const l = naLista(MES)
+    expect(l.frase).toBe(falhou(MES)); expect(l.gravidade).toBe('ambar'); expect(l.regua[2]!.forma).toBe('triangulo')
+    expect(l.comando).toContain(`--mes ${MES.slice(0, 7)} `)
+  })
+  it('outro mês na lista não acusa', () => { expect(naLista('2026-10-01').frase).not.toContain('não bateu') })
+  it('o mês da linha tem prioridade sobre um vermelho mais antigo', () => {
+    expect(linhaCom(r => (r.class === 'serie' ? { ...r, meses_vermelhos: ['2026-10-01', MES] } : r)).frase).toBe(falhou(MES))
+  })
+  it('linha acusada por diff_rows nomeia o mais antigo vermelho da classe', () => {
+    const l = linhaCom(r => (r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1, meses_vermelhos: ['2026-12-01', '2026-11-01'] } : r))
+    expect(l.frase).toBe(falhou('2026-11-01')); expect(l.comando).toContain('--mes 2026-11 ')
+  })
+  it('comando: e-mail da sessão; quem só edita não recebe comando nem "ver o comando"', () => {
+    const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] })
+    p.recuperacao = p.recuperacao.map(r => (r.class === 'serie' ? { ...r, meses_vermelhos: [MES] } : r))
+    const linha = (administra: boolean) => montarPagina(p, { arquivoLigado: true, quem: { administra, email: 'a@b.co' } }).tipos[0]!.linhas[0]!
+    expect(linha(true).comando).toBe(`npx tsx --tsconfig apps/web/tsconfig.json scripts/obs-arquivo.ts ensaiar-restauracao --classe serie --mes ${MES.slice(0, 7)} --por a@b.co`)
+    expect(linha(false).comando).toBeUndefined()
+    expect(linha(false).frase).not.toContain('ver o comando')
+    expect(linha(false).frase).toContain('no Terminal do seu Mac, na pasta do site. Se')
+  })
+  it('campo ausente (migration ainda não subiu): lê como lista vazia e a linha fica como hoje', () => {
+    const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] })
+    const bruto = { ...p, recuperacao: p.recuperacao.map(({ meses_vermelhos: _, ...r }) => r) }
+    const lida = lerPaginaBruta(bruto)
+    if (!lida.ok) throw new Error(lida.porque)
+    expect(lida.pagina.recuperacao.every(r => r.meses_vermelhos.length === 0)).toBe(true)
+    expect(montarPagina(lida.pagina, { arquivoLigado: true }).tipos[0]!.linhas[0]!.frase).toBe(linhaCom(r => r).frase)
+  })
+})
+
+describe('L103: mês fora das telas com ensaio que não bateu', () => {
+  const DEPOIS = ' Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.'
+  type Muda = { meses_vermelhos?: string[]; diff_rows?: number }
+  const linha = (destacadoHa: number, muda: (mes: string) => Muda = () => ({})) => {
+    const mes = mesCom({ destacadoHa, recuperacaoHa: 10 })
+    const p = paginaVazia({ meses: [mes] })
+    p.recuperacao = p.recuperacao.map(r => (r.table_name === 'competitor_video_early' ? { ...r, ...muda(mes.linha.month) } : r))
+    return montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!
+  }
+  // nos três ramos: esperando, espera cumprida e mais de 14 dias
+  const wait = paginaVazia({}).classes.find(c => c.class === 'serie')!.wait_days
+  const IDADES: [number, string][] = [[0, 'Saiu das telas em'], [wait, 'Pronto para apagar do banco'], [20, 'Saiu das telas há 20 dias']]
+  it.each(IDADES)('destacado há %i dias com o mês na lista: âmbar, triângulo', (ha) => {
+    const l = linha(ha, mes => ({ meses_vermelhos: [mes] }))
+    expect(l).toMatchObject({ frase: falhou(mesCom({ destacadoHa: ha }).linha.month) + DEPOIS, gravidade: 'ambar', travaApagar: true })
+    expect(l.regua.map(e => e.forma)).toEqual(['visto', 'triangulo'])
+  })
+  it.each(IDADES)('destacado há %i dias com outro mês na lista: fica como antes', (ha, comeco) => {
+    const l = linha(ha, () => ({ meses_vermelhos: ['2026-10-01'] }))
+    expect(l.frase.startsWith(comeco)).toBe(true)
+    expect(l).toEqual(linha(ha))
+    expect(l.travaApagar).toBeUndefined()
+  })
+  it('destacado com diff_rows > 0 também acusa', () => { expect(linha(wait, () => ({ diff_rows: 1 })).frase).toBe(SEM_MES + DEPOIS) })
+})
+
+describe('L103 T2k: o banco recusaria um mês já fora das telas', () => {
+  const DEPOIS = ' Para apagar do banco, o teste precisa passar; Mostrar de novo continua disponível.'
+  type Rec = ReturnType<typeof paginaVazia>['recuperacao'][number]
+  const linha = (ha: number, muda: (r: Rec) => Rec, recuperacaoHa = 10, semRecs = false) => {
+    const p = paginaVazia({ meses: [mesCom({ destacadoHa: ha, recuperacaoHa })] })
+    p.recuperacao = semRecs ? [] : p.recuperacao.map(r => (r.table_name === 'competitor_video_early' ? muda(r) : r))
+    return montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!
+  }
+  const travada = (l: ReturnType<typeof linha>, comeco: string) => {
+    expect(l.frase.startsWith(comeco)).toBe(true)
+    expect(l.frase.endsWith(DEPOIS)).toBe(true)
+    expect(l).toMatchObject({ gravidade: 'ambar', travaApagar: true })
+    expect(l.regua.map(e => e.forma)).toEqual(['visto', 'triangulo'])
+    expect(l.pronto).toBeUndefined()
+  }
+  it.each([0, 10, 20])('destacado há %i dias', (ha) => {
+    travada(linha(ha, r => ({ ...r, schema_fp: 'x' })), 'Refaça o teste de recuperação: o formato dos dados mudou desde o último teste.')
+    travada(linha(ha, r => r, 180), 'Refaça o teste de recuperação: o último é de')
+    travada(linha(ha, r => ({ ...r, done_at: null, schema_fp: null })), 'O teste de recuperação ainda não foi feito.')
+    travada(linha(ha, r => ({ ...r, schema_fp_atual: null })), 'Não deu para ler o teste de recuperação.')
+    travada(linha(ha, r => r, 10, true), 'Não deu para ler o teste de recuperação.')
+  })
+  it('179 dias ainda vale; pronto só depois da espera', () => {
+    expect(linha(10, r => r, 179).travaApagar).toBeUndefined()
+    expect(linha(10, r => r).pronto).toBe(true)
+    expect(linha(20, r => r).pronto).toBe(true)
+    expect(linha(0, r => r).pronto).toBeUndefined()
+  })
+  const resumo = (...dias: number[]) => montarPagina(paginaVazia({ meses: dias.map((ha, i) => mesCom({ destacadoHa: ha, recuperacaoHa: 10, mesNum: i + 1 })) }), { arquivoLigado: true }).tipos[0]!.resumo
+  it('a página leva o "pronto" até o resumo', () => {
+    expect(resumo(10)).toContain('já dá para apagar do banco')
+    expect(resumo(10)).not.toContain('espera o prazo')
+  })
+})
+
+describe('L103 T2k: o comando do teste carrega na raiz do repo', () => {
+  it('o começo da linha, com o subcomando estado, chega até a falta da variável', () => {
+    const p = paginaVazia({ meses: [mesCom({ recuperacaoHa: 10 })] })
+    p.recuperacao = p.recuperacao.map(r => ({ ...r, diff_rows: 1 }))
+    const comando = montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!.comando!
+    const { OBS_ARQUIVO_DB_URL: _, ...env } = process.env
+    const r = spawnSync('sh', ['-c', `${comando.split(' ensaiar-restauracao')[0]} estado`], { cwd: path.resolve(__dirname, '../../../../..'), env, encoding: 'utf8', timeout: 90_000 })
+    expect(r.stdout + r.stderr).toContain('OBS_ARQUIVO_DB_URL não está definida')
+  }, 100_000)
 })
 
 describe('Phil I2: a casa', () => {
@@ -251,7 +380,7 @@ describe('o que acontece quando o dado não existe (acréscimos desta execução
   it('ordem: dono, depois destacado, depois online; no arquivo por último', () => {
     const p = paginaVazia({ meses: [
       mesCom({ descartadoHa: 60, nasHorasAtras: 5, mesNum: 1 }), mesCom({ nasHorasAtras: 3, mesNum: 2 }),
-      mesCom({ destacadoHa: 2, mesNum: 3 }), mesCom({ devidoHa: 31, esperadas: 2, recebidas: 0, mesNum: 4 }) ] })
+      mesCom({ destacadoHa: 2, recuperacaoHa: 10, mesNum: 3 }), mesCom({ devidoHa: 31, esperadas: 2, recebidas: 0, mesNum: 4 }) ] })
     const fr = montarPagina(p, liga).tipos[0]!.linhas.map(l => l.frase.split(/[ .]/).slice(0, 2).join(' '))
     expect(fr).toEqual(['Cópia atrasada', 'Saiu das', 'No NAS,'])   // Naksu N1: o mês arquivado e conferido não é linha
   })
