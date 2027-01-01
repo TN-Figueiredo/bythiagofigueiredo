@@ -151,6 +151,8 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
     const pode = v.pode
     const lista = v.falta === null ? [] : faltasDeApagar(e.faltam)
     const data = ddmmaaaa(v.libera)
+    // cópia a refazer não se resolve esperando: o mês tem de voltar ao banco
+    const refazer = v.trava === 'refazer' ? 'a cópia precisa ser refeita. Use Mostrar de novo.' : null
     // dentro da espera, o teste não dispensa a data
     const depois = bloqueado ? `quando ${v.trava === null ? 'o que está acima for resolvido' : v.trava === 'teste' ? 'o teste de recuperação passar' : 'a cópia for conferida'}${v.esperando && data ? ` e a partir de ${data}` : ''}` : null
     const desde = ddmmaaaa(e.destacado_em)
@@ -161,13 +163,13 @@ export function PecaTirarMes({ tabela, mes, estado, hojeSP, pctDoBanco, ehAdmin,
         <p className="arq-aviso"><b aria-hidden="true">▲</b><span><b>Escondido, ainda não apagado{desde ? ` (desde ${desde})` : ''}.</b> Enquanto não apagar do banco, {TRAVA}</span></p>
         {e.protecao_faltam?.length ? <p>{FRASE_SEM_PROTECAO}</p> : null}
         {lista.length > 0 ? <Faltas faltas={lista} mes={mes} apagar /> : null}
-        <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
+        <p className="arq-passo"><b>Passo 2 de 2:</b> apagar do banco{pode ? ', já disponível.' : refazer ? `, indisponível: ${refazer}` : depois ? `, ${depois}.` : data ? ` (a partir de ${data}).` : ' (a data não foi medida).'}</p>
         {ehAdmin ? (
           <div className="arq-ac2">
             <Acao rotulo="Mostrar de novo" refBtn={btnSair} efeito={`${C} volta às telas. Nada se perde.`}
               onClick={() => { origem.current = btnSair.current; void rodar('trazer', 'trazendo', acoes.trazer) }} />
             <Acao rotulo="Apagar do banco" pesado off={!pode || ocupado} refBtn={btnApagar}
-              efeito={pode ? `Apaga ${mesNome} do banco do site e libera espaço. Não volta pelo site; a cópia fica no NAS e no B2.` : `Apaga do banco do site e libera espaço. ${depois ? `Disponível ${depois}.` : data ? `Disponível a partir de ${data}.` : 'A data em que fica disponível não foi medida.'} Não volta pelo site; a cópia fica no NAS e no B2.`}
+              efeito={pode ? `Apaga ${mesNome} do banco do site e libera espaço. Não volta pelo site; a cópia fica no NAS e no B2.` : refazer ? `Apaga do banco do site e libera espaço. Indisponível: ${refazer}` : `Apaga do banco do site e libera espaço. ${depois ? `Disponível ${depois}.` : data ? `Disponível a partir de ${data}.` : 'A data em que fica disponível não foi medida.'} Não volta pelo site; a cópia fica no NAS e no B2.`}
               info={<InfoDica titulo="Como recuperar um mês apagado" paragrafos={['O mês apagado continua na cópia do NAS e do B2. Não há botão no site: a restauração é manual, com o comando de recuperação.']} />}
               onClick={() => { origem.current = btnApagar.current; setDialogo('liberar') }} />
           </div>

@@ -213,9 +213,12 @@ const NAO_LEU_NA_LINHA = `${maiuscula(NAO_CONFERIU)}. Recarregue a página; nada
 function fraseDasTabelas(lidas: Escondida[]): string {
   const naoLeu = (x: Escondida): boolean => x.situacao === 'banco' && x.veredito.falta === FRASE_NAO_LEU_O_MES
   if (lidas.every(naoLeu)) return NAO_LEU_NA_LINHA
-  const texto = (x: Escondida): string => (naoLeu(x) ? NAO_LEU_NA_LINHA : x.frase.replace(SEGUE_MOSTRAR, ''))
+  // o "; Mostrar de novo..." da frase do teste vira ponto antes de o resto ser tirado, senão a frase acaba em ";"
+  const texto = (x: Escondida): string => (naoLeu(x) ? NAO_LEU_NA_LINHA : x.frase.replace(`;${SEGUE_MOSTRAR}`, '.').replace(SEGUE_MOSTRAR, ''))
   const ordem = (x: Escondida): number => (x.situacao === 'pronto' ? 0 : x.situacao === 'prazo' ? 1 : 2)
-  const partes = lidas.length < 2 ? texto(lidas[0]!) : [...lidas].sort((a, b) => ordem(a) - ordem(b)).map(x => `${NOME_DO_DADO[x.dado]}: ${texto(x)}`).join(' ')
+  // a mesma falta do banco nas duas sai uma vez, sem nome
+  const igual = lidas.every(x => (x.situacao === 'banco' || x.situacao === 'particao') && x.frase === lidas[0]!.frase)
+  const partes = lidas.length < 2 || igual ? texto(lidas[0]!) : [...lidas].sort((a, b) => ordem(a) - ordem(b)).map(x => `${NOME_DO_DADO[x.dado]}: ${texto(x)}`).join(' ')
   const semBotao = lidas.some(x => x.veredito.falta === FRASE_NAO_LEU_O_MES || x.situacao === 'particao')
   return semBotao || partes.includes('Mostrar de novo') ? partes : `${partes}${SEGUE_MOSTRAR}`
 }
@@ -373,7 +376,7 @@ function comEscondida(sem: Res, dadoOnline: string, escondida: Res, dado: string
     const { vereditos, refazer, travaApagar, travaCopia, pronto, comando, teste } = escondida
     return { ...online, vereditos, refazer, travaApagar, travaCopia, pronto, comando, teste, grupo: 0, secundaria: junta(online.secundaria, frase) }
   }
-  const repetido = (escondida.travaApagar || Object.values(escondida.vereditos ?? {}).some(v => v.falta !== null)) && online.regua[2]?.forma === 'triangulo'
+  const repetido = (escondida.travaApagar || Object.values(escondida.vereditos ?? {}).some(v => v.falta !== null && !v.esperando)) && online.regua[2]?.forma === 'triangulo'
   return { ...escondida, frase, secundaria: junta(escondida.secundaria, online.grupo === 0 && !repetido ? online.frase : null) }
 }
 
@@ -466,6 +469,7 @@ export function fraseDosEscondidos(linhas: { mes?: string; saidas?: LinhaDoMes['
   if (d && e) {
     const s = situacaoDe(tD, d)
     if (s !== situacaoDe(tE, e) || s === 'nao_leu' || s === 'refazer' || (s === 'banco' && d !== e)) return um(tD, d) + um(tE, e)
+    if (s === 'banco' && faltaDe(tD, d) === faltaDe(tE, e)) return ` Os dois estão escondidos das telas e ${semApagar.banco} (${nomeDoMes(d)}). ${faltaDe(tD, d)}`
     if (s === 'banco') return ` Os dois estão escondidos das telas. Antes de apagar do banco, resolva: ${`${nomeD}: ${faltaDe(tD, d)} ${nomeE}: ${faltaDe(tE, e)}`.replace(/\.$/, '')} (${nomeDoMes(d)}).`
     const situacao = s === 'pronto' ? 'já dá para apagar do banco' : s === 'prazo' ? 'esperam o prazo para apagar do banco' : semApagar[s]
     return ` Os dois estão escondidos das telas e ${situacao}: ${nomeD} (${nomeDoMes(d)}) e ${nomeE} (${nomeDoMes(e)}).`

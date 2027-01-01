@@ -143,7 +143,7 @@ describe('M6a T12 r1 (Yannis I-3): data ausente não derruba a peça', () => {
 })
 
 describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
-  const travadoPor = (trava: 'teste' | 'copia') => ({ pode: false, esperando: false, libera: '2028-05-10', trava, falta: null })
+  const travadoPor = (trava: 'teste' | 'copia' | 'refazer') => ({ pode: false, esperando: false, libera: '2028-05-10', trava, falta: null })
   const props = { tabela: 'competitor_video_early', mes: '2028-01-01', hojeSP: '2028-05-03', pctDoBanco: 4, ehAdmin: true as boolean, nome: 'Primeiras horas' }
   const DEST = { estado: 'destacado' as const, faltam: [], descartes: 1, dois_passos: true, destacado_em: '2028-05-03T15:00:00Z', liberar_a_partir: '2028-05-10' }
   const efeitoDe = (b: HTMLElement): string => document.getElementById(b.getAttribute('aria-describedby')!)!.textContent ?? ''
@@ -188,6 +188,15 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     expect(apagar.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('apagar do banco, quando a cópia for conferida.')
     expect(efeitoDe(apagar)).not.toContain('teste de recuperação')
+  })
+  it.each(['2028-05-12', '2028-05-05'])('L103 T2l: com cópia a refazer (hoje %s) o botão não manda esperar e diz o caminho', (hojeSP) => {
+    render(<PecaTirarMes {...props} hojeSP={hojeSP} estado={DEST} veredito={travadoPor('refazer')} acoes={acoes()} />)
+    const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
+    expect(apagar.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toBe('Passo 2 de 2: apagar do banco, indisponível: a cópia precisa ser refeita. Use Mostrar de novo.')
+    const efeito = efeitoDe(apagar)
+    expect(efeito).toContain('Apaga do banco do site e libera espaço. Indisponível: a cópia precisa ser refeita. Use Mostrar de novo.')
+    expect(efeito).not.toMatch(/Disponível|a partir de|Não volta pelo site/)
   })
   it('L103 T2l: escondido, o que o banco diz faltar desliga o apagar e diz o motivo', () => {
     render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={{ ...DEST, faltam: [{ codigo: 'expurgo_pendente' }, { codigo: 'restauracao_vencida' }] }} acoes={acoes()} />)

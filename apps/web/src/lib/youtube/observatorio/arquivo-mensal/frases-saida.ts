@@ -63,7 +63,7 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number; 
   if (!ctx.apagar) return frase
   return frase.replace('antes de esconder', 'antes de continuar').replace(/(nada foi) escondido/i, '$1 apagado')
     .replace('recusou esconder', 'recusou apagar')
-    .replace('O mês sai depois', 'Dá para apagar depois')
+    .replace('O mês sai depois', 'Dá para apagar depois').replace('O mês só sai depois', 'Dá para apagar depois')
 }
 function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
   switch (f.codigo) {
@@ -104,7 +104,7 @@ function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: numbe
 /** `sem_direito` não é o que falta ao mês: o bloco já diz quem pode (e quem não administra não tem os botões). */
 export const faltasDeApagar = (faltam: Falta[]): Falta[] => faltam.filter(f => f.codigo !== 'sem_direito')
 
-export const FRASE_SEM_PROTECAO = `A proteção contra remoção durante a saída não está instalada: nada foi apagado. É defeito de instalação; ${AVISE}.`
+export const FRASE_SEM_PROTECAO = `A proteção contra remoção durante a saída não está instalada. Não dá para apagar do banco até ser instalada; ${AVISE}.`
 
 export type RespostaParaApagar = Pick<EstadoDoMes, 'estado' | 'faltam' | 'particao_ausente' | 'protecao_faltam'>
 /** O que o banco lista faltar para apagar um mês já escondido. Nulo = não lista nada faltando. Leitura que não veio (nula ou com erro) nunca é "pronto". */

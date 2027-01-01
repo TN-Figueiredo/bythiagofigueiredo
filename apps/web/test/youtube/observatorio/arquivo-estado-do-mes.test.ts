@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { montarPagina, casaDe, PRAZOS_DA_CASA, modeloDesligado, modeloNaoLido } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+import { TEXTO_PARTICAO_AUSENTE } from '@/lib/youtube/observatorio/arquivo-mensal/frases-saida'
 import { paginaVazia, mesCom, AGORA } from './fixtures/arquivo-pagina'
 vi.mock('server-only', () => ({}))
 vi.mock('@/app/cms/(authed)/youtube/competitors/_arquivo-saida/acoes', () => ({ simularSaida: vi.fn(), tirarMes: vi.fn(), liberarEspaco: vi.fn(), trazerDeVolta: vi.fn() }))
@@ -370,10 +371,44 @@ describe('L103 T2l: "já dá" só quando o banco não lista nada faltando', () =
     expect(t.resumo).toMatch(new RegExp(`${travada}: \\S+ de \\d{4} está escondido das telas e não dá para apagar do banco\\. ${FRASE.replace(/\./g, '\\.')}`))
     expect(t.resumo).not.toContain('Os dois')
   })
-  it('duas escondidas, falta nas duas: cada uma com o nome', () => {
+  it('duas escondidas, faltas diferentes: cada uma com o nome', () => {
+    const t = monta(serie(10, {}), x => (x === 'competitor_video_early' ? { estado: 'destacado', faltam: [{ codigo: 'marca_pendente' }] } : FALTA))
+    const OUTRA = 'Ainda há vídeo deste mês sem a marca de 30 dias. Dá para apagar depois dela.'
+    expect(t.linhas[0]!.frase).toBe(`Views por dia: ${FRASE} Primeiras horas: ${OUTRA} Mostrar de novo continua disponível.`)
+    expect(t.resumo).toMatch(/Os dois estão escondidos das telas\. Antes de apagar do banco, resolva: Views por dia: .+ Primeiras horas: .+ depois dela \(\S+ de \d{4}\)\./)
+  })
+  it('L103 T2l: a mesma falta nas duas sai uma vez só, sem nome', () => {
     const t = monta(serie(10, {}), () => FALTA)
-    expect(t.linhas[0]!.frase).toBe(`Views por dia: ${FRASE} Primeiras horas: ${FRASE} Mostrar de novo continua disponível.`)
-    expect(t.resumo).toMatch(/Os dois estão escondidos das telas\. Antes de apagar do banco, resolva: Views por dia: .+ Primeiras horas: .+ depois da soma \(\S+ de \d{4}\)\./)
+    expect(t.linhas[0]!.frase).toBe(`${FRASE} Mostrar de novo continua disponível.`)
+    expect(t.resumo).toMatch(new RegExp(`Os dois estão escondidos das telas e não dá para apagar do banco \\(\\S+ de \\d{4}\\)\\. ${FRASE.replace(/\./g, '\\.')}`))
+    expect(t.resumo).not.toMatch(/resolva|Views por dia:|Primeiras horas:/)
+  })
+  it('L103 T2l: partição ausente nas duas sai uma vez, sem prometer o botão', () => {
+    const t = monta(serie(10, {}), () => ({ ...LIMPO, particao_ausente: true }))
+    expect(t.linhas[0]!.frase).toBe(TEXTO_PARTICAO_AUSENTE)
+    expect(t.resumo).toContain(`não dá para apagar do banco (`)
+    expect(t.resumo.split(TEXTO_PARTICAO_AUSENTE)).toHaveLength(2)
+  })
+  it.each([
+    ['cópia a refazer', true, LIMPO],
+    ['partição ausente', false, { ...LIMPO, particao_ausente: true }],
+  ] as const)('L103 T2l: teste junto de %s: a frase não termina em ";"', (_, retirada, daDiaria) => {
+    const p = serie(10, {})
+    if (retirada) p.meses = p.meses.map(m => (m.table_name === 'competitor_video_daily' ? { ...m, manifest_nas_withdrawn_at: new Date(AGORA).toISOString() } : m))
+    p.recuperacao = p.recuperacao.map(r => ({ ...r, diff_rows: 1 }))
+    // na partição ausente a diária não chega ao teste; na cópia a refazer, o refazer vem antes do teste
+    const frase = monta(p, t => (t === 'competitor_video_daily' ? daDiaria : LIMPO)).linhas[0]!.frase
+    expect(frase).toContain('Para apagar do banco, o teste precisa passar.')
+    expect(frase).not.toMatch(/;(\s*$| [A-Z])/)
+  })
+  it('L103 T2l: escondida em espera e com cópia a refazer não engole o aviso da online', () => {
+    const m = mesCom({ destacadoHa: 1, recuperacaoHa: 160, nasHorasAtras: 3 })
+    const p = paginaVazia({ meses: [
+      { ...m, linha: { ...m.linha, table_name: 'competitor_video_daily', manifest_nas_withdrawn_at: new Date(AGORA).toISOString() } },
+      { linha: { ...m.linha, table_name: 'competitor_video_early', detached_at: null } },
+    ] })
+    const l = monta(p, () => ({ estado: 'destacado', faltam: [{ codigo: 'nas_sem_atestacao' }] })).linhas[0]!
+    expect(`${l.frase} ${l.secundaria}`).toContain('vence em')
   })
   it('duas escondidas, uma sem leitura: só ela fica sem conferir', () => {
     const t = monta(serie(10, {}), x => (x === 'competitor_video_early' ? null : LIMPO))
