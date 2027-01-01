@@ -192,4 +192,5 @@ export const GRAVADORES_DAS_8: readonly GravadorDasOito[] = [
   { arquivo: 'apps/web/src/lib/youtube/competitor-sync.ts', tabela: 'competitor_video_tier_spans', porQueNuncaCongelado: 'apply_competitor_tier_plan ignora o congelado (ponto 4)' },
   { arquivo: 'apps/web/src/lib/youtube/observatorio/comentarios/gravar.ts', tabela: 'competitor_video_comment_snaps', porQueNuncaCongelado: 'janela de 37 dias: nunca vê vídeo de 24 meses por construção; a guarda cobre o resto' },
   { arquivo: 'apps/web/src/lib/pipeline/services/forja-queue.ts', tabela: 'competitor_readings', porQueNuncaCongelado: 'o alvo congelado da fila de inteligência deve ser recusado ao criar e com 422 em readSent e completeReading (pedido 17); hoje só a guarda do banco', pendenteAte: 'M10b' },
+  { arquivo: 'apps/web/src/lib/youtube/horaria/somar.ts', tabela: 'competitor_hour_fold_log', porQueNuncaCongelado: 'competitor_hour_fold_aplicar deixa o congelado de fora e só o conta; a guarda do banco recusa o resto' },
 ]
