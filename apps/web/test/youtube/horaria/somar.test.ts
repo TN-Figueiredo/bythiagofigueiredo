@@ -163,7 +163,7 @@ describe('par ruim', () => {
     expect(r).toMatchObject({ estado: 'erro', motivo: 'par_recusado', feitas: 2, detalhe: { recusados: 1 } })
     expect(b.somas[0]?.p_dias.map((d) => d.video_id)).toEqual(['v0', 'v2'])
     expect(b.pedidos[1]?.p_pular).toEqual([{ video_id: 'v1', day: '2026-10-13' }])
-    expect(sentry.captureMessage).toHaveBeenCalledWith(expect.stringContaining('v1 2026-10-13'), 'error')
+    expect(sentry.captureMessage).toHaveBeenCalledWith(expect.stringContaining('v1 2026-10-13 (calculo)'), 'error')
   })
 
   it('lote que foi inteiro para pular segue para o próximo', async () => {
@@ -177,6 +177,7 @@ describe('par ruim', () => {
     const b = banco([lote(itens(0, 500), { pendentes: 600 }), lote(itens(500, 100)), fim()], recusando('v317'))
     const r = await rodar(b)
     expect(r).toMatchObject({ estado: 'erro', motivo: 'par_recusado', feitas: 599, detalhe: { recusados: 1 } })
+    expect(sentry.captureMessage).toHaveBeenCalledWith(expect.stringContaining('v317 2026-10-13 (lote_invalido)'), 'error')
     expect(b.pedidos[1]?.p_pular).toEqual([{ video_id: 'v317', day: '2026-10-13' }])
   })
 
@@ -187,6 +188,7 @@ describe('par ruim', () => {
         : ok({ somados: p.p_dias.length, repetidos: 0, ausentes: 0, congelados: 0 }),
     )
     expect(await rodar(b)).toMatchObject({ motivo: 'par_recusado', feitas: 1, detalhe: { recusados: 1 } })
+    expect(sentry.captureMessage).toHaveBeenCalledWith(expect.stringContaining(`v1 2026-10-13 (${code})`), 'error')
   })
 
   it('idas esgotadas = par_recusado, com o já somado mantido', async () => {

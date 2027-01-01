@@ -1,6 +1,6 @@
 // O executor da soma da hora no mapa (E15 parte 2, T3): pede o que falta, calcula as parcelas (`soma.ts`) e manda somar.
 // Cada `aplicar` é uma transação e o banco só soma o par que o registro aceitou: queda no meio não perde nem dobra.
-// Ainda não está ligado na agenda.
+// Quem chama é a tarefa `soma_do_mapa` (`agenda/tarefas/soma-do-mapa.ts`), que dá o orçamento de tempo.
 import * as Sentry from '@sentry/nextjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -53,6 +53,7 @@ type Motivo =
   | 'sobrou'
 
 interface Par { video_id: string; day: string }
+interface Recusado extends Par { codigo: string }
 interface Pronto { item: ItemDoLote; dia: DiaSomado }
 /** O que interrompe o laço. `sobrou` é o fim do tempo; o resto é erro. */
 type Parada = Motivo | null
@@ -75,6 +76,10 @@ function avisar(motivo: Motivo, erro?: ErroDaIda): void {
   const codigo = erro?.code ? ' ' + erro.code.slice(0, 20) : ''
   Sentry.captureMessage(`soma_do_mapa: ${motivo}${codigo}`, 'error')
 }
+
+/** O que o banco respondeu ao recusar o conteúdo: o nome do erro da função ou o SQLSTATE, nunca a mensagem. */
+const codigoDaRecusa = (e: ErroDaIda): string =>
+  (e.message ?? '').includes('lote_invalido') ? 'lote_invalido' : (e.code ?? 'sem_codigo').slice(0, 20)
 
 /** Vale qualquer que seja o código: partir o lote não resolve. */
 const PARA_O_LACO = ['versao_misturada', 'video_congelado'] as const
@@ -102,7 +107,8 @@ const payload = ({ dia }: Pronto) => ({
 
 export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; temTempo: () => boolean }): Promise<ResultadoTarefa> {
   const pular: Par[] = []
-  const recusados: Par[] = []
+  const recusados: Recusado[] = []
+  let ultimaRecusa: string | null = null
   const porMes = new Map<string, { aguardando: number; congelados: number }>()
   const conta = { fora_idade: 0, fora_formato: 0, fora_sem_data: 0, dias_de_duas_fases: 0, sem_proxima: 0 }
   let feitas = 0
@@ -113,9 +119,9 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
   /** O último `lote`: base de `deixadas`. */
   let ultimo: { mes: string | null; pendentes: number; continuarDe: string | null; somados: number } | null = null
 
-  const recusar = (par: Par): void => {
+  const recusar = (par: Par, codigo: string): void => {
     pular.push(par)
-    recusados.push(par)
+    recusados.push({ ...par, codigo })
   }
 
   /** Conta o que entrou. Com parte do lote repetida não se sabe quais pares foram: o teto é o número de somados. */
@@ -133,7 +139,10 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
       sb.rpc('competitor_hour_fold_aplicar', { p_dias: prontos.map(payload) }).abortSignal(AbortSignal.timeout(BANCO_MS)),
     )
     if ('erro' in r) {
-      if (recusaDeConteudo(r.erro)) return isolar(prontos)
+      if (recusaDeConteudo(r.erro)) {
+        ultimaRecusa = codigoDaRecusa(r.erro)
+        return isolar(prontos, ultimaRecusa)
+      }
       const motivo = motivoDaGravacao(r.erro)
       avisar(motivo, r.erro)
       return motivo
@@ -156,10 +165,10 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
     return null
   }
 
-  async function isolar(recusado: readonly Pronto[]): Promise<Parada> {
+  async function isolar(recusado: readonly Pronto[], codigo: string): Promise<Parada> {
     const [primeiro] = recusado
     if (recusado.length === 1 && primeiro) {
-      recusar({ video_id: primeiro.dia.video_id, day: primeiro.dia.day })
+      recusar({ video_id: primeiro.dia.video_id, day: primeiro.dia.day }, codigo)
       return null
     }
     const meio = Math.ceil(recusado.length / 2)
@@ -212,7 +221,7 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
           try {
             prontos.push({ item, dia: parcelasDoDia(item) })
           } catch {
-            recusar({ video_id: item.video_id, day: item.day })
+            recusar({ video_id: item.video_id, day: item.day }, 'calculo')
           }
         }
         if (prontos.length > 0) {
@@ -234,10 +243,10 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
   const [primeiroRecusado] = recusados
   if (primeiroRecusado) {
     Sentry.captureMessage(
-      `soma_do_mapa: ${recusados.length} par(es) recusado(s); o primeiro: ${primeiroRecusado.video_id} ${primeiroRecusado.day}`,
+      `soma_do_mapa: ${recusados.length} par(es) recusado(s); o primeiro: ${primeiroRecusado.video_id} ${primeiroRecusado.day} (${primeiroRecusado.codigo})`,
       'error',
     )
-  } else if (parada === 'par_recusado') avisar('par_recusado')
+  } else if (parada === 'par_recusado') avisar('par_recusado', { code: ultimaRecusa ?? undefined })
   if (conta.sem_proxima > 0) {
     Sentry.captureMessage(`soma_do_mapa: ${conta.sem_proxima} par(es) somado(s) sem a leitura seguinte`, 'warning')
   }
