@@ -86,6 +86,29 @@ export const DEFINICAO_RETRATOS_COMENTARIOS: Definicao = {
 }
 
 /**
+ * `soma_do_mapa` (E15 parte 2): soma as leituras horárias dos concorrentes, já fechadas por dia, no mapa de hora e dia da semana
+ * (`horaria/somar.ts`). Leve, a partir das 04:00 de São Paulo; pode ser desligada (`OBS_AGENDA_TASKS_OFF`). O código mora em
+ * `agenda/tarefas/soma-do-mapa.ts`. `comecaAteMs` 50 s: ela pode durar ~20 s e não pode empurrar as leves de cada hora. `parcial` com
+ * progresso não é problema (a carga inicial drena em vários disparos). `schema_ausente` é dos comuns.
+ */
+export const DEFINICAO_SOMA_DO_MAPA: Definicao = {
+  nome: 'soma_do_mapa', rotulo: 'soma do mapa', ordem: 3, peso: 'leve', periodo: 'dia', aPartirDaHoraSP: 4,
+  tetoTentativas: 12, toleranciaVigiaH: 36, naoTerminouVermelhoEm: null,
+  comecaAteMs: 50_000, fimAteMs: 85_000,
+  motivos: {
+    lote_falhou: 'não foi possível ler o que falta somar',
+    gravacao_falhou: 'não foi possível gravar a soma',
+    resposta_invalida: 'o banco devolveu uma resposta fora da forma esperada',
+    nada_somado: 'a soma não avançou: há pendente e nada foi somado',
+    par_recusado: 'há vídeo e dia recusados pela soma (ver Sentry)',
+    versao_misturada: 'o mapa tem linhas de outra versão da regra',
+    video_congelado: 'há vídeo congelado com hora por somar',
+    sobrou: 'ficaram dias para o próximo disparo',
+    inesperado: 'a soma falhou com erro inesperado (ver Sentry)',
+  },
+}
+
+/**
  * `tamanho_do_banco` (A5 E10): a medida diária do tamanho do banco do site (`obs_db_size_record`), a partir das 05:00 de São Paulo. Leve; pode ser
  * desligada (`OBS_AGENDA_TASKS_OFF`). O código mora em `agenda/tarefas/tamanho-do-banco.ts`. Os três motivos são os de `MOTIVOS_TAMANHO`, escritos por
  * extenso AQUI: este módulo é leve e não importa `observatorio/arquivo` (um teste confere que os dois textos são iguais). `fimAteMs` 85 s: 10 s das
@@ -340,7 +363,7 @@ export const DEFINICOES_MANUTENCAO: readonly Definicao[] = [DEFINICAO_PARTICOES_
  * A lista ÚNICA, em ordem de execução: as três da agenda, as duas da E14, a medida do banco (E10) e as marcas de idade (E4). É o que o vigia cobra (`saude.ts`) e o que o `CATALOGO` tem de
  * reproduzir (um teste compara os dois). Acrescentar uma tarefa ao catálogo é acrescentar a definição aqui.
  */
-export const TODAS_AS_DEFINICOES: readonly Definicao[] = [...DEFINICOES, ...DEFINICOES_COMENTARIOS, ...DEFINICOES_MANUTENCAO, DEFINICAO_TAMANHO_DO_BANCO, DEFINICAO_PODA_ACESSO_IA, DEFINICAO_MARCAS_DE_IDADE, DEFINICAO_PLAYLISTS_SEMANAIS, DEFINICAO_LEITURA_WATCH, DEFINICAO_REGISTRO_TESTE_NATIVO, DEFINICAO_AVISOS_PENDENTES, DEFINICAO_PODA_LEITURAS_WATCH, DEFINICAO_SINAIS_DO_NICHO, DEFINICAO_MEDIDA_D2].sort((a, b) => a.ordem - b.ordem)
+export const TODAS_AS_DEFINICOES: readonly Definicao[] = [...DEFINICOES, ...DEFINICOES_COMENTARIOS, ...DEFINICOES_MANUTENCAO, DEFINICAO_SOMA_DO_MAPA, DEFINICAO_TAMANHO_DO_BANCO, DEFINICAO_PODA_ACESSO_IA, DEFINICAO_MARCAS_DE_IDADE, DEFINICAO_PLAYLISTS_SEMANAIS, DEFINICAO_LEITURA_WATCH, DEFINICAO_REGISTRO_TESTE_NATIVO, DEFINICAO_AVISOS_PENDENTES, DEFINICAO_PODA_LEITURAS_WATCH, DEFINICAO_SINAIS_DO_NICHO, DEFINICAO_MEDIDA_D2].sort((a, b) => a.ordem - b.ordem)
 
 /** O interruptor geral. Desligada SÓ com `OBS_AGENDA === 'off'` (exato: 'OFF', '0', '' e espaço deixam ligada). Variável apagada = ligada. */
 export function agendaLigada(env: NodeJS.ProcessEnv = process.env): boolean {

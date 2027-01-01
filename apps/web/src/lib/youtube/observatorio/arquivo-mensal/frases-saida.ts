@@ -57,6 +57,23 @@ export function fraseDaFalha(causa: CausaDaFalha, op: Operacao, restantes?: numb
 export const TEXTO_SAIDA_FORA_DE_ORDEM = (mes: string, antes: string): string =>
   `Antes de ${nomeDoMes(mes)}, ${nomeDoMes(antes)} ainda não foi escondido das telas. Esconda os meses do mais antigo para o mais novo.`   // proposta; Logan revisa (Passo 6)
 
+/** O fim da frase dos parados, o mesmo para todos presos ou só parte: o que o dono faz. */
+const finalDosParados = (um: boolean): string => um
+  ? 'de canal com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar o canal. Se ele está agendado para sair, você pode usar Desfazer em Canais.'
+  : 'de canais com a coleta parada para guardar no NAS: peça ao agente para concluir ou religar os canais. Nos agendados para sair, você pode usar Desfazer em Canais.'
+
+/**
+ * `parados` (ausente no banco antigo = 0): vídeos de canal com a coleta parada para guardar no NAS (remoção agendada ou exportação aberta), que
+ * não ganham marca enquanto isso. Se são todos, não se manda esperar. "Desfazer" só existe para o canal agendado (lista de Canais).
+ */
+function fraseDaMarcaPendente(videos: number | null, parados: number): string {
+  const falta = 'Ainda há vídeo deste mês sem as views por idade guardadas.'
+  if (parados <= 0) return `${falta} O mês sai depois disso.`
+  const um = parados === 1
+  if (videos !== null && parados >= videos) return `${um ? '1 vídeo é' : `${milhar(parados)} vídeos são`} ${finalDosParados(um)}`
+  return `${falta} ${um ? '1 deles é' : `${milhar(parados)} deles são`} ${finalDosParados(um)}`
+}
+
 export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
   switch (f.codigo) {
     case 'ainda_na_janela': { const d = ddmmaaaa(typeof f.pode_sair_em === 'string' ? f.pode_sair_em : null); return d === null ? `Ainda dentro dos ${ctx.janelaMeses} meses; a data em que pode sair não foi medida.` : `Ainda dentro dos ${ctx.janelaMeses} meses: pode sair em ${d}.` }
@@ -77,8 +94,8 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number }
       : 'O último teste de recuperação deste tipo de dado não bateu. Refaça o teste antes de esconder.'
     case 'esquema_mudou': return 'A tabela mudou desde o último teste de recuperação. Refaça o teste antes de esconder.'
     case 'dia_nao_somado': return 'Ainda há dia de leitura de hora em hora sem a soma do dia. O mês sai depois da soma.'
-    case 'marca_pendente': return 'Ainda há vídeo deste mês sem a marca de 30 dias. O mês sai depois dela.'
-    case 'marcas_ausentes': return `Falta uma parte do banco que guarda as marcas de 30 dias; ${AVISE}.`
+    case 'marca_pendente': return fraseDaMarcaPendente(n(f.videos), n(f.parados) ?? 0)
+    case 'marcas_ausentes': return `Falta uma parte do banco que guarda as views por idade; ${AVISE}.`
     case 'expurgo_pendente': return 'Há vídeo apagado deste mês esperando sair do arquivo. O mês sai depois disso.'
     case 'sem_direito': return 'Só quem administra o site esconde um mês das telas.'
     case 'interruptor_desligado': return 'O automático está desligado.'

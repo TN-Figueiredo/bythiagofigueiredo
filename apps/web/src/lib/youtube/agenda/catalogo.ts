@@ -5,6 +5,7 @@ import { sincronizarCanais } from './tarefas/sincronizar-canais'
 import { serieSemanal } from './tarefas/serie-semanal'
 import { anularIdentidade } from './tarefas/anular-identidade'
 import { retratosComentarios } from './tarefas/retratos-comentarios'
+import { somaDoMapa } from './tarefas/soma-do-mapa'
 import { tamanhoDoBanco } from './tarefas/tamanho-do-banco'
 import { marcasDeIdade } from './tarefas/marcas-de-idade'
 import { podaAcessoIa } from './tarefas/poda-acesso-ia'
@@ -19,7 +20,7 @@ import { particoesAFrente } from './tarefas/particoes-a-frente'
 
 // As definições, o interruptor e a lista única moram em `definicoes.ts` (módulo leve, que o vigia importa sem a coleta); daqui saem as mesmas.
 export {
-  DEFINICOES, DEFINICOES_COMENTARIOS, TODAS_AS_DEFINICOES, DEFINICAO_ANULAR_IDENTIDADE, DEFINICAO_RETRATOS_COMENTARIOS, DEFINICAO_TAMANHO_DO_BANCO, DEFINICAO_MARCAS_DE_IDADE, DEFINICAO_PODA_ACESSO_IA, DEFINICAO_PLAYLISTS_SEMANAIS, DEFINICAO_LEITURA_WATCH, DEFINICAO_REGISTRO_TESTE_NATIVO, DEFINICAO_AVISOS_PENDENTES, DEFINICAO_PODA_LEITURAS_WATCH, DEFINICAO_SINAIS_DO_NICHO, DEFINICAO_MEDIDA_D2, DEFINICOES_MANUTENCAO, DEFINICAO_PARTICOES_A_FRENTE,
+  DEFINICOES, DEFINICOES_COMENTARIOS, TODAS_AS_DEFINICOES, DEFINICAO_ANULAR_IDENTIDADE, DEFINICAO_RETRATOS_COMENTARIOS, DEFINICAO_TAMANHO_DO_BANCO, DEFINICAO_MARCAS_DE_IDADE, DEFINICAO_PODA_ACESSO_IA, DEFINICAO_PLAYLISTS_SEMANAIS, DEFINICAO_LEITURA_WATCH, DEFINICAO_REGISTRO_TESTE_NATIVO, DEFINICAO_AVISOS_PENDENTES, DEFINICAO_PODA_LEITURAS_WATCH, DEFINICAO_SINAIS_DO_NICHO, DEFINICAO_MEDIDA_D2, DEFINICOES_MANUTENCAO, DEFINICAO_PARTICOES_A_FRENTE, DEFINICAO_SOMA_DO_MAPA,
   agendaLigada, notaDoInterruptorDaAgenda, tarefasDesligadas,
 } from './definicoes'
 export type { Definicao } from './definicoes'
@@ -45,6 +46,7 @@ export const CATALOGO: readonly Tarefa[] = [
   { ...definicao('leitura_horaria'), ...leituraHoraria },
   anularIdentidade,
   particoesAFrente,
+  somaDoMapa,
   tamanhoDoBanco,
   podaAcessoIa,
   podaLeiturasWatch,
