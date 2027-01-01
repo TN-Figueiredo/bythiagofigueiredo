@@ -41,6 +41,8 @@ export type ResultadoDoEnsaio =
     itens: ItemDoVeredito[]
     /** Todas as tabelas da classe; `units` 0 = tabela sem o que ensaiar (não grava). */
     tabelas: TabelaDoVeredito[]
+    /** O remoto ensaiado não é o B2 (só com `semGravar`). */
+    naoEB2?: true
     chaveNaoAutentica: boolean
     manifestSha: string
     puladas: UnidadePulada[]
@@ -213,7 +215,9 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
   // passo 1
   const remoto = await deps.conferirRemoto(deps.rclone, deps.remoto)
   if (!remoto.ok) {
-    if (remoto.motivo === 'sem_config') recusar('falha de acesso')
+    if (remoto.motivo === 'sem_config') {
+      recusar('falha de acesso: não consegui ler a configuração do remoto. Rode "rclone version" e "rclone listremotes" (deve mostrar arq: e b2arq:); se faltar, refaça a parte "Uma vez" da seção C3 do runbook')
+    }
     if (!semGravar) recusar('este remoto não é o B2')
   }
 
@@ -222,7 +226,11 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
 
   // passo 3
   const baixados = await deps.baixar(deps.rclone, deps.remoto, arquivos.map(({ id, filho, caminho }) => ({ id, filho, caminho })), deps.destino)
-  if ('falha' in baixados) return recusar('falha de acesso')
+  if ('falha' in baixados) {
+    return recusar(baixados.falha === 'nada_no_remoto'
+      ? `o remoto não mostra nenhuma pasta do arquivo: o bucket ou a pasta do remoto está errado, ou a cópia sumiu do B2. Não apague nada do banco; confira com "rclone lsf ${deps.remoto} --max-depth 1" (deve mostrar numerico/ e texto/) e avise o Claude se não mostrar`
+      : `falha de acesso ao baixar. Rode "rclone lsf ${deps.remoto} --max-depth 1" (deve mostrar numerico/ e texto/): se der erro, é a rede ou a chave do B2; se mostrar, confira o espaço em disco e rode de novo`)
+  }
   const estado = new Map<string, keyof typeof baixados>()
   for (const lista of ['ok', 'ausentes', 'estragados', 'naoAutentica'] as const) {
     for (const id of baixados[lista]) {
@@ -313,6 +321,8 @@ async function ensaiar(deps: DependenciasDoEnsaio, { site, classe, mes, semGrava
     chaveNaoAutentica,
     manifestSha,
     puladas,
+    // só o `--sem-gravar` chega aqui com remoto que não é o B2
+    ...(remoto.ok ? {} : { naoEB2: true as const }),
     // os ausentes não dependem da senha: a frase da chave vem na frente, sem apagar essa lista
     problemas: chaveNaoAutentica ? ['nenhum arquivo autentica: confira a senha e o sal do cofre', ...problemas] : problemas,
   }

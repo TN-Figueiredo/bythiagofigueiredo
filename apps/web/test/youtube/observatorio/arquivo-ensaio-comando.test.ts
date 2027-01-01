@@ -440,13 +440,17 @@ describe('ensaio: o que falta vira recusa', { timeout: 120_000 }, () => {
     await cenario()
     const conferirRemoto = (motivo: 'nao_e_b2' | 'sem_config') => ({ conferirRemoto: async () => ({ ok: false as const, motivo }) })
     await semDownload('este remoto não é o B2', { deps: conferirRemoto('nao_e_b2') })
-    expect(veredito(await rodar({ deps: conferirRemoto('nao_e_b2'), semGravar: true })).tipo).toBe('veredito')
-    await semDownload('falha de acesso', { deps: conferirRemoto('sem_config'), semGravar: true })
+    expect(veredito(await rodar({ deps: conferirRemoto('nao_e_b2'), semGravar: true })).naoEB2).toBe(true)
+    expect(veredito(await rodar({ semGravar: true })).naoEB2).toBeUndefined()
+    await semDownload(/^falha de acesso: não consegui ler a configuração do remoto\. Rode "rclone version" e "rclone listremotes"/,
+      { deps: conferirRemoto('sem_config'), semGravar: true })
   })
 
   it('falha de acesso no download', async () => {
     await cenario()
-    expect(frase(await rodar({ deps: { baixar: async () => ({ falha: 'sem_acesso' }) } }))).toBe('falha de acesso')
+    const falha = async (f: 'sem_acesso' | 'nada_no_remoto') => frase(await rodar({ deps: { baixar: async () => ({ falha: f }) } }))
+    expect(await falha('sem_acesso')).toMatch(/^falha de acesso ao baixar\. Rode "rclone lsf arq: --max-depth 1"/)
+    expect(await falha('nada_no_remoto')).toMatch(/^o remoto não mostra nenhuma pasta do arquivo.*Não apague nada do banco.*"rclone lsf arq: --max-depth 1"/)
   })
 
   it('arquivo fora do B2 recebido há 1 h: recusa o mês inteiro; há 49 h já é `ausente`', async () => {
@@ -503,7 +507,8 @@ describe.skipIf(!temRclone)('ensaio de ponta a ponta com o baixar por rclone', {
     return { ...c, cifrado, filhos: [...new Set(pedidos.map(a => a.filho))] }
   }
 
-  async function ensaiar(remoto = 't:', conferir: LigacaoB2['conferirRemoto'] = async () => ({ ok: true })) {
+  type Executar = ReturnType<typeof rcloneReal>['executar']
+  async function ensaiar(remoto = 't:', conferir: LigacaoB2['conferirRemoto'] = async () => ({ ok: true }), executar?: Executar) {
     chamadas = []
     escritas = []
     const cliente = (): ClientePg => ({
@@ -522,7 +527,7 @@ describe.skipIf(!temRclone)('ensaio de ponta a ponta com o baixar por rclone', {
     const r = await rodarEnsaio({ classe: 'serie', mes: MES, por: 'a@b.co', remoto, semGravar: false }, {
       url: 'postgresql://ninguem@banco.invalid:5432/x', ehTerminal: true,
       b2: {
-        rclone: { executar: args => { chamadas.push(args[0]!); return rclone.executar(args) } },
+        rclone: { executar: args => { chamadas.push(args[0]!); return (executar ?? rclone.executar)(args) } },
         conferirRemoto: conferir, baixar, protegerDestino: p => { pastaDoEnsaio = p; return protegerDestino(p) },
       },
       perguntar: async () => FRASE_DO_COFRE, perguntarOculto: async () => '',
@@ -560,7 +565,7 @@ describe.skipIf(!temRclone)('ensaio de ponta a ponta com o baixar por rclone', {
     expect(existsSync(pastaDoEnsaio)).toBe(false)
   })
 
-  it('prefixo errado que lista vazio: todos ausentes é vermelho, nunca verde', async () => {
+  it('pastas existem, arquivos não: todos ausentes é vermelho, nunca verde', async () => {
     const m = await mes()
     for (const f of m.filhos) mkdirSync(join(base, 'cofre', 'errado', f), { recursive: true })
     const r = await ensaiar('t:errado')
@@ -570,10 +575,36 @@ describe.skipIf(!temRclone)('ensaio de ponta a ponta com o baixar por rclone', {
     expect(restores()).toEqual([['competitor_video_daily', 1], ['competitor_video_early', 1]])
   })
 
+  /** Como num bucket: a listagem dos arquivos sai vazia com código 0; `raiz` responde pela listagem das pastas. */
+  const bucket = (raiz: { codigo: number; saida: string }): Executar => async args =>
+    (args.includes('--dirs-only') ? { ...raiz, erro: '' } : { codigo: 0, saida: '', erro: '' })
+
+  it.each([
+    ['sem as pastas pedidas', { codigo: 0, saida: '' }, /o remoto não mostra nenhuma pasta do arquivo/],
+    ['que não se deixa listar', { codigo: 1, saida: '' }, /falha de acesso ao baixar/],
+  ])('nenhum arquivo e uma raiz %s: recusa e não grava', async (_n, raiz, frase) => {
+    await mes()
+    const r = await ensaiar('t:', undefined, bucket(raiz))
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toMatch(frase)
+    expect(r.texto).toContain('nada gravado')
+    expect(escritas).toEqual([])
+  })
+
+  it('nenhum arquivo e uma raiz com as pastas pedidas: grava o vermelho', async () => {
+    await mes()
+    const r = await ensaiar('t:', undefined, bucket({ codigo: 0, saida: 'numerico/\ntexto/\n' }))
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toContain('falhou, registrado')
+    expect(itens().map(i => i.resultado)).toEqual(Array(6).fill('ausente'))
+    expect(restores()).toEqual([['competitor_video_daily', 1], ['competitor_video_early', 1]])
+  })
+
   it('prefixo que não existe: falha de acesso e nada é gravado', async () => {
     await mes()
     const r = await ensaiar('t:nao-ha')
-    expect([r.codigo, r.texto]).toEqual([1, 'falha de acesso\nnada gravado'])
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toMatch(/^falha de acesso ao baixar\. Rode "rclone lsf t:nao-ha --max-depth 1".*\nnada gravado$/)
     expect(escritas).toEqual([])
   })
 

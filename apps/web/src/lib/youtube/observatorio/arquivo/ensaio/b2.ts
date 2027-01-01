@@ -5,7 +5,7 @@
  * nunca vão para a tela.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ArquivoRemoto, Baixados, Rclone, RemotoConferido } from './tipos'
 
@@ -28,6 +28,8 @@ export function rcloneReal({ binario = 'rclone', argumentos = [], prazoMs = PRAZ
     executar: args => new Promise(resolve => {
       const env = { ...process.env }
       for (const nome of Object.keys(env)) if (nome.startsWith('RCLONE_')) delete env[nome]
+      // o endereço do banco não é assunto do `rclone`
+      delete env.OBS_ARQUIVO_DB_URL
       const filho = spawn(binario, [...argumentos, ...args, '--ask-password=false', '--retries', '1'], {
         env, stdio: ['ignore', 'pipe', 'pipe'],
       })
@@ -71,16 +73,20 @@ export function rcloneReal({ binario = 'rclone', argumentos = [], prazoMs = PRAZ
 /**
  * Para a CLI (T7), em volta da execução inteira: no SIGINT, SIGTERM ou SIGHUP mata o `rclone`, apaga a pasta dos
  * arquivos decifrados e SAI do processo, para nada ser gravado depois do sinal. A pasta também é apagada na saída.
- * Devolve quem desliga os ouvintes e apaga a pasta.
+ * `aviso` vai para o stderr antes de sair no sinal. Devolve quem desliga os ouvintes e apaga a pasta.
  */
-export function protegerDestino(pasta: string): () => void {
+export function protegerDestino(pasta: string, aviso = ''): () => void {
   const limpar = (): void => {
     for (const filho of filhos) filho.kill('SIGKILL')
     rmSync(pasta, { recursive: true, force: true })
   }
   const sinais = ([['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const).map(([sinal, codigo]) => {
     const ouvir = (): void => {
-      try { limpar() } finally { process.exit(codigo) }
+      try {
+        limpar()
+        // síncrono, porque o processo sai em seguida; no SIGHUP o terminal já pode ter fechado
+        if (aviso) try { writeSync(2, `${aviso}\n`) } catch { /* sem terminal para avisar */ }
+      } finally { process.exit(codigo) }
     }
     process.on(sinal, ouvir)
     return [sinal, ouvir] as const
@@ -185,6 +191,13 @@ export async function baixar(rclone: Rclone, remoto: string, arquivos: ArquivoRe
       else if (existsSync(join(local, a.caminho))) r.ok.push(a.id)
       else return semAcesso
     }
+  }
+  if (arquivos.length > 0 && r.ausentes.length === arquivos.length) {
+    // num bucket, prefixo errado lista vazio com código 0: sem nenhuma das pastas na raiz, não se sabe se o arquivo sumiu
+    const topo = await rclone.executar(['lsf', remoto, '--dirs-only', '--max-depth', '1'])
+    if (topo.codigo !== 0) return semAcesso
+    const pastas = new Set(topo.saida.split('\n'))
+    if (!arquivos.some(a => pastas.has(`${a.filho}/`))) return { falha: 'nada_no_remoto' }
   }
   return r
 }

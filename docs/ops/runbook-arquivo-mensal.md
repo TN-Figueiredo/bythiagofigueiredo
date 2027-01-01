@@ -159,7 +159,7 @@ Código novo que as chame sem passar pela guarda de edição está errado. Funç
 
 ## C3. Ensaio de restauração (`ensaiar-restauracao`, L103)
 
-Baixa do B2 a cópia de um mês (`horaria` ou `serie`), recarrega num banco descartável no próprio Mac, compara com o registro e grava o resultado. A única escrita em produção é a atestação e o registro do ensaio. Enquanto o download do B2 não estiver ligado nesta versão, o comando responde `esta versão ainda não baixa do B2` e sai 1.
+Baixa do B2 a cópia de um mês (`horaria` ou `serie`), recarrega num banco descartável no próprio Mac, compara com o registro e grava o resultado. A única escrita em produção é a atestação e o registro do ensaio.
 
 **Em qual pasta:** na raiz de uma cópia do repositório **atualizada com a main**. A cópia principal do Mac (`~/Workspace/bythiagofigueiredo`) está milhares de commits atrás: não rode dela. Para criar uma cópia limpa, a partir da principal: `git fetch origin && git worktree add --detach ~/Workspace/bythiago-wt-ensaio origin/main`.
 
@@ -176,6 +176,15 @@ Uma vez, no Terminal do Mac, na raiz dessa cópia (numa cópia já criada antes,
 | `unset B2_CHAVE ARQ_SENHA ARQ_SAL` | nada |
 | `rclone lsf arq: --max-depth 1` | `numerico/` e `texto/` |
 
+**Certificado do banco.** Fora do próprio Mac o comando só conecta conferindo o certificado, e o do pooler do Supabase é assinado por uma autoridade do próprio Supabase. Uma vez: no painel do projeto (`novkqtvcnsiwhkxihurk`), Project Settings, Database, SSL Configuration, "Download certificate". Depois:
+
+| Linha | Esperado |
+|---|---|
+| `mkdir -p ~/.config && mv ~/Downloads/prod-ca-*.crt ~/.config/supabase-prod-ca.crt` | nada |
+| `export NODE_EXTRA_CA_CERTS="$HOME/.config/supabase-prod-ca.crt"` | nada; repetir em cada Terminal novo, antes do ensaio |
+
+**Não provado** (só a ligação real mostra): o caminho no painel e o nome do arquivo baixado; que o certificado do pooler é aceito com esse arquivo; e que sem ele a recusa aparece como certificado. Se a recusa continuar com o arquivo indicado, não desligue a conferência (`sslmode` no endereço é ignorado pelo comando): avise o Claude.
+
 A cada ensaio, primeiro sem gravar, depois valendo. O comando pergunta o endereço do banco (pooler em modo sessão, porta 5432; está no chaveiro) sem mostrá-lo na tela, e pede que se digite `a chave veio do cofre`. Se preferir colar o endereço uma vez só: `read -s OBS_ARQUIVO_DB_URL && export OBS_ARQUIVO_DB_URL`, e `unset OBS_ARQUIVO_DB_URL` no fim.
 
 | Linha | Esperado |
@@ -189,9 +198,13 @@ A cada ensaio, primeiro sem gravar, depois valendo. O comando pergunta o endere�
 
 | Na tela | O que quer dizer | O que fazer |
 |---|---|---|
-| `nada gravado` com uma frase (ex.: `falha de acesso`, `o formato mudou desde a cópia`, `a cópia ainda não chegou ao B2`) | recusa: nenhuma escrita | seguir a frase e rodar de novo |
+| `nada gravado` com uma frase (ex.: `o formato mudou desde a cópia`, `a cópia ainda não chegou ao B2`) | recusa: nenhuma escrita | seguir a frase e rodar de novo |
+| `falha de acesso: não consegui ler a configuração do remoto` | nada foi lido nem gravado | rodar `rclone version` e `rclone listremotes` (deve mostrar `arq:` e `b2arq:`); se faltar, refazer a tabela "Uma vez" |
+| `falha de acesso ao baixar` | rede, chave do B2, disco ou tempo esgotado; nada gravado | rodar `rclone lsf arq: --max-depth 1` (deve mostrar `numerico/` e `texto/`): se der erro, é a rede ou a chave; se mostrar, conferir o espaço em disco e rodar de novo |
+| `o remoto não mostra nenhuma pasta do arquivo` | nenhum arquivo do mês apareceu e a raiz do remoto não tem as pastas pedidas: bucket ou pasta errados, ou a cópia sumiu do B2; nada gravado | não apagar nada do banco; conferir o bucket e a pasta do `arq:` com `rclone lsf arq: --max-depth 1` e avisar o Claude se não mostrar `numerico/` e `texto/`. Se as pastas aparecem e os arquivos faltam, o resultado é o vermelho, gravado |
+| `não consegui conferir o certificado do banco` | o certificado não passou; nada gravado | ver "Certificado do banco" acima e rodar de novo com `NODE_EXTRA_CA_CERTS` apontando para o arquivo |
 | `falhou` e `nada gravado` (com `--sem-gravar`) | a cópia não bateu; nada registrado | não apagar nada; avisar o Claude |
-| `falhou, registrado` | o vermelho está no banco e trava o "Apagar do banco" | não apagar nada; avisar o Claude |
+| `falhou, registrado` | o vermelho está no banco e trava o "Apagar do banco" | não apagar nada; avisar o Claude. Desfaz-se com um ensaio verde do mesmo mês e classe; a conferência da forja sozinha não desfaz |
 | `não sei se gravou` | a conexão caiu no `commit` | rodar o `select` que a tela mostra antes de repetir |
 | `pulada: <tabela> sem o que ensaiar` | nada a comparar nela; nada é registrado para ela | conferir se era esperado |
 

@@ -3,17 +3,20 @@
  * L103 T7: a gravação do ensaio e a borda do subcomando. O banco, o terminal, o B2 e o núcleo são dublês: o que se prova
  * aqui é quando se escreve, o que se desfaz e o que a tela diz. O SQL real das funções é da integração (CI).
  */
-import { describe, it, expect } from 'vitest'
-import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
+import { pathToFileURL } from 'node:url'
 import { interpretar, deveConectar, USO } from '@/lib/youtube/observatorio/arquivo/cli'
 import {
   FRASE_DO_COFRE, PERGUNTA_DO_ENDERECO, perguntarNoTerminal, rodarEnsaio,
   type ConfigDoCliente, type DepsDoEnsaioCli, type LigacaoB2, type PedidoDoComando,
 } from '@/lib/youtube/observatorio/arquivo/ensaio/cli'
 import type { ResultadoDoEnsaio } from '@/lib/youtube/observatorio/arquivo/ensaio/comando'
+import { CONFERENCIA } from '@/lib/youtube/observatorio/arquivo/ensaio/gravar'
 import { lerSqlDoEnsaio } from '@/lib/youtube/observatorio/arquivo/ensaio/policy'
 
 const RAIZ = join(__dirname, '../../../../..')
@@ -145,6 +148,7 @@ describe('ensaiar-restauracao: a gravação', () => {
   const desfeito: Array<[string, ResultadoDoEnsaio, Falso, RegExp]> = [
     ['o manifesto mudou', verde(), { meses: [{ manifesto: 'b'.repeat(64), selado: true, reaberto: false }] }, /o mês mudou, rode de novo/],
     ['o mês foi reaberto', verde(), { meses: [{ manifesto: MANIFESTO, selado: true, reaberto: true }] }, /o mês mudou/],
+    ['o mês não está selado', verde(), { meses: [{ manifesto: MANIFESTO, selado: false, reaberto: false }] }, /o mês mudou, rode de novo/],
     ['o mês sumiu', verde(), { meses: [] }, /o mês mudou/],
     ['faltam arquivos sem item ruim', verde(), { atestacao: { ok: false, faltam: ['u:2'] } }, /o mês mudou/],
     ['a atestação não responde', verde(), { atestacao: undefined }, /não respondeu o esperado/],
@@ -152,6 +156,7 @@ describe('ensaiar-restauracao: a gravação', () => {
     ['o segundo registro é recusado', verde(), { restore: (_t, n) => n === 2 ? { status: 'recusado', codigo: 'contagem_divergente' } : { status: 'ok' } }, /recusou o registro de competitor_video_early \(contagem_divergente\)/],
     ['o registro não responde', verde(), { restore: () => undefined }, /sem resposta/],
     ['40P01', verde(), { falhar: { em: /attest_b2_dono/, code: '40P01' } }, /rode de novo/],
+    ['55P03', verde(), { falhar: { em: /obs_archive_months/, code: '55P03' } }, /outra rotina está segurando este mês \(a forja ou uma saída\); nada foi gravado, rode de novo em alguns minutos/],
     ['o banco falha no 2º passo', verde(), { falhar: { em: /record_restore/, code: '57014' } }, /o banco falhou na gravação/],
   ]
   it.each(desfeito)('%s: rollback, sem commit, sem "gravado", sai 1', async (_n, veredito, falso, frase) => {
@@ -235,9 +240,77 @@ describe('ensaiar-restauracao: a borda', () => {
       },
     })
     const r = await rodarEnsaio(PEDIDO, m.deps)
-    expect(r).toEqual({ codigo: 1, saida: ['o ensaio falhou antes de gravar; nada foi gravado'] })
+    expect(r).toEqual({ codigo: 1, saida: ['o ensaio falhou antes de gravar; nada foi gravado; avise o Claude'] })
     expect(m.pastas).toEqual([pasta])
     expect(existsSync(pasta)).toBe(false)
+  })
+
+  it.each([
+    ['ENOSPC', ' (ENOSPC)'],
+    ['42P01', ' (42P01)'],
+    [`falha em ${URL_SECRETA}`, ''],
+    [28, ''],
+  ])('erro com código "%s": só um código bem formado vai à tela', async (code, sufixo) => {
+    const m = mundo(verde(), { deps: { ensaiar: async () => { throw Object.assign(new Error(URL_SECRETA), { code }) } } })
+    const r = await rodarEnsaio(PEDIDO, m.deps)
+    expect(r.saida).toEqual([`o ensaio falhou antes de gravar; nada foi gravado; avise o Claude${sufixo}`])
+  })
+
+  it.each([
+    ['sem sslmode', URL_SECRETA],
+    ['sslmode=require', `${URL_SECRETA}?sslmode=require`],
+    ['sslmode=no-verify', `${URL_SECRETA}?sslmode=no-verify`],
+    ['ssl=0, sslrootcert e libpq', `${URL_SECRETA}?ssl=0&SSLMODE=disable&sslrootcert=x&uselibpqcompat=true`],
+  ])('fora desta máquina (%s): cifrada, certificado conferido, sem ssl no endereço', async (_n, url) => {
+    const m = mundo(verde(), { deps: { url } })
+    await rodarEnsaio(PEDIDO, m.deps)
+    expect(m.configs.length).toBeGreaterThan(0)
+    for (const c of m.configs) {
+      expect(c.ssl).toEqual({ rejectUnauthorized: true })
+      expect(c.connectionString).toBe(URL_SECRETA)
+    }
+  })
+
+  it.each([
+    ['127.0.0.1:54422/postgres', false],
+    ['localhost:54422/postgres?sslmode=require', false],
+    ['[::1]:54422/postgres', false],
+    ['localhost/postgres?host=banco.example.test', true],
+    ['127.0.0.1/postgres?hostaddr=10.0.0.1', true],
+    ['localhost.example.test/postgres', true],
+  ])('alvo %s: TLS = %s', async (alvo, cifrada) => {
+    const m = mundo(verde(), { deps: { url: `postgresql://u:s@${alvo}` } })
+    await rodarEnsaio(PEDIDO, m.deps)
+    expect(m.configs[0]!.ssl).toEqual(cifrada ? { rejectUnauthorized: true } : false)
+    expect(m.configs[0]!.connectionString).not.toContain('sslmode')
+  })
+
+  it.each([
+    ['certificado', { code: 'SELF_SIGNED_CERT_IN_CHAIN' }, /certificado do banco.*NODE_EXTRA_CA_CERTS=/],
+    ['nome no certificado', { code: 'ERR_TLS_CERT_ALTNAME_INVALID' }, /certificado do banco/],
+    ['sem TLS no servidor', { message: 'The server does not support SSL connections' }, /não aceitou conexão cifrada/],
+    ['rede', { code: 'ECONNREFUSED' }, /não foi possível conectar ao banco/],
+  ])('a conexão não abre por %s: a frase diz o que houve, sem o erro cru', async (_n, erro, frase) => {
+    const m = mundo(verde(), {
+      deps: {
+        criarCliente: () => ({
+          connect: async () => { throw Object.assign(new Error(`cru ${URL_SECRETA}`), erro) },
+          query: async () => ({ rows: [] }), end: async () => undefined, on: () => undefined,
+        }),
+      },
+    })
+    const r = await rodarEnsaio(PEDIDO, m.deps)
+    expect(r.codigo).toBe(1)
+    expect(txt(r)).toMatch(frase)
+    expect(txt(r)).toContain('nada foi gravado')
+    expect(txt(r)).not.toMatch(/SENHA|cru /)
+  })
+
+  it('remoto que não é o B2: o veredito traz a atenção; no B2 não', async () => {
+    const atencao = 'atenção: este remoto não é o B2; isto não prova a cópia'
+    const semGravar = { ...PEDIDO, semGravar: true }
+    expect((await rodarEnsaio(semGravar, mundo(verde({ naoEB2: true })).deps)).saida).toContain(atencao)
+    expect((await rodarEnsaio(semGravar, mundo(verde()).deps)).saida).not.toContain(atencao)
   })
 
   it('cada conexão tem ouvinte de erro', async () => {
@@ -321,6 +394,77 @@ describe('ensaiar-restauracao: a borda', () => {
     expect(s.policySql).toContain('obs_archive_policy()')
     expect(s.hashSql).toBe(readFileSync(join(RAIZ, 'supabase/sql/obs-archive-hash.sql'), 'utf8'))
   })
+})
+
+describe('ensaiar-restauracao: sobras e sinal', () => {
+  let raiz = ''
+  afterEach(() => { vi.unstubAllEnvs(); rmSync(raiz, { recursive: true, force: true }) })
+
+  it('apaga os obs-ensaio-* com mais de 24 h; os novos e os de outro nome ficam', async () => {
+    raiz = mkdtempSync(join(tmpdir(), 'l103-sobras-'))
+    const pasta = (nome: string, horas: number): string => {
+      const p = join(raiz, nome)
+      mkdirSync(p)
+      writeFileSync(join(p, 'decifrado.csv'), 'x')
+      const quando = new Date(Date.now() - horas * 60 * 60_000)
+      utimesSync(p, quando, quando)
+      return p
+    }
+    const velha = pasta('obs-ensaio-velha', 25)
+    const recente = pasta('obs-ensaio-recente', 23)
+    const alheia = pasta('outra-coisa', 48)
+    vi.stubEnv('TMPDIR', raiz)
+    await rodarEnsaio(PEDIDO, mundo(verde()).deps)
+    expect([velha, recente, alheia].map(p => existsSync(p))).toEqual([false, true, true])
+  })
+
+  const de = (m: string): string => JSON.stringify(pathToFileURL(resolve(__dirname, '../../../src/lib/youtube/observatorio/arquivo/ensaio', m)).href)
+
+  it.each([
+    ['com o commit já enviado', false, `interrompido. Se já estava gravando, não sei se gravou; confira com: ${CONFERENCIA}`],
+    ['com --sem-gravar', true, 'interrompido; nada gravado'],
+  ])('SIGINT %s: sai 130 e o stderr diz o que se sabe', async (_n, semGravar, aviso) => {
+    raiz = mkdtempSync(join(tmpdir(), 'l103-sinal-'))
+    const marca = join(raiz, 'preso')
+    const filho = join(raiz, 'comando.mjs')
+    writeFileSync(filho, `
+      import { writeFileSync } from 'node:fs'
+      import { protegerDestino } from ${de('b2.ts')}
+      import { rodarEnsaio, FRASE_DO_COFRE } from ${de('cli.ts')}
+      const prender = () => { writeFileSync(${JSON.stringify(marca)}, 'x'); setInterval(() => {}, 1000); return new Promise(() => {}) }
+      await rodarEnsaio(${JSON.stringify({ ...PEDIDO, semGravar })}, {
+        url: 'postgresql://ninguem@banco.invalid:5432/x', ehTerminal: true,
+        b2: { rclone: {}, conferirRemoto: async () => ({ ok: true }), baixar: async () => ({}), protegerDestino },
+        perguntar: async () => FRASE_DO_COFRE, perguntarOculto: async () => '', lerSql: () => ({ policySql: '', hashSql: '' }),
+        ensaiar: async () => ${semGravar} ? prender() : (${JSON.stringify(verde())}),
+        criarCliente: () => ({
+          connect: async () => {}, end: async () => {}, on: () => {},
+          query: async t => {
+            if (t === 'commit') return prender()
+            if (/distinct site_id/.test(t)) return { rows: [{ site_id: 's1' }] }
+            if (/obs_archive_months/.test(t)) return { rows: [{ manifesto: ${JSON.stringify(MANIFESTO)}, selado: true, reaberto: false }] }
+            if (/attest_b2_dono/.test(t)) return { rows: [{ r: { ok: true, faltam: [] } }] }
+            return { rows: [{ r: { status: 'ok' } }] }
+          },
+        }),
+      })
+    `)
+    const p = spawn(process.execPath, ['--import', 'tsx', filho], {
+      cwd: resolve(__dirname, '../../..'), env: { ...process.env, TMPDIR: raiz }, stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let erros = ''
+    p.stderr.on('data', d => { erros += String(d) })
+    const saiu = new Promise<number | null>(r => p.on('close', r))
+    try {
+      await vi.waitFor(() => expect(existsSync(marca)).toBe(true), { timeout: 30_000 })
+      p.kill('SIGINT')
+      expect(await saiu).toBe(130)
+      expect(erros).toContain(aviso)
+      expect(readdirSync(raiz).filter(n => n.startsWith('obs-ensaio-'))).toEqual([])
+    } finally {
+      p.kill('SIGKILL')
+    }
+  }, 60_000)
 })
 
 describe('ensaiar-restauracao: a linha que se cola no Terminal', () => {

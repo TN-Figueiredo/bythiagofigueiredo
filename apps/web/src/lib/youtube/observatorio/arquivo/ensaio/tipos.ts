@@ -14,7 +14,7 @@ export interface ArquivoRemoto { id: string; filho: 'numerico' | 'texto'; caminh
  */
 export type Baixados =
   | { ok: string[]; ausentes: string[]; estragados: string[]; naoAutentica: string[] }
-  | { falha: 'sem_acesso' }
+  | { falha: 'sem_acesso' | 'nada_no_remoto' }
 
 export type ConferirRemoto = (rclone: Rclone, remoto: string) => Promise<RemotoConferido>
 

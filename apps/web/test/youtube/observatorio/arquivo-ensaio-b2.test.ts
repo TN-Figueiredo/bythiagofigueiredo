@@ -90,14 +90,18 @@ const SENHA = 'failed to authenticate decrypted block - bad password?'
 const MAGIC = 'failed to open source object: not an encrypted file - bad magic string'
 const CURTO = 'failed to open source object: file is too short to be encrypted'
 
-interface Falso { listar?: (filho: string, pedidos: string[]) => string[] | number; erros?: Record<string, string>; codigo?: number; sumir?: string[] }
+interface Falso { listar?: (filho: string, pedidos: string[]) => string[] | number; erros?: Record<string, string>; codigo?: number; sumir?: string[]; raiz?: string[] | number }
 
 /** Dublê do `rclone`: `erros` é por caminho; o arquivo com erro (ou em `sumir`) não aparece no destino. */
-function falso({ listar, erros = {}, codigo, sumir = [] }: Falso = {}) {
+function falso({ listar, erros = {}, codigo, sumir = [], raiz = ['numerico/', 'texto/'] }: Falso = {}) {
   const chamadas: string[][] = []
   const rclone: Rclone = {
     executar: async args => {
       chamadas.push(args)
+      if (args.includes('--dirs-only')) {
+        if (typeof raiz === 'number') return { codigo: raiz, saida: '', erro: 'x' }
+        return { codigo: 0, saida: raiz.map(p => `${p}\n`).join(''), erro: '' }
+      }
       const pedidos = readFileSync(args[args.indexOf('--files-from') + 1]!, 'utf8').split('\n').filter(Boolean)
       if (args[0] === 'lsf') {
         const r = listar?.(args[1]!, pedidos) ?? pedidos
@@ -130,6 +134,30 @@ describe('baixar', () => {
     const f = falso({ listar: (filho, pedidos) => (filho.endsWith('texto') ? [] : pedidos.slice(1)) })
     expect(await baixar(f.rclone, 'arq:', A, pasta)).toEqual({ ok: ['2'], ausentes: ['1', '3'], estragados: [], naoAutentica: [] })
     expect(f.chamadas.filter(c => c[0] === 'copy')).toHaveLength(1)
+  })
+
+  const nenhum = (): string[] => []
+  const todosAusentes = { ok: [], ausentes: ['1', '2', '3'], estragados: [], naoAutentica: [] }
+
+  it('nenhum arquivo listado e a raiz sem as pastas pedidas: nada_no_remoto', async () => {
+    for (const raiz of [[], ['outra/']]) expect(await rodar({ listar: nenhum, raiz })).toEqual({ falha: 'nada_no_remoto' })
+  })
+
+  it('nenhum arquivo listado e a raiz com as pastas, ou com uma delas: todos ausentes', async () => {
+    const f = falso({ listar: nenhum })
+    expect(await baixar(f.rclone, 'arq:', A, pasta)).toEqual(todosAusentes)
+    expect(f.chamadas.at(-1)).toEqual(['lsf', 'arq:', '--dirs-only', '--max-depth', '1'])
+    expect(await rodar({ listar: nenhum, raiz: ['numerico/'] })).toEqual(todosAusentes)
+  })
+
+  it('erro ao listar a raiz é falha de acesso', async () => {
+    expect(await rodar({ listar: nenhum, raiz: 1 })).toEqual(semAcesso)
+  })
+
+  it('com algum arquivo listado a raiz nem é consultada', async () => {
+    const f = falso({ listar: (filho, pedidos) => (filho.endsWith('texto') ? pedidos : []), raiz: [] })
+    expect(await baixar(f.rclone, 'arq:', A, pasta)).toEqual({ ok: ['3'], ausentes: ['1', '2'], estragados: [], naoAutentica: [] })
+    expect(f.chamadas.some(c => c.includes('--dirs-only'))).toBe(false)
   })
 
   it('senha errada: naoAutentica; cabeçalho errado e truncado: estragados', async () => {
@@ -192,13 +220,14 @@ function script(corpo: string): string {
 describe('processo real', () => {
   const vazio = { codigo: -1, saida: '', erro: '' }
 
-  it('tira todo RCLONE_* do ambiente, passa os argumentos extras e não deixa pedir senha', async () => {
+  it('tira todo RCLONE_* e o endereço do banco do ambiente, passa os argumentos extras e não deixa pedir senha', async () => {
     vi.stubEnv('RCLONE_CONFIG_ARQ_TYPE', 'local')
     vi.stubEnv('RCLONE_CONFIG', '/tmp/outro.conf')
     vi.stubEnv('L103_FICA', 'sim')
-    const binario = script(`console.log(JSON.stringify({ rclone: Object.keys(process.env).filter(n => n.startsWith('RCLONE_')), fica: process.env.L103_FICA, args: process.argv.slice(2) }))`)
+    vi.stubEnv('OBS_ARQUIVO_DB_URL', 'postgresql://u:s@h/x')
+    const binario = script(`console.log(JSON.stringify({ rclone: Object.keys(process.env).filter(n => n.startsWith('RCLONE_')), fica: process.env.L103_FICA, banco: 'OBS_ARQUIVO_DB_URL' in process.env, args: process.argv.slice(2) }))`)
     const r = await rcloneReal({ binario, argumentos: ['--config', 'c'] }).executar(['lsf', 'a:'])
-    expect(JSON.parse(r.saida)).toEqual({ rclone: [], fica: 'sim', args: ['--config', 'c', 'lsf', 'a:', '--ask-password=false', '--retries', '1'] })
+    expect(JSON.parse(r.saida)).toEqual({ rclone: [], fica: 'sim', banco: false, args: ['--config', 'c', 'lsf', 'a:', '--ask-password=false', '--retries', '1'] })
   })
 
   it('filho que não termina morre no prazo, sem nada para interpretar', async () => {

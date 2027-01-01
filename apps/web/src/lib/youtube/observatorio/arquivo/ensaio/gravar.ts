@@ -16,7 +16,7 @@ export type Gravacao =
   | { tipo: 'incerto'; frases: string[] }
 
 const RODE_DE_NOVO = 'o mês mudou, rode de novo'
-const CONFERENCIA = 'select class,table_name,month,done_at,diff_rows from obs_archive_restores order by done_at desc limit 5'
+export const CONFERENCIA = 'select class,table_name,month,done_at,diff_rows from obs_archive_restores order by done_at desc limit 5'
 const VEREDITO_INCOERENTE = 'o veredito do ensaio não fecha; avise o Claude'
 
 class Desistir extends Error {}
@@ -84,7 +84,13 @@ export async function gravarEnsaio(
       if (erro instanceof Desistir) return { tipo: 'nada', frase: erro.message }
       // a mensagem do pg nunca vai para a tela
       const codigo = (erro as { code?: unknown } | null)?.code
-      return { tipo: 'nada', frase: codigo === '40P01' ? 'o banco estava ocupado com este mês; nada foi gravado, rode de novo' : 'o banco falhou na gravação; nada foi gravado' }
+      // 40P01: impasse; 55P03: a trava de 10 s estourou
+      return {
+        tipo: 'nada',
+        frase: codigo === '40P01' ? 'o banco estava ocupado com este mês; nada foi gravado, rode de novo'
+          : codigo === '55P03' ? 'outra rotina está segurando este mês (a forja ou uma saída); nada foi gravado, rode de novo em alguns minutos'
+          : 'o banco falhou na gravação; nada foi gravado',
+      }
     }
     try {
       await sql.query('commit')

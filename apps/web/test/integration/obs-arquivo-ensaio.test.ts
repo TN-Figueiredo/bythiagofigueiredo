@@ -105,7 +105,7 @@ describe.skipIf(skipIfNoLocalDb())('L103 T7: ensaio com todos os arquivos ausent
     protegerDestino: () => () => undefined,
   }
 
-  it('grava o vermelho: retirada pelo dono, ensaio com diferença na diária, early pulada, saída 1', async () => {
+  it('grava o vermelho: retirada pelo dono, ensaio com diferença na diária, early pulada, saída 1, portão recusa', async () => {
     await c.query('begin')
     try {
       await c.query('select pg_advisory_xact_lock(7339001)')
@@ -130,6 +130,10 @@ describe.skipIf(skipIfNoLocalDb())('L103 T7: ensaio com todos os arquivos ausent
       expect(await q1(c, `select table_name, units_checked, diff_rows::int as diff, done_by from public.obs_archive_restores where site_id = $1`, [site]))
         .toEqual({ table_name: DAILY, units_checked: 1, diff: 62, done_by: 'dono@t.test' })
       expect(await escalar(c, `select count(*)::int from public.obs_archive_restores where site_id = $1`, [site])).toBe(1)
+      // o portão depois da gravação real: a retirada cai na condição 6 e a diferença, na 7
+      const faltas = await escalar<Array<{ codigo: string }>>(c,
+        `select public.obs_archive_gate($1, 'serie', $2, $3::date, null, 'clique', null, array[6,7], true)`, [site, DAILY, MES])
+      expect(faltas.map(f => f.codigo)).toEqual(['b2_sem_atestacao', 'restauracao_falhou'])
     } finally { await c.query('rollback') }
   }, 120_000)
 })
