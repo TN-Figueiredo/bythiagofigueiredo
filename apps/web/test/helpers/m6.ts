@@ -17,6 +17,8 @@ export const HASH_REL_SQL_CAMINHO: string = resolve(__dirname, '../../../../supa
 /** L103: a 0001 cria a coluna `month`; a 0002 recria o portão da PARTE 3 com a condição 7 nova. */
 export const M8_SQL_CAMINHOS: readonly string[] = ['20261230000001_manutencao_m8_record_restore.sql', '20261230000002_manutencao_m8_portao_restauracao.sql']
   .map(f => resolve(__dirname, '../../../../supabase/migrations', f))
+/** L105: B (dez idades no portão, piso dos ausentes). Vem DEPOIS da M8, que também recria o portão. */
+export const L105_B_SQL_CAMINHO: string = resolve(__dirname, '../../../../supabase/migrations/20261231000002_observatorio_portao_marcas_dez_idades_e_piso.sql')
 export type ParteM6 = 1 | 2 | 3 | 4 | 5 | 6 | 7   // 1 a 6 = M6a; 7 = M6b (o interruptor)
 
 /** O rascunho até a parte `ate` (inclusive). Parte pedida que não existe falha alto. */
@@ -28,15 +30,27 @@ export function sqlM6Ate(ate?: ParteM6): string {
   return sql.slice(0, fim)
 }
 
-/** Aplica M2, M10a, M3b, a M6 até `ate` e, se ela define o portão (>= 3), a M8, na conexão (o chamador abriu a transação e a desfaz). */
+/** Aplica M2, M10a, M3b, a M6 até `ate` e, se ela define o portão (>= 3), a M8 e a B da L105, na conexão (o chamador abriu a transação e a desfaz). */
 export async function prepararM6(c: Client, ate?: ParteM6): Promise<void> {
   await travarDdl(c)
   await aplicarM2(c)
   await c.query(readFileSync(M10A_SQL, 'utf8'))
   await aplicarM3b(c)
   await c.query(sqlM6Ate(ate))
-  // sem isto o rascunho deixa o portão antigo por cima da migration da M8
-  if (ate === undefined || ate >= 3) for (const sql of M8_SQL_CAMINHOS) await c.query(readFileSync(sql, 'utf8'))
+  // sem isto o rascunho deixa o portão, o destaque e o descarte antigos por cima das migrations da M8 e da L105
+  if (ate === undefined || ate >= 3) for (const sql of [...M8_SQL_CAMINHOS, L105_B_SQL_CAMINHO]) await c.query(readFileSync(sql, 'utf8'))
+}
+
+export const IDADES: readonly number[] = [1, 2, 3, 5, 7, 14, 21, 30, 60, 90]
+
+/** Marca as dez idades de cada vídeo na base atual dele (o portão só aceita essa). Recebe o client: `corridas` usa conexão própria. */
+export async function marcarTodas(c: Client, site: string, videos: readonly string[]): Promise<void> {
+  await c.query(`
+    insert into public.competitor_video_marks (video_id, age_days, site_id, views, gap_hours, age_base_at, read_before_at, read_after_at)
+    select v.id, i.age_days, $2, 1, 1, greatest(v.published_at, coalesce(v.live_actual_start_at, v.published_at)), now(), now()
+      from public.competitor_videos v cross join unnest($3::int[]) as i(age_days)
+     where v.id = any($1::uuid[])
+    on conflict do nothing`, [videos, site, IDADES])
 }
 
 /** Relógio falso local à transação: `obs_archive.agora` (timestamptz) e `obs_archive.hoje` (dia de SP, AAAA-MM-DD). */

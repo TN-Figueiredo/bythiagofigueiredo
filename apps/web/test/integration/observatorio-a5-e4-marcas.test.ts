@@ -123,7 +123,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     const r = await rodar()
     expect(r.numeros.recusadas).toBe(0)
     const marcas = await marcasDe(videos)
-    expect(marcas).toHaveLength(12) // idades 1 e 7; a de 30 ainda não fechou
+    expect(marcas).toHaveLength(30) // idades 1, 2, 3, 5 e 7 de 6 vídeos; a de 14 ainda não fechou
     const series = await lerSeriesDoCanal(sb, { siteId: site, channelId: canal, videoIds: videos, desde: iso(base0 - 5 * D).slice(0, 10) })
     expect(series.lido).toBe(true)
     if (!series.lido) return
@@ -193,7 +193,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     const r = await rodar()
     expect(await marcasDe([v])).toHaveLength(0)
     const f = await faltasDe([v])
-    expect(f.map((x) => [x.age_days, x.reason])).toEqual([[1, 'sem_leitura'], [7, 'sem_leitura']])
+    expect(f.map((x) => [x.age_days, x.reason])).toEqual([1, 2, 3, 5, 7].map((i) => [i, 'sem_leitura']))
     expect(r.numeros.em_duas_tabelas).toBe(0)
     expect(r.numeros.site_divergente).toBe(0)
     expect(r.numeros.base_divergente).toBe(0)
@@ -209,7 +209,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     await serieCompleta(a.site, va, base, 1)
     await serieCompleta(b.site, vb, base, 2)
     await rodar()
-    expect(await marcasDe([va, vb])).toHaveLength(4)
+    expect(await marcasDe([va, vb])).toHaveLength(10)
     const lidas = await lerMarcasDoCanal(sb, { siteId: a.site, channelId: a.canal, videoIds: [va, vb] })
     expect(lidas.lido).toBe(true)
     if (lidas.lido) {
@@ -251,7 +251,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     expect(r1.numeros.perdidas_7).toBeGreaterThanOrEqual(1)
     const f2 = await faltasDe([v2])
     expect(f2.map((x) => [x.age_days, x.reason])).toEqual([[1, 'leituras_distantes']])
-    expect((await marcasDe([v2])).map((m) => m.age_days)).toEqual([7])
+    expect((await marcasDe([v2])).map((m) => m.age_days)).toEqual([2, 3, 5, 7])
     const r2 = await rodar()
     expect(r2.numeros.perdidas).toBe(0)
     expect(r2.status).toBe('ok')
@@ -266,7 +266,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     expect(r.numeros.recusadas).toBe(0)
     expect(r.numeros.faltas_recusadas).toBe(0)
     const marcas = await marcasDe([v])
-    expect(marcas.map((m) => m.age_days)).toEqual([1, 7])
+    expect(marcas.map((m) => m.age_days)).toEqual([1, 2, 3, 5, 7])
   })
 
   it('a transmissão agendada não ganha marca; começou, ganha a marca na base nova', async () => {
@@ -280,8 +280,22 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     await pg.query(`update public.competitor_videos set live_actual_start_at = $2::timestamptz, live_broadcast_content = 'none' where id = $1`, [v, iso(inicio)])
     await rodar()
     const marcas = await marcasDe([v])
-    expect(marcas.map((m) => m.age_days)).toEqual([1, 7])
+    expect(marcas.map((m) => m.age_days)).toEqual([1, 2, 3, 5, 7])
     for (const m of marcas) expect(Date.parse(m.age_base_at as string)).toBe(inicio)
+  })
+
+  it('a pausa que cobriu o alvo e já voltou grava leituras_distantes', async () => {
+    const { site, canal } = await novoSite()
+    const base = agora() - 10 * D
+    const v = await novoVideo(canal, base)
+    await pg.query(
+      `insert into public.competitor_collection_pauses (site_id, competitor_channel_id, paused_at, paused_by, resumed_at) values ($1, $2, $3, $4, $5)`,
+      [site, canal, iso(base + 2 * H), randomUUID(), iso(base + 9 * D)])
+    // só há leitura depois da volta: sem a pausa o motivo seria leitura_comecou_depois
+    await ponto(site, v, 'daily', base + 9 * D + 3 * H, 5000)
+    await rodar()
+    expect(await marcasDe([v])).toHaveLength(0)
+    expect((await faltasDe([v])).map((x) => [x.age_days, x.reason])).toEqual([1, 2, 3, 5, 7].map((i) => [i, 'leituras_distantes']))
   })
 
   it('curtidas interpoladas chegam inteiras ao banco', async () => {
@@ -301,7 +315,7 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
     expect(Number(m?.comments)).toBe(7) // 7 + 1 × 0,3 = 7,3 → 7
   })
 
-  it('tempo: 1.500 vídeos com 49 dias de série, execuções até 4.500 pares, cada uma abaixo de 5 s', async () => {
+  it('tempo: 1.500 vídeos com 49 dias de série, execuções até 12.000 pares, cada uma abaixo de 5 s', async () => {
     const { site, canal } = await novoSite()
     const base = agora() - 49 * D
     await pg.query(
@@ -323,13 +337,13 @@ describe.skipIf(skipIfNoLocalDb())('A5 E4 Tarefa 16: runFecharMarcas contra o ba
       const f = await escalar(pg, `select count(*)::int from public.competitor_video_mark_misses where video_id = any($1::uuid[])`, [ids])
       return m + f
     }
-    for (let i = 0; i < 20 && (await paresDecididos()) < 4500; i++) {
+    for (let i = 0; i < 30 && (await paresDecididos()) < 12_000; i++) {
       const t0 = Date.now()
       await rodar()
       duracoes.push(Date.now() - t0)
     }
     console.info('E4 T16 tempo das execuções (ms):', duracoes.join(', '))
     for (const d of duracoes) expect(d).toBeLessThan(5_000)
-    expect(await paresDecididos()).toBe(4500) // 3 idades × 1.500 vídeos, nenhum par ficou
+    expect(await paresDecididos()).toBe(12_000) // 8 idades (até a 30) × 1.500 vídeos, nenhum par ficou
   })
 })

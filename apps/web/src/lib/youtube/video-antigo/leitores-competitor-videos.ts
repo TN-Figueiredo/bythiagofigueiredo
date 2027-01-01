@@ -102,6 +102,8 @@ export const LEITORES_NAS_MIGRATIONS: readonly LeitorNaMigration[] = [
   { arquivo: '20261223000001_watch_prova_rodada_completa.sql', funcoes: ['yt_watch_prova'], trata: 'indiferente', motivo: 'redefine a prova da watch; só conta publicações de 30 dias (concorrentes_30d)' },
   { arquivo: '20261230000002_manutencao_m8_portao_restauracao.sql', funcoes: ['obs_archive_gate'], trata: 'indiferente', motivo: 'M8 (L103): cópia do portão da m6; só a condição 7 muda, sem leitura nova do vídeo' },
   { arquivo: '20261230000003_manutencao_m8_pagina_meses_vermelhos.sql', funcoes: ['obs_archive_pagina'], trata: 'indiferente', motivo: 'M8 (L103): cópia da página do Arquivo da m5; só o bloco de recuperação muda, sem leitura do vídeo' },
+  { arquivo: '20261231000001_observatorio_marcas_dez_idades.sql', funcoes: ['competitor_marks_apply', 'competitor_marks_health', 'competitor_marks_pending'], trata: 'indiferente', motivo: 'marcas em dez idades: redefine as três funções da E4; as marcas ficam online e o vídeo é lido só para achar a base da idade e o canal' },
+  { arquivo: '20261231000002_observatorio_portao_marcas_dez_idades_e_piso.sql', funcoes: ['obs_archive_detach_month', 'obs_archive_drop_month', 'obs_archive_gate', 'obs_archive_reattach_month'], trata: 'indiferente', motivo: 'portão e piso das séries (L105): cópias da m6 e da M8; o vídeo é lido para achar canal, base da idade e site do mês' },
 ]
 
 export const FUNCOES_VIVAS: readonly FuncaoViva[] = [
