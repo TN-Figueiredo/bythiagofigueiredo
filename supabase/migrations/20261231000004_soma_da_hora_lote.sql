@@ -4,7 +4,7 @@
 -- (vídeo, dia) pendente. Vem depois da 20261231000003 (coluna `fases` e `aplicar`). Idempotente.
 -- =============================================================================
 
-set local lock_timeout = '5s';
+set lock_timeout = '5s';
 
 create or replace function public.competitor_hour_fold_lote(p_limit integer, p_desde date default null,
                                                             p_pular jsonb default '[]'::jsonb)
@@ -112,3 +112,5 @@ begin
 end $$;
 revoke all on function public.competitor_hour_fold_lote(integer, date, jsonb) from public, anon, authenticated;
 grant execute on function public.competitor_hour_fold_lote(integer, date, jsonb) to service_role;
+
+reset lock_timeout;
