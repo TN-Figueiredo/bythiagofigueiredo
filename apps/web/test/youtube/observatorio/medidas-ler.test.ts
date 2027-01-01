@@ -119,6 +119,15 @@ describe('o que cada leitor devolve', () => {
     expect(r.lido && r.dados.marcas.get('a')?.[7]).toMatchObject({ views: 500, likes: 20, comments: null, ageBaseAt: AGORA - 9e5 })
     expect(r.lido && r.dados.faltas.get('a')?.[30]).toMatchObject({ reason: 'leituras_distantes', sinceAt: null, ageBaseAt: AGORA - 9e5 })
   })
+  it('as duas consultas ordenam por vídeo e idade, e a idade 60 é lida', async () => {
+    const { sb, consultas } = falsoPostgrest({ competitor_channels: canais(), competitor_video_marks: [marca('a', SITE, 60)], competitor_video_mark_misses: [falta('a', SITE, 90)] })
+    const r = await lerMarcasDoCanal(sb, { ...E, videoIds: ['a'] })
+    expect(r.lido && Object.keys(r.dados.marcas.get('a') ?? {})).toEqual(['60'])
+    expect(r.lido && Object.keys(r.dados.faltas.get('a') ?? {})).toEqual(['90'])
+    for (const tabela of ['competitor_video_marks', 'competitor_video_mark_misses']) {
+      expect(consultas.find((c) => c.tabela === tabela)?.ordem).toEqual(['video_id', 'age_days'])
+    }
+  })
   it('M12: likes_hidden da marca é lido (verdadeiro, falso) e a coluna ausente vira nulo', async () => {
     const { sb, consultas } = falsoPostgrest({
       competitor_channels: canais(),

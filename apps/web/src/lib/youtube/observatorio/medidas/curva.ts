@@ -1,4 +1,4 @@
-import { DAY, spDateOf } from '../time'
+import { DAY, H, spDateOf } from '../time'
 import { median } from '../stats'
 import { RULES } from '../rules'
 import { MEASURE_RULES } from './regras'
@@ -21,7 +21,7 @@ export interface VideoComSerie {
 
 export interface PontoDaCurva { idadeDias: number; ponto: Medida<number>; relativoAV30: Medida<number> }
 
-const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.ages
+const IDADES_DE_MARCA: readonly number[] = MEASURE_RULES.screenAges
 
 interface ViewsDoPonto { views: number | null; semanal: boolean; pedida: boolean }
 
@@ -32,6 +32,9 @@ function viewsNoPonto(v: VideoComSerie, idade: number, agoraMs: number): ViewsDo
     const m = m1DoVideo({ idadeDias: i, baseMs: v.baseMs, agendadoOuNoAr: false, agoraMs, marca: v.marcas[i] ?? null, falta: v.faltas[i] ?? null, leituras: v.leituras })
     return { views: m.estado === 'medido' ? m.valor.views : null, semanal: false, pedida: true }
   }
+  // Fora de 1, 7 e 30: a marca da mesma base vence a série. A falta não muda o número da curva; sem marca, vale a série.
+  const marca = v.marcas[idade as IdadeDeMarca]
+  if (marca && marca.ageBaseAt === v.baseMs) return { views: marca.views, semanal: (marca.readAfterAt - marca.readBeforeAt) / H > MEASURE_RULES.maxGapHours, pedida: true }
   if (!v.leituras) return { views: null, semanal: false, pedida: false }
   const gap = idade >= MEASURE_RULES.curve.weeklyFromAge ? MEASURE_RULES.weeklyGapHours : MEASURE_RULES.maxGapHours
   const r = viewsNaIdade(v.leituras, v.baseMs, idade, { maxGapHoras: gap })

@@ -132,7 +132,7 @@ export function lancamentosDoCanal(o: EntradaDeLancamentos): ResultadoDeLancamen
   const pontosDe = (v: VideoLido, baseMs: number) => {
     const m1 = o.medidas!.porVideo.get(v.id)?.m1
     if (!m1) return []
-    return pontosDoVideoDeM1({ baseMs }, serie.get(v.id) ?? [], m1, o.agoraMs)
+    return pontosDoVideoDeM1({ baseMs }, serie.get(v.id) ?? [], m1, { marcas: o.marcas!.marcas.get(v.id) ?? {}, faltas: o.marcas!.faltas.get(v.id) ?? {} }, o.agoraMs)
       .filter(p => p.idadeDias <= 30 && p.ponto.estado === 'medido')
       .map(p => ({ idadeDias: p.idadeDias, views: (p.ponto as Extract<Medida<number>, { estado: 'medido' }>).valor }))
   }
