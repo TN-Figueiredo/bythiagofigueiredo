@@ -137,3 +137,201 @@ Espaço para o resultado: data ______; canal ______; endereço do banco que func
 ## 12. Lista fechada do que apaga
 
 Testes `test/youtube/observatorio/lista-fechada-do-que-apaga.test.ts` (estático, na CI) e `test/integration/observatorio-a5-e10-lista-fechada.test.ts` (catálogo do banco). Todo `delete` novo no Observatório precisa de uma linha lá, de propósito. **O que nenhum dos dois vê:** as funções temporárias das migrations destrutivas (MG15, MG16 e a função de dieta da MG17) são criadas e apagadas no mesmo arquivo; não estão no catálogo no fim nem no TypeScript. Os pares delas ficam declarados no ledger comum (`.superpowers/sdd/a5/fila-do-db-push.md`), com a linha de 9.2 de cada um.
+
+## 13. Soma da hora no mapa: conferências (E15 parte 2)
+
+Plano: `docs/superpowers/plans/2026-12-31-soma-da-hora.md`. A tarefa da agenda é `soma_do_mapa`; nenhuma tela lê o mapa, então mapa errado não aparece sozinho. **Rodar antes de retirar qualquer mês da hora** (e em D+1 e D+3 do envio): as consultas que leem o bruto só funcionam com o mês anexado.
+
+**Como rodar.** Uma consulta por vez: salvar o bloco num arquivo e, em qualquer terminal, `bash ~/Workspace/handoff/bythiagofigueiredo/.conferir-prod.sh -f consulta.sql`. É só leitura. As consultas trazem o mês no começo (`date '2026-10-01'`): trocar só ali.
+
+**Como ler.** Só `ok` é certo.
+
+- `falhou`: não retirar nem descartar o mês; seguir o "se falhar" da consulta.
+- `aguardando` (só na S1): esperar e rodar de novo.
+- `nao_conferido` (não há dado para comparar), erro na leitura (inclusive coluna ou tabela ausente), tempo estourado ou resposta sem linha: **não conferido**. Não preencher `feitaEm`, não retirar, não descartar.
+
+### S1. Par sem soma
+
+Esperado: `ok` em outubro e novembro. Dezembro fica `aguardando` até 03/01/2027 04:00 (os 3 últimos dias esperam a leitura seguinte). Com a coleta parada o par pode esperar até 30 dias depois do fechamento: aí a linha sai `falhou` sem ser defeito, e o mês continua sem poder sair. Se falhar: conferir se a tarefa está desligada (`OBS_AGENDA_TASKS_OFF`) ou em `erro` na agenda.
+
+```sql
+with meses(mes) as (values (date '2026-10-01'), (date '2026-11-01'), (date '2026-12-01')),
+c as (
+  select m.mes, count(h.video_id) as leituras,
+         count(h.video_id) filter (where l.video_id is null) as leituras_sem_soma,
+         count(distinct (h.video_id, (h.hour_slot at time zone 'America/Sao_Paulo')::date))
+           filter (where h.video_id is not null and l.video_id is null) as pares_sem_soma
+    from meses m
+    left join public.competitor_video_hourly h
+      on h.hour_slot >= (m.mes::timestamp at time zone 'America/Sao_Paulo')
+     and h.hour_slot < ((m.mes + interval '1 month') at time zone 'America/Sao_Paulo')
+    left join public.competitor_hour_fold_log l
+      on l.video_id = h.video_id and l.day = (h.hour_slot at time zone 'America/Sao_Paulo')::date
+   group by m.mes
+)
+select case when leituras = 0 then 'nao_conferido'
+            when leituras_sem_soma = 0 then 'ok'
+            when mes = date '2026-12-01' and now() < timestamptz '2027-01-03 04:00-03' then 'aguardando'
+            else 'falhou' end as situacao,
+       mes, leituras, leituras_sem_soma, pares_sem_soma
+  from c order by mes
+```
+
+### S2. Conservação: o mapa contra o bruto
+
+Casas + longo + negativo = soma das diferenças do bruto, por canal e formato. Precisa do mês e do seguinte no banco (a leitura que fecha o último dia está no mês seguinte).
+
+Se falhar, olhar a coluna `lado`:
+
+- `bruto_maior` (leitura atrasada ou defeito de regra): somar o mês de novo pela seção 14, só se a S3 estiver `ok`.
+- `mapa_maior` (inclui linha só no mapa): **não somar de novo**; falta dado original, como o de um vídeo apagado. O dono decide e, com a decisão anotada, o mês pode ser descartado.
+
+```sql
+with p as (select date '2026-10-01' as mes),
+r as (
+  select h.video_id, h.taken_at, (h.hour_slot at time zone 'America/Sao_Paulo')::date as d,
+         lead(h.views) over w - h.views as dv, lead(h.likes) over w - h.likes as dl, lead(h.comments) over w - h.comments as dc
+    from public.competitor_video_hourly h window w as (partition by h.video_id order by h.taken_at)
+), bruto as (
+  select v.competitor_channel_id as canal, case when (l.fases & 4) <> 0 then 'short' else 'longo' end as formato,
+         coalesce(sum(r.dv), 0) as v, coalesce(sum(r.dl), 0) as l, coalesce(sum(r.dc), 0) as c
+    from p
+    join r on date_trunc('month', r.d)::date = p.mes
+    join public.competitor_hour_fold_log l on l.video_id = r.video_id and l.day = r.d and (l.fases & 16) = 0
+    join public.competitor_videos v on v.id = r.video_id
+   where r.dv is not null
+     and r.taken_at >= greatest(v.published_at, v.live_actual_start_at)
+     and r.taken_at <= greatest(v.published_at, v.live_actual_start_at) + interval '14 days'
+   group by 1, 2
+), mapa as (
+  select m.competitor_channel_id as canal, m.format as formato,
+         sum((select sum(x) from unnest(m.views_sum) x) + m.long_views + m.neg_views_sum) as v,
+         sum((select sum(x) from unnest(m.likes_sum) x) + m.long_likes + m.neg_likes_sum) as l,
+         sum((select sum(x) from unnest(m.comments_sum) x) + m.long_comments + m.neg_comments_sum) as c
+    from p join public.competitor_channel_hour_map m on m.month = p.mes group by 1, 2
+), lido as (
+  select count(*) filter (where h.hour_slot < ((p.mes + interval '1 month') at time zone 'America/Sao_Paulo')) > 0
+     and count(*) filter (where h.hour_slot >= ((p.mes + interval '1 month') at time zone 'America/Sao_Paulo')) > 0 as inteiro
+    from p join public.competitor_video_hourly h
+      on h.hour_slot >= (p.mes::timestamp at time zone 'America/Sao_Paulo')
+     and h.hour_slot < ((p.mes + interval '2 months') at time zone 'America/Sao_Paulo')
+), dif as (
+  select formato, canal,
+         case when coalesce(m.v,0) > coalesce(b.v,0) or coalesce(m.l,0) > coalesce(b.l,0) or coalesce(m.c,0) > coalesce(b.c,0)
+                or b.v is null then 'mapa_maior' else 'bruto_maior' end as lado,
+         b.v as bruto_v, m.v as mapa_v, b.l as bruto_l, m.l as mapa_l, b.c as bruto_c, m.c as mapa_c
+    from bruto b full join mapa m using (canal, formato)
+   where (coalesce(b.v,0), coalesce(b.l,0), coalesce(b.c,0)) is distinct from (coalesce(m.v,0), coalesce(m.l,0), coalesce(m.c,0))
+)
+select 'falhou' as situacao, formato, canal, lado, bruto_v, mapa_v, bruto_l, mapa_l, bruto_c, mapa_c
+  from dif where (select inteiro from lido)
+union all
+select case when (select inteiro from lido) and exists (select 1 from bruto) then 'ok' else 'nao_conferido' end,
+       null, null, null, null, null, null, null, null, null
+ where not (select inteiro from lido) or not exists (select 1 from dif)
+```
+
+### S3. Mapa contra registro
+
+Intervalos do mapa = intervalos do registro, por canal e formato. Se falhar (qualquer linha): **abortar**, não somar de novo, mesmo que a S2 dê o bruto maior (única exceção na seção 14). A S3 prova que mapa e registro batem, não que o bruto está inteiro: leitura apagada de um vídeo vivo só a S2 acusa.
+
+```sql
+with p as (select date '2026-10-01' as mes),
+reg as (
+  select v.competitor_channel_id as canal, case when (l.fases & 4) <> 0 then 'short' else 'longo' end as formato,
+         sum(l.intervals_clean + l.intervals_long) as n
+    from p
+    join public.competitor_hour_fold_log l on date_trunc('month', l.day)::date = p.mes
+    join public.competitor_videos v on v.id = l.video_id
+   group by 1, 2
+), mapa as (
+  select m.competitor_channel_id as canal, m.format as formato,
+         sum((select sum(x) from unnest(m.n_intervals) x) + m.long_intervals) as n
+    from p join public.competitor_channel_hour_map m on m.month = p.mes group by 1, 2
+), dif as (
+  select formato, canal, r.n as registro_n, m.n as mapa_n
+    from reg r full join mapa m using (canal, formato)
+   where coalesce(r.n, 0) is distinct from coalesce(m.n, 0)
+)
+select 'falhou' as situacao, formato, canal, registro_n, mapa_n from dif
+union all
+select case when exists (select 1 from reg) then 'ok' else 'nao_conferido' end, null, null, null, null
+ where not exists (select 1 from dif)
+```
+
+### S4. Dias de vídeo completos (valores medidos no bruto em 31/12)
+
+Esperado (views / curtidas / comentários): outubro **402 / 302 / 125**, novembro **1.730 / 1.220 / 482**, iguais. Dezembro é piso (2.245 / 1.383 / 565 até o dia 30; o dia 31 soma mais). Se falhar em outubro ou novembro: parar, não retirar. Em dezembro, abaixo do piso com a S1 ainda `aguardando` é só falta de soma.
+
+```sql
+with esperado(mes, v, l, c) as (values (date '2026-10-01', 402, 302, 125), (date '2026-11-01', 1730, 1220, 482), (date '2026-12-01', 2245, 1383, 565)),
+medido as (
+  select month as mes, sum(video_days_views) as v, sum(video_days_likes) as l, sum(video_days_comments) as c,
+         sum(long_intervals) as longos from public.competitor_channel_hour_map group by 1
+)
+select case when m.mes is null then 'nao_conferido'
+            when e.mes < date '2026-12-01' and (m.v, m.l, m.c) = (e.v, e.l, e.c) then 'ok'
+            when e.mes = date '2026-12-01' and m.v >= e.v and m.l >= e.l and m.c >= e.c then 'ok'
+            else 'falhou' end as situacao,
+       e.mes, m.v, e.v as esperado_v, m.l, e.l as esperado_l, m.c, e.c as esperado_c, m.longos
+  from esperado e left join medido m using (mes) order by e.mes
+```
+
+A conservação não pega casa trocada: antes de retirar outubro, comparar em produção as casas de um canal com o SQL do teste de integração do portão (tarefa T4b do plano, `soma-da-hora-portao.test.ts`). Enquanto essa comparação não for feita, as casas estão **não conferidas**.
+
+### S5. Curtida e comentário ocultos (antes de descartar cada mês)
+
+Esperado: `ok` (0 e 0). O mapa conta o nulo como 0 medido (`n_intervals` é um só para os três contadores). Se falhar: não descartar o mês até o mapa ter `null_likes_n` e `null_comments_n`. A mesma condição vale antes da tela do mapa.
+
+```sql
+with p as (select date '2026-10-01' as mes)
+select case when count(h.video_id) = 0 then 'nao_conferido'
+            when count(*) filter (where h.likes is null or h.comments is null) = 0 then 'ok'
+            else 'falhou' end as situacao,
+       count(h.video_id) as leituras,
+       count(h.video_id) filter (where h.likes is null) as curtidas_nulas,
+       count(h.video_id) filter (where h.comments is null) as comentarios_nulos
+  from p left join public.competitor_video_hourly h
+    on h.hour_slot >= (p.mes::timestamp at time zone 'America/Sao_Paulo')
+   and h.hour_slot < ((p.mes + interval '1 month') at time zone 'America/Sao_Paulo')
+```
+
+### Antes de retirar um mês
+
+1. Ensaio de restauração de `competitor_video_hourly` (o portão responde `restauracao_vencida` sem ele, mesmo com a soma pronta). O comando está em construção (`docs/superpowers/plans/2026-12-30-ensaiar-restauracao.md`): `npx tsx scripts/obs-arquivo.ts ensaiar-restauracao --classe horaria --mes 2026-10 --por <seu e-mail>`.
+2. S1, S2, S3, S4 e S5 `ok`, casas comparadas e o resultado anotado (na S2, `ok` ou a decisão anotada do dono).
+3. Retirar outubro, depois novembro; descartar 7 dias depois. Dezembro: a partir de 01/03, com as mesmas conferências.
+
+Meta: outubro a dezembro somados até 15/02/2027. Sem a soma, decidir nesse dia a dispensa por mês (plano B, `.superpowers/sdd/onda-2312/L107-soma-da-hora.md`).
+
+### Quando a tarefa acusa
+
+- A agenda fica vermelha sem sucesso há mais de 36 h. **Desligada aparece `desligada`, nunca atrasada:** quem acusa é o portão (`dia_nao_somado`) e a S1.
+- `par_recusado` com `feitas = 0` em dois disparos = defeito de regra ou de contrato; não aumentar as idas. O Sentry traz quantos pares e o primeiro (vídeo, dia), **não o código do erro do banco**: reproduzir esse par num teste.
+- `congelados` maior que 0: descongelar (`archive_frozen_at = null`, contagens do arquivo nulas), somar e congelar de novo. Já retirado (`archive_dropped_at`): só a dispensa por mês. Escrita em produção: do dono.
+
+## 14. Soma da hora: voltar atrás
+
+- **Desligar:** `OBS_AGENDA_TASKS_OFF=soma_do_mapa` no Vercel (dono; pede redeploy). Nada é apagado, e o bruto não sai por idade: a volta soma o atraso.
+- **Mês retirado não se refaz** (só a partir do NAS, sem leitor hoje). Nunca apagar registro ou mapa dele.
+- A coluna `fases` e as funções podem ficar; não atrapalham o código antigo.
+
+**Soma errada:** reverter o código e, por migration nova (subir `rule_version` se a regra mudar), somar **o mês inteiro** de novo, nesta ordem:
+
+1. Desligar a tarefa e esperar 5 minutos.
+2. Numa transação: `pg_advisory_xact_lock(hashtext('competitor_hour_fold'))`.
+3. Abortar se qualquer uma valer: a consulta abaixo não der `ok` (sem o mês seguinte o mapa sairia incompleto em verde); a S2 mostrar `mapa_maior` (não apagar nem refazer: o dono decide, e não descartar o mês antes disso); a S3 der `falhou`, mesmo com o bruto maior; qualquer das duas der `nao_conferido` ou erro.
+4. Apagar mapa e registro do mês inteiro **juntos**.
+5. Religar.
+
+Única exceção ao passo 3 (S2 `mapa_maior` ou S3): defeito de regra reproduzido em teste **e** o dono confirma por escrito que nenhum vídeo do mês foi apagado; aí o roteiro pode apagar e somar de novo.
+
+```sql
+with p as (select date '2026-10-01' as mes)
+select case when count(*) = 2 then 'ok' else 'falhou' end as situacao, count(*) as particoes_anexadas
+  from p
+  join pg_catalog.pg_inherits i on i.inhparent = 'public.competitor_video_hourly'::regclass
+  join pg_catalog.pg_class c on c.oid = i.inhrelid
+ where c.relname in ('competitor_video_hourly_' || to_char(p.mes, 'YYYYMM'),
+                     'competitor_video_hourly_' || to_char(p.mes + interval '1 month', 'YYYYMM'))
+```

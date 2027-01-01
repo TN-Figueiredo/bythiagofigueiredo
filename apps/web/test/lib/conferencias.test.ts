@@ -1,8 +1,10 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { DIMENSOES_LIGADO_EM } from '@/lib/youtube/coleta/e11-config'
 import {
-  ADIADAS, CONFERENCIAS, REABERTAS, REABERTAS_EM, DIAS_ATE_O_VERMELHO, E10_DEPLOY, E11_DEPLOY, E5A_DEPLOY, E5A_RI_DEPLOY, E5A_COMENTARIOS_DEPLOY, E5A_COMENTARIOS_COLETA_LIGADA, E14_DEPLOY, E16_E15_DEPLOY, E17_D1_DEPLOY, E17_D1_NUCLEO_DEPLOY, E17_D2_ABERTURA, E17_D2_DEPLOY, E17_D2_PODA_DEPLOY, E18_DEPLOY, E1_E2_DEPLOY, E9_DEPLOY, E6_P2_DEPLOY, E6_P3_APLICADA, E8_COLETA_DEPLOY, conferenciasE10, conferenciasE11, conferenciasE17D1, conferenciasE17D1Nucleo, conferenciasE5A, conferenciasE5ARi, conferenciasE5AComentarios, conferenciasE14, conferenciasE16E15, conferenciasE17D2, conferenciasE17D2Abertura, conferenciasE17D2Poda, conferenciasC1, C1_DEPLOY, C1_PRIMEIRO_TOKEN, C1_CHATGPT_CONEXAO, conferenciasE18, conferenciasE1E2, conferenciasE9, conferenciasX3, X3_LIGADA, conferenciasE6P2, conferenciasE6P3, conferenciasE8Coleta, conferenciasEmFalha, conferenciasVencidas, diasDeAtraso, hojeSP, E6_P4_APLICADA, E18P2_APLICADA, E18P2_COBERTURA_DEPLOY, conferenciasE6P4, conferenciasE18P2, conferenciasE18P2Cobertura, type Conferencia,
+  ADIADAS, CONFERENCIAS, REABERTAS, REABERTAS_EM, DIAS_ATE_O_VERMELHO, E10_DEPLOY, E11_DEPLOY, E5A_DEPLOY, E5A_RI_DEPLOY, E5A_COMENTARIOS_DEPLOY, E5A_COMENTARIOS_COLETA_LIGADA, E14_DEPLOY, E16_E15_DEPLOY, E17_D1_DEPLOY, E17_D1_NUCLEO_DEPLOY, E17_D2_ABERTURA, E17_D2_DEPLOY, E17_D2_PODA_DEPLOY, E18_DEPLOY, E1_E2_DEPLOY, E9_DEPLOY, E6_P2_DEPLOY, E6_P3_APLICADA, E8_COLETA_DEPLOY, conferenciasE10, conferenciasE11, conferenciasE17D1, conferenciasE17D1Nucleo, conferenciasE5A, conferenciasE5ARi, conferenciasE5AComentarios, conferenciasE14, conferenciasE16E15, conferenciasE17D2, conferenciasE17D2Abertura, conferenciasE17D2Poda, conferenciasC1, C1_DEPLOY, C1_PRIMEIRO_TOKEN, C1_CHATGPT_CONEXAO, conferenciasE18, conferenciasE1E2, conferenciasE9, conferenciasX3, X3_LIGADA, conferenciasE6P2, conferenciasE6P3, conferenciasE8Coleta, conferenciasEmFalha, conferenciasVencidas, conferenciasSomaDaHora, diasDeAtraso, hojeSP, E6_P4_APLICADA, E18P2_APLICADA, E18P2_COBERTURA_DEPLOY, conferenciasE6P4, conferenciasE18P2, conferenciasE18P2Cobertura, type Conferencia,
 } from '@/lib/conferencias'
 import { CONTEXTO_IA_RULES } from '@/lib/youtube/observatorio/contexto-ia/regras'
 
@@ -1144,5 +1146,39 @@ describe('C1: conferências datadas do OAuth', () => {
     expect(conferenciasC1('x', null, null).map(x => x.id)).toEqual(['c1-deploy-invalido'])
     expect(conferenciasC1(null, 'x', null).map(x => x.id)).toEqual(['c1-primeiro-token-invalido'])
     expect(conferenciasC1(null, null, '2026-02-31').map(x => [x.id, x.data])).toEqual([['c1-chatgpt-invalido', '1970-01-01']])
+  })
+})
+
+// Soma da hora no mapa (E15 parte 2): D+1 e D+3 do envio, o prazo fixo e as consultas do runbook (seções 13 e 14).
+describe('conferências da soma da hora', () => {
+  const runbook = readFileSync(join(__dirname, '../../../../docs/ops/observatorio-arquivo-runbook.md'), 'utf8')
+  const consultas = [...runbook.slice(runbook.indexOf('## 13. ')).matchAll(/```sql\n([\s\S]*?)```/g)].map(m => m[1]!.trim())
+
+  it('sem o dia do envio não há D+1 nem D+3, e data malformada fica vermelha', () => {
+    expect(conferenciasSomaDaHora(null)).toEqual([])
+    expect(conferenciasEmFalha(dia(0), conferenciasSomaDaHora('ontem')).map(x => x.id)).toEqual(['soma-hora-deploy-invalido'])
+  })
+
+  it('D+1 e D+3 contam do envio e mandam tratar dado ausente como não conferido', () => {
+    const l = conferenciasSomaDaHora(dia(0))
+    expect(l.map(x => [x.id, x.data, x.feitaEm])).toEqual([['soma-hora-d1', dia(1), null], ['soma-hora-d3', dia(3), null]])
+    for (const x of l) for (const t of ['seção 13', 'falhou', 'nao_conferido', 'erro de leitura']) expect(x.onde).toContain(t)
+  })
+
+  it('o prazo está na lista publicada mesmo sem o dia do envio, e fica vermelho se ninguém conferir', () => {
+    const prazo = CONFERENCIAS.filter(x => x.id === 'soma-hora-prazo')
+    expect(prazo).toHaveLength(1)
+    expect(conferenciasVencidas('2027-02-15', prazo)).toEqual([])
+    expect(conferenciasEmFalha('2027-02-23', prazo)).toHaveLength(1)
+  })
+
+  it('cada consulta do runbook cabe no .conferir-prod.sh e devolve a situação', () => {
+    expect(consultas).toHaveLength(6)
+    for (const q of consultas) {
+      expect(q).toMatch(/^with\s/)
+      expect(q).not.toMatch(/;|--|\/\*/)
+      expect(q).toContain("'falhou'")
+      expect(q).toContain("'ok'")
+    }
   })
 })
