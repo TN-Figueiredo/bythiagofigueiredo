@@ -530,6 +530,14 @@ Regras: **mês com buraco nunca vira zero.** Valor que não foi medido vai como 
 6. Não tem troca salva pelo dono (`competitor_changes.bookmarked`): perder do online o "antes e depois" que ele salvou é perda de produto, não de espaço.
 7. O canal dele não está marcado como ausente.
 8. Não é alvo de tarefa de inteligência aberta (`youtube_intelligence_tasks.target_video_id`, pendente ou em execução): a leitura que ela produz é gravada em `competitor_readings`, que é tabela da classe.
+9. **(Soma da hora, 31/12/2026; a construir na M10b, antes de `OBS_ARQUIVO_IDADE_VIDEO=on`.)** Todo (vídeo, dia) dele com leitura horária no banco já foi somado no mapa. Vale também na simulação. Sem isso o gatilho `video_congelado` impede gravar o registro e o mês da hora trava em `dia_nao_somado`. Teste: vídeo elegível com um dia de hora não somado não congela; somado o dia, congela.
+```sql
+and not exists (select 1 from public.competitor_video_hourly h
+  where h.video_id = v.id and not exists (select 1 from public.competitor_hour_fold_log l
+    where l.video_id = h.video_id and l.day = (h.hour_slot at time zone 'America/Sao_Paulo')::date))
+```
+
+**Segunda condição, na retirada (M10b):** não retirar o registro (`competitor_hour_fold_log`) de um vídeo enquanto houver leitura horária dele no banco: o gatilho não deixa regravar e o mês trava.
 
 **Estágio 1: congelar** (`obs_archive_freeze_videos(p_site, p_channel, p_by, p_mode, p_dry_run default true)`).
 
