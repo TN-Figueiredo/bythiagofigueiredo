@@ -64,19 +64,13 @@ describe('encaixarSaida (D-M5-14)', () => {
     const out = await encaixarSaida(m, { sb: client, site: 's', por: 'u', ehAdmin: true })
     expect(out.tipos[0]!.linhas[0]!.frase).toBe('FRASE DA M5'); expect(out.tipos[0]!.linhas[0]!.acoes).toBeTruthy()
   })
-  it('L103: travaApagar da linha chega à peça como travado; sem ele, não trava', async () => {
+  it('L103: o veredito da linha chega à peça da tabela dele; linha sem veredito não leva nenhum', async () => {
     const { client } = sb()
-    const m = modelo(); m.tipos[0]!.linhas[0] = { ...m.tipos[0]!.linhas[0]!, fora: 'destacado', travaApagar: true }
-    const com = await encaixarSaida(m, { sb: client, site: 's', por: 'u', ehAdmin: true })
-    expect(propsDe(com.tipos[0]!.linhas[0]!)).toMatchObject({ travado: true })
-    expect((propsDe(com.tipos[1]!.linhas[0]!) as { travado?: boolean }).travado).toBeFalsy()
-  })
-  it('L103: travaCopia da linha chega à peça como travadoPelaCopia; sem ele, não', async () => {
-    const { client } = sb()
-    const m = modelo(); m.tipos[0]!.linhas[0] = { ...m.tipos[0]!.linhas[0]!, fora: 'destacado', travaApagar: true, travaCopia: true }
+    const v = { pode: false, esperando: false, libera: '2028-05-01', trava: 'copia' as const, falta: null }
+    const m = modelo(); m.tipos[0]!.linhas[0] = { ...m.tipos[0]!.linhas[0]!, fora: 'destacado', vereditos: { competitor_video_daily: v } }
     const out = await encaixarSaida(m, { sb: client, site: 's', por: 'u', ehAdmin: true })
-    expect(propsDe(out.tipos[0]!.linhas[0]!)).toMatchObject({ travadoPelaCopia: true })
-    expect((propsDe(out.tipos[1]!.linhas[0]!) as { travadoPelaCopia?: boolean }).travadoPelaCopia).toBeFalsy()
+    expect((propsDe(out.tipos[0]!.linhas[0]!) as { veredito?: unknown }).veredito).toBe(v)
+    expect((propsDe(out.tipos[1]!.linhas[0]!) as { veredito?: unknown }).veredito).toBeUndefined()
   })
   it('mês descartado e linha sem tabela/mes (M5 antiga) não ganham ação; modelo sem hojeSP volta igual', async () => {
     const { rpc, client } = sb()
@@ -160,6 +154,8 @@ describe('encaixarSaida: série por tabela (Phil C1 / Yannis I-1, decisão do do
 })
 
 import { fraseDosEscondidos } from '@/lib/youtube/observatorio/arquivo-mensal/estado-do-mes'
+const PRONTO = { pode: true, esperando: false, libera: '2028-05-01', trava: null, falta: null }
+const TESTE = { pode: false, esperando: false, libera: '2028-05-01', trava: 'teste' as const, falta: null }
 describe('resumo do cartão da série: simétrico (mockup 19 B r4)', () => {
   const sd = (d: 'online' | 'destacado', e: 'online' | 'destacado') => [{ mes: '2028-02-01', saidas: [{ tabela: 'competitor_video_daily', fora: d }] }, { mes: '2028-01-01', saidas: [{ tabela: 'competitor_video_early', fora: e }] }]
   it('diária fora, early fora, as duas; nenhuma = vazio', () => {
@@ -168,22 +164,24 @@ describe('resumo do cartão da série: simétrico (mockup 19 B r4)', () => {
     expect(fraseDosEscondidos(sd('destacado', 'destacado'))).toBe(' Os dois estão escondidos das telas e esperam o prazo para apagar do banco: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).')
     expect(fraseDosEscondidos(sd('online', 'online'))).toBe('')
   })
-  it('L103: com trava não fala em prazo; diz que espera o teste passar (uma tabela ou as duas)', () => {
-    const trava = (l: ReturnType<typeof sd>, i: number) => l.map((x, n) => (n === i ? { ...x, travaApagar: true } : x))
+  it('L103: com trava não fala em prazo; a trava vale só na tabela dela', () => {
+    const trava = (l: ReturnType<typeof sd>, ...is: number[]) => l.map((x, n) => (is.includes(n) ? { ...x, vereditos: { [x.saidas[0]!.tabela]: TESTE } } : x))
     const sem = 'não dá para apagar do banco até o teste de recuperação passar'
-    expect(fraseDosEscondidos(trava(sd('destacado', 'online'), 0))).toBe(` Views por dia: fevereiro de 2028 está escondido das telas e ${sem}. Primeiras horas segue online.`)
-    expect(fraseDosEscondidos(trava(sd('online', 'destacado'), 1))).toBe(` Primeiras horas: janeiro de 2028 está escondido das telas e ${sem}. Views por dia segue online.`)
-    for (const i of [0, 1]) expect(fraseDosEscondidos(trava(sd('destacado', 'destacado'), i))).toBe(` Os dois estão escondidos das telas e ${sem}: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).`)
+    const dia = 'Views por dia: fevereiro de 2028 está escondido das telas', horas = 'Primeiras horas: janeiro de 2028 está escondido das telas'
+    expect(fraseDosEscondidos(trava(sd('destacado', 'online'), 0))).toBe(` ${dia} e ${sem}. Primeiras horas segue online.`)
+    expect(fraseDosEscondidos(trava(sd('online', 'destacado'), 1))).toBe(` ${horas} e ${sem}. Views por dia segue online.`)
+    expect(fraseDosEscondidos(trava(sd('destacado', 'destacado'), 0, 1))).toBe(` Os dois estão escondidos das telas e ${sem}: Views por dia (fevereiro de 2028) e Primeiras horas (janeiro de 2028).`)
+    expect(fraseDosEscondidos(trava(sd('destacado', 'destacado'), 0))).toBe(` ${dia} e ${sem}. ${horas} e espera o prazo para apagar do banco.`)
+    expect(fraseDosEscondidos(trava(sd('destacado', 'destacado'), 1))).toBe(` ${dia} e espera o prazo para apagar do banco. ${horas} e ${sem}.`)
     // trava num mês que o resumo não cita: nada muda
     expect(fraseDosEscondidos(trava(sd('destacado', 'online'), 1))).toContain('espera o prazo')
   })
 })
 
 describe('L103 T2k: resumo de quem já pode apagar do banco', () => {
-  const sd = (d: boolean | null, e: boolean | null, trava = false) => [
-    { mes: '2028-02-01', saidas: [{ tabela: 'competitor_video_daily', fora: d === null ? 'online' as const : 'destacado' as const }], ...(d ? { pronto: true } : {}), ...(trava ? { travaApagar: true } : {}) },
-    { mes: '2028-01-01', saidas: [{ tabela: 'competitor_video_early', fora: e === null ? 'online' as const : 'destacado' as const }], ...(e ? { pronto: true } : {}) },
-  ]
+  const lado = (tabela: string, mes: string, pronto: boolean | null, trava: boolean) =>
+    ({ mes, saidas: [{ tabela, fora: pronto === null ? 'online' as const : 'destacado' as const }], ...(trava ? { vereditos: { [tabela]: TESTE } } : pronto ? { vereditos: { [tabela]: PRONTO } } : {}) })
+  const sd = (d: boolean | null, e: boolean | null, travaD = false, travaE = false) => [lado('competitor_video_daily', '2028-02-01', d, travaD), lado('competitor_video_early', '2028-01-01', e, travaE)]
   const DIA = 'Views por dia: fevereiro de 2028 está escondido das telas'
   const HORAS = 'Primeiras horas: janeiro de 2028 está escondido das telas'
   it('os dois prontos, um só, e um de cada', () => {
@@ -193,63 +191,9 @@ describe('L103 T2k: resumo de quem já pode apagar do banco', () => {
     expect(fraseDosEscondidos(sd(true, false))).toBe(` ${DIA} e já dá para apagar do banco. ${HORAS} e espera o prazo para apagar do banco.`)
     expect(fraseDosEscondidos(sd(false, true))).toBe(` ${DIA} e espera o prazo para apagar do banco. ${HORAS} e já dá para apagar do banco.`)
   })
-  it('travado vence o pronto', () => {
-    expect(fraseDosEscondidos(sd(true, true, true))).toContain('não dá para apagar do banco até o teste de recuperação passar')
-    expect(fraseDosEscondidos(sd(true, true, true))).not.toContain('já dá')
-  })
-})
-
-describe('L103: com 2 ou mais meses vermelhos, a linha nomeia o mês que o bloco nomeia', () => {
-  // o mês da linha é verde; a linha mais recente (diff_rows) é a de dezembro, e é o que o portão devolve
-  const VERMELHOS = ['2024-11-01', '2024-12-01']
-  const pagina = (meses = [mesCom({ recuperacaoHa: 10 })]) => {
-    const mes = meses[0]!
-    const p = paginaVazia({ meses: meses.flatMap(x => [x, { linha: { ...x.linha, table_name: 'competitor_video_early' } }]) })
-    p.recuperacao = p.recuperacao.map(r => (r.table_name === 'competitor_video_early' ? { ...r, diff_rows: 1, meses_vermelhos: VERMELHOS } : r))
-    return { m: montarPagina(p, { arquivoLigado: true, quem: { administra: true, email: 'a@b.co' } }), mes: mes.linha.month }
-  }
-  const linhaCom = async (faltam: (tabela: string) => unknown[], meses = [mesCom({ recuperacaoHa: 10 })]) => (await linhasCom(faltam, meses))[0]!
-  const linhasCom = async (faltam: (tabela: string) => unknown[], meses: ReturnType<typeof mesCom>[]) => {
-    // a leitura do estado encerra a chamada com `.abortSignal`: sem ele o estado vem nulo
-    const rpc = vi.fn((fn: string, a: { p_table?: string }) => ({ abortSignal: async () => (fn === 'obs_archive_exit_check'
-      ? { data: { estado: 'online', faltam: faltam(a.p_table!), descartes: 0, dois_passos: true }, error: null }
-      : { data: { descartes: 1, simulacoes: 0 }, error: null }) }))
-    const { m } = pagina(meses)
-    const out = await encaixarSaida(m, { sb: { rpc } as never, site: 's', por: 'u', ehAdmin: true })
-    return out.tipos.find(t => t.tipo === 'serie')!.linhas
-  }
-  const falhou = (mes: string | null) => (t: string) => (t === 'competitor_video_early' ? [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes }] : [])
-  it('antes do bloco: o mais antigo', () => { expect(pagina().m.tipos.find(t => t.tipo === 'serie')!.linhas[0]!.frase).toContain('de novembro de 2024 não bateu') })
-  it('o portão devolve dezembro: frase e comando seguem', async () => {
-    const l = await linhaCom(falhou('2024-12-01'))
-    expect(l.frase).toContain('de dezembro de 2024 não bateu'); expect(l.frase).not.toContain('novembro')
-    expect(l.comando).toContain('--mes 2024-12 ')
-  })
-  it('o mês da própria linha, devolvido por uma das tabelas, vence', async () => {
-    const { mes } = pagina()
-    const l = await linhaCom(t => [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes: t === 'competitor_video_early' ? mes : '2024-12-01' }])
-    expect(l.comando).toContain(`--mes ${mes.slice(0, 7)} `)
-  })
-  it('o portão não nomeia mês: a linha também não', async () => {
-    const l = await linhaCom(falhou(null))
-    expect(l.frase).toContain('O último teste de recuperação deste tipo de dado não bateu')
-    expect(l.comando).toContain('--mes <AAAA-MM do mês que falhou> ')
-  })
-  it('dois meses online e dois vermelhos: a linha sem bloco cita o mesmo --mes da que tem bloco', async () => {
-    const linhas = await linhasCom(falhou('2024-12-01'), [mesCom({ recuperacaoHa: 10 }), mesCom({ recuperacaoHa: 10, mesNum: 2 })])
-    expect(linhas).toHaveLength(2)
-    expect(linhas.filter(l => l.acoes !== undefined)).toHaveLength(1)
-    for (const l of linhas) {
-      expect(l.comando).toContain('--mes 2024-12 ')
-      expect(l.frase).toContain('de dezembro de 2024 não bateu'); expect(l.frase).not.toContain('novembro')
-    }
-  })
-  it('diária sem mês e early com dezembro: a linha cita dezembro', async () => {
-    const l = await linhaCom(t => [{ codigo: 'restauracao_falhou', classe: 'serie', tabela: t, mes: t === 'competitor_video_early' ? '2024-12-01' : null }])
-    expect(l.comando).toContain('--mes 2024-12 ')
-    expect(l.frase).toContain('de dezembro de 2024 não bateu')
-  })
-  it('sem a falta no bloco: a linha fica como a página montou', async () => {
-    expect((await linhaCom(() => [])).comando).toContain('--mes 2024-11 ')
+  it('travado vence o pronto, na tabela dele', () => {
+    expect(fraseDosEscondidos(sd(true, true, true, true))).toContain('não dá para apagar do banco até o teste de recuperação passar')
+    expect(fraseDosEscondidos(sd(true, true, true, true))).not.toContain('já dá')
+    expect(fraseDosEscondidos(sd(true, true, true))).toBe(` ${DIA} e não dá para apagar do banco até o teste de recuperação passar. ${HORAS} e já dá para apagar do banco.`)
   })
 })

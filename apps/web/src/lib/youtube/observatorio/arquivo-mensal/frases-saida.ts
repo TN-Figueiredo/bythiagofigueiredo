@@ -63,6 +63,7 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number; 
   if (!ctx.apagar) return frase
   return frase.replace('antes de esconder', 'antes de continuar').replace(/(nada foi) escondido/i, '$1 apagado')
     .replace('recusou esconder', 'recusou apagar')
+    .replace('O mês sai depois', 'Dá para apagar depois')
 }
 function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
   switch (f.codigo) {
@@ -72,7 +73,7 @@ function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: numbe
       : `Cópia sem verificação há ${n(f.horas)} horas: a casa não respondeu. Nada se perde: o mês só sai quando a casa voltar. Veja o que fazer no aviso do banco.`
     case 'b2_sem_atestacao':
       // conferido há menos de 7 dias e mesmo assim recusado: a conferência é de outro manifesto (`floor` no banco, por isso < 7)
-      if (f.motivo !== 'retirada' && n(f.dias_forja) !== null && n(f.dias_forja)! < 7) return 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'
+      if (f.motivo !== 'retirada' && (n(f.dias_forja) !== null ? n(f.dias_forja)! < 7 : n(f.dias_dono) !== null && n(f.dias_dono)! < 35)) return 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'
       if (f.motivo === 'retirada') return `A última conferência do B2 falhou${emData(typeof f.em === 'string' ? f.em : null)}: nada foi escondido. A forja confere de novo amanhã; se quiser adiantar, rode a conferência no seu Mac.`
       if (n(f.dias_forja) !== null) return `A forja não confere o B2 há ${n(f.dias_forja)} dias.`
       return n(f.dias_dono) !== null ? `Falta conferir o B2 (última conferência há ${n(f.dias_dono)} dias).` : 'Falta conferir o B2.'
@@ -103,13 +104,28 @@ function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: numbe
 /** `sem_direito` não é o que falta ao mês: o bloco já diz quem pode (e quem não administra não tem os botões). */
 export const faltasDeApagar = (faltam: Falta[]): Falta[] => faltam.filter(f => f.codigo !== 'sem_direito')
 
-/** L103: o único lugar que decide se o banco deixa apagar um mês já escondido, para a linha, o resumo e o botão. Nulo = não lista nada faltando.
- *  Leitura que não veio (nula ou com erro) nunca é "pronto". */
-export function faltaParaApagar(e: { estado: string; faltam: Falta[] } | null | undefined, mes: string): string | null {
+export const FRASE_SEM_PROTECAO = `A proteção contra remoção durante a saída não está instalada: nada foi apagado. É defeito de instalação; ${AVISE}.`
+
+export type RespostaParaApagar = Pick<EstadoDoMes, 'estado' | 'faltam' | 'particao_ausente' | 'protecao_faltam'>
+/** O que o banco lista faltar para apagar um mês já escondido. Nulo = não lista nada faltando. Leitura que não veio (nula ou com erro) nunca é "pronto". */
+export function faltaParaApagar(e: RespostaParaApagar | null | undefined, mes: string): string | null {
   if (e?.estado !== 'destacado') return FRASE_NAO_LEU_O_MES
+  if (e.particao_ausente) return TEXTO_PARTICAO_AUSENTE
+  if (e.protecao_faltam?.length) return FRASE_SEM_PROTECAO
   const faltam = faltasDeApagar(e.faltam)
   if (faltam.length === 0) return null
   return [...new Set(faltam.map(f => fraseDaFalta(f, { mes, janelaMeses: 6, apagar: true })))].join(' ')
+}
+
+/** L103: o que a página sabe, fora da resposta do banco, que impede apagar (a cópia a refazer, o teste de recuperação, a cópia sem conferência). */
+export type Trava = 'refazer' | 'teste' | 'copia'
+export interface Veredito { pode: boolean; esperando: boolean; /** 'AAAA-MM-DD' (dia de SP) a partir do qual dá para apagar */ libera: string | null; trava: Trava | null; falta: string | null }
+/** L103: o único lugar que decide se uma tabela escondida já pode ser apagada, para a linha, o resumo e o botão.
+ *  `banco` indefinido = a página ainda não perguntou; nulo = perguntou e a leitura não veio. Sem data, espera. */
+export function vereditoDeApagar(banco: RespostaParaApagar | null | undefined, mes: string, hojeSP: string, o: { trava: Trava | null; libera: string | null }): Veredito {
+  const esperando = o.libera === null || hojeSP < o.libera
+  const falta = banco === undefined ? null : faltaParaApagar(banco, mes)
+  return { pode: !esperando && o.trava === null && falta === null, esperando, libera: o.libera, trava: o.trava, falta }
 }
 
 /** Plural certo (mockup 19 B r4): "1 canal", "1 registro". */
@@ -160,7 +176,7 @@ export function fraseDoRetorno(op: Operacao, r: RespostaSaida, ctx: Ctx): Frase 
     if (op === 'liberar' && r.faltam.some(f => f.codigo === 'b2_sem_atestacao' || f.codigo === 'nas_sem_atestacao'))
       return { tom: 'aviso', texto: 'A cópia não pôde ser confirmada agora (o B2 não respondeu à conferência). Nada foi apagado do banco e o mês continua podendo voltar às telas.' }
     const primeira = r.faltam[0]
-    return { tom: 'aviso', texto: primeira ? fraseDaFalta(primeira, { mes: ctx.mes, janelaMeses: 6 }) : `O banco recusou; nada mudou. ${maiuscula(AVISE)}.` }
+    return { tom: 'aviso', texto: primeira ? fraseDaFalta(primeira, { mes: ctx.mes, janelaMeses: 6, apagar: op === 'liberar' }) : `O banco recusou; nada mudou. ${maiuscula(AVISE)}.` }
   }
   if (r.tipo === 'simulado') return { tom: 'ok', texto: fraseDaSimulacao(r, ctx.mes, ctx.nomeDoDado) }
   if (op === 'trazer') {

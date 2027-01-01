@@ -143,6 +143,7 @@ describe('M6a T12 r1 (Yannis I-3): data ausente não derruba a peça', () => {
 })
 
 describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
+  const travadoPor = (trava: 'teste' | 'copia') => ({ pode: false, esperando: false, libera: '2028-05-10', trava, falta: null })
   const props = { tabela: 'competitor_video_early', mes: '2028-01-01', hojeSP: '2028-05-03', pctDoBanco: 4, ehAdmin: true as boolean, nome: 'Primeiras horas' }
   const DEST = { estado: 'destacado' as const, faltam: [], descartes: 1, dois_passos: true, destacado_em: '2028-05-03T15:00:00Z', liberar_a_partir: '2028-05-10' }
   const efeitoDe = (b: HTMLElement): string => document.getElementById(b.getAttribute('aria-describedby')!)!.textContent ?? ''
@@ -169,7 +170,7 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
   })
   it.each([true, false])('L103: espera cumprida, travado=%s decide o "Apagar do banco"; "Mostrar de novo" segue ligado', (travado) => {
     const a = acoes()
-    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={DEST} travado={travado} acoes={a} />)
+    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={DEST} veredito={travado ? travadoPor('teste') : undefined} acoes={a} />)
     const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
     const passo = screen.getByText(/Passo 2 de 2:/).parentElement!.textContent
     expect(apagar.getAttribute('aria-disabled')).toBe(travado ? 'true' : null)
@@ -182,7 +183,7 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     expect(screen.getByRole('img', { name: /Apagado do banco/ }).querySelector('[data-forma="triangulo"]') !== null).toBe(travado)
   })
   it('L103 T2l: travado pela cópia diz que espera a conferência, não o teste', () => {
-    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={DEST} travado travadoPelaCopia acoes={acoes()} />)
+    render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={DEST} veredito={travadoPor('copia')} acoes={acoes()} />)
     const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
     expect(apagar.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('apagar do banco, quando a cópia for conferida.')
@@ -192,7 +193,7 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     render(<PecaTirarMes {...props} hojeSP="2028-05-12" estado={{ ...DEST, faltam: [{ codigo: 'expurgo_pendente' }, { codigo: 'restauracao_vencida' }] }} acoes={acoes()} />)
     const apagar = screen.getByRole('button', { name: 'Apagar do banco' })
     expect(apagar.getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getByText('Há vídeo apagado deste mês esperando sair do arquivo. O mês sai depois disso.')).toBeTruthy()
+    expect(screen.getByText('Há vídeo apagado deste mês esperando sair do arquivo. Dá para apagar depois disso.')).toBeTruthy()
     expect(screen.getByText(/Refaça o teste antes de continuar\./)).toBeTruthy()
     expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('apagar do banco, quando o que está acima for resolvido.')
     expect(efeitoDe(apagar)).toContain('Disponível quando o que está acima for resolvido.')
@@ -210,7 +211,7 @@ describe('M6a T12 layout r4 (mockup 19 B aprovado em 28/10)', () => {
     expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toContain('já disponível')
   })
   it('L103: travado dentro da espera mantém a data no passo e no efeito', () => {
-    render(<PecaTirarMes {...props} estado={DEST} travado acoes={acoes()} />)
+    render(<PecaTirarMes {...props} estado={DEST} veredito={travadoPor('teste')} acoes={acoes()} />)
     const frase = /quando o teste de recuperação passar e a partir de \d{2}\/\d{2}\/\d{4}\./
     expect(screen.getByText(/Passo 2 de 2:/).parentElement!.textContent).toMatch(frase)
     expect(efeitoDe(screen.getByRole('button', { name: 'Apagar do banco' }))).toMatch(frase)

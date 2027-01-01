@@ -264,19 +264,24 @@ describe('L103 T2l: as duas tabelas escondidas', () => {
     return montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, table_name: 'competitor_video_daily', ...daily } }, { linha: { ...m.linha, table_name: 'competitor_video_early', ...early } }] }), { arquivoLigado: true }).tipos[0]!
   }
   const semB2 = { b2_forja_ok_at: null, b2_dono_ok_at: null }
-  it.each([['diária', semB2, {}], ['primeiras horas', {}, semB2]] as const)('a conferência do B2 de uma não vale pela outra (sem a da %s)', (_, d, e) => {
+  it.each([['Views por dia', 'Primeiras horas', semB2, {}], ['Primeiras horas', 'Views por dia', {}, semB2]] as const)('a conferência do B2 de uma não vale pela outra (sem a de %s)', (travada, livre, d, e) => {
     const t = duas(d, e), l = t.linhas[0]!
     expect(l).toMatchObject({ travaApagar: true, travaCopia: true })
-    expect(l.frase).toContain('Nenhuma conferência do B2 vale agora.')
-    expect(l.pronto).toBeUndefined(); expect(t.resumo).not.toContain('já dá')
+    expect(l.frase.startsWith(`${livre}: Já dá para apagar do banco. ${travada}: Nenhuma conferência do B2 vale agora.`)).toBe(true)
+    expect(l.pronto).toBeUndefined()
+    expect(t.resumo).toMatch(new RegExp(`${livre}: \\S+ de \\d{4} está escondido das telas e já dá`))
+    expect(t.resumo).toMatch(new RegExp(`${travada}: \\S+ de \\d{4} está escondido das telas e não dá para apagar do banco até a cópia ser conferida`))
   })
   it('retirada numa só também trava', () => {
     expect(duas({}, { b2_withdrawn_at: h(1) }).linhas[0]!.travaCopia).toBe(true)
   })
-  it.each([['diária', 0, 20], ['primeiras horas', 20, 0]] as const)('datas diferentes (a mais nova é a %s): não diz "já dá" antes da hora', (_, haD, haE) => {
+  it.each([['Views por dia', 'Primeiras horas', 20, 0], ['Primeiras horas', 'Views por dia', 0, 20]] as const)('I2: datas diferentes (a antiga é %s): uma já dá, a outra diz o dia', (antiga, nova, haD, haE) => {
     const t = duas({ detached_at: h(haD * 24) }, { detached_at: h(haE * 24) }), l = t.linhas[0]!
-    expect(l.pronto).toBeUndefined(); expect(l.frase).toContain('Saiu das telas em')
-    expect(t.resumo).toContain('esperam o prazo para apagar do banco'); expect(t.resumo).not.toContain('já dá')
+    expect(l.frase).toBe(`${antiga}: Já dá para apagar do banco. ${nova}: Só dá para apagar do banco a partir de 10/05/2028. Mostrar de novo continua disponível.`)
+    expect(l.pronto).toBeUndefined(); expect(l.gravidade).toBe('ambar')
+    expect(t.resumo).not.toContain('Os dois')
+    expect(t.resumo).toMatch(new RegExp(`${antiga}: \\S+ de \\d{4} está escondido das telas e já dá`))
+    expect(t.resumo).toMatch(new RegExp(`${nova}: \\S+ de \\d{4} está escondido das telas e espera o prazo`))
   })
   it('datas diferentes com a cópia da mais antiga velha: o botão dela já estaria ligado, então trava', () => {
     expect(duas({ detached_at: h(240), ...semB2 }, { detached_at: h(1) }).linhas[0]!).toMatchObject({ travaApagar: true, travaCopia: true })
@@ -324,7 +329,7 @@ describe('L103 T2l: "já dá" só quando o banco não lista nada faltando', () =
   type Banco = NonNullable<Parameters<typeof montarPagina>[1]['banco']>
   const LIMPO = { estado: 'destacado' as const, faltam: [] }
   const FALTA = { estado: 'destacado' as const, faltam: [{ codigo: 'dia_nao_somado' }] }
-  const FRASE = 'Ainda há dia de leitura de hora em hora sem a soma do dia. O mês sai depois da soma.'
+  const FRASE = 'Ainda há dia de leitura de hora em hora sem a soma do dia. Dá para apagar depois da soma.'
   const NAO_CONFERIU = 'Não foi possível conferir se já dá para apagar do banco. Recarregue a página; nada mudou.'
   const serie = (ha: number, early: object = { detached_at: null }) => {
     const m = mesCom({ destacadoHa: ha, recuperacaoHa: 10, nasHorasAtras: 3 })
@@ -386,7 +391,7 @@ describe('L103 T2l: "já dá" só quando o banco não lista nada faltando', () =
     expect(t.resumo).toContain('não dá para apagar do banco: a cópia precisa ser refeita')
     expect(t.resumo).not.toMatch(/espera|já dá/)
   })
-  it.each([[0, 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'], [6, 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'], [9, 'A forja não confere o B2 há 9 dias.']] as const)('B2 recusado com a forja há %i dias', (dias_forja, frase) => {
+  it.each([[0, 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'], [6, 'A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.'], [7, 'A forja não confere o B2 há 7 dias.'], [9, 'A forja não confere o B2 há 9 dias.']] as const)('B2 recusado com a forja há %i dias', (dias_forja, frase) => {
     const t = monta(uma(10), () => ({ estado: 'destacado', faltam: [{ codigo: 'b2_sem_atestacao', motivo: 'prazo', dias_forja, dias_dono: null }] }))
     expect(t.linhas[0]!.frase).toContain(frase)
   })
@@ -403,6 +408,35 @@ describe('L103 T2l: "já dá" só quando o banco não lista nada faltando', () =
     const out = await encaixarSaida(montarPagina(p, { arquivoLigado: true }), { sb: { rpc } as never, site: 's', por: 'u', ehAdmin: true, remontar: banco => montarPagina(p, { arquivoLigado: true, banco }) })
     const t = out.tipos[0]!
     expect(t.linhas[0]!.frase).toContain(esperado); expect(t.linhas[0]!.acoes).toBeTruthy(); expect(t.resumo).not.toMatch(/(\be|:) [Jj]á dá/)
+  })
+})
+
+describe('L103 T2l: fronteiras do prazo e da cópia (dia de São Paulo, como o banco)', () => {
+  const um = (detached: string | null, o: Parameters<typeof mesCom>[0] = {}) => {
+    const m = mesCom({ destacadoHa: 7, recuperacaoHa: 10, nasHorasAtras: 3, ...o })
+    return montarPagina(paginaVazia({ meses: [{ ...m, linha: { ...m.linha, ...(detached ? { detached_at: detached } : {}) } }] }), { arquivoLigado: true, banco: () => ({ estado: 'destacado', faltam: [] }) }).tipos[0]!
+  }
+  // hoje do banco: 03/05/2028 12:00 (SP); espera de 7 dias
+  it.each([
+    ['I1: 6 dias e 20 horas atrás (26/04 16:00)', new Date(AGORA - 164 * 3_600_000).toISOString()],
+    ['último minuto da véspera (26/04 23:59)', '2028-04-27T02:59:00Z'],
+  ])('%s: já é o dia', (_, det) => {
+    const t = um(det)
+    expect(t.linhas[0]!.pronto).toBe(true)
+    expect(t.resumo).toContain('já dá para apagar do banco'); expect(t.resumo).not.toContain('espera o prazo')
+  })
+  it.each([
+    ['27/04 00:00', '2028-04-27T03:00:00Z'], ['27/04 00:30', '2028-04-27T03:30:00Z'],
+  ])('escondido em %s: libera só amanhã', (_, det) => {
+    const t = um(det), l = t.linhas[0]!
+    expect(l.pronto).toBeUndefined(); expect(l.frase).toContain('A partir de 04/05/2028')
+    expect(t.resumo).toContain('espera o prazo para apagar do banco'); expect(t.resumo).not.toContain('já dá')
+  })
+  it.each([[6, true], [7, true], [8, false]] as const)('B2 da forja há %i dias: pronto = %s', (dias, pronto) => {
+    const t = um(null, { destacadoHa: 10, b2Forja: dias })
+    expect(t.linhas[0]!.pronto === true).toBe(pronto)
+    expect(t.linhas[0]!.travaCopia === true).toBe(!pronto)
+    expect(t.resumo.includes('já dá')).toBe(pronto)
   })
 })
 

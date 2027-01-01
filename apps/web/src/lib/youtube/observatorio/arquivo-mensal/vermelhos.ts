@@ -1,7 +1,7 @@
 /** Manutenção M5, Tarefa 7 (Phil I1): a tabela prefixo do vermelho do pulso -> frase e forma. Frases em linguagem do dono; as sem equivalente no mockup
  *  (arq-dados.js não desenhou os prefixos do pulso) ficam marcadas "revisão Logan" e entram na Tarefa 15. Prefixo desconhecido -> linha genérica, nunca engolido. */
 /** `tipo`: de que a linha fala. `mes` já está na linha do mês (não soma de novo no topo), `canal` é o bloco Canais removidos, `outro` é só desta lista. `n`: a contagem do canal. `ancora`: para onde o "ver" leva. */
-import { NOME_DA_TABELA as NOME_DO_DADO } from './estado-do-mes'
+import { NOME_DO_DADO } from './estado-do-mes'
 import { nomeDoMes } from './frases-saida'
 
 export interface LinhaDeProblema { prefixo: string | null; frase: string; forma: 'octogono' | 'triangulo'; bruto: string; tipo?: 'mes' | 'canal' | 'outro'; n?: number; ancora?: string }

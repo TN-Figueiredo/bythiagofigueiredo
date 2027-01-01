@@ -179,3 +179,16 @@ describe('M6a T12 layout r4: vocabulário dos botões nas frases', () => {
     expect(fraseDaSimulacao({ tipo: 'simulado', linhas: 1, bytes: null, canais: 1, fracao: 0.01, canalSemUnidade: false }, MES, 'Primeiras horas')).toBe('Se você apagasse outubro de 2027 de “Primeiras horas” do banco agora: 1 canal, 1 registro, 1% do que “Primeiras horas” ocupa. Contado agora: tudo bate.')
   })
 })
+
+describe('L103 T2l: recusa do B2 só com a sua conferência, e recusa no clique de apagar', () => {
+  const b2 = (dias_dono: number) => fraseDaFalta({ codigo: 'b2_sem_atestacao', motivo: 'prazo', dias_forja: null, dias_dono }, { mes: '2028-01-01', janelaMeses: 6 })
+  it('a sua, dentro de 35 dias e recusada, é de outra versão da cópia; com 35 ou mais, falta conferir', () => {
+    expect(b2(3)).toBe('A conferência do B2 é de uma versão anterior da cópia. Rode a conferência no seu Mac.')
+    expect(b2(34)).toContain('versão anterior')
+    expect(b2(35)).toBe('Falta conferir o B2 (última conferência há 35 dias).')
+  })
+  it.each([['liberar', 'antes de continuar'], ['tirar', 'antes de esconder']] as const)('recusa ao %s', (op, trecho) => {
+    const r = fraseDoRetorno(op, { tipo: 'recusado', codigo: null, faltam: [{ codigo: 'restauracao_vencida' }] } as never, { mes: '2028-01-01', doisPassos: true })
+    expect(r.texto).toContain(trecho)
+  })
+})
