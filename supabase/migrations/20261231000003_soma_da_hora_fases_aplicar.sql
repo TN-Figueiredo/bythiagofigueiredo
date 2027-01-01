@@ -4,7 +4,7 @@
 -- uma vez no mapa: só soma o par que o registro aceitou nesta transação. Idempotente.
 -- =============================================================================
 
-set local lock_timeout = '5s';
+set lock_timeout = '5s';
 
 -- Como o par foi somado: 1 = lançamento, 2 = depois, 4 = somado como short, 8 = fora por idade, 16 = fora por falta de data ou formato.
 alter table public.competitor_hour_fold_log add column if not exists fases smallint not null default 0;
@@ -85,7 +85,7 @@ begin
     raise exception 'lote_invalido';
   end if;
 
-  -- mesma ordem de travas da remoção de canal (canal, depois vídeo): sem impasse, e ninguém congela ou apaga o vídeo no meio
+  -- mesma ordem de travas da remoção de canal (canal, depois vídeo): sem impasse, e ninguém apaga o vídeo no meio
   perform 1 from public.competitor_channels ch
    where ch.id in (select v.competitor_channel_id from jsonb_array_elements(p_dias) d(x)
                      join public.competitor_videos v on v.id = (d.x->>'video_id')::uuid)
@@ -230,3 +230,5 @@ begin
 end $$;
 revoke all on function public.competitor_hour_fold_aplicar(jsonb) from public, anon, authenticated;
 grant execute on function public.competitor_hour_fold_aplicar(jsonb) to service_role;
+
+reset lock_timeout;
