@@ -375,7 +375,7 @@ describe('L103 T2l: "já dá" só quando o banco não lista nada faltando', () =
     const t = monta(serie(10, {}), x => (x === 'competitor_video_early' ? { estado: 'destacado', faltam: [{ codigo: 'marca_pendente' }] } : FALTA))
     const OUTRA = 'Ainda há vídeo deste mês sem as views por idade guardadas. Dá para apagar depois disso.'
     expect(t.linhas[0]!.frase).toBe(`Views por dia: ${FRASE} Primeiras horas: ${OUTRA} Mostrar de novo continua disponível.`)
-    expect(t.resumo).toMatch(/Os dois estão escondidos das telas\. Antes de apagar do banco, resolva: Views por dia: .+ Primeiras horas: .+ depois dela \(\S+ de \d{4}\)\./)
+    expect(t.resumo).toMatch(/Os dois estão escondidos das telas\. Antes de apagar do banco, resolva: Views por dia: .+ Primeiras horas: .+ depois disso \(\S+ de \d{4}\)\./)
   })
   it('L103 T2l: a mesma falta nas duas sai uma vez só, sem nome', () => {
     const t = monta(serie(10, {}), () => FALTA)
