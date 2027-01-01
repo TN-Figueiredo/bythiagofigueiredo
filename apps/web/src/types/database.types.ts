@@ -3383,6 +3383,7 @@ export type Database = {
       competitor_hour_fold_log: {
         Row: {
           day: string
+          fases: number
           folded_at: string
           intervals_clean: number
           intervals_long: number
@@ -3391,6 +3392,7 @@ export type Database = {
         }
         Insert: {
           day: string
+          fases?: number
           folded_at?: string
           intervals_clean: number
           intervals_long: number
@@ -3399,6 +3401,7 @@ export type Database = {
         }
         Update: {
           day?: string
+          fases?: number
           folded_at?: string
           intervals_clean?: number
           intervals_long?: number
@@ -16856,6 +16859,7 @@ export type Database = {
         }
         Returns: Json
       }
+      competitor_hour_fold_aplicar: { Args: { p_dias: Json }; Returns: Json }
       competitor_hourly_health: {
         Args: {
           p_age_days: number
