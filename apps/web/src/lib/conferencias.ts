@@ -333,7 +333,7 @@ export function conferenciasE16E15(deploy: string | null): Conferencia[] {
 /** Dia de São Paulo (AAAA-MM-DD) em que a tarefa `soma_do_mapa` foi promovida a `main`. `null` = ainda não enviada. */
 export const SOMA_DA_HORA_DEPLOY: string | null = null
 
-const SOMA_DA_HORA = 'docs/ops/observatorio-arquivo-runbook.md, seção 13 (consultas S1 a S4, uma por vez com .conferir-prod.sh; S5 antes de descartar cada mês). Só `ok` vale: com `falhou` não retirar mês nenhum e seguir o "se falhar" da consulta (seção 14 para somar de novo); `nao_conferido`, erro de leitura ou resposta vazia é não conferido, e `feitaEm` fica nulo'
+const SOMA_DA_HORA = 'docs/ops/observatorio-arquivo-runbook.md, seção 13 (consultas S1 a S4 e S6, uma por vez com .conferir-prod.sh; S5 antes de retirar cada mês). Só `ok` vale: com `falhou` não retirar mês nenhum e seguir o "se falhar" da consulta (seção 14 para somar de novo); `nao_conferido`, erro de leitura ou resposta vazia é não conferido, e `feitaEm` fica nulo. `aguardando` em dezembro é esperado até 03/01 e não impede fechar D+1 e D+3'
 
 /** D+1 e D+3 do envio. `null` = sem entradas; data malformada vira uma entrada de 1970 (vermelha). */
 export function conferenciasSomaDaHora(deploy: string | null): Conferencia[] {
@@ -348,6 +348,7 @@ const PLANO_E4 = 'docs/superpowers/plans/2026-10-13-a5-e4-medidas-e-marcas-plan.
 
 const BASE: readonly Conferencia[] = [
   { id: 'soma-hora-prazo', etapa: 'E15', data: '2027-02-15', responsavel: 'dono', onde: `${SOMA_DA_HORA}. Meta: outubro a dezembro somados até 15/02. Se a S1 não der ok nos três meses, decidir a dispensa por mês (plano B do L107)`, feitaEm: null },
+  { id: 'soma-hora-retirada', etapa: 'E15', data: '2027-03-01', responsavel: 'dono', onde: `${SOMA_DA_HORA}. Outubro retirado e descartado; novembro conforme a janela do portão (pode_sair_em)`, feitaEm: null },
   { id: 'i7-k6-d3', etapa: 'E1', data: '2026-10-19', responsavel: 'agente', onde: 'parecer .superpowers/sdd/a5-e1-e2/portao-final-dados.md I-7: K6 de novo com as partes novas; fechadas acima de 5% → tirar a parte que gira (decisão do dono 16/10)', feitaEm: null },
   { id: 'e19-d1', etapa: 'E19', data: '2026-10-13', responsavel: 'agente', onde: `${PLANO_E19}: contagem do dia 0 por chave, painel do CMS e /admin/audit sem as linhas, tamanho de audit_log (base: 204.800 bytes, 140 linhas)`, feitaEm: '2026-10-21' },
   { id: 'e20-segundo-cron', etapa: 'E20', data: '2026-10-14', responsavel: 'agente', onde: `${PLANO_E20}: resumo do segundo cron depois do envio (consulta B do runbook da coleta): guarda.blobs_guardados_antes é número, baixados_sem_bruto = 0, conferencias_vencidas = [], ms_total e ms_passos.guarda; conta exata blobs_guardados = antes + baixados + vazios`, feitaEm: null },

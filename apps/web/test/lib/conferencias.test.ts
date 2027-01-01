@@ -1166,14 +1166,18 @@ describe('conferências da soma da hora', () => {
   })
 
   it('o prazo está na lista publicada mesmo sem o dia do envio, e fica vermelho se ninguém conferir', () => {
-    const prazo = CONFERENCIAS.filter(x => x.id === 'soma-hora-prazo')
+    const prazo = CONFERENCIAS.filter(x => x.id === 'soma-hora-prazo').map(x => ({ ...x, feitaEm: null }))
     expect(prazo).toHaveLength(1)
     expect(conferenciasVencidas('2027-02-15', prazo)).toEqual([])
     expect(conferenciasEmFalha('2027-02-23', prazo)).toHaveLength(1)
   })
 
+  it('a retirada tem conferência datada na lista publicada', () => {
+    expect(CONFERENCIAS.filter(x => x.id === 'soma-hora-retirada').map(x => [x.data, x.responsavel])).toEqual([['2027-03-01', 'dono']])
+  })
+
   it('cada consulta do runbook cabe no .conferir-prod.sh e devolve a situação', () => {
-    expect(consultas).toHaveLength(6)
+    expect(consultas).toHaveLength(8)
     for (const q of consultas) {
       expect(q).toMatch(/^with\s/)
       expect(q).not.toMatch(/;|--|\/\*/)
