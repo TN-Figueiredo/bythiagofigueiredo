@@ -109,7 +109,7 @@ describe('I2 e M3: o resumo não nega o que só saiu do banco', () => {
 
   it('saiu em 20/11 com só outubro no arquivo: a contagem diz desde quando', () => {
     const d = derivado(lidas('2026-11-20'), { arquivo: arq(CORTE), saiuEm: '2026-11-20' })
-    expect(d.resumo.frase).toBe('O vídeo saiu do YouTube em 20/11. A última leitura, em 19/11, foi de 50.000 views, depois de 19 dias de leitura desde 01/11/2026; antes disso, os dados estão no arquivo.')
+    expect(d.resumo.frase).toBe('O vídeo saiu do YouTube em 20/11. A última leitura, em 19/11, foi de 50.000 views. Online há 19 dias, desde 01/11/2026; antes disso, os dados estão no arquivo.')
   })
 
   it('no ar com 0 dias online (canal pausado)', () => {

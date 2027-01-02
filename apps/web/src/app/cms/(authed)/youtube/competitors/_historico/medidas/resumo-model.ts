@@ -119,7 +119,7 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
       const ultima = `${saida} A última leitura, em ${dm(e.saiu.ultimaContagem)}, foi de ${viewsTxt(views, true)} views`
       const dias = `${n} ${n === 1 ? 'dia' : 'dias'} de leitura`
       frase = arquivo.k === 'parte_no_arquivo'
-        ? `${ultima}, depois de ${dias} desde ${dmaa(arquivo.desde)}; antes disso, os dados estão no arquivo.`
+        ? `${ultima}. Online há ${n} ${n === 1 ? 'dia' : 'dias'}, desde ${dmaa(arquivo.desde)}; antes disso, os dados estão no arquivo.`
         : arquivo.k === 'nao_se_sabe'
           ? `${ultima}. ${NAO_SE_LEU}`
           : `${ultima}, depois de ${dias}.`
@@ -156,7 +156,7 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
 
   const saiu = e.saiu !== null
   const semLeitura = e.diasDeContagem === 0 && arquivo.k !== 'tudo_online'
-    ? (arquivo.k === 'parte_no_arquivo' ? 'leituras no arquivo' : 'não se sabe desde quando')
+    ? (arquivo.k === 'parte_no_arquivo' ? 'leituras no arquivo' : 'a leitura falhou')
     : 'sem leitura por dia'
   return {
     variante, frase,

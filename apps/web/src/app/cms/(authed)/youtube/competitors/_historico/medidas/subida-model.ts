@@ -120,7 +120,7 @@ export function cartaoDaSubida(e: EntradaDaSubida): CartaoDaSubida {
   const arquivo = estadoDoArquivo(e.arquivo)
   const desde = arquivo.k === 'parte_no_arquivo' ? dmaa(arquivo.desde) : null
   const naoSeSabe: CartaoDaSubida | null = arquivo.k === 'nao_se_sabe'
-    ? { tipo: 'nao_carregou', frase: frasePeca1({ k: 'nao_medido' }, 'edita').texto }
+    ? { tipo: 'nao_carregou', frase: `${frasePeca1({ k: 'nao_medido' }, 'edita').texto} Recarregue a página.` }
     : null
   if (e.subidas.estado === 'medido') {
     const s = e.subidas.valor[0]
@@ -175,7 +175,7 @@ export function cartaoDaSubida(e: EntradaDaSubida): CartaoDaSubida {
     if (desde !== null) {
       return {
         tipo: 'nao_medido', titulo, motivo: 'faltam_dias', curto: 'parte no arquivo', fechaEm: null, feitos, total: DIAS_NECESSARIOS,
-        texto: `${precisa}; desde ${desde} são ${dias}. ${RESTO_NO_ARQUIVO}`,
+        texto: `${precisa}. Online há ${dias}, desde ${desde}. ${RESTO_NO_ARQUIVO}`,
       }
     }
     const faltam = DIAS_NECESSARIOS - dias

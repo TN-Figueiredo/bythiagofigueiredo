@@ -60,7 +60,7 @@ describe('L108 T5c, subida e o que está no arquivo (relógio fixo)', () => {
   const semLeitura = { estado: 'nao_medido' as const, motivo: 'sem_leitura' as const, notas: [] }
   const nada = { estado: 'nao_medido' as const, motivo: 'serie_diaria_incompleta' as const, notas: [] }
   const FRASE = 'Antes disso, os dados estão no arquivo'
-  const NAO_LIDO = 'Não foi possível ler desde quando há dado online.'
+  const NAO_LIDO = 'Não foi possível ler desde quando há dado online. Recarregue a página.'
   const casos: Partial<EntradaDaSubida>[] = [
     {}, { diasDeContagem: 9, subidas: semLeitura }, { diasDeContagem: 20, subidas: nada }, { saiu: true, diasDeContagem: 4, subidas: semLeitura },
   ]
@@ -93,7 +93,7 @@ describe('L108 T5c, subida e o que está no arquivo (relógio fixo)', () => {
     const c = cartaoDaSubida(ent({ diasDeContagem: 9, subidas: semLeitura, arquivo: arq() }))
     expect(c.tipo).toBe('nao_medido')
     if (c.tipo !== 'nao_medido') return
-    expect(c.texto).toBe(`Precisa de 15 dias de leitura por dia (7 antes, o dia da subida e 7 depois); desde 01/10/2026 são 9. ${FRASE}`)
+    expect(c.texto).toBe(`Precisa de 15 dias de leitura por dia (7 antes, o dia da subida e 7 depois). Online há 9, desde 01/10/2026. ${FRASE}`)
     expect(c.fechaEm).toBeNull()
     expect(celulaDaSubida(c, 9).sub).toBe('parte no arquivo')
   })
