@@ -10,8 +10,8 @@ export const SOMA_ATE_MS = 70_000
 
 /**
  * `soma_do_mapa` (E15 parte 2, T4a): delega a `somarPendentes`, que já devolve só código de catálogo e número.
- * O lote é de 500 pares (`PARES_POR_LOTE`): `aplicar(500)` foi medido só num Postgres em memória (~0,2 s); a medida em banco real
- * segue pendente. Se passar de 2,5 s, baixar para 200.
+ * O lote é de 200 pares (`PARES_POR_LOTE`). Em produção, `aplicar(500)` levou em média 2,1 s (máximo 2,8 s) e uma ida passou dos
+ * 5 s do site (`BANCO_MS`): a gravação entrou e a rodada saiu como erro.
  * A definição (rótulo, período, tolerância do vigia, tempos, frases) mora em `agenda/definicoes.ts`.
  */
 export const somaDoMapa: Tarefa = {

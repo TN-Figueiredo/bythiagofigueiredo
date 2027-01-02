@@ -9,7 +9,7 @@ import type { ResultadoTarefa } from '../agenda/tipos'
 import { ehSchemaAusente } from '../coleta/schema'
 import { parcelasDoDia, type DiaSomado, type ItemDoLote } from './soma'
 
-export const PARES_POR_LOTE = 500
+export const PARES_POR_LOTE = 200
 /** Idas extras ao `aplicar`, por execução, para isolar o par que o banco recusa. */
 export const IDAS_PARA_ISOLAR = 20
 
@@ -70,6 +70,9 @@ async function ida(chamar: () => PromiseLike<{ data: unknown; error: ErroDaIda |
     return { erro: { code: err instanceof Error ? err.name : typeof err } }
   }
 }
+
+/** O `abortSignal` venceu: o supabase-js devolve `code` vazio. A gravação pode ter entrado no banco. */
+const tempoEsgotado = (e: ErroDaIda): boolean => !e.code && /^(TimeoutError|AbortError)\b/.test(e.message ?? '')
 
 /** Ao Sentry vai o motivo e o código do banco, nunca a mensagem. */
 function avisar(motivo: Motivo, erro?: ErroDaIda): void {
@@ -143,8 +146,10 @@ export async function somarPendentes({ sb, temTempo }: { sb: SupabaseClient; tem
         ultimaRecusa = codigoDaRecusa(r.erro)
         return isolar(prontos, ultimaRecusa)
       }
-      const motivo = motivoDaGravacao(r.erro)
-      avisar(motivo, r.erro)
+      const esgotada = tempoEsgotado(r.erro)
+      // sem repetir a ida: a rodada seguinte pede o que falta e o registro ignora o par que já entrou
+      const motivo = esgotada && feitas > 0 ? 'sobrou' : motivoDaGravacao(r.erro)
+      avisar(motivo, esgotada ? { code: 'tempo_esgotado' } : r.erro)
       return motivo
     }
     const lido = aplicadoSchema.safeParse(r.data)
