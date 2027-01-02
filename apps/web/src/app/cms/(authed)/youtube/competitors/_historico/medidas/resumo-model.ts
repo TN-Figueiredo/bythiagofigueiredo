@@ -5,7 +5,7 @@ import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { abrev, dm, idadeTxt, juntar, milhar } from './formatos'
 import { celulasDaFaixa, type BlocoDeIdade, type CelulaDeIdade, type PontoDeIdade } from './idade-model'
 import { LISTA_CURTA_ATE, dentroDosDiasAntes, type MudancaNumerada } from './mudancas-model'
-import { COMECO_NO_ARQUIVO, celulaDaSubida, dmaa, type CartaoDaSubida, type CelulaDaSubida, type EstadoDoArquivo } from './subida-model'
+import { celulaDaSubida, dmaa, type CartaoDaSubida, type CelulaDaSubida, type EstadoDoArquivo } from './subida-model'
 
 export type VarianteDoResumo = 'tipico' | 'magro' | 'zero' | 'nao_medido' | 'semanal' | 'saiu' | 'ao_vivo' | 'vazio' | 'simples' | 'nao_carregou'
 
@@ -86,7 +86,7 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
   const sub = !subiu
     ? ''
     : subiu.ouAntes
-      ? ` ▲ Subiu em ${dm(subiu.dia)} ou antes; ${COMECO_NO_ARQUIVO}.`
+      ? ` ▲ Subiu em ${dm(subiu.dia)} ou antes.`
       : ` ▲ Subiu em ${dm(subiu.dia)}.${fraseAntes(e.mudancas, subiu.dia)}`
   const zeros = e.zeros
   const pouquissimo =

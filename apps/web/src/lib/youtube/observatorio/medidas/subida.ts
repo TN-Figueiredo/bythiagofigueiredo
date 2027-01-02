@@ -10,6 +10,18 @@ export interface Subida { dia: string; ganho7: number; ganho7Antes: number; fato
 
 const somaDias = (dia: string, n: number): string => new Date(Date.parse(dia + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10)
 
+/** O trecho de d − 7 a d + 7 inteiro (15 dias): só assim o dia d é avaliado. */
+function trechoCompleto(dias: Pick<ReadonlySet<string>, 'has'>, d: string): boolean {
+  const { days } = MEASURE_RULES.rise
+  for (let k = -days; k <= days; k++) if (!dias.has(somaDias(d, k))) return false
+  return true
+}
+
+/** O primeiro dia que a medida consegue avaliar nesta série (`dias` com leitura, `AAAA-MM-DD`); nulo = nenhum. */
+export function primeiroDiaAvaliavel(dias: ReadonlySet<string>): string | null {
+  return [...dias].sort().find((d) => trechoCompleto(dias, d)) ?? null
+}
+
 export function subidasDoVideo(pontos: readonly PontoDaSerie[], mudancas: readonly MudancaDoVideo[]): Medida<Subida[]> {
   const porDia = new Map<string, PontoDaSerie>()
   for (const p of pontos) {
@@ -24,10 +36,8 @@ export function subidasDoVideo(pontos: readonly PontoDaSerie[], mudancas: readon
   let avaliados = 0
   let anteriorCumpriu: string | null = null
   for (const d of dias) {
-    // O trecho de d − 7 a d + 7 tem de estar inteiro (15 dias); faltando um, o dia não é avaliado.
-    let completo = true
-    for (let k = -days; k <= days && completo; k++) completo = porDia.has(somaDias(d, k))
-    if (!completo) { anteriorCumpriu = null; continue }
+    // faltando um dia do trecho, o dia não é avaliado
+    if (!trechoCompleto(porDia, d)) { anteriorCumpriu = null; continue }
     avaliados++
     const pd = porDia.get(d)!
     const ganho7 = porDia.get(somaDias(d, days))!.views - pd.views

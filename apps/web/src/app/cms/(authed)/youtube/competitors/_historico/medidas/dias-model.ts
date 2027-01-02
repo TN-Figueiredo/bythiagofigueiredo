@@ -7,6 +7,7 @@ import { somaDias } from '@/lib/youtube/observatorio/medidas-telas/calendario'
 import { linhaDeCorteNaJanela } from '@/lib/youtube/observatorio/medidas-telas/calendario-das-paginas'
 import { DAY, H, spDateStart } from '@/lib/youtube/observatorio/time'
 import { estadoDaIdade, frasePeca1 } from '@/lib/youtube/observatorio/arquivo-mensal/peca1'
+import { COMECO, type MotivoDoComeco } from './subida-model'
 import { dm, horaSP, milhar, spDateOfMs } from './formatos'
 import { MUITAS_MUDANCAS, type CampoDoVideo, type MudancaNumerada, type TipoDeMudanca } from './mudancas-model'
 
@@ -377,8 +378,8 @@ export interface AcrescimosDoGrafico {
 export function acrescimosDoGrafico(o: {
   publicadoEmMs: number
   subidaDia: string | null
-  /** Subida cujo começo está no arquivo: marca o dia "ou antes", sem a faixa dos 14 dias antes. */
-  subidaOuAntes?: string | null
+  /** Subida de começo não conhecido: marca o dia "ou antes", sem a faixa dos 14 dias antes. */
+  subidaOuAntes?: { dia: string; motivo: MotivoDoComeco } | null
   saiuEm: string | null
   eixo: { de: string; ate: string }
   mudancas: readonly MudancaNumerada[] | null
@@ -386,12 +387,12 @@ export function acrescimosDoGrafico(o: {
 }): AcrescimosDoGrafico {
   const direita = (dia: string): number => (spDateStart(dia) + 12 * H - o.publicadoEmMs) / H
   const esquerda = (dia: string): number => direita(somaDias(dia, -1))
-  const dia = o.subidaDia ?? o.subidaOuAntes ?? null
+  const dia = o.subidaDia ?? o.subidaOuAntes?.dia ?? null
   const f = dia ? faixasDaSubida(dia) : null
   const saiu = linhaSaiu(o.saiuEm, [o.eixo.de, o.eixo.ate])
   const corte = linhaDeCorteDoEixo(o.eixo.de, o.eixo.ate)
   return {
-    faixaSubida: f && dia ? { deH: direita(dia), ateH: direita(f.subida.dias[f.subida.dias.length - 1]!), rotulo: o.subidaDia ? `os ${f.subida.dias.length} dias da subida` : `subida em ${dm(dia)} ou antes; o começo está no arquivo` } : null,
+    faixaSubida: f && dia ? { deH: direita(dia), ateH: direita(f.subida.dias[f.subida.dias.length - 1]!), rotulo: o.subidaDia ? `os ${f.subida.dias.length} dias da subida` : `subida em ${dm(dia)} ou antes${o.subidaOuAntes ? COMECO[o.subidaOuAntes.motivo].grafico : ''}` } : null,
     faixaAntes: f && o.subidaDia ? { deH: esquerda(f.antes.dias[0]!), ateH: direita(f.antes.dias[f.antes.dias.length - 1]!), rotulo: `os ${f.antes.dias.length} dias antes` } : null,
     saiu: saiu ? { h: esquerda(saiu.dia), rotulo: saiu.rotulo } : null,
     corte: corte ? { h: esquerda(corte.dia), rotulo: corte.rotulo } : null,

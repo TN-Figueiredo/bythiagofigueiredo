@@ -8,7 +8,7 @@ import type { VideoComSerie } from '@/lib/youtube/observatorio/medidas/curva'
 import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import type { Formato } from '@/lib/youtube/observatorio/medidas/tipos'
 import type { Medida } from '@/lib/youtube/observatorio/medidas/tipos'
-import type { Subida } from '@/lib/youtube/observatorio/medidas/subida'
+import { primeiroDiaAvaliavel, type Subida } from '@/lib/youtube/observatorio/medidas/subida'
 import { normalSem } from '@/lib/youtube/observatorio/medidas-telas/faixa-do-normal'
 import { INICIO_DAS_MARCAS } from '@/lib/youtube/observatorio/medidas-telas/calendario'
 import { pontosDoVideoDeM1 } from '@/lib/youtube/observatorio/medidas-telas/pontos-por-idade'
@@ -160,13 +160,13 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const primeiroDia = diarias.length > 0 ? spDateOf(Math.min(...diarias.map((l) => l.t))) : null
   const doArquivo = p.arquivo ? { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, agoraMs } : undefined
   const subida = cartaoDaSubida({
-    primeiroDiaLido: primeiroDia, hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
+    primeiroAvaliavel: primeiroDiaAvaliavel(new Set(diarias.map((l) => spDateOf(l.t)))), hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
     inicioDaContagem: INICIO_DAS_MARCAS, publicadoAntesDoInicio: spDateOf(pub) < INICIO_DAS_MARCAS,
     ...(doArquivo ? { arquivo: doArquivo } : {}),
   })
   // começo no arquivo: sem dia de subida para a lista dos 14 dias antes; o gráfico só marca "ou antes"
   const subidaDia = subida.tipo === 'subiu' && !subida.ouAntes ? subida.dia : null
-  const subidaOuAntes = subida.tipo === 'subiu' && subida.ouAntes ? subida.dia : null
+  const subidaOuAntes = subida.tipo === 'subiu' && subida.ouAntes ? { dia: subida.dia, motivo: subida.ouAntes } : null
 
   // ───── As 72 horas ─────
   const horasLidas = c.horas !== 'nao_pedida' && c.horas.lido && p.semLeitura?.horas !== true ? c.horas.dados : null
