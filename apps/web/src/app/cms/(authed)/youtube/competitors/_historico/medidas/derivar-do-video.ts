@@ -158,7 +158,7 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const subidas: Medida<Subida[]> | null = medidas?.porVideo.get(video.id)?.m5 ?? null
   const diarias = leituras === null ? [] : leituras.filter((l) => l.porHora !== true)
   const primeiroDia = diarias.length > 0 ? spDateOf(Math.min(...diarias.map((l) => l.t))) : null
-  const doArquivo = p.arquivo ? { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, agoraMs } : undefined
+  const doArquivo = p.arquivo ? { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, descobertoEmMs: descobertoMs, agoraMs } : undefined
   const subida = cartaoDaSubida({
     primeiroAvaliavel: primeiroDiaAvaliavel(new Set(diarias.map((l) => spDateOf(l.t)))), hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
     inicioDaContagem: INICIO_DAS_MARCAS, publicadoAntesDoInicio: spDateOf(pub) < INICIO_DAS_MARCAS,

@@ -197,3 +197,12 @@ describe('A1: o primeiro dia avaliável é lido da série, não suposto', () => 
     expect([a.subida, a.resumo, a.acrescimos]).toEqual([b.subida, b.resumo, b.acrescimos])
   })
 })
+
+describe('A3: vídeo descoberto depois do corte', () => {
+  it('publicado 25/10, descoberto 10/11, sem leitura: nada cita o arquivo', () => {
+    const d = derivado([], {
+      arquivo: { onlineDesde: DESDE, lido: true, coleta: PUB }, pub: Date.parse('2026-10-25T15:00:00Z'), descoberto: Date.parse('2026-11-10T15:00:00Z'),
+    })
+    expect(JSON.stringify(d)).not.toMatch(/arquivo/i)
+  })
+})

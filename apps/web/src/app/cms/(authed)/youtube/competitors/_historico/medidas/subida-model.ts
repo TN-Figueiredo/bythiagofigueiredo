@@ -51,6 +51,8 @@ export interface EntradaDaSubida {
 
 export interface ArquivoDoVideo {
   onlineDesde: number | null; lido: boolean; coleta: number; publicadoEmMs: number; agoraMs: number
+  /** Quando o vídeo foi descoberto: antes disso não há leitura dele. Nulo = não se sabe. */
+  descobertoEmMs?: number | null
 }
 
 /** O estado do arquivo para UM vídeo, o mesmo no cartão, na célula, no resumo e no gráfico. `desde` em `AAAA-MM-DD`. */
@@ -67,7 +69,7 @@ export function estadoDoArquivo(a: ArquivoDoVideo | undefined): EstadoDoArquivo 
   if (!a.lido) return a.publicadoEmMs < a.agoraMs - JANELA_MINIMA_DIAS.competitor_video_daily * DAY ? { k: 'nao_se_sabe' } : { k: 'tudo_online' }
   if (a.onlineDesde === null) return { k: 'tudo_online' }
   const desde = spDateOf(a.onlineDesde)
-  const comeco = spDateOf(Math.max(a.publicadoEmMs, a.coleta))
+  const comeco = spDateOf(Math.max(a.publicadoEmMs, a.coleta, a.descobertoEmMs ?? a.coleta))
   return desde > comeco ? { k: 'parte_no_arquivo', desde } : { k: 'tudo_online' }
 }
 
