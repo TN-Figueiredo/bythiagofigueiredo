@@ -119,7 +119,7 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
       const ultima = `${saida} A última leitura, em ${dm(e.saiu.ultimaContagem)}, foi de ${viewsTxt(views, true)} views`
       const dias = `${n} ${n === 1 ? 'dia' : 'dias'} de leitura`
       frase = arquivo.k === 'parte_no_arquivo'
-        ? `${ultima}. Online há ${n} ${n === 1 ? 'dia' : 'dias'}, desde ${dmaa(arquivo.desde)}; antes disso, os dados estão no arquivo.`
+        ? `${ultima}. Há ${n} ${n === 1 ? 'dia' : 'dias'} de leitura online, de ${dmaa(arquivo.desde)} em diante; antes disso, os dados estão no arquivo.`
         : arquivo.k === 'nao_se_sabe'
           ? `${ultima}. ${NAO_SE_LEU}`
           : `${ultima}, depois de ${dias}.`

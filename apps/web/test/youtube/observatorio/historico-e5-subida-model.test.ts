@@ -93,9 +93,18 @@ describe('L108 T5c, subida e o que está no arquivo (relógio fixo)', () => {
     const c = cartaoDaSubida(ent({ diasDeContagem: 9, subidas: semLeitura, arquivo: arq() }))
     expect(c.tipo).toBe('nao_medido')
     if (c.tipo !== 'nao_medido') return
-    expect(c.texto).toBe(`Precisa de 15 dias de leitura por dia (7 antes, o dia da subida e 7 depois). Online há 9, desde 01/10/2026. ${FRASE}`)
+    expect(c.texto).toBe(`Precisa de 15 dias de leitura por dia (7 antes, o dia da subida e 7 depois). Há 9 dias de leitura online, de 01/10/2026 em diante. ${FRASE}`)
     expect(c.fechaEm).toBeNull()
     expect(celulaDaSubida(c, 9).sub).toBe('parte no arquivo')
+  })
+  it('um só dia online: singular', () => {
+    const c = cartaoDaSubida(ent({ diasDeContagem: 1, subidas: semLeitura, arquivo: arq() }))
+    expect(c.tipo === 'nao_medido' && c.texto).toContain('Há 1 dia de leitura online, de 01/10/2026 em diante.')
+  })
+  it('subida medida sem a série lida e parte no arquivo: a leitura falhou, não "faltam leituras"', () => {
+    const subidas = { estado: 'medido' as const, valor: [{ dia: '2026-10-20', t: dia('2026-10-20'), ganho7: 35_000, ganho7Antes: 70, fator: 500 }], notas: [] }
+    const c = cartaoDaSubida(ent({ diasDeContagem: null, subidas, arquivo: arq() }))
+    expect(c.tipo).toBe('nao_carregou')
   })
   it('parte no arquivo, sem trecho seguido ou vídeo que saiu: a mesma frase', () => {
     for (const o of [casos[2]!, casos[3]!]) {

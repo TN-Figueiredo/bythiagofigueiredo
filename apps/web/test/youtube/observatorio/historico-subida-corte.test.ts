@@ -1,6 +1,9 @@
 // @vitest-environment node
 // L108 T5d: a MESMA série, inteira e cortada em 01/11/2026 (o resto "foi para o arquivo"), pela cadeia real. Relógio fixo.
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { CartaoSubida } from '@/app/cms/(authed)/youtube/competitors/_historico/medidas/cartao-subida'
 import { derivarDoVideo } from '@/app/cms/(authed)/youtube/competitors/_historico/medidas/derivar-do-video'
 import { cartaoDaSubida, celulaDaSubida, type CartaoDaSubida } from '@/app/cms/(authed)/youtube/competitors/_historico/medidas/subida-model'
 import { primeiroDiaAvaliavel, subidasDoVideo, type PontoDaSerie } from '@/lib/youtube/observatorio/medidas/subida'
@@ -109,7 +112,7 @@ describe('I2 e M3: o resumo não nega o que só saiu do banco', () => {
 
   it('saiu em 20/11 com só outubro no arquivo: a contagem diz desde quando', () => {
     const d = derivado(lidas('2026-11-20'), { arquivo: arq(CORTE), saiuEm: '2026-11-20' })
-    expect(d.resumo.frase).toBe('O vídeo saiu do YouTube em 20/11. A última leitura, em 19/11, foi de 50.000 views. Online há 19 dias, desde 01/11/2026; antes disso, os dados estão no arquivo.')
+    expect(d.resumo.frase).toBe('O vídeo saiu do YouTube em 20/11. A última leitura, em 19/11, foi de 50.000 views. Há 19 dias de leitura online, de 01/11/2026 em diante; antes disso, os dados estão no arquivo.')
   })
 
   it('no ar com 0 dias online (canal pausado)', () => {
@@ -186,6 +189,9 @@ describe('A1: o primeiro dia avaliável é lido da série, não suposto', () => 
       ouAntes: 'nao_se_sabe', fraseTopo: '▲ Subida em 08/11 ou antes. Não foi possível ler desde quando há dado online. Recarregue a página.',
     })
     expect(d.resumo.faixa.subida.sub).toBe('a leitura falhou')
+    const html = renderToStaticMarkup(createElement(CartaoSubida, { cartao: d.subida }))
+    expect(html).toContain('<b class="hv-up">▲ Subida em 08/11 ou antes.</b>')
+    expect(html).toContain('<span class="hv-mut">Não foi possível ler desde quando há dado online. Recarregue a página.</span>')
     expect(d.acrescimos.faixaSubida?.rotulo).toBe('subida em 08/11 ou antes')
     expect(JSON.stringify([d.subida, d.resumo, d.acrescimos])).not.toMatch(/no arquivo/)
   })

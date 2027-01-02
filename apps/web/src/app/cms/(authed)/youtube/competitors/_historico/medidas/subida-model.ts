@@ -136,6 +136,8 @@ export function cartaoDaSubida(e: EntradaDaSubida): CartaoDaSubida {
       const porque = primeiro <= avaliaDesde(arquivo.desde) ? `Para medir um dia são precisos os ${R.days} anteriores` : 'Antes disso faltam leituras seguidas para medir'
       return { tipo: 'sem_subida', titulo: `＝ Sem subida desde ${dmaa(primeiro)}`, texto: `${texto} ${porque}, e antes de ${desde} os dados estão no arquivo.`, desde: dmaa(primeiro) }
     }
+    // série não lida: não se afirma que faltam leituras
+    if (arquivo.k !== 'tudo_online' && e.diasDeContagem === null) return { tipo: 'nao_carregou', frase: 'Subida: a leitura falhou. Não deu para ler o dia a dia deste vídeo; recarregue a página.' }
     const primeiro = e.primeiroAvaliavel ?? null
     if (arquivo.k !== 'tudo_online' && (primeiro === null || s.dia <= primeiro)) {
       const motivo: MotivoDoComeco = arquivo.k === 'nao_se_sabe' ? 'nao_se_sabe'
@@ -177,7 +179,7 @@ export function cartaoDaSubida(e: EntradaDaSubida): CartaoDaSubida {
     if (desde !== null) {
       return {
         tipo: 'nao_medido', titulo, motivo: 'faltam_dias', curto: 'parte no arquivo', fechaEm: null, feitos, total: DIAS_NECESSARIOS,
-        texto: `${precisa}. Online há ${dias}, desde ${desde}. ${RESTO_NO_ARQUIVO}`,
+        texto: `${precisa}. Há ${dias} ${dias === 1 ? 'dia' : 'dias'} de leitura online, de ${desde} em diante. ${RESTO_NO_ARQUIVO}`,
       }
     }
     const faltam = DIAS_NECESSARIOS - dias
