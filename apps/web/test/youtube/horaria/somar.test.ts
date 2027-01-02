@@ -282,6 +282,43 @@ describe('o que para o laço', () => {
   })
 })
 
+describe('ida que não volta (tempo esgotado)', () => {
+  const esgotada = (nome = 'TimeoutError'): Resposta => falha('', `${nome}: The operation was aborted due to timeout`)
+  /** O primeiro `aplicar` soma; os seguintes não voltam. */
+  const depoisDeSomar = (nome?: string) => {
+    let chamada = 0
+    return (p: PedidoDeSoma): Resposta =>
+      chamada++ === 0 ? ok({ somados: p.p_dias.length, repetidos: 0, ausentes: 0, congelados: 0 }) : esgotada(nome)
+  }
+
+  it('o lote é de 200 pares', () => {
+    expect(PARES_POR_LOTE).toBe(200)
+  })
+
+  it.each([['TimeoutError'], ['AbortError']])('%s depois de já ter somado: parcial, sem repetir a ida', async (nome) => {
+    const b = banco([lote(itens(0, 2), { pendentes: 4 }), lote(itens(2, 2)), fim()], depoisDeSomar(nome))
+    expect(await rodar(b)).toMatchObject({ estado: 'parcial', motivo: 'sobrou', feitas: 2 })
+    expect(b.somas).toHaveLength(2)
+    expect(b.pedidos).toHaveLength(2)
+    expect(sentry.captureMessage.mock.calls).toEqual([['soma_do_mapa: sobrou tempo_esgotado', 'error']])
+  })
+
+  it('sem nenhum par somado na rodada: gravacao_falhou', async () => {
+    const b = banco([lote(itens(0, 2))], () => esgotada())
+    expect(await rodar(b)).toMatchObject({ estado: 'erro', motivo: 'gravacao_falhou', feitas: 0 })
+    expect(b.somas).toHaveLength(1)
+    expect(sentry.captureMessage.mock.calls).toEqual([['soma_do_mapa: gravacao_falhou tempo_esgotado', 'error']])
+  })
+
+  it('código vazio sem ser tempo esgotado segue erro, mesmo com par somado', async () => {
+    let chamada = 0
+    const b = banco([lote(itens(0, 2), { pendentes: 4 }), lote(itens(2, 2))], (p) =>
+      chamada++ === 0 ? ok({ somados: p.p_dias.length, repetidos: 0, ausentes: 0, congelados: 0 }) : falha('', 'TypeError: fetch failed'),
+    )
+    expect(await rodar(b)).toMatchObject({ estado: 'erro', motivo: 'gravacao_falhou', feitas: 2 })
+  })
+})
+
 describe('tempo e deixadas', () => {
   it('sem tempo nenhum: parcial, sem ida ao banco', async () => {
     const b = banco([])

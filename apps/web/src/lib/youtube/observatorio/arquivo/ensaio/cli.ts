@@ -125,8 +125,10 @@ export function perguntarNoTerminal(
     }
     leitor.on('SIGINT', () => terminar(''))
     leitor.on('close', () => terminar(''))
+    // `question` redesenha a linha: pergunta escrita por fora seria apagada. Oculta, ela sai antes e o eco é calado
+    if (!oculto) { leitor.question(`${pergunta} `, terminar); return }
     saida.write(`${pergunta} `)
-    mudo = oculto
+    mudo = true
     leitor.question('', terminar)
   })
 }
