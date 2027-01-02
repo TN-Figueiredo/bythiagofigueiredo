@@ -30,6 +30,24 @@ const verde = (o: Partial<Veredito> = {}): Veredito => ({
   tabelas: [tabela('competitor_video_daily'), tabela('competitor_video_early')],
   chaveNaoAutentica: false, manifestSha: MANIFESTO, puladas: [], problemas: [], ...o,
 })
+/** A última linha não vazia da tela: aplica `\r`, `\n`, cursor na coluna e os códigos de apagar linha e tela. */
+function ultimaLinhaVisivel(bytes: string): string {
+  const tela: string[] = ['']
+  let l = 0
+  let c = 0
+  for (const [pedaco, n, cmd] of bytes.matchAll(/\x1b\[(\d*)([A-Za-z])|[\s\S]/g)) {
+    const linha = tela[l] ?? ''
+    if (cmd === 'G') c = Number(n || 1) - 1
+    else if (cmd === 'K') tela[l] = n === '2' ? '' : linha.slice(0, c)
+    else if (cmd === 'J') { tela[l] = linha.slice(0, c); tela.length = l + 1 }
+    else if (cmd) continue
+    else if (pedaco === '\r') c = 0
+    else if (pedaco === '\n') { l += 1; c = 0; tela[l] ??= '' }
+    else { tela[l] = linha.padEnd(c).slice(0, c) + pedaco + linha.slice(c + 1); c += 1 }
+  }
+  return tela.filter(t => t.trim() !== '').at(-1) ?? ''
+}
+
 const vermelho = (o: Partial<Veredito> = {}): Veredito => verde({
   itens: [{ arquivo_id: 'u:1', resultado: 'ausente' }, { arquivo_id: 'm:1', resultado: 'ok' }],
   tabelas: [tabela('competitor_video_daily', { diff: 10 }), tabela('competitor_video_early', { diff: 1 })],
@@ -375,6 +393,20 @@ describe('ensaiar-restauracao: a borda', () => {
     const vazia = perguntarNoTerminal('?', true, fim, saida)
     fim.end()
     expect(await vazia).toBe('')
+  })
+
+  it.each([['visível', false], ['oculta', true]])('a pergunta continua na tela depois de toda a saída (resposta %s)', async (_nome, oculto) => {
+    const entrada = new PassThrough()
+    const saida = new PassThrough()
+    let bytes = ''
+    saida.on('data', d => { bytes += String(d) })
+    const resposta = perguntarNoTerminal(PERGUNTA_DO_ENDERECO, oculto, entrada, saida)
+    await new Promise(r => setImmediate(r))
+    // o que o dono vê enquanto o programa espera
+    expect(ultimaLinhaVisivel(bytes)).toContain(PERGUNTA_DO_ENDERECO)
+    entrada.write('abc\r')
+    await resposta
+    expect(ultimaLinhaVisivel(bytes)).toContain(PERGUNTA_DO_ENDERECO)
   })
 
   it('o subcomando: argumentos, uso e conexão própria', () => {
