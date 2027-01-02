@@ -118,7 +118,7 @@ export const EXCECOES_DE_DATA_FIXA: readonly { arquivo: string; motivo: string }
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_comparar/pack.ts',
-    motivo: 'janela: `idade > 180` conta vídeos pela data de publicação (0..90 e 90..180), a partir de `competitor_videos`; não lê a série, então a garantia online (89) não entra',
+    motivo: 'janela: `idade > 180` conta vídeos pela data de publicação (0..90 e 90..180), a partir da tabela de vídeos; não lê a série, então a garantia online (89) não entra',
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/curva-por-idade.tsx',
