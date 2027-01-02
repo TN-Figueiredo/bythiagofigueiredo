@@ -32,7 +32,7 @@ const cartao = (pontos: PontoDaSerie[], arq = arquivo): CartaoDaSubida =>
     inicioDaContagem: '2026-10-03', publicadoAntesDoInicio: false, arquivo: arq, primeiroDiaLido: pontos[0]!.dia,
   })
 
-function derivado(pontos: PontoDaSerie[], over: { arquivo?: { onlineDesde: number | null; lido: boolean; coleta: number }; saiuEm?: string } = {}) {
+function derivado(pontos: PontoDaSerie[], over: { arquivo?: { onlineDesde: number | null; lido: boolean; coleta: number }; saiuEm?: string; agoraMs?: number } = {}) {
   const v: VideoLido = {
     id: 'v1', videoId: 'yt1', publishedAt: new Date(PUB).toISOString(), liveActualStartAt: null, liveBroadcastContent: 'none', wasLive: false, isShort: false,
     durationSeconds: 600, viewCount: 50_000, likeCount: null, commentCount: null, likesHidden: null, commentsDisabled: null, viewsHidden: null,
@@ -46,7 +46,7 @@ function derivado(pontos: PontoDaSerie[], over: { arquivo?: { onlineDesde: numbe
     mudancas: { lido: true, dados: new Map() } as unknown as CanalInteiro['mudancas'], horas: { lido: false, causa: 'erro_do_banco' }, falhas: [], esgotou: [],
   }
   return derivarDoVideo(c, {
-    agoraMs: AGORA, video: { id: 'v1', publicadoEmMs: PUB, viewsAgora: 50_000, dur: 600 }, eixoH: { fromH: 0, H: 2000 },
+    agoraMs: over.agoraMs ?? AGORA, video: { id: 'v1', publicadoEmMs: PUB, viewsAgora: 50_000, dur: 600 }, eixoH: { fromH: 0, H: 2000 },
     ...(over.arquivo ? { arquivo: over.arquivo } : {}),
   })
 }
@@ -92,5 +92,52 @@ describe('I1: o cartão da subida depois do corte', () => {
     expect(d.lista?.fraseDeDentro).toBeNull()
     expect(d.acrescimos.faixaAntes).toBeNull()
     expect(d.acrescimos.faixaSubida?.rotulo).toBe('subida em 08/11 ou antes; o começo está no arquivo')
+  })
+})
+
+describe('I2 e M3: o resumo não nega o que só saiu do banco', () => {
+  const arq = (desde: string | null) => ({ onlineDesde: desde === null ? null : Date.parse(`${desde}T03:00:00Z`), lido: true, coleta: PUB })
+  const NEGA = /Ainda não há histórico|amanhã|Não há nenhuma leitura|não há última leitura/
+  const lidas = (ate: string): PontoDaSerie[] => cortada(serie('2027-01-01')).filter((p) => p.dia < ate)
+
+  it('saiu em 20/11 com outubro e novembro no arquivo', () => {
+    const d = derivado([], { arquivo: arq('2026-12-01'), saiuEm: '2026-11-20' })
+    expect(d.resumo.frase).toBe('O vídeo saiu do YouTube em 20/11. As leituras por dia deste vídeo estão no arquivo.')
+    expect(d.resumo.faixa.viewsAgora.sub).toBe('leituras no arquivo')
+  })
+
+  it('saiu em 20/11 com só outubro no arquivo: a contagem diz desde quando', () => {
+    const d = derivado(lidas('2026-11-20'), { arquivo: arq(CORTE), saiuEm: '2026-11-20' })
+    expect(d.resumo.frase).toBe('O vídeo saiu do YouTube em 20/11. A última leitura, em 19/11, foi de 50.000 views, depois de 19 dias de leitura desde 01/11/2026; antes disso, os dados estão no arquivo.')
+  })
+
+  it('no ar com 0 dias online (canal pausado)', () => {
+    const d = derivado([], { arquivo: arq(CORTE) })
+    expect(d.resumo.frase).toBe('O vídeo tem 50.000 views agora. As leituras por dia deste vídeo estão no arquivo.')
+  })
+
+  it('online desde não lido: diz que não leu, nos três casos', () => {
+    const over = { arquivo: { onlineDesde: null, lido: false, coleta: PUB }, agoraMs: PUB + 200 * DAY }
+    const NAO_LEU = 'Não foi possível ler desde quando há dado online.'
+    for (const d of [derivado([], over), derivado([], { ...over, saiuEm: '2026-11-20' }), derivado(lidas('2026-11-20'), { ...over, saiuEm: '2026-11-20' })]) {
+      expect(d.resumo.frase).toContain(NAO_LEU)
+      expect(d.resumo.frase).not.toMatch(NEGA)
+      expect(d.resumo.frase).not.toMatch(/dias de leitura/)
+    }
+  })
+
+  it('tudo online: igual a hoje', () => {
+    for (const [pontos, saiuEm] of [[[], undefined], [[], '2026-11-20'], [lidas('2026-11-20'), '2026-11-20']] as const) {
+      const over = saiuEm ? { saiuEm } : {}
+      expect(derivado([...pontos], { ...over, arquivo: arq(null) }).resumo).toEqual(derivado([...pontos], over).resumo)
+    }
+    expect(derivado([], { arquivo: arq(null) }).resumo.frase).toContain('Ainda não há histórico')
+  })
+
+  it('"não ganhou nenhuma view": diz desde quando contou', () => {
+    const parada = serie('2027-01-01').map((p, i) => ({ ...p, views: i < 2 ? p.views : 20 }))
+    const frase = (desde: string | null) => derivado(desde === null ? parada : cortada(parada), { arquivo: arq(desde) }).resumo.frase
+    expect(frase(CORTE)).toMatch(/views\. Desde 01\/11\/2026, em \d+ dos \d+ dias não ganhou nenhuma view/)
+    expect(frase(null)).toMatch(/views\. Em \d+ dos \d+ dias não ganhou nenhuma view/)
   })
 })

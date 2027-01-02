@@ -17,7 +17,7 @@ import { DEFINICOES } from '@/lib/youtube/agenda/definicoes'
 import { DAY, H, spDateOf } from '@/lib/youtube/observatorio/time'
 import { blocoDeIdade, type BlocoDeIdade, type EntradaDeArquivo } from './idade-model'
 import { blocoDeHoras, type BlocoDeHoras } from './horas-model'
-import { cartaoDaSubida, type CartaoDaSubida } from './subida-model'
+import { cartaoDaSubida, estadoDoArquivo, type CartaoDaSubida } from './subida-model'
 import { resumoDoVideo, type Resumo } from './resumo-model'
 import { listaDeMudancas, numerarMudancas, type CampoDoVideo, type ListaDeMudancas, type MudancaDoVideo, type MudancaNumerada, type PrecisaoDaMudanca } from './mudancas-model'
 import { acrescimosDoGrafico, barrasPorDia, contagemPorSemana, type AcrescimosDoGrafico } from './dias-model'
@@ -158,10 +158,11 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const subidas: Medida<Subida[]> | null = medidas?.porVideo.get(video.id)?.m5 ?? null
   const diarias = leituras === null ? [] : leituras.filter((l) => l.porHora !== true)
   const primeiroDia = diarias.length > 0 ? spDateOf(Math.min(...diarias.map((l) => l.t))) : null
+  const doArquivo = p.arquivo ? { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, agoraMs } : undefined
   const subida = cartaoDaSubida({
     primeiroDiaLido: primeiroDia, hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
     inicioDaContagem: INICIO_DAS_MARCAS, publicadoAntesDoInicio: spDateOf(pub) < INICIO_DAS_MARCAS,
-    ...(p.arquivo ? { arquivo: { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, agoraMs } } : {}),
+    ...(doArquivo ? { arquivo: doArquivo } : {}),
   })
   // começo no arquivo: sem dia de subida para a lista dos 14 dias antes; o gráfico só marca "ou antes"
   const subidaDia = subida.tipo === 'subiu' && !subida.ouAntes ? subida.dia : null
@@ -202,6 +203,7 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const medidosDias = dias.filter((d) => d.tipo === 'com' || d.tipo === 'zero').length
   const ultimaLeitura = leituras && leituras.length > 0 ? Math.max(...leituras.map((l) => l.t)) : null
   const resumo = resumoDoVideo({
+    arquivo: estadoDoArquivo(doArquivo),
     hojeSP, inicioDaContagem: INICIO_DAS_MARCAS, viewsAgora: video.viewsAgora, idade, subida, mudancas: numeradas, semanal, aoVivo,
     diasDeContagem, idadeDoVideoDias: Math.max(0, Math.floor((agoraMs - pub) / DAY)),
     saiu: saiuEm !== null ? { em: saiuEm, ultimaContagem: ultimaLeitura === null ? null : spDateOf(ultimaLeitura) } : null,

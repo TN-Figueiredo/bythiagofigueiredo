@@ -5,7 +5,7 @@ import { MEASURE_RULES } from '@/lib/youtube/observatorio/medidas/regras'
 import { abrev, dm, idadeTxt, juntar, milhar } from './formatos'
 import { celulasDaFaixa, type BlocoDeIdade, type CelulaDeIdade, type PontoDeIdade } from './idade-model'
 import { LISTA_CURTA_ATE, dentroDosDiasAntes, type MudancaNumerada } from './mudancas-model'
-import { COMECO_NO_ARQUIVO, celulaDaSubida, type CartaoDaSubida, type CelulaDaSubida } from './subida-model'
+import { COMECO_NO_ARQUIVO, celulaDaSubida, dmaa, type CartaoDaSubida, type CelulaDaSubida, type EstadoDoArquivo } from './subida-model'
 
 export type VarianteDoResumo = 'tipico' | 'magro' | 'zero' | 'nao_medido' | 'semanal' | 'saiu' | 'ao_vivo' | 'vazio' | 'simples' | 'nao_carregou'
 
@@ -33,7 +33,12 @@ export interface EntradaDoResumo {
   entrouTarde: { em: string; falta: string | null } | null
   /** Dias (e horas) com zero medido, e quantos foram medidos. */
   zeros: { dias: number; diasMedidos: number; horas: number | null; horasMedidas: number | null }
+  /** O que deste vídeo saiu do banco. Ausente = tudo online. */
+  arquivo?: EstadoDoArquivo
 }
+
+const NO_ARQUIVO = 'As leituras por dia deste vídeo estão no arquivo.'
+const NAO_SE_LEU = 'Não foi possível ler desde quando há dado online.'
 
 export interface FaixaDeNumeros {
   viewsAgora: { rotulo: 'Views agora'; texto: string; sub: string }
@@ -91,20 +96,34 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
   let variante: VarianteDoResumo
   let frase: string
   const views = e.viewsAgora
+  const arquivo: EstadoDoArquivo = e.arquivo ?? { k: 'tudo_online' }
+  /** O que dizer no lugar de "não há leitura" quando ela pode só ter saído do banco; nulo = tudo online. */
+  const semOnline = arquivo.k === 'parte_no_arquivo' ? NO_ARQUIVO : arquivo.k === 'nao_se_sabe' ? NAO_SE_LEU : null
   if (e.diasDeContagem === null && e.saiu === null && !e.semanal && e.idade.tipo !== 'nao_medido') {
     variante = 'nao_carregou'
     // a série não foi lida; o histórico existe, só não carregou (nunca "ainda não há histórico")
     frase = `O vídeo tem ${viewsTxt(views, true)} views agora. A leitura do histórico por dia falhou; recarregue a página.`
   } else if (e.diasDeContagem === 0 && e.saiu === null && !e.semanal && e.idade.tipo !== 'nao_medido') {
     variante = 'vazio'
-    frase = `O vídeo tem ${viewsTxt(views, true)} views agora. Ainda não há histórico: a primeira leitura por dia é às 12:00 de amanhã (horário de São Paulo).`
+    frase = `O vídeo tem ${viewsTxt(views, true)} views agora. ${semOnline ?? 'Ainda não há histórico: a primeira leitura por dia é às 12:00 de amanhã (horário de São Paulo).'}`
   } else if (e.saiu !== null) {
     variante = 'saiu'
     const n = e.diasDeContagem
     // sem leitura (ou série não lida) não há "última contagem": nem data nem número inventados
-    frase = e.saiu.ultimaContagem === null || n === null || n === 0
-      ? `O vídeo saiu do YouTube em ${dm(e.saiu.em)}. ${n === null ? 'Não deu para ler o dia a dia dele' : 'Não há nenhuma leitura por dia dele'}, então não há última leitura para mostrar.`
-      : `O vídeo saiu do YouTube em ${dm(e.saiu.em)}. A última leitura, em ${dm(e.saiu.ultimaContagem)}, foi de ${viewsTxt(views, true)} views, depois de ${n} ${n === 1 ? 'dia' : 'dias'} de leitura.`
+    const saida = `O vídeo saiu do YouTube em ${dm(e.saiu.em)}.`
+    if (e.saiu.ultimaContagem === null || n === null || n === 0) {
+      frase = n !== null && semOnline !== null
+        ? `${saida} ${semOnline}`
+        : `${saida} ${n === null ? 'Não deu para ler o dia a dia dele' : 'Não há nenhuma leitura por dia dele'}, então não há última leitura para mostrar.`
+    } else {
+      const ultima = `${saida} A última leitura, em ${dm(e.saiu.ultimaContagem)}, foi de ${viewsTxt(views, true)} views`
+      const dias = `${n} ${n === 1 ? 'dia' : 'dias'} de leitura`
+      frase = arquivo.k === 'parte_no_arquivo'
+        ? `${ultima}, depois de ${dias} desde ${dmaa(arquivo.desde)}; antes disso, os dados estão no arquivo.`
+        : arquivo.k === 'nao_se_sabe'
+          ? `${ultima}. ${NAO_SE_LEU}`
+          : `${ultima}, depois de ${dias}.`
+    }
   } else if (e.aoVivo) {
     variante = 'ao_vivo'
     frase = `Vídeo ao vivo ou estreia: tem ${viewsTxt(views, false)} views e fica fora do normal do canal, que só considera vídeos comuns.${sub}`
@@ -121,7 +140,9 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
   } else if (pouquissimo) {
     variante = 'zero'
     const h = zeros.horas !== null && zeros.horasMedidas !== null ? `, e em ${zeros.horas} das ${zeros.horasMedidas} horas medidas também não` : ''
-    frase = `O vídeo tem só ${viewsTxt(views, true)} views. Em ${zeros.dias} dos ${zeros.diasMedidos} dias não ganhou nenhuma view (medido: 0)${h}.`
+    const em = arquivo.k === 'parte_no_arquivo' ? `Desde ${dmaa(arquivo.desde)}, em` : 'Em'
+    const aviso = arquivo.k === 'nao_se_sabe' ? ` ${NAO_SE_LEU}` : ''
+    frase = `O vídeo tem só ${viewsTxt(views, true)} views. ${em} ${zeros.dias} dos ${zeros.diasMedidos} dias não ganhou nenhuma view (medido: 0)${h}.${aviso}`
   } else {
     const ref = e.idade.tipo === 'ok' ? referencia(e.idade.pontos) : null
     if (ref && ref.video.tipo === 'medido' && ref.normal.tipo === 'medido') {
@@ -134,13 +155,16 @@ export function resumoDoVideo(e: EntradaDoResumo): Resumo {
   }
 
   const saiu = e.saiu !== null
+  const semLeitura = e.diasDeContagem === 0 && arquivo.k !== 'tudo_online'
+    ? (arquivo.k === 'parte_no_arquivo' ? 'leituras no arquivo' : 'não se sabe desde quando')
+    : 'sem leitura por dia'
   return {
     variante, frase,
     faixa: {
       viewsAgora: {
         rotulo: 'Views agora',
         texto: viewsTxt(views, saiu),
-        sub: saiu ? (e.saiu!.ultimaContagem === null ? 'sem leitura por dia' : `última leitura, ${dm(e.saiu!.ultimaContagem)}`) : 'leitura de hoje',
+        sub: saiu ? (e.saiu!.ultimaContagem === null ? semLeitura : `última leitura, ${dm(e.saiu!.ultimaContagem)}`) : 'leitura de hoje',
       },
       idades: celulasDaFaixa(e.idade),
       subida: celulaDaSubida(e.subida, e.diasDeContagem),
