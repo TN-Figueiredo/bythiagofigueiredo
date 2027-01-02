@@ -40,7 +40,7 @@ export const LEITORES_DAS_SERIES: readonly LeitorDaSerie[] = [
   { arquivo: S + 'lib/youtube/observatorio/load.ts', comoTrata: 'registro' },
   { arquivo: S + 'lib/youtube/observatorio/load-channel.ts', comoTrata: 'registro' },
   // A série diária só é garantida online por 89 dias. `ler.ts` pede mais (120 d na página do site, curva do canal 180 d, a vida toda de um vídeo) e `cortadoEm` segue sem consumidor.
-  // O que segura: marcas (`competitor_video_marks`, idades 1 a 90) em M1 e na curva; sem marca, o ponto sai só do que está online. DEFEITO aberto: a subida (M5) lê a série sem marca e sem aviso "no arquivo".
+  // O que segura: marcas (`competitor_video_marks`, idades 1 a 90) em M1 e na curva; sem marca, o ponto sai só do que está online. A subida (M5) é calculada só sobre o que está online; quem diz o que falta é `_historico/medidas/subida-model.ts`.
   { arquivo: S + 'lib/youtube/observatorio/medidas/ler.ts', comoTrata: 'janela_por_construcao' },
   { arquivo: S + 'lib/youtube/observatorio/medidas/m1.ts', comoTrata: 'janela_por_construcao' }, // só nomeia a tabela num comentário
   { arquivo: S + 'lib/youtube/observatorio/medidas-telas/ler-horas.ts', comoTrata: 'registro' },
@@ -49,6 +49,7 @@ export const LEITORES_DAS_SERIES: readonly LeitorDaSerie[] = [
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/view-model.ts', comoTrata: 'registro' },
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/horas-model.ts', comoTrata: 'registro' },
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/ler-do-video.ts', comoTrata: 'registro' },
+  { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/subida-model.ts', comoTrata: 'registro' }, // T5c: com parte no arquivo a subida diz desde quando; sem o registro, "não foi possível ler"
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_canal/medidas/lancamentos-model.ts', comoTrata: 'registro' },
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_canal/medidas/contexto-do-canal.ts', comoTrata: 'registro' },
 ]

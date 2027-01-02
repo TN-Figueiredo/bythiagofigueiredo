@@ -159,6 +159,7 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const subida = cartaoDaSubida({
     hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
     inicioDaContagem: INICIO_DAS_MARCAS, publicadoAntesDoInicio: spDateOf(pub) < INICIO_DAS_MARCAS,
+    ...(p.arquivo ? { arquivo: { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, agoraMs } } : {}),
   })
   const subidaDia = subida.tipo === 'subiu' ? subida.dia : null
 

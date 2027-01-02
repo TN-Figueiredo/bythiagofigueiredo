@@ -51,3 +51,70 @@ describe('E5a T20, subida', () => {
     }
   })
 })
+
+describe('L108 T5c, subida e o que está no arquivo (relógio fixo)', () => {
+  const dia = (d: string): number => Date.parse(`${d}T03:00:00Z`)
+  const arq = (o: Partial<NonNullable<EntradaDaSubida['arquivo']>> = {}): NonNullable<EntradaDaSubida['arquivo']> => ({
+    onlineDesde: dia('2026-10-01'), lido: true, coleta: dia('2026-03-01'), publicadoEmMs: dia('2026-05-10'), agoraMs: Date.parse('2026-12-30T15:00:00Z'), ...o,
+  })
+  const semLeitura = { estado: 'nao_medido' as const, motivo: 'sem_leitura' as const, notas: [] }
+  const nada = { estado: 'nao_medido' as const, motivo: 'serie_diaria_incompleta' as const, notas: [] }
+  const FRASE = 'Antes disso, os dados estão no arquivo'
+  const NAO_LIDO = 'Não foi possível ler desde quando há dado online.'
+  const casos: Partial<EntradaDaSubida>[] = [
+    {}, { diasDeContagem: 9, subidas: semLeitura }, { diasDeContagem: 20, subidas: nada }, { saiu: true, diasDeContagem: 4, subidas: semLeitura },
+  ]
+
+  it('série inteira online: igual, byte a byte, ao cartão sem arquivo', () => {
+    const inteiras = [
+      arq({ onlineDesde: null }),
+      arq({ onlineDesde: dia('2026-05-10') }),
+      // o canal entrou depois do online desde: nada deste vídeo saiu
+      arq({ coleta: dia('2026-10-05') }),
+      // não lido, mas o vídeo é mais novo que o garantido
+      arq({ lido: false, onlineDesde: null, publicadoEmMs: dia('2026-11-01') }),
+    ]
+    for (const c of casos) {
+      for (const arquivo of inteiras) {
+        expect(JSON.stringify(cartaoDaSubida(ent({ ...c, arquivo })))).toBe(JSON.stringify(cartaoDaSubida(ent(c))))
+      }
+    }
+  })
+  it('parte no arquivo, sem subida no que está online: título, texto e célula dizem desde quando', () => {
+    const c = cartaoDaSubida(ent({ arquivo: arq() }))
+    expect(c.tipo).toBe('sem_subida')
+    if (c.tipo !== 'sem_subida') return
+    expect(c.titulo).toBe('＝ Sem subida desde 01/10/2026')
+    const base = cartaoDaSubida(ent({}))
+    expect(base.tipo === 'sem_subida' && c.texto).toBe(base.tipo === 'sem_subida' && `${base.texto} ${FRASE}.`)
+    expect(celulaDaSubida(c, 80)).toMatchObject({ valor: 'nenhuma', sub: 'desde 01/10/2026' })
+  })
+  it('parte no arquivo, faltam dias: não promete ler o que já foi lido', () => {
+    const c = cartaoDaSubida(ent({ diasDeContagem: 9, subidas: semLeitura, arquivo: arq() }))
+    expect(c.tipo).toBe('nao_medido')
+    if (c.tipo !== 'nao_medido') return
+    expect(c.texto).toBe(`Precisa de 15 dias de leitura por dia (7 antes, o dia da subida e 7 depois); desde 01/10/2026 são 9. ${FRASE}`)
+    expect(c.fechaEm).toBeNull()
+    expect(celulaDaSubida(c, 9).sub).toBe('parte no arquivo')
+  })
+  it('parte no arquivo, sem trecho seguido ou vídeo que saiu: a mesma frase', () => {
+    for (const o of [casos[2]!, casos[3]!]) {
+      const c = cartaoDaSubida(ent({ ...o, arquivo: arq() }))
+      expect(c.tipo === 'nao_medido' && c.texto).toContain('desde 01/10/2026')
+      expect(c.tipo === 'nao_medido' && c.texto.endsWith(FRASE)).toBe(true)
+    }
+  })
+  it('online desde não lido e vídeo mais velho que o garantido: não afirma nada', () => {
+    for (const o of casos) {
+      const c = cartaoDaSubida(ent({ ...o, arquivo: arq({ lido: false, onlineDesde: null }) }))
+      expect(c).toEqual({ tipo: 'nao_carregou', frase: NAO_LIDO })
+      expect(celulaDaSubida(c, 15)).toMatchObject({ estado: 'nao_carregou', valor: null })
+    }
+  })
+  it('subida achada no que está online: fica como está', () => {
+    const subidas = medida([{ dia: '2026-10-10', ganho7: 5000, ganho7Antes: 1000, fator: 5, mudancasAntes: [] }])
+    for (const arquivo of [arq(), arq({ lido: false, onlineDesde: null })]) {
+      expect(cartaoDaSubida(ent({ subidas, arquivo }))).toEqual(cartaoDaSubida(ent({ subidas })))
+    }
+  })
+})
