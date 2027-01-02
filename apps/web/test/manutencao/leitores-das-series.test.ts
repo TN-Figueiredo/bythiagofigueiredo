@@ -70,7 +70,8 @@ describe('comoTrata é verificado, não só registrado (Yannis M-4)', () => {
       expect(/ONLINE_DESDE|onlineDesde|online_since|obs_archive_online/.test(readFileSync(resolve(RAIZ, l.arquivo), 'utf8')), l.arquivo).toBe(false)
     }
   })
-  it('as janelas de ler.ts passam da garantia online: quem segura os pontos de idade são as marcas, e a subida fica registrada como defeito', async () => {
+  // Aqui só o registro. O comportamento (série cortada + marcas = mesma linha) é provado em test/youtube/observatorio/series-marcas.test.ts.
+  it('as janelas de ler.ts passam da garantia online: quem segura os pontos de idade são as marcas', async () => {
     const { MEASURE_RULES } = await import('@/lib/youtube/observatorio/medidas/regras')
     expect(MEASURE_RULES.curve.windowDays).toBeGreaterThan(JANELA_MINIMA_DIAS.competitor_video_daily)
     expect(Math.max(...MEASURE_RULES.curve.ages)).toBeLessThanOrEqual(Math.max(...MEASURE_RULES.ages))
