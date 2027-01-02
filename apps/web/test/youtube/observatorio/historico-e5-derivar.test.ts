@@ -149,7 +149,7 @@ describe('derivarDoVideo: o cartão da subida recebe desde quando a série está
 
   it('parte no arquivo: "Sem subida desde"', () => {
     const d = derivarDoVideo(c, { ...pedido(pub), arquivo })
-    expect(d.subida.tipo === 'sem_subida' && d.subida.titulo).toBe('＝ Sem subida desde 01/10/2026')
+    expect(d.subida.tipo === 'sem_subida' && d.subida.titulo).toBe('＝ Sem subida desde 08/10/2026')
   })
 
   it('nada saiu: "Sem subida", sem data', () => {

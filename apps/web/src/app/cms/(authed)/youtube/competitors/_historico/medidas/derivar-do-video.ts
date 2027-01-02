@@ -156,12 +156,16 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   // dia de contagem = dia com a leitura diária das 12:00; o dia que só tem leitura por hora não conta (portão Phil I3)
   const diasDeContagem = leituras === null ? null : new Set(leituras.filter((l) => l.porHora !== true).map((l) => spDateOf(l.t))).size
   const subidas: Medida<Subida[]> | null = medidas?.porVideo.get(video.id)?.m5 ?? null
+  const diarias = leituras === null ? [] : leituras.filter((l) => l.porHora !== true)
+  const primeiroDia = diarias.length > 0 ? spDateOf(Math.min(...diarias.map((l) => l.t))) : null
   const subida = cartaoDaSubida({
-    hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
+    primeiroDiaLido: primeiroDia, hojeSP, semanal, saiu: saiuEm !== null, diasDeContagem, subidas, mudancas: numeradas,
     inicioDaContagem: INICIO_DAS_MARCAS, publicadoAntesDoInicio: spDateOf(pub) < INICIO_DAS_MARCAS,
     ...(p.arquivo ? { arquivo: { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta, publicadoEmMs: pub, agoraMs } } : {}),
   })
-  const subidaDia = subida.tipo === 'subiu' ? subida.dia : null
+  // começo no arquivo: sem dia de subida para a lista dos 14 dias antes; o gráfico só marca "ou antes"
+  const subidaDia = subida.tipo === 'subiu' && !subida.ouAntes ? subida.dia : null
+  const subidaOuAntes = subida.tipo === 'subiu' && subida.ouAntes ? subida.dia : null
 
   // ───── As 72 horas ─────
   const horasLidas = c.horas !== 'nao_pedida' && c.horas.lido && p.semLeitura?.horas !== true ? c.horas.dados : null
@@ -180,8 +184,6 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
     }
     normalHoras = tracaoDoCanal(daTracao, { formato, agoraMs })
   }
-  const diarias = leituras === null ? [] : leituras.filter((l) => l.porHora !== true)
-  const primeiroDia = diarias.length > 0 ? spDateOf(Math.min(...diarias.map((l) => l.t))) : null
   const horas = blocoDeHoras({
     agoraMs, publicadoEmMs: baseMs, descobertoEmMs: descobertoMs, aoVivo, viewsAgora: video.viewsAgora,
     horas: horasLidas, leituras: horasLidas?.porVideo.get(video.id) ?? [], toleranciaH: TOLERANCIA_HORARIA_H,
@@ -193,7 +195,7 @@ export function derivarDoVideo(c: CanalInteiro, p: PedidoDeDerivacao): DerivadoD
   const dias = leituras === null ? [] : barrasPorDia({ leituras, publicadoEmMs: pub, agoraMs, saiuEm, ...(p.arquivo ? { arquivo: { onlineDesde: p.arquivo.onlineDesde, lido: p.arquivo.lido, coleta: p.arquivo.coleta } } : {}) })
   const eixo = { de: spDateOf(pub + p.eixoH.fromH * H), ate: spDateOf(pub + p.eixoH.H * H) }
   const semana = semanal && leituras !== null ? contagemPorSemana(leituras, pub) : null
-  const acrescimos = acrescimosDoGrafico({ publicadoEmMs: pub, subidaDia, saiuEm, eixo, mudancas: numeradas, semanal: semana })
+  const acrescimos = acrescimosDoGrafico({ publicadoEmMs: pub, subidaDia, subidaOuAntes, saiuEm, eixo, mudancas: numeradas, semanal: semana })
 
   // ───── resumo ─────
   const zerosDias = dias.filter((d) => d.tipo === 'zero').length

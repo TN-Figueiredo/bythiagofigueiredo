@@ -84,10 +84,10 @@ describe('L108 T5c, subida e o que está no arquivo (relógio fixo)', () => {
     const c = cartaoDaSubida(ent({ arquivo: arq() }))
     expect(c.tipo).toBe('sem_subida')
     if (c.tipo !== 'sem_subida') return
-    expect(c.titulo).toBe('＝ Sem subida desde 01/10/2026')
+    expect(c.titulo).toBe('＝ Sem subida desde 08/10/2026')
     const base = cartaoDaSubida(ent({}))
-    expect(base.tipo === 'sem_subida' && c.texto).toBe(base.tipo === 'sem_subida' && `${base.texto} ${FRASE}.`)
-    expect(celulaDaSubida(c, 80)).toMatchObject({ valor: 'nenhuma', sub: 'desde 01/10/2026' })
+    expect(base.tipo === 'sem_subida' && c.texto).toBe(base.tipo === 'sem_subida' && `${base.texto} Antes disso não dá para medir: os dados estão no arquivo.`)
+    expect(celulaDaSubida(c, 80)).toMatchObject({ valor: 'nenhuma', sub: 'desde 08/10/2026' })
   })
   it('parte no arquivo, faltam dias: não promete ler o que já foi lido', () => {
     const c = cartaoDaSubida(ent({ diasDeContagem: 9, subidas: semLeitura, arquivo: arq() }))
@@ -111,7 +111,7 @@ describe('L108 T5c, subida e o que está no arquivo (relógio fixo)', () => {
       expect(celulaDaSubida(c, 15)).toMatchObject({ estado: 'nao_carregou', valor: null })
     }
   })
-  it('subida achada no que está online: fica como está', () => {
+  it('subida depois do primeiro dia avaliável: o começo é real, fica como está', () => {
     const subidas = medida([{ dia: '2026-10-10', ganho7: 5000, ganho7Antes: 1000, fator: 5, mudancasAntes: [] }])
     for (const arquivo of [arq(), arq({ lido: false, onlineDesde: null })]) {
       expect(cartaoDaSubida(ent({ subidas, arquivo }))).toEqual(cartaoDaSubida(ent({ subidas })))

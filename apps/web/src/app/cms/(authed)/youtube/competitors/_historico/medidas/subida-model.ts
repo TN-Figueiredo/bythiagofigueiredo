@@ -20,6 +20,9 @@ export const INFO_DA_SEMANA = 'Leitura por semana: uma leitura a cada semana, em
 
 /** Sem ponto final: o cartão "não medido" já põe o ponto depois do texto. */
 export const RESTO_NO_ARQUIVO = 'Antes disso, os dados estão no arquivo'
+/** O dia só é avaliado com os 7 dias antes: logo depois do corte não dá para medir, e não só "não está online". */
+export const ANTES_NAO_SE_MEDE = 'Antes disso não dá para medir: os dados estão no arquivo.'
+export const COMECO_NO_ARQUIVO = 'o começo está no arquivo'
 
 export interface EntradaDaSubida {
   hojeSP: string
@@ -36,23 +39,35 @@ export interface EntradaDaSubida {
   /** O vídeo foi publicado antes do início da contagem. */
   publicadoAntesDoInicio: boolean
   /** Desde quando a série por dia está online (nulo = nada saiu; `lido` falso = não se sabe). Ausente = nada a dizer. */
-  arquivo?: { onlineDesde: number | null; lido: boolean; coleta: number; publicadoEmMs: number; agoraMs: number }
+  arquivo?: ArquivoDoVideo
+  /** O primeiro dia (`AAAA-MM-DD`) com leitura diária na série lida; nulo = nenhum. Só pesa quando não se leu o online desde. */
+  primeiroDiaLido?: string | null
 }
 
-const dmaa = (dia: string): string => `${dm(dia)}/${dia.slice(0, 4)}`
+export interface ArquivoDoVideo { onlineDesde: number | null; lido: boolean; coleta: number; publicadoEmMs: number; agoraMs: number }
 
-/** O primeiro dia online quando há dias DESTE vídeo só no arquivo; nulo = tudo que foi coletado dele está online (ou não se sabe). */
-function onlineDesdeDoVideo(a: EntradaDaSubida['arquivo']): string | null {
-  if (!a || !a.lido || a.onlineDesde === null) return null
+/** O estado do arquivo para UM vídeo, o mesmo no cartão, na célula, no resumo e no gráfico. `desde` em `AAAA-MM-DD`. */
+export type EstadoDoArquivo =
+  | { k: 'tudo_online' }
+  /** Há dias DESTE vídeo só no arquivo. */
+  | { k: 'parte_no_arquivo'; desde: string }
+  /** Não se leu desde quando há dado online e o vídeo é mais velho que o garantido: pode haver dias dele no arquivo. */
+  | { k: 'nao_se_sabe' }
+
+
+export function estadoDoArquivo(a: ArquivoDoVideo | undefined): EstadoDoArquivo {
+  if (!a) return { k: 'tudo_online' }
+  if (!a.lido) return a.publicadoEmMs < a.agoraMs - JANELA_MINIMA_DIAS.competitor_video_daily * DAY ? { k: 'nao_se_sabe' } : { k: 'tudo_online' }
+  if (a.onlineDesde === null) return { k: 'tudo_online' }
   const desde = spDateOf(a.onlineDesde)
   const comeco = spDateOf(Math.max(a.publicadoEmMs, a.coleta))
-  return desde > comeco ? dmaa(desde) : null
+  return desde > comeco ? { k: 'parte_no_arquivo', desde } : { k: 'tudo_online' }
 }
 
-/** Não se leu desde quando há dado online e o vídeo é mais velho que o garantido: pode haver dias dele no arquivo. */
-function semSaberOQueSaiu(a: EntradaDaSubida['arquivo']): boolean {
-  return !!a && !a.lido && a.publicadoEmMs < a.agoraMs - JANELA_MINIMA_DIAS.competitor_video_daily * DAY
-}
+export const dmaa = (dia: string): string => `${dm(dia)}/${dia.slice(0, 4)}`
+
+/** O primeiro dia que a medida consegue avaliar numa série que começa em `dia`. */
+const avaliaDesde = (dia: string): string => new Date(Date.parse(`${dia}T00:00:00Z`) + R.days * DAY).toISOString().slice(0, 10)
 
 export interface CartaoSubiu {
   tipo: 'subiu'
@@ -60,10 +75,12 @@ export interface CartaoSubiu {
   ganho7: number
   fator: number | null
   fraseTopo: string
-  /** A lista dos 14 dias antes, na frase curta quando passa de 4. */
-  lista: string
+  /** A lista dos 14 dias antes, na frase curta quando passa de 4. Nula quando o começo está no arquivo. */
+  lista: string | null
   listaCarregou: boolean
-  nota: typeof NOTA_DA_LISTA
+  nota: typeof NOTA_DA_LISTA | null
+  /** O começo da subida não é conhecido: `dia` é o primeiro que deu para avaliar. */
+  ouAntes?: true
 }
 export type CartaoDaSubida =
   | { tipo: 'nao_carregou'; frase: string }
@@ -93,8 +110,9 @@ export function cartaoDaSubida(e: EntradaDaSubida): CartaoDaSubida {
     }
   }
   if (e.subidas === null) return { tipo: 'nao_carregou', frase: 'Subida: a leitura falhou. Não deu para ler o dia a dia deste vídeo; recarregue a página.' }
-  const desde = onlineDesdeDoVideo(e.arquivo)
-  const naoSeSabe: CartaoDaSubida | null = semSaberOQueSaiu(e.arquivo)
+  const arquivo = estadoDoArquivo(e.arquivo)
+  const desde = arquivo.k === 'parte_no_arquivo' ? dmaa(arquivo.desde) : null
+  const naoSeSabe: CartaoDaSubida | null = arquivo.k === 'nao_se_sabe'
     ? { tipo: 'nao_carregou', frase: frasePeca1({ k: 'nao_medido' }, 'edita').texto }
     : null
   if (e.subidas.estado === 'medido') {
@@ -102,8 +120,14 @@ export function cartaoDaSubida(e: EntradaDaSubida): CartaoDaSubida {
     if (!s) {
       if (naoSeSabe) return naoSeSabe
       const texto = `Nenhum dia teve o ritmo dos ${R.days} dias seguintes em ${R.factor} vezes o dos ${R.days} anteriores com ganho de ${milhar(R.minGain)} views ou mais.`
-      if (desde === null) return { tipo: 'sem_subida', titulo: '＝ Sem subida', texto }
-      return { tipo: 'sem_subida', titulo: `＝ Sem subida desde ${desde}`, texto: `${texto} ${RESTO_NO_ARQUIVO}.`, desde }
+      if (arquivo.k !== 'parte_no_arquivo') return { tipo: 'sem_subida', titulo: '＝ Sem subida', texto }
+      const medeDesde = dmaa(avaliaDesde(arquivo.desde))
+      return { tipo: 'sem_subida', titulo: `＝ Sem subida desde ${medeDesde}`, texto: `${texto} ${ANTES_NAO_SE_MEDE}`, desde: medeDesde }
+    }
+    const inicioDaSerie = arquivo.k === 'parte_no_arquivo' ? arquivo.desde : arquivo.k === 'nao_se_sabe' ? (e.primeiroDiaLido ?? null) : null
+    if (inicioDaSerie !== null && s.dia <= avaliaDesde(inicioDaSerie)) {
+      // os números e a lista dos 14 dias seriam contados do dia errado: não saem
+      return { tipo: 'subiu', dia: s.dia, ganho7: s.ganho7, fator: null, fraseTopo: `▲ Subida em ${dm(s.dia)} ou antes; ${COMECO_NO_ARQUIVO}.`, lista: null, listaCarregou: false, nota: null, ouAntes: true }
     }
     const depois = ritmo(s.ganho7)
     const antes = ritmo(s.ganho7Antes)
@@ -173,6 +197,7 @@ export function celulaDaSubida(c: CartaoDaSubida, diasDeContagem: number | null)
     case 'inconclusivo': return { rotulo: 'Subida', estado: 'neutro', valor: 'leitura por semana', razao: null, sub: 'não dá para ver o dia' }
     case 'nao_carregou': return { rotulo: 'Subida', estado: 'nao_carregou', valor: null, razao: null, sub: 'a leitura falhou' }
     case 'subiu':
+      if (c.ouAntes) return { rotulo: 'Subida', estado: 'ok', valor: `${dm(c.dia)} ou antes`, razao: '▲', sub: COMECO_NO_ARQUIVO }
       return { rotulo: 'Subida', estado: 'ok', valor: dm(c.dia), razao: c.fator === null ? '▲' : `▲ ${dec(c.fator, 1)}× o ritmo`, sub: `${R.days} dias depois contra ${R.days} antes` }
     case 'sem_subida': return { rotulo: 'Subida', estado: 'ok', valor: 'nenhuma', razao: '＝', sub: c.desde !== undefined ? `desde ${c.desde}` : diasDeContagem === null ? 'a leitura falhou' : `em ${diasDeContagem} dias` }
     case 'nao_medido': return { rotulo: 'Subida', estado: 'nao_medido', valor: null, razao: null, sub: c.curto }

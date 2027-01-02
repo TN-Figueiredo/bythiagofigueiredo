@@ -377,6 +377,8 @@ export interface AcrescimosDoGrafico {
 export function acrescimosDoGrafico(o: {
   publicadoEmMs: number
   subidaDia: string | null
+  /** Subida cujo começo está no arquivo: marca o dia "ou antes", sem a faixa dos 14 dias antes. */
+  subidaOuAntes?: string | null
   saiuEm: string | null
   eixo: { de: string; ate: string }
   mudancas: readonly MudancaNumerada[] | null
@@ -384,11 +386,12 @@ export function acrescimosDoGrafico(o: {
 }): AcrescimosDoGrafico {
   const direita = (dia: string): number => (spDateStart(dia) + 12 * H - o.publicadoEmMs) / H
   const esquerda = (dia: string): number => direita(somaDias(dia, -1))
-  const f = o.subidaDia ? faixasDaSubida(o.subidaDia) : null
+  const dia = o.subidaDia ?? o.subidaOuAntes ?? null
+  const f = dia ? faixasDaSubida(dia) : null
   const saiu = linhaSaiu(o.saiuEm, [o.eixo.de, o.eixo.ate])
   const corte = linhaDeCorteDoEixo(o.eixo.de, o.eixo.ate)
   return {
-    faixaSubida: f && o.subidaDia ? { deH: direita(o.subidaDia), ateH: direita(f.subida.dias[f.subida.dias.length - 1]!), rotulo: `os ${f.subida.dias.length} dias da subida` } : null,
+    faixaSubida: f && dia ? { deH: direita(dia), ateH: direita(f.subida.dias[f.subida.dias.length - 1]!), rotulo: o.subidaDia ? `os ${f.subida.dias.length} dias da subida` : `subida em ${dm(dia)} ou antes; o começo está no arquivo` } : null,
     faixaAntes: f && o.subidaDia ? { deH: esquerda(f.antes.dias[0]!), ateH: direita(f.antes.dias[f.antes.dias.length - 1]!), rotulo: `os ${f.antes.dias.length} dias antes` } : null,
     saiu: saiu ? { h: esquerda(saiu.dia), rotulo: saiu.rotulo } : null,
     corte: corte ? { h: esquerda(corte.dia), rotulo: corte.rotulo } : null,

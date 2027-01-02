@@ -26,8 +26,8 @@ export function CartaoSubida({ cartao }: { cartao: CartaoDaSubida }) {
       return (
         <section className="hv-sub" aria-label="Subida" data-subida="subiu">
           <p className="hv-fr"><b className="hv-up">{cartao.fraseTopo}</b></p>
-          <p className="hv-lista" data-lista-dos-antes={cartao.listaCarregou ? 'lida' : 'nao_lida'}>{cartao.lista}</p>
-          <p className="hv-nota">{cartao.nota}</p>
+          {cartao.lista === null ? null : <p className="hv-lista" data-lista-dos-antes={cartao.listaCarregou ? 'lida' : 'nao_lida'}>{cartao.lista}</p>}
+          {cartao.nota === null ? null : <p className="hv-nota">{cartao.nota}</p>}
         </section>
       )
     case 'nao_medido': {
