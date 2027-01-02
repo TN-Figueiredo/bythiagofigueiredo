@@ -22,14 +22,18 @@ export function CartaoSubida({ cartao }: { cartao: CartaoDaSubida }) {
       )
     case 'sem_subida':
       return <section className="hv-card" aria-label="Subida" data-subida="sem_subida"><h2 className="hv-fr"><b>{cartao.titulo}</b></h2><p className="hv-fr">{cartao.texto}</p></section>
-    case 'subiu':
+    case 'subiu': {
+      // o aviso de leitura que falhou não sai em verde: verde é só "subiu"
+      const corte = cartao.ouAntes === 'nao_se_sabe' ? cartao.fraseTopo.indexOf('. ') + 1 : 0
+      const topo = corte > 0 ? cartao.fraseTopo.slice(0, corte) : cartao.fraseTopo
       return (
         <section className="hv-sub" aria-label="Subida" data-subida="subiu">
-          <p className="hv-fr"><b className="hv-up">{cartao.fraseTopo}</b></p>
-          <p className="hv-lista" data-lista-dos-antes={cartao.listaCarregou ? 'lida' : 'nao_lida'}>{cartao.lista}</p>
-          <p className="hv-nota">{cartao.nota}</p>
+          <p className="hv-fr"><b className="hv-up">{topo}</b>{corte > 0 ? <>{' '}<span className="hv-mut">{cartao.fraseTopo.slice(corte + 1)}</span></> : null}</p>
+          {cartao.lista === null ? null : <p className="hv-lista" data-lista-dos-antes={cartao.listaCarregou ? 'lida' : 'nao_lida'}>{cartao.lista}</p>}
+          {cartao.nota === null ? null : <p className="hv-nota">{cartao.nota}</p>}
         </section>
       )
+    }
     case 'nao_medido': {
       const pc = Math.max(2, Math.min(100, (100 * cartao.feitos) / cartao.total))
       return (

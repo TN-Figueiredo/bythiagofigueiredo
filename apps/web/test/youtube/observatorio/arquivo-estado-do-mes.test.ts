@@ -727,3 +727,28 @@ describe('M6a T12 r1 (Phil C1 / Yannis I-1): a saída é por tabela, antes de ju
     expect(montarPagina(p, { arquivoLigado: true }).tipos[0]!.linhas[0]!.saidas).toEqual([{ tabela: 'competitor_video_hourly', fora: 'online' }])
   })
 })
+
+describe('L108: a janela da política chega à linha, ao veredito, à peça e ao ensaio', () => {
+  const comPolitica = (window_months: number, over: Record<string, unknown>) =>
+    paginaVazia({ classes: paginaVazia().classes.map(k => ({ ...k, window_months })), ...over })
+  const banco = () => ({ estado: 'destacado' as const, faltam: [{ codigo: 'ainda_na_janela', pode_sair_em: '2028-06-01' }] })
+  it.each([['serie', 6, 'dos 6 meses'], ['serie', 3, 'dos 3 meses'], ['horaria', 3, 'dos 3 meses'], ['serie', 1, 'de 1 mês']] as const)('%s com a política em %s', (classe, n, trecho) => {
+    const p = comPolitica(n, { meses: [mesCom({ classe, destacadoHa: 20, recuperacaoHa: 10 })] })
+    const linha = montarPagina(p, { arquivoLigado: true, banco }).tipos[0]!.linhas[0]!
+    expect(linha.janelaMeses).toBe(n)
+    const texto = JSON.stringify(linha)
+    expect(texto).toContain(`Ainda dentro ${trecho}: pode sair em 01/06/2028.`)
+    if (n !== 6) expect(texto).not.toContain('6 meses')
+  })
+  it('a peça encaixada recebe a janela da linha', async () => {
+    const p = comPolitica(3, { meses: [mesCom({ nasHorasAtras: 3 })] })
+    const rpc = vi.fn(async () => ({ data: null, error: { message: 'x' } }))
+    const out = await encaixarSaida(montarPagina(p, { arquivoLigado: true }), { sb: { rpc } as never, site: 's', por: 'u', ehAdmin: true })
+    expect((out.tipos[0]!.linhas[0]!.acoes as { props: { janelaMeses: unknown } }).props.janelaMeses).toBe(3)
+  })
+  it('ensaio: sem classe na política, a janela é nula', () => {
+    const meses = [{ month: '2025-01-01', sealed_at: null, nas_attested_at: null, b2_attested_at: null, detached_at: null, dropped_at: null }]
+    const p = paginaVazia({ teste: { aberto: true, meses, encerrado_em: null } })
+    expect(montarPagina(p, { arquivoLigado: true }).teste!.linhas[0]!.janelaMeses).toBeNull()
+  })
+})

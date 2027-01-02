@@ -225,7 +225,7 @@ function subidaIa(c: CartaoDaSubida): SubidaIa {
     case 'nao_carregou': return { tipo: c.tipo, textos: [c.frase] }
     case 'inconclusivo': return { tipo: c.tipo, textos: [c.titulo, c.texto, c.info] }
     case 'sem_subida': return { tipo: c.tipo, textos: [c.titulo, c.texto] }
-    case 'subiu': return { tipo: c.tipo, textos: [c.fraseTopo, c.lista, c.nota] }
+    case 'subiu': return { tipo: c.tipo, textos: [c.fraseTopo, c.lista, c.nota].filter((t): t is NonNullable<typeof t> => t !== null) }
     case 'nao_medido': return { tipo: c.tipo, textos: [c.titulo, `${c.texto}.`] }
   }
 }

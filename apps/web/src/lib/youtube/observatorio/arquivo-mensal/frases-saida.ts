@@ -75,7 +75,7 @@ function fraseDaMarcaPendente(videos: number | null, parados: number): string {
 }
 
 /** `apagar`: a falta é lida num mês já escondido, onde o passo recusado é apagar do banco, não esconder. */
-export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number; apagar?: boolean }): string {
+export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number | null; apagar?: boolean }): string {
   const frase = fraseDaFaltaAoEsconder(f, ctx)
   if (!ctx.apagar) return frase
   return frase.replace('antes de esconder', 'antes de continuar').replace(/(nada foi) escondido/i, '$1 apagado')
@@ -83,9 +83,12 @@ export function fraseDaFalta(f: Falta, ctx: { mes: string; janelaMeses: number; 
     .replace('O mês sai depois', 'Dá para apagar depois').replace('O mês só sai depois', 'Dá para apagar depois')
     .replace('o mês só sai quando a casa', 'só dá para apagar quando a casa')
 }
-function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: number }): string {
+/** O tamanho da janela vem da política da classe; nulo = a página não a trouxe (o ensaio), e a frase sai sem número. */
+const dentroDaJanela = (n: number | null): string => n === null ? 'da janela' : n === 1 ? 'de 1 mês' : `dos ${n} meses`
+export const sairDaJanela = (n: number | null): string => n === null ? 'sair da janela' : n === 1 ? 'sair da janela de 1 mês' : `sair da janela dos ${n} meses`
+function fraseDaFaltaAoEsconder(f: Falta, ctx: { mes: string; janelaMeses: number | null }): string {
   switch (f.codigo) {
-    case 'ainda_na_janela': { const d = ddmmaaaa(typeof f.pode_sair_em === 'string' ? f.pode_sair_em : null); return d === null ? `Ainda dentro dos ${ctx.janelaMeses} meses; a data em que pode sair não foi medida.` : `Ainda dentro dos ${ctx.janelaMeses} meses: pode sair em ${d}.` }
+    case 'ainda_na_janela': { const d = ddmmaaaa(typeof f.pode_sair_em === 'string' ? f.pode_sair_em : null); return d === null ? `Ainda dentro ${dentroDaJanela(ctx.janelaMeses)}; a data em que pode sair não foi medida.` : `Ainda dentro ${dentroDaJanela(ctx.janelaMeses)}: pode sair em ${d}.` }
     case 'nas_sem_atestacao': return n(f.horas) === null
       ? 'A cópia na casa ainda não foi verificada. Nada se perde: o mês só sai quando a casa confirmar.'
       : `Cópia sem verificação há ${n(f.horas)} horas: a casa não respondeu. Nada se perde: o mês só sai quando a casa voltar. Veja o que fazer no aviso do banco.`
@@ -126,13 +129,13 @@ export const FRASE_SEM_PROTECAO = `A proteção contra remoção durante a saíd
 
 export type RespostaParaApagar = Pick<EstadoDoMes, 'estado' | 'faltam' | 'particao_ausente' | 'protecao_faltam'>
 /** O que o banco lista faltar para apagar um mês já escondido. Nulo = não lista nada faltando. Leitura que não veio (nula ou com erro) nunca é "pronto". */
-export function faltaParaApagar(e: RespostaParaApagar | null | undefined, mes: string): string | null {
+export function faltaParaApagar(e: RespostaParaApagar | null | undefined, mes: string, janelaMeses: number | null): string | null {
   if (e?.estado !== 'destacado') return FRASE_NAO_LEU_O_MES
   if (e.particao_ausente) return TEXTO_PARTICAO_AUSENTE
   if (e.protecao_faltam?.length) return FRASE_SEM_PROTECAO
   const faltam = faltasDeApagar(e.faltam)
   if (faltam.length === 0) return null
-  return [...new Set(faltam.map(f => fraseDaFalta(f, { mes, janelaMeses: 6, apagar: true })))].join(' ')
+  return [...new Set(faltam.map(f => fraseDaFalta(f, { mes, janelaMeses, apagar: true })))].join(' ')
 }
 
 /** L103: o que a página sabe, fora da resposta do banco, que impede apagar (a cópia a refazer, o teste de recuperação, a cópia sem conferência). */
@@ -140,9 +143,9 @@ export type Trava = 'refazer' | 'teste' | 'copia'
 export interface Veredito { pode: boolean; esperando: boolean; /** 'AAAA-MM-DD' (dia de SP) a partir do qual dá para apagar */ libera: string | null; trava: Trava | null; falta: string | null }
 /** L103: o único lugar que decide se uma tabela escondida já pode ser apagada, para a linha, o resumo e o botão.
  *  `banco` indefinido = a página ainda não perguntou; nulo = perguntou e a leitura não veio. Sem data, espera. */
-export function vereditoDeApagar(banco: RespostaParaApagar | null | undefined, mes: string, hojeSP: string, o: { trava: Trava | null; libera: string | null }): Veredito {
+export function vereditoDeApagar(banco: RespostaParaApagar | null | undefined, mes: string, hojeSP: string, o: { trava: Trava | null; libera: string | null; janelaMeses: number | null }): Veredito {
   const esperando = o.libera === null || hojeSP < o.libera
-  const falta = banco === undefined ? null : faltaParaApagar(banco, mes)
+  const falta = banco === undefined ? null : faltaParaApagar(banco, mes, o.janelaMeses)
   return { pode: !esperando && o.trava === null && falta === null, esperando, libera: o.libera, trava: o.trava, falta }
 }
 
@@ -158,7 +161,7 @@ export function fraseDaSimulacao(r: Extract<RespostaSaida, { tipo: 'simulado' }>
 type Tom = 'ok' | 'aviso' | 'erro'
 const TEXTO_PARTICAO_AUSENTE = 'A tabela deste mês não existe mais no banco do site. Nada foi alterado; recarregue a página para ver o estado.'
 export { TEXTO_PARTICAO_AUSENTE }
-type Ctx = { mes: string; /** o nome do dado na tela (“Views por dia”), quando o bloco o conhece */ nomeDoDado?: string; doisPassos: boolean; hoje?: string; liberarAPartir?: string; pctDoBanco?: number | null }
+type Ctx = { mes: string; /** meses online pela política da classe; nulo = a página não a trouxe */ janelaMeses: number | null; /** o nome do dado na tela (“Views por dia”), quando o bloco o conhece */ nomeDoDado?: string; doisPassos: boolean; hoje?: string; liberarAPartir?: string; pctDoBanco?: number | null }
 type Frase = { tom: Tom; texto: string }
 /** Uma frase própria por código da lista fechada (Record: código novo sem frase não compila; o teste cruza a lista do saida.ts com isto). */
 const FRASE_DO_CODIGO: Record<CodigoDaSaida, (op: Operacao, r: Extract<RespostaSaida, { tipo: 'recusado' }>, ctx: Ctx) => Frase> = {
@@ -174,11 +177,11 @@ const FRASE_DO_CODIGO: Record<CodigoDaSaida, (op: Operacao, r: Extract<RespostaS
   particao_ausente: () => ({ tom: 'aviso', texto: TEXTO_PARTICAO_AUSENTE }),
   nao_destacado: () => ({ tom: 'aviso', texto: 'Este mês não saiu das telas, então não há o que apagar do banco nem mostrar de novo. Nada foi alterado.' }),
   tabela_invalida: () => ({ tom: 'erro', texto: `Esta tela pediu uma tabela que o banco não aceita. Nada foi alterado; ${AVISE}.` }),
-  sem_direito: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'sem_direito' }, { mes: ctx.mes, janelaMeses: 6 }) }),
+  sem_direito: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'sem_direito' }, { mes: ctx.mes, janelaMeses: ctx.janelaMeses }) }),
   dois_passos_obrigatorios: () => ({ tom: 'aviso', texto: 'Por enquanto a saída é em dois passos: primeiro você esconde das telas, depois apaga do banco. Nada foi alterado; recarregue a página.' }),
-  esquema_mudou: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'esquema_mudou' }, { mes: ctx.mes, janelaMeses: 6 }) }),
-  outro_site_na_particao: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'outro_site_na_particao' }, { mes: ctx.mes, janelaMeses: 6 }) }),
-  canal_sem_unidade: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'canal_sem_unidade' }, { mes: ctx.mes, janelaMeses: 6 }) }),
+  esquema_mudou: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'esquema_mudou' }, { mes: ctx.mes, janelaMeses: ctx.janelaMeses }) }),
+  outro_site_na_particao: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'outro_site_na_particao' }, { mes: ctx.mes, janelaMeses: ctx.janelaMeses }) }),
+  canal_sem_unidade: (_op, _r, ctx) => ({ tom: 'aviso', texto: fraseDaFalta({ codigo: 'canal_sem_unidade' }, { mes: ctx.mes, janelaMeses: ctx.janelaMeses }) }),
   mudou_durante_a_leitura: () => ({ tom: 'aviso', texto: 'O dado mudou enquanto o banco conferia. Nada foi alterado; tente de novo em alguns minutos.' }),
   registro_diverge: () => ({ tom: 'erro', texto: comCodigo(FRASE_REGISTRO_DIVERGE, 'registro_diverge') }),
 }
@@ -194,7 +197,7 @@ export function fraseDoRetorno(op: Operacao, r: RespostaSaida, ctx: Ctx): Frase 
     if (op === 'liberar' && r.faltam.some(f => f.codigo === 'b2_sem_atestacao' || f.codigo === 'nas_sem_atestacao'))
       return { tom: 'aviso', texto: 'A cópia não pôde ser confirmada agora (o B2 não respondeu à conferência). Nada foi apagado do banco e o mês continua podendo voltar às telas.' }
     const primeira = r.faltam[0]
-    return { tom: 'aviso', texto: primeira ? fraseDaFalta(primeira, { mes: ctx.mes, janelaMeses: 6, apagar: op === 'liberar' }) : `O banco recusou; nada mudou. ${maiuscula(AVISE)}.` }
+    return { tom: 'aviso', texto: primeira ? fraseDaFalta(primeira, { mes: ctx.mes, janelaMeses: ctx.janelaMeses, apagar: op === 'liberar' }) : `O banco recusou; nada mudou. ${maiuscula(AVISE)}.` }
   }
   if (r.tipo === 'simulado') return { tom: 'ok', texto: fraseDaSimulacao(r, ctx.mes, ctx.nomeDoDado) }
   if (op === 'trazer') {

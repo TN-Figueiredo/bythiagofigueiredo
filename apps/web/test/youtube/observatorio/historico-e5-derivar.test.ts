@@ -140,3 +140,22 @@ describe.each(['America/Sao_Paulo', 'UTC'])('derivarDoVideo: a data de saída sa
     expect(barras.find((b) => b.dia === '2026-10-20')).toMatchObject({ tipo: 'saiu' })
   })
 })
+
+describe('derivarDoVideo: o cartão da subida recebe desde quando a série está online (L108 T5c)', () => {
+  const pub = AGORA - 40 * DAY
+  const porVideo = new Map([['v1', { m5: { estado: 'medido', valor: [], n: 1, janela: { de: null, ate: null, dias: null }, notas: [] } }]])
+  // leitura diária sem buraco desde 01/10, 12:00 de São Paulo
+  const online: Leitura[] = Array.from({ length: 20 }, (_, i) => ({ t: Date.UTC(2026, 9, 1 + i, 15), views: 100 + i, likes: null, comments: null }))
+  const c = canal(lidoDe(pub), { medidas: { porFormato: {}, m3a: {}, m8: {}, porVideo, falhas: [] } as unknown as CanalInteiro['medidas'], serie: serieDe(new Map([['v1', online]])) })
+  const arquivo = { onlineDesde: Date.UTC(2026, 9, 1, 3), lido: true, coleta: pub }
+
+  it('parte no arquivo: "Sem subida desde"', () => {
+    const d = derivarDoVideo(c, { ...pedido(pub), arquivo })
+    expect(d.subida.tipo === 'sem_subida' && d.subida.titulo).toBe('＝ Sem subida desde 08/10/2026')
+  })
+
+  it('nada saiu: "Sem subida", sem data', () => {
+    const d = derivarDoVideo(c, { ...pedido(pub), arquivo: { ...arquivo, onlineDesde: null } })
+    expect(d.subida.tipo === 'sem_subida' && d.subida.titulo).toBe('＝ Sem subida')
+  })
+})

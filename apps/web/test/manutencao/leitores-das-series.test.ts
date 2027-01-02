@@ -49,8 +49,8 @@ describe('janelas e datas fixas (item 83)', () => {
     const achados = achar('(^|[^0-9A-Za-z_])(365|180)([^0-9A-Za-z_]|$)|2026-10-0[1-3]', ['*.ts'], DIR_TEMP)
     expect(achados.some(a => a.endsWith('__tmp_item83.ts'))).toBe(true)
   })
-  it('as telas de 180 dias dependem da janela online da política, lida e não escrita', () => {
-    expect(JANELA_MINIMA_DIAS.competitor_video_daily).toBeGreaterThanOrEqual(181)
+  it('as telas que usam o online desde dependem da janela online da política, lida e não escrita', () => {
+    expect(JANELA_MINIMA_DIAS.competitor_video_daily).toBeGreaterThanOrEqual(89)
     expect(JANELA_MINIMA_DIAS.competitor_video_hourly).toBeGreaterThanOrEqual(89)
   })
 })
@@ -70,10 +70,12 @@ describe('comoTrata é verificado, não só registrado (Yannis M-4)', () => {
       expect(/ONLINE_DESDE|onlineDesde|online_since|obs_archive_online/.test(readFileSync(resolve(RAIZ, l.arquivo), 'utf8')), l.arquivo).toBe(false)
     }
   })
-  it('as janelas de leitura de ler.ts (120 d da página do site, curva do canal) cabem na garantia da série diária', async () => {
+  // Aqui só o registro. O comportamento (série cortada + marcas = mesma linha) é provado em test/youtube/observatorio/series-marcas.test.ts.
+  it('as janelas de ler.ts passam da garantia online: quem segura os pontos de idade são as marcas', async () => {
     const { MEASURE_RULES } = await import('@/lib/youtube/observatorio/medidas/regras')
-    expect(120).toBeLessThanOrEqual(JANELA_MINIMA_DIAS.competitor_video_daily)
-    expect(MEASURE_RULES.curve.windowDays).toBeLessThanOrEqual(JANELA_MINIMA_DIAS.competitor_video_daily)
+    expect(MEASURE_RULES.curve.windowDays).toBeGreaterThan(JANELA_MINIMA_DIAS.competitor_video_daily)
+    expect(Math.max(...MEASURE_RULES.curve.ages)).toBeLessThanOrEqual(Math.max(...MEASURE_RULES.ages))
+    expect(readFileSync(resolve(RAIZ, 'apps/web/src/lib/youtube/observatorio/medidas/ler.ts'), 'utf8')).toContain('competitor_video_marks')
   })
 })
 

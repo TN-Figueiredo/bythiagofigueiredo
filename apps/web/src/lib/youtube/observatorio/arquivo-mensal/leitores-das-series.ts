@@ -39,7 +39,8 @@ export const LEITORES_DAS_SERIES: readonly LeitorDaSerie[] = [
   { arquivo: S + 'lib/youtube/competitor-health.ts', comoTrata: 'registro' },
   { arquivo: S + 'lib/youtube/observatorio/load.ts', comoTrata: 'registro' },
   { arquivo: S + 'lib/youtube/observatorio/load-channel.ts', comoTrata: 'registro' },
-  // `cortadoEm` existe mas ainda não tem consumidor nos carregadores (portão da T13); as janelas dos chamadores (120 d, curva 180 d) cabem na garantia da série diária
+  // A série diária só é garantida online por 89 dias. `ler.ts` pede mais (120 d na página do site, curva do canal 180 d, a vida toda de um vídeo) e `cortadoEm` segue sem consumidor.
+  // O que segura: marcas (`competitor_video_marks`, idades 1 a 90) em M1 e na curva; sem marca, o ponto sai só do que está online. A subida (M5) é calculada só sobre o que está online; quem diz o que falta é `_historico/medidas/subida-model.ts`.
   { arquivo: S + 'lib/youtube/observatorio/medidas/ler.ts', comoTrata: 'janela_por_construcao' },
   { arquivo: S + 'lib/youtube/observatorio/medidas/m1.ts', comoTrata: 'janela_por_construcao' }, // só nomeia a tabela num comentário
   { arquivo: S + 'lib/youtube/observatorio/medidas-telas/ler-horas.ts', comoTrata: 'registro' },
@@ -48,6 +49,7 @@ export const LEITORES_DAS_SERIES: readonly LeitorDaSerie[] = [
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/view-model.ts', comoTrata: 'registro' },
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/horas-model.ts', comoTrata: 'registro' },
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/ler-do-video.ts', comoTrata: 'registro' },
+  { arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/subida-model.ts', comoTrata: 'registro' }, // T5c: com parte no arquivo a subida diz desde quando; sem o registro, "não foi possível ler"
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_canal/medidas/lancamentos-model.ts', comoTrata: 'registro' },
   { arquivo: S + 'app/cms/(authed)/youtube/competitors/_canal/medidas/contexto-do-canal.ts', comoTrata: 'registro' },
 ]
@@ -72,7 +74,7 @@ export const EXCECOES_DE_DATA_FIXA: readonly { arquivo: string; motivo: string }
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_canal/medidas/lancamentos.tsx',
-    motivo: 'janela: texto de ajuda da linha do normal diz "publicados nos últimos 180 dias" (janela da curva do canal, constante curve.windowDays); só texto',
+    motivo: 'janela: texto de ajuda da linha do normal diz "publicados nos últimos 180 dias" (janela de publicação da curva, constante curve.windowDays); a curva usa a marca quando existe, a série além de 89 dias pode ter saído',
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_canal/tabela.tsx',
@@ -100,7 +102,7 @@ export const EXCECOES_DE_DATA_FIXA: readonly { arquivo: string; motivo: string }
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_chrome/medidas/estourou-leitura.ts',
-    motivo: 'janela: comentário descreve a janela de 180 dias do conjunto do canal; não decide nada no código',
+    motivo: 'janela: comentário descreve a janela de 180 dias do conjunto do canal; não decide nada no código e não promete série online nesse prazo',
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_chrome/own-menu.ts',
@@ -112,11 +114,11 @@ export const EXCECOES_DE_DATA_FIXA: readonly { arquivo: string; motivo: string }
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_comparar/medidas-do-lado.ts',
-    motivo: 'janela: comentário sobre os vídeos fora da conta nos 180 dias; não decide nada',
+    motivo: 'janela: comentário sobre os vídeos fora da conta nos 180 dias (por data de publicação); não decide nada',
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_comparar/pack.ts',
-    motivo: 'janela: `idade > 180` corta o conjunto da comparação aos 180 dias de série (idade fracionária 0..90 e 90..180); cabe na garantia da diária (181), candidato a ler a constante',
+    motivo: 'janela: `idade > 180` conta vídeos pela data de publicação (0..90 e 90..180), a partir da tabela de vídeos; não lê a série, então a garantia online (89) não entra',
   },
   {
     arquivo: S + 'app/cms/(authed)/youtube/competitors/_historico/medidas/curva-por-idade.tsx',
@@ -168,6 +170,6 @@ export const EXCECOES_DE_DATA_FIXA: readonly { arquivo: string; motivo: string }
   },
   {
     arquivo: S + 'lib/youtube/observatorio/medidas-telas/cobertura.ts',
-    motivo: 'janela: anteriorCoberto(…, dias = 180): padrão de 180 dias da cobertura do histórico; candidato a ler a constante da política',
+    motivo: 'janela: anteriorCoberto(…, dias = 180) olha a data de publicação dos vídeos guardados, não a série; não é a garantia online (89)',
   },
 ]
